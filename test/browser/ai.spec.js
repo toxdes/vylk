@@ -752,7 +752,7 @@ test('resizes AI, shows pending prompts, and starts a fresh query from a new sel
     header: document.querySelector('.ai-review-header').getBoundingClientRect().height,
   }));
   expect(metrics.sidebarFont).toBe(metrics.bodyFont);
-  expect(metrics.header).toBeLessThanOrEqual(34);
+  expect(metrics.header).toBeLessThanOrEqual(36);
   const accessibility = await new AxeBuilder({page}).include('.ai-review').analyze();
   expect(
     accessibility.violations.filter((violation) =>
@@ -2006,8 +2006,8 @@ test('greetings keep conversational replies and composer controls sit below the 
     expect(sharing.x).toBeGreaterThan(container.x);
     expect(sharing.x + sharing.width).toBeLessThanOrEqual(provider.x);
     expect(sharing.y + sharing.height).toBeLessThan(container.y + container.height);
-    expect(send.width).toBeLessThanOrEqual(32);
-    expect(send.height).toBeLessThanOrEqual(32);
+    expect(send.width).toBeLessThanOrEqual(36);
+    expect(send.height).toBeLessThanOrEqual(36);
     expect(send.x + send.width).toBeLessThan(container.x + container.width);
     expect(prompt.width).toBeGreaterThan(container.width - 16);
     await expect(page.locator('.ai-review-header .ai-provider-picker')).toHaveCount(0);

@@ -627,7 +627,7 @@ test('enlarged mobile font fields stay readable without narrowing their labels',
     document.documentElement.dataset.reduceMotion = 'always';
   });
   const row = page.locator('#prefs-panel-editor .font-input-row').first();
-  await expect(row.locator('input')).toHaveCSS('height', '42px');
+  await expect(row.locator('input')).toHaveCSS('height', '54px');
   await row.scrollIntoViewIfNeeded();
   const metrics = await row.evaluate((row) => {
     const input = row.querySelector('input');

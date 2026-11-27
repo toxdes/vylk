@@ -454,9 +454,9 @@ test('label inputs float their labels and toggle password visibility', async ({p
   const badge = page.locator('#sync-status');
   await expect(badge).toHaveCSS('border-top-width', '0px');
   await expect(badge).toHaveCSS('border-top-left-radius', '4px');
-  await expect(badge).toHaveCSS('font-size', '12px');
+  await expect(badge).toHaveCSS('font-size', '13px');
   await expect(badge).toHaveCSS('font-weight', '500');
-  await expect(badge).toHaveCSS('line-height', '12px');
+  await expect(badge).toHaveCSS('line-height', '13px');
   await expect(badge).toHaveCSS('padding', '4px');
   await expect(badge).toHaveCSS('gap', '4px');
 

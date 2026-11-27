@@ -63,7 +63,9 @@
 .view-controls {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+
+  /* Adjacent hit areas touch without overlapping. */
+  gap: calc(var(--icon-button-size) - var(--icon-size-sm));
 }
 
 .view-control,

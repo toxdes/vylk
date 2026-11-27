@@ -45,7 +45,7 @@
   background: var(--card-bg);
   box-shadow: var(--shadow);
   font-family: var(--font);
-  font-size: var(--text-md);
+  font-size: var(--text-base);
 }
 
 .ai-context-mirror {
@@ -143,7 +143,7 @@
     align-items: center;
     flex: 1;
     gap: var(--space-1-5);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     font-weight: var(--weight-medium);
   }
 }
@@ -220,7 +220,7 @@
   display: flex;
   flex-direction: column;
   font-family: var(--font);
-  font-size: var(--text-md);
+  font-size: var(--text-base);
 
   .modal-heading {
     flex: none;
@@ -272,7 +272,7 @@
 .ai-provider-picker {
   max-width: 35%;
   padding: var(--space-0-5) var(--space-1);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
 }
 
 .zen-selection-toolbar .ai-selection-launch {
@@ -442,7 +442,7 @@
 
   p {
     margin: 0 0 var(--space-1);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     font-weight: var(--weight-medium);
   }
 
@@ -454,7 +454,7 @@
     background: var(--card-bg);
     color: var(--fg);
     font: inherit;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     text-align: left;
 
     &:hover:not(:disabled) {
@@ -520,7 +520,7 @@
 
   h3 {
     margin: 0 0 var(--space-1);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
   }
 
   // Fields keep example placeholders, so labels stay in the floated position.
@@ -666,7 +666,7 @@
       background: transparent;
       color: var(--fg);
       font: inherit;
-      font-size: var(--text-xs);
+      font-size: var(--text-sm);
     }
 
     [aria-selected='true'] {
@@ -689,7 +689,7 @@
       height: var(--control-touch-size);
       padding: var(--space-1-5);
       font: inherit;
-      font-size: var(--text-xs);
+      font-size: var(--text-sm);
 
       &[hidden] {
         display: none;
@@ -769,12 +769,12 @@
   background: var(--card-bg);
   border-bottom: 0.0625rem solid var(--border);
   font-family: var(--font);
-  font-size: var(--text-md);
+  font-size: var(--text-base);
   white-space: normal;
 
   // Matches the AI panel title.
   strong {
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     font-weight: var(--weight-medium);
   }
 }

@@ -10,7 +10,7 @@
   box-shadow: 0 0.625rem 1.5rem rgb(15 23 42 / 0.16);
   color: var(--fg);
   font-family: var(--font);
-  font-size: calc(0.875 * var(--font-size));
+  font-size: var(--text-sm);
   line-height: 1.4;
 }
 
@@ -85,7 +85,7 @@
 .zen-link-popup p {
   margin: var(--space-1-5) 0 0;
   color: var(--danger);
-  font-size: calc(0.8125 * var(--font-size));
+  font-size: var(--text-xs);
 }
 
 @media (pointer: coarse) {

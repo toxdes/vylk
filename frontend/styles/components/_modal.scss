@@ -51,7 +51,7 @@
 
 .modal-heading :is(h2, h3) {
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   font-weight: var(--weight-medium);
   letter-spacing: -0.015em;
   line-height: var(--control-height);
@@ -60,7 +60,7 @@
 .modal-copy {
   margin: 0 0 var(--space-4);
   color: var(--muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   line-height: var(--leading-normal);
 }
 

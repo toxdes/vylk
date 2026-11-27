@@ -1,17 +1,22 @@
 # Interface geometry
 
 Use the shared tokens in `settings/_tokens.scss` for UI padding, margins, gaps,
-and radii. The scale follows [shadcn Mira](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/styles/style-mira.css), expressed relative to the selected interface font size.
+and radii. All values are relative to the selected interface font size (16px by default).
 
-- Default controls: `--control-height` (1.75× base); compact controls: 1.5× base.
+- Type roles: `--text-2xs` badges and keys (0.75×), `--text-xs` captions and hints (0.8125×),
+  `--text-sm` UI text: buttons, fields, rows, navigation (0.9375×), `--text-base` body (1×),
+  `--text-md` titles (1.0625×),
+  `--text-lg` page headings (1.25×), `--text-xl` display (1.75×).
+- Default controls: `--control-height` (2.25× base); compact controls: 1.875× base.
 - Touch controls that need a larger target use `--control-touch-size`.
 - Buttons and fields: `--control-padding-inline`; related controls: `--control-gap`.
 - Fields: `--field-gap`; groups: `--group-gap`; panels: `--panel-padding`.
-- Icons: compact (`--icon-size-sm`, 0.75×), regular (`--icon-size-md`, 0.875×),
-  and status (`--icon-size-lg`, 1×). Dimensions and outline weight belong in
+- Icons: compact (`--icon-size-sm`, 1×), regular (`--icon-size-md`, 1.125×),
+  and status (`--icon-size-lg`, 1.25×). Dimensions and outline weight belong in
   `components/_icons.scss`; keep hit areas independent of glyph size.
-- Radii: `--radius-xs`, `--radius-micro`, `--radius-action`, `--radius-card`,
-  `--overlay-radius`, and `--radius-pill`. Keep nested corners proportional to their container.
+- Icon-only buttons lay out as their glyph; a pseudo-element extends the hit area to
+  `--icon-button-size` (2×). Space adjacent icon buttons so their hit areas do not overlap.
+- Radii: `--radius-sm`, `--radius-control`, `--radius-card`, `--radius-overlay`, and `--radius-pill`. Keep nested corners proportional to their container.
 - Control heights and radii round to the root-font pixel increment to reduce fractional edge blur.
 
 Opposite padding edges must match: left/right and top/bottom. Reserve scrollbar

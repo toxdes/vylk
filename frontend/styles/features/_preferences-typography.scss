@@ -1,6 +1,6 @@
 .prefs-page-body {
   font-family: var(--font);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-regular);
   line-height: var(--leading-normal);
 }
@@ -8,7 +8,7 @@
 .prefs-sidebar-title,
 .prefs-content-header h2,
 .prefs-content-header h3 {
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
   font-weight: var(--weight-medium);
   letter-spacing: -0.015em;
   line-height: var(--control-height);
@@ -17,14 +17,14 @@
 .prefs-content .pref-subsection h3,
 .prefs-content .shortcut-group-title,
 .prefs-content .vault-overview strong {
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   font-weight: var(--weight-medium);
   letter-spacing: normal;
   line-height: var(--leading-snug);
 }
 
 .prefs-page-body :is(.pref-control, .pref-row, .prefs-nav, .about-row, .shortcut-copy strong) {
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   line-height: var(--leading-snug);
 }
 
@@ -52,20 +52,20 @@
     input[type='text']
   ) {
   font-family: var(--font);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-regular);
   line-height: var(--leading-tight);
 }
 
 .prefs-page-body .font-control .label-input__control {
   font-family: var(--font);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-variant-ligatures: normal;
 }
 
 .prefs-page-body .font-control .label-input > .label-input__label,
 .prefs-page-body .font-size-control > label {
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
 }
 
@@ -77,7 +77,7 @@
 
 .prefs-content .vault-option strong,
 .prefs-content .vault-master-method-summary {
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
 }

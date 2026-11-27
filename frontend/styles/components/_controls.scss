@@ -26,7 +26,7 @@ textarea,
   padding: var(--space-1) var(--control-padding-inline);
   border: 0.0625rem solid transparent;
   border-radius: var(--radius-control);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
   transition:
@@ -117,6 +117,7 @@ textarea,
 
 /* Icon-only buttons are the glyph: hover changes colour, so padding would only offset alignment. */
 :is(.prefs-btn, .icon-btn, .modal-close, .note-pin, .ai-launch, .fmt-bar button, .view-control) {
+  position: relative;
   width: auto;
   min-width: 0;
   height: auto;
@@ -124,6 +125,25 @@ textarea,
   padding: 0;
   border: 0;
   background: transparent;
+}
+
+/* The hit area extends past the glyph without moving it. */
+:is(
+  .prefs-btn,
+  .icon-btn,
+  .modal-close,
+  .note-pin,
+  .ai-launch,
+  .fmt-bar button,
+  .view-control
+)::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  content: '';
+  translate: -50% -50%;
 }
 
 /* Beside a title, centre the glyph on the title's first line (titles use the control line height). */

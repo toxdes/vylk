@@ -35,7 +35,7 @@ header {
 
 header h1 {
   margin: 0;
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
   font-weight: var(--weight-bold);
   letter-spacing: -0.02em;
   line-height: var(--leading-tight);
@@ -47,7 +47,7 @@ header h1 {
   align-items: center;
   gap: var(--space-2-5);
   color: var(--fg);
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
   font-weight: var(--weight-bold);
   letter-spacing: -0.04em;
 }
@@ -108,7 +108,7 @@ header h1 {
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
   cursor: pointer;
@@ -246,7 +246,7 @@ header h1 {
 .note-empty {
   padding: var(--space-8) 0;
   color: var(--muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   text-align: center;
 }
 
