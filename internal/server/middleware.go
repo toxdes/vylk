@@ -1,8 +1,6 @@
 package server
 
 import (
-	"compress/gzip"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,43 +8,6 @@ import (
 )
 
 const artificialRTTDelayEnv = "ARTIFICIAL_RTT_DELAY_MS"
-
-type gzipResponseWriter struct {
-	http.ResponseWriter
-	Writer io.Writer
-}
-
-func (w *gzipResponseWriter) Write(b []byte) (int, error) {
-	return w.Writer.Write(b)
-}
-
-func gzipMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Vylk-Shell") == "1" {
-			next.ServeHTTP(w, r)
-			return
-		}
-		// Keep dynamic endpoints cheap and do not recompress already-compressed
-		// assets. Range responses must stay uncompressed for correct byte ranges.
-		if r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/api/") {
-			w.Header().Add("Vary", "Accept-Encoding")
-		}
-		if r.Method != http.MethodGet || strings.HasPrefix(r.URL.Path, "/api/") ||
-			r.Header.Get("Range") != "" || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") ||
-			strings.HasSuffix(r.URL.Path, ".png") || strings.HasSuffix(r.URL.Path, ".ico") {
-			next.ServeHTTP(w, r)
-			return
-		}
-		gw, err := gzip.NewWriterLevel(w, gzip.BestSpeed)
-		if err != nil {
-			next.ServeHTTP(w, r)
-			return
-		}
-		defer gw.Close()
-		w.Header().Set("Content-Encoding", "gzip")
-		next.ServeHTTP(&gzipResponseWriter{ResponseWriter: w, Writer: gw}, r)
-	})
-}
 
 // parseArtificialRTTDelay parses the development-only server-side latency
 // injection setting. A zero or invalid value disables the delay.

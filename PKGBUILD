@@ -9,7 +9,7 @@ license=('MIT')
 provides=("vylk=${pkgver}")
 conflicts=('vylk')
 depends=()
-makedepends=('git' 'go')
+makedepends=('git' 'go' 'bun' 'python')
 source=('git+https://github.com/toxdes/vylk.git')
 sha256sums=('SKIP')
 
@@ -20,7 +20,10 @@ pkgver() {
 
 build() {
   cd "$srcdir/vylk"
-  go build -trimpath -ldflags "-s -w -X vylk/internal/server.version=${pkgver}" -o vylk ./cmd/vylk
+  # build.py embeds minified, precompressed web assets (Bun is build-time only).
+  local goarch=amd64
+  [[ "$CARCH" == aarch64 ]] && goarch=arm64
+  VERSION="${pkgver}" python build.py --target-os linux --target-arch "$goarch" --output vylk --upx never
 }
 
 package() {

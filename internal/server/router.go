@@ -58,7 +58,7 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.Handle("GET /", assets.Handler(func(path string) bool {
 		return isPreferencesPath(path) || notepkg.ValidID(strings.TrimPrefix(path, "/"))
 	}))
-	return securityHeaders(gzipMiddleware(artificialRTTDelayMiddleware(artificialDelay, mux)))
+	return securityHeaders(artificialRTTDelayMiddleware(artificialDelay, mux))
 }
 
 func isPreferencesPath(path string) bool {

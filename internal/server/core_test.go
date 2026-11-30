@@ -1,9 +1,7 @@
 package server
 
 import (
-	"compress/gzip"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -156,46 +154,6 @@ func TestAPIValidationErrorsUseStableJSONCodes(t *testing.T) {
 	}
 	if body["code"] != "search_query_too_long" || body["error"] != "search query is too long" {
 		t.Fatalf("validation body = %#v", body)
-	}
-}
-
-func TestGzipMiddlewareCompressesErrorResponsesCorrectly(t *testing.T) {
-	handler := gzipMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-	}))
-	request := httptest.NewRequest(http.MethodGet, "/style.css", nil)
-	request.Header.Set("Accept-Encoding", "gzip")
-	result := httptest.NewRecorder()
-	handler.ServeHTTP(result, request)
-
-	if result.Code != http.StatusForbidden || result.Header().Get("Content-Encoding") != "gzip" {
-		t.Fatalf("gzip error response = status %d, encoding %q", result.Code, result.Header().Get("Content-Encoding"))
-	}
-	reader, err := gzip.NewReader(result.Body)
-	if err != nil {
-		t.Fatalf("read gzip response: %v", err)
-	}
-	decompressed, err := io.ReadAll(reader)
-	if closeErr := reader.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil || string(decompressed) != "forbidden\n" {
-		t.Fatalf("gzip error body = %q, %v", decompressed, err)
-	}
-}
-
-func TestGzipMiddlewareLeavesServiceWorkerShellUncompressed(t *testing.T) {
-	handler := gzipMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("shell"))
-	}))
-	request := httptest.NewRequest(http.MethodGet, "/index.html", nil)
-	request.Header.Set("Accept-Encoding", "gzip")
-	request.Header.Set("X-Vylk-Shell", "1")
-	result := httptest.NewRecorder()
-	handler.ServeHTTP(result, request)
-
-	if result.Code != http.StatusOK || result.Header().Get("Content-Encoding") != "" || result.Body.String() != "shell" {
-		t.Fatalf("service worker shell response = status %d, encoding %q, body %q", result.Code, result.Header().Get("Content-Encoding"), result.Body.String())
 	}
 }
 
