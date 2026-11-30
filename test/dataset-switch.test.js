@@ -8,7 +8,7 @@ afterEach(() => dom?.window.close());
 
 function setup() {
   dom = new JSDOM(
-    '<div id="dataset-switch-modal" class="hidden"><div class="modal-backdrop"></div><button id="dataset-switch-keep"></button><button id="dataset-switch-confirm"></button><p id="dataset-switch-error"></p></div>',
+    '<div id="dataset-switch-modal" class="hidden"><div class="modal-backdrop"></div><button id="dataset-switch-keep"></button><button id="dataset-switch-confirm"></button></div>',
   );
   const config = {instance_id: 'replacement', mode: 'legacy'};
   const offlineStore = {
@@ -17,6 +17,7 @@ function setup() {
   };
   const dependencies = {
     document: dom.window.document,
+    errors: {alert: vi.fn(), field: vi.fn(), clear: vi.fn()},
     offlineStore,
     fetchBootstrap: vi.fn(async () => config),
     endSession: vi.fn(async () => {}),
@@ -80,9 +81,7 @@ test('an update download failure keeps local data and allows retry', async () =>
   expect(dependencies.endSession).not.toHaveBeenCalled();
   expect(dependencies.offlineStore.switchDataset).not.toHaveBeenCalled();
   expect(dependencies.switched).not.toHaveBeenCalled();
-  expect(dom.window.document.querySelector('#dataset-switch-error').textContent).toContain(
-    'Could not download',
-  );
+  expect(dependencies.errors.alert.mock.lastCall[0]).toContain('Could not download');
 });
 
 test.each(['before logout', 'after logout'])(
@@ -96,9 +95,7 @@ test.each(['before logout', 'after logout'])(
     dependencies.fetchBootstrap.mockResolvedValue({instance_id: 'third', mode: 'legacy'});
     confirm.click();
     await vi.waitFor(() =>
-      expect(dom.window.document.querySelector('#dataset-switch-error').textContent).toContain(
-        'changed again',
-      ),
+      expect(dependencies.errors.alert.mock.lastCall?.[0]).toContain('changed again'),
     );
     expect(dependencies.offlineStore.switchDataset).not.toHaveBeenCalled();
     expect(dependencies.switched).not.toHaveBeenCalled();

@@ -35,15 +35,6 @@
   border-top: 0.0625rem solid var(--border);
 }
 
-.shortcut-group-title {
-  margin: 0 0 var(--space-1-5);
-  color: var(--fg);
-  font-size: var(--text-md);
-  font-weight: var(--weight-medium);
-  letter-spacing: -0.005em;
-  line-height: var(--leading-tight);
-}
-
 .shortcut-row:last-child {
   border-bottom: 0;
 }
@@ -69,7 +60,9 @@
 .shortcut-row-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+
+  /* The clear glyph's hit area meets the binding field without overlapping it. */
+  gap: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2);
   flex: 0 0 auto;
 }
 
@@ -77,8 +70,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 8.75rem;
-  min-height: calc(2.25 * var(--ui-unit));
   padding: var(--space-1) var(--space-2);
   border: 0.0625rem solid var(--field-border);
   border-radius: var(--radius-control);
@@ -116,22 +107,7 @@
 }
 
 .shortcut-clear {
-  display: grid;
-  width: calc(2.25 * var(--ui-unit));
-  height: calc(2.25 * var(--ui-unit));
-  padding: 0;
-  place-items: center;
-  border-radius: var(--radius-control);
-  background: transparent;
   color: var(--muted);
-  transition:
-    background-color var(--control-duration) var(--control-ease),
-    color var(--control-duration) var(--control-ease);
-}
-
-.shortcut-clear:not(:disabled):hover {
-  background: transparent;
-  color: var(--accent);
 }
 
 .shortcut-recorder-status {
@@ -174,21 +150,12 @@
     justify-content: space-between;
     width: 100%;
   }
-
-  .shortcut-binding {
-    min-width: 8rem;
-  }
 }
 
 .shortcut-binding {
-  min-width: 11.25rem;
+  min-width: var(--settings-control-width);
   min-height: var(--control-height);
-  padding: 0 var(--space-2);
-}
-
-.shortcut-clear {
-  width: var(--control-height);
-  height: var(--control-height);
+  padding: 0 var(--space-2-5);
 }
 
 @media (max-width: 40em) {
@@ -199,12 +166,8 @@
 }
 
 .shortcut-binding {
-  font-family: var(--mono);
-  font-variant-ligatures: none;
-}
-
-.shortcut-binding {
   justify-content: flex-start;
+  font-variant-numeric: tabular-nums;
   text-align: left;
 }
 
@@ -223,7 +186,7 @@
   left: 50%;
   display: block;
   box-sizing: border-box;
-  width: min(34rem, calc(100vw - 2rem));
+  width: min(var(--overlay-width-lg), calc(100vw - 2 * var(--overlay-margin)));
   padding: var(--space-4);
   overflow: visible;
   border: 0.0625rem solid var(--border);
@@ -277,8 +240,8 @@
 
 .shortcut-sequence-hint kbd {
   display: inline-grid;
-  min-width: calc(2 * var(--ui-unit));
-  min-height: calc(1.8 * var(--ui-unit));
+  min-width: var(--badge-height);
+  min-height: var(--badge-height);
   padding: var(--space-1) var(--space-1-5);
   place-items: center;
   border: 0.0625rem solid var(--border);
@@ -354,9 +317,7 @@ body:has(#editor.zen-mode) .offline-snackbar {
 }
 
 body:has(#editor.zen-mode) #toast-region {
-  bottom: calc(
-    max(calc(1 * var(--ui-unit)), env(safe-area-inset-bottom)) + calc(2.25 * var(--ui-unit))
-  );
+  bottom: calc(max(var(--space-4), env(safe-area-inset-bottom)) + var(--space-8));
 }
 
 body:has(#editor.zen-mode) #toast-region .toast {

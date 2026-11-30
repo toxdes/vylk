@@ -3,7 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="vylk-revision" content="__VYLK_APP_REVISION__" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content"
+    />
     <meta name="theme-color" content="#ae2448" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="__VYLK_APP_NAME__" />
@@ -79,6 +82,13 @@ SOFTWARE.
         <path d="M4 20h4l10.5-10.5a2.83 2.83 0 0 0-4-4L4 16v4Z" />
         <path d="m13.5 6.5 4 4" />
       </symbol>
+      <symbol id="icon-trash" viewBox="0 0 24 24">
+        <path d="M4 7l16 0" />
+        <path d="M10 11l0 6" />
+        <path d="M14 11l0 6" />
+        <path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" />
+        <path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" />
+      </symbol>
       <symbol id="icon-x" viewBox="0 0 24 24">
         <path d="M18 6l-12 12" />
         <path d="M6 6l12 12" />
@@ -106,11 +116,54 @@ SOFTWARE.
         />
         <path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" />
       </symbol>
-      <symbol id="icon-maximize" viewBox="0 0 24 24">
+      <symbol id="icon-zen" viewBox="0 0 24 24">
+        <path d="M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
         <path d="M4 8v-2a2 2 0 0 1 2 -2h2" />
         <path d="M4 16v2a2 2 0 0 0 2 2h2" />
         <path d="M16 4h2a2 2 0 0 1 2 2v2" />
         <path d="M16 20h2a2 2 0 0 0 2 -2v-2" />
+      </symbol>
+      <symbol id="icon-palette" viewBox="0 0 24 24">
+        <path
+          d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25"
+        />
+        <path d="M8.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+        <path d="M12.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+        <path d="M16.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+      </symbol>
+      <symbol id="icon-keyboard" viewBox="0 0 24 24">
+        <path d="M2 6m0 2a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2z" />
+        <path d="M6 10l0 .01" />
+        <path d="M10 10l0 .01" />
+        <path d="M14 10l0 .01" />
+        <path d="M18 10l0 .01" />
+        <path d="M6 14l0 .01" />
+        <path d="M18 14l0 .01" />
+        <path d="M10 14l4 .01" />
+      </symbol>
+      <symbol id="icon-user" viewBox="0 0 24 24">
+        <path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0" />
+        <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+      </symbol>
+      <symbol id="icon-lock" viewBox="0 0 24 24">
+        <path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6z" />
+        <path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0" />
+        <path d="M8 11v-4a4 4 0 1 1 8 0v4" />
+      </symbol>
+      <symbol id="icon-info-circle" viewBox="0 0 24 24">
+        <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" />
+        <path d="M12 9h.01" />
+        <path d="M11 12h1v4h1" />
+      </symbol>
+      <symbol id="icon-selector" viewBox="0 0 24 24">
+        <path d="M8 9l4 -4l4 4" />
+        <path d="M16 15l-4 4l-4 -4" />
+      </symbol>
+      <symbol id="icon-chevron-right" viewBox="0 0 24 24">
+        <path d="M9 6l6 6l-6 6" />
+      </symbol>
+      <symbol id="icon-chevron-left" viewBox="0 0 24 24">
+        <path d="M15 6l-6 6l6 6" />
       </symbol>
       <symbol id="icon-minimize" viewBox="0 0 24 24">
         <path d="M15 19v-2a2 2 0 0 1 2 -2h2" />
@@ -197,6 +250,16 @@ SOFTWARE.
         <path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5" />
         <path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3" />
       </symbol>
+      <symbol id="icon-layout-grid" viewBox="0 0 24 24">
+        <path d="M4 4m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
+        <path d="M14 4m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
+        <path d="M4 14m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
+        <path d="M14 14m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
+      </symbol>
+      <symbol id="icon-layout-sidebar" viewBox="0 0 24 24">
+        <path d="M4 4m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z" />
+        <path d="M9 4l0 16" />
+      </symbol>
       <symbol id="icon-list" viewBox="0 0 24 24">
         <path d="M9 6l11 0" />
         <path d="M9 12l11 0" />
@@ -211,6 +274,28 @@ SOFTWARE.
         <path d="M12 18h8" />
         <path d="M4 16a2 2 0 1 1 4 0c0 .591 -.5 1 -1 1.5l-3 2.5h4" />
         <path d="M6 10v-6l-2 2" />
+      </symbol>
+      <symbol id="icon-cloud-check" viewBox="0 0 24 24">
+        <path
+          d="M11 18.004h-4.343c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.388 0 2.585 .82 3.138 2.007"
+        />
+        <path d="M15 19l2 2l4 -4" />
+      </symbol>
+      <symbol id="icon-cloud-off" viewBox="0 0 24 24">
+        <path
+          d="M9.58 5.548c.24 -.11 .492 -.207 .752 -.286c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 .957 -.383 1.824 -1.003 2.454m-2.997 1.033h-11.343c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.13 -.582 .37 -1.128 .7 -1.62"
+        />
+        <path d="M3 3l18 18" />
+      </symbol>
+      <symbol id="icon-cloud" viewBox="0 0 24 24">
+        <path
+          d="M6.657 18c-2.572 0 -4.657 -2.007 -4.657 -4.483c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 1.927 -1.551 3.487 -3.465 3.487h-11.878"
+        />
+      </symbol>
+      <symbol id="icon-alert-circle" viewBox="0 0 24 24">
+        <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" />
+        <path d="M12 8v4" />
+        <path d="M12 16h.01" />
       </symbol>
       <symbol id="icon-check" viewBox="0 0 24 24">
         <path d="m5 12 4 4 10-10" />
@@ -240,6 +325,22 @@ SOFTWARE.
       </symbol>
       <symbol id="icon-moon" viewBox="0 0 24 24">
         <path d="M20.5 15.2A8.5 8.5 0 0 1 8.8 3.5 8.5 8.5 0 1 0 20.5 15.2Z" />
+      </symbol>
+      <symbol id="icon-search" viewBox="0 0 24 24">
+        <path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" />
+        <path d="M21 21l-6 -6" />
+      </symbol>
+      <symbol id="icon-sort" viewBox="0 0 24 24">
+        <path d="M3 7h12M3 12h8M3 17h4M17 9v11M14 17l3 3 3-3" />
+      </symbol>
+      <symbol id="icon-filter" viewBox="0 0 24 24">
+        <path d="M4 6h16M7 12h10M10 18h4" />
+      </symbol>
+      <symbol id="icon-tag" viewBox="0 0 24 24">
+        <path d="M7.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+        <path
+          d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3z"
+        />
       </symbol>
       <symbol id="icon-pin" viewBox="0 0 24 24">
         <path d="M15 4.5l-4 4l-4 1.5l-1.5 1.5l7 7l1.5 -1.5l1.5 -4l4 -4" />
@@ -297,11 +398,16 @@ SOFTWARE.
                 </svg>
               </button>
             </div>
-            <button type="submit" class="btn-primary">Sign in</button>
-            <button id="login-forgot-password" type="button" class="login-forgot-password" hidden>
+            <p id="login-error" class="field-error" role="alert"></p>
+            <button type="submit" class="btn-primary btn-lg">Sign in</button>
+            <button
+              id="login-forgot-password"
+              type="button"
+              class="btn-link login-forgot-password"
+              hidden
+            >
               Forgot password?
             </button>
-            <p id="login-error" class="error"></p>
           </div>
           <p id="login-secure-context-notice" role="alert" hidden>
             This Vylk vault uses end-to-end encryption. Open it over HTTPS to sign in on this
@@ -404,7 +510,6 @@ SOFTWARE.
                 </button>
               </div>
             </div>
-            <p id="login-recovery-error" class="error" role="alert"></p>
             <div class="modal-actions vault-form-actions">
               <button id="login-recovery-back" class="btn-secondary" type="button">Back</button>
               <button id="login-recovery-submit" class="btn-primary" type="submit" disabled>
@@ -455,11 +560,11 @@ SOFTWARE.
       <div id="dashboard" class="hidden">
         <header>
           <div class="header-inner">
-            <h1 class="app-brand">
+            <div class="app-brand">
               <img src="/icon-192.png" width="28" height="28" alt="" /><span
                 >__VYLK_APP_NAME__</span
               >
-            </h1>
+            </div>
             <div class="header-right">
               <span
                 id="sync-status"
@@ -467,7 +572,8 @@ SOFTWARE.
                 data-state="online"
                 role="status"
                 aria-live="polite"
-                ><span class="sync-indicator-dot" aria-hidden="true"></span
+                ><svg class="icon sync-indicator-icon" aria-hidden="true">
+                  <use href="#icon-cloud-check"></use></svg
                 ><span class="sync-indicator-label">Saved</span></span
               >
               <button
@@ -488,7 +594,7 @@ SOFTWARE.
             next time.</span
           >
           <div>
-            <button id="recovery-change-passphrase" class="btn-text" type="button">
+            <button id="recovery-change-passphrase" class="btn-secondary" type="button">
               Change password
             </button>
             <button
@@ -505,16 +611,116 @@ SOFTWARE.
           <span class="offline-notice-message"
             >You're offline. Your changes are saved on this device.</span
           >
-          <button type="button" class="offline-retry">Retry</button>
+          <button type="button" class="btn-secondary offline-retry">Retry</button>
         </div>
         <div class="dashboard-body">
-          <div class="toolbar">
-            <button id="new-note-btn" class="btn-primary" type="button">
-              <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>New note
-            </button>
+          <div class="dashboard-rail">
+            <div class="dashboard-head">
+              <div class="sr-only">
+                <h1>Notes</h1>
+                <p id="note-count"></p>
+              </div>
+              <div class="dashboard-actions">
+                <div class="dashboard-search">
+                  <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+                  <label class="sr-only" for="note-search">Search notes</label>
+                  <input
+                    id="note-search"
+                    type="search"
+                    placeholder="Search notes"
+                    autocomplete="off"
+                    aria-keyshortcuts="/"
+                  />
+                  <kbd class="kbd" aria-hidden="true">/</kbd>
+                  <button
+                    id="filters-toggle"
+                    class="filters-toggle"
+                    type="button"
+                    aria-label="Filters"
+                    aria-expanded="false"
+                    aria-controls="dashboard-filters"
+                  >
+                    <svg class="icon" aria-hidden="true"><use href="#icon-filter"></use></svg>
+                  </button>
+                </div>
+                <button
+                  id="new-note-btn"
+                  class="btn-primary btn-lg"
+                  type="button"
+                  aria-label="New note"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg
+                  ><span class="new-note-label">New note</span>
+                </button>
+              </div>
+            </div>
+            <div id="dashboard-filters" class="dashboard-filters">
+              <div class="note-scope" role="group" aria-label="Show">
+                <button type="button" data-scope="all" aria-pressed="true">All</button>
+                <button type="button" data-scope="pinned" aria-pressed="false">Pinned</button>
+              </div>
+              <span class="filters-sep" aria-hidden="true"></span>
+              <div id="tag-bar" role="group" aria-label="Filter by tag"></div>
+              <label class="note-sort">
+                <span class="sr-only">Sort notes</span>
+                <svg class="icon" aria-hidden="true"><use href="#icon-sort"></use></svg>
+                <span class="select select--quiet"
+                  ><select id="note-sort">
+                    <option value="updated">Last edited</option>
+                    <option value="title">Title</option></select
+                  ><svg class="icon select-chevron" aria-hidden="true">
+                    <use href="#icon-selector"></use></svg
+                ></span>
+              </label>
+              <div class="note-view" role="group" aria-label="View">
+                <button
+                  type="button"
+                  data-view="list"
+                  aria-pressed="true"
+                  aria-label="List"
+                  title="List"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-list"></use></svg>
+                </button>
+                <button
+                  type="button"
+                  data-view="grid"
+                  aria-pressed="false"
+                  aria-label="Grid"
+                  title="Grid"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-layout-grid"></use></svg>
+                </button>
+                <button
+                  type="button"
+                  data-view="split"
+                  aria-pressed="false"
+                  aria-label="List and preview"
+                  title="List and preview"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-layout-sidebar"></use></svg>
+                </button>
+              </div>
+            </div>
+            <div id="note-browser" class="note-browser" data-view="list">
+              <ul id="note-list" aria-label="Notes"></ul>
+              <article id="note-reader" class="note-reader" aria-label="Note preview" hidden>
+                <div class="note-reader-head">
+                  <div class="note-reader-heading">
+                    <h2 class="note-reader-title"></h2>
+                    <p class="note-reader-meta">
+                      <span class="note-reader-tags"></span><span class="note-reader-time"></span>
+                    </p>
+                  </div>
+                  <button type="button" class="btn-secondary note-reader-open">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-edit"></use></svg>
+                    <span>Edit</span>
+                  </button>
+                </div>
+                <div class="note-reader-body preview"></div>
+              </article>
+            </div>
           </div>
-          <div id="tag-bar" role="group" aria-label="Filter notes"></div>
-          <ul id="note-list" aria-label="Notes"></ul>
         </div>
       </div>
 
@@ -559,7 +765,12 @@ SOFTWARE.
                     type="button"
                     data-pref-section="appearance"
                   >
-                    Appearance
+                    <svg class="icon prefs-nav-icon" aria-hidden="true">
+                      <use href="#icon-palette"></use></svg
+                    ><span class="prefs-nav-label">Appearance</span
+                    ><svg class="icon prefs-nav-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-right"></use>
+                    </svg>
                   </button>
                   <button
                     id="prefs-tab-editor"
@@ -571,7 +782,12 @@ SOFTWARE.
                     type="button"
                     data-pref-section="editor"
                   >
-                    Editor
+                    <svg class="icon prefs-nav-icon" aria-hidden="true">
+                      <use href="#icon-edit"></use></svg
+                    ><span class="prefs-nav-label">Editor</span
+                    ><svg class="icon prefs-nav-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-right"></use>
+                    </svg>
                   </button>
                   <button
                     id="prefs-tab-zen"
@@ -583,7 +799,12 @@ SOFTWARE.
                     type="button"
                     data-pref-section="zen"
                   >
-                    Zen mode
+                    <svg class="icon prefs-nav-icon" aria-hidden="true">
+                      <use href="#icon-zen"></use></svg
+                    ><span class="prefs-nav-label">Zen mode</span
+                    ><svg class="icon prefs-nav-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-right"></use>
+                    </svg>
                   </button>
                   <button
                     id="prefs-tab-shortcuts"
@@ -595,7 +816,12 @@ SOFTWARE.
                     type="button"
                     data-pref-section="shortcuts"
                   >
-                    Shortcuts
+                    <svg class="icon prefs-nav-icon" aria-hidden="true">
+                      <use href="#icon-keyboard"></use></svg
+                    ><span class="prefs-nav-label">Shortcuts</span
+                    ><svg class="icon prefs-nav-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-right"></use>
+                    </svg>
                   </button>
                   <button
                     id="prefs-tab-ai"
@@ -607,7 +833,12 @@ SOFTWARE.
                     type="button"
                     data-pref-section="ai"
                   >
-                    AI
+                    <svg class="icon prefs-nav-icon" aria-hidden="true">
+                      <use href="#icon-sparkles"></use></svg
+                    ><span class="prefs-nav-label">AI</span
+                    ><svg class="icon prefs-nav-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-right"></use>
+                    </svg>
                   </button>
                   <button
                     id="prefs-tab-account"
@@ -619,7 +850,12 @@ SOFTWARE.
                     type="button"
                     data-pref-section="account"
                   >
-                    Account
+                    <svg class="icon prefs-nav-icon" aria-hidden="true">
+                      <use href="#icon-user"></use></svg
+                    ><span class="prefs-nav-label">Account</span
+                    ><svg class="icon prefs-nav-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-right"></use>
+                    </svg>
                   </button>
                   <button
                     id="prefs-tab-encryption"
@@ -631,7 +867,12 @@ SOFTWARE.
                     type="button"
                     data-pref-section="encryption"
                   >
-                    Encryption
+                    <svg class="icon prefs-nav-icon" aria-hidden="true">
+                      <use href="#icon-lock"></use></svg
+                    ><span class="prefs-nav-label">Encryption</span
+                    ><svg class="icon prefs-nav-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-right"></use>
+                    </svg>
                   </button>
                   <button
                     id="prefs-tab-about"
@@ -643,13 +884,26 @@ SOFTWARE.
                     type="button"
                     data-pref-section="about"
                   >
-                    About
+                    <svg class="icon prefs-nav-icon" aria-hidden="true">
+                      <use href="#icon-info-circle"></use></svg
+                    ><span class="prefs-nav-label">About</span
+                    ><svg class="icon prefs-nav-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-right"></use>
+                    </svg>
                   </button>
                 </nav>
               </div>
             </aside>
             <main class="prefs-content">
               <div class="prefs-content-header">
+                <button
+                  id="prefs-back"
+                  class="prefs-back"
+                  type="button"
+                  aria-label="All preferences"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-chevron-left"></use></svg>
+                </button>
                 <h2 id="prefs-title" tabindex="-1">Appearance</h2>
                 <button
                   id="prefs-close"
@@ -693,44 +947,44 @@ SOFTWARE.
                 data-pref-panel="appearance"
               >
                 <label class="pref-control"
-                  ><span
-                    ><strong>Reduce motion</strong><small>Disable interface animations</small></span
-                  ><select id="pref-reduce-motion">
-                    <option value="system">System</option>
-                    <option value="always">Always</option>
-                    <option value="never">Never</option>
-                  </select></label
-                >
+                  ><span><strong>Reduce motion</strong></span
+                  ><span class="select select--quiet"
+                    ><select id="pref-reduce-motion">
+                      <option value="system">System</option>
+                      <option value="always">Always</option>
+                      <option value="never">Never</option></select
+                    ><svg class="icon select-chevron" aria-hidden="true">
+                      <use href="#icon-selector"></use></svg></span
+                ></label>
                 <label class="pref-control"
-                  ><span
-                    ><strong>Content width</strong
-                    ><small
-                      >Choose the shared content rail used by the dashboard and regular
-                      editor.</small
-                    ></span
-                  ><select id="pref-content-width">
-                    <option value="compact">Compact</option>
-                    <option value="standard">Standard</option>
-                    <option value="wide">Wide</option>
-                    <option value="full">Full</option>
-                  </select></label
-                >
+                  ><span><strong>Content width</strong></span
+                  ><span class="select select--quiet"
+                    ><select id="pref-content-width">
+                      <option value="compact">Compact</option>
+                      <option value="standard">Standard</option>
+                      <option value="wide">Wide</option>
+                      <option value="full">Full</option></select
+                    ><svg class="icon select-chevron" aria-hidden="true">
+                      <use href="#icon-selector"></use></svg></span
+                ></label>
                 <label class="pref-control"
-                  ><span><strong>Theme</strong><small>Choose a preset color scheme.</small></span
-                  ><select id="pref-theme"></select
+                  ><span><strong>Theme</strong></span
+                  ><span class="select select--quiet"
+                    ><select id="pref-theme"></select
+                    ><svg class="icon select-chevron" aria-hidden="true">
+                      <use href="#icon-selector"></use></svg></span
                 ></label>
                 <div class="pref-control accent-control">
                   <span
-                    ><label for="pref-accent-mode"><strong>Accent color</strong></label
-                    ><small id="pref-accent-description"
-                      >Use the theme accent or choose one for buttons, links, and focus
-                      states.</small
-                    ></span
+                    ><label for="pref-accent-mode"><strong>Accent color</strong></label></span
                   >
                   <div class="accent-actions">
-                    <select id="pref-accent-mode" aria-describedby="pref-accent-description">
-                      <option value="theme">Theme accent</option>
-                      <option value="custom">Custom color</option></select
+                    <span class="select select--quiet"
+                      ><select id="pref-accent-mode">
+                        <option value="theme">Theme accent</option>
+                        <option value="custom">Custom color</option></select
+                      ><svg class="icon select-chevron" aria-hidden="true">
+                        <use href="#icon-selector"></use></svg></span
                     ><input
                       type="color"
                       id="pref-accent"
@@ -751,18 +1005,20 @@ SOFTWARE.
                           placeholder=" "
                           autocomplete="off"
                           spellcheck="false"
-                          aria-describedby="pref-font-description pref-font-error"
+                          aria-describedby="pref-font-error"
                         />
                         <label class="label-input__label" for="pref-font">Interface font</label>
                       </div>
                       <div class="font-size-control">
                         <label for="pref-font-size">Size</label
-                        ><select id="pref-font-size" aria-label="Interface font size"></select>
+                        ><span class="select"
+                          ><select id="pref-font-size" aria-label="Interface font size"></select
+                          ><svg class="icon select-chevron" aria-hidden="true">
+                            <use href="#icon-selector"></use></svg
+                        ></span>
                       </div>
                     </div>
-                    <small id="pref-font-description" class="font-input-help"
-                      >Used throughout the app.</small
-                    >
+
                     <div class="font-fetch-toggle">
                       <input
                         type="checkbox"
@@ -794,25 +1050,22 @@ SOFTWARE.
               >
                 <section class="pref-subsection" aria-label="Note opening">
                   <label class="pref-control"
-                    ><span
-                      ><strong>Open notes in</strong
-                      ><small>Use this view when you create or open a note.</small></span
-                    ><select id="pref-start-view">
-                      <option value="split">Split view</option>
-                      <option value="editor">Write view</option>
-                      <option value="preview">Preview</option>
-                      <option value="zen">Zen mode</option>
-                    </select></label
+                    ><span><strong>Open notes in</strong></span
+                    ><span class="select select--quiet"
+                      ><select id="pref-start-view">
+                        <option value="split">Split view</option>
+                        <option value="editor">Write view</option>
+                        <option value="preview">Preview</option>
+                        <option value="zen">Zen mode</option></select
+                      ><svg class="icon select-chevron" aria-hidden="true">
+                        <use href="#icon-selector"></use></svg></span></label
                   ><label class="pref-row"
-                    ><span
-                      ><strong>Collapse Details by default</strong
-                      ><small>Keep title and tags out of the way until needed.</small></span
+                    ><span><strong>Collapse Details by default</strong></span
                     ><input type="checkbox" id="pref-collapse"
                   /></label>
                 </section>
                 <section class="pref-subsection" aria-labelledby="prefs-editor-writing-title">
                   <h3 id="prefs-editor-writing-title">Writing</h3>
-                  <p>Choose the typefaces and editing aids used while working in Markdown.</p>
                   <div class="pref-control font-control">
                     <div class="font-input-wrap">
                       <div class="font-input-row">
@@ -824,7 +1077,7 @@ SOFTWARE.
                             placeholder=" "
                             autocomplete="off"
                             spellcheck="false"
-                            aria-describedby="pref-editor-font-description pref-editor-font-error"
+                            aria-describedby="pref-editor-font-error"
                           />
                           <label class="label-input__label" for="pref-editor-font"
                             >Editor font</label
@@ -832,15 +1085,17 @@ SOFTWARE.
                         </div>
                         <div class="font-size-control">
                           <label for="pref-editor-font-size">Size</label
-                          ><select
-                            id="pref-editor-font-size"
-                            aria-label="Editor font size"
-                          ></select>
+                          ><span class="select"
+                            ><select
+                              id="pref-editor-font-size"
+                              aria-label="Editor font size"
+                            ></select
+                            ><svg class="icon select-chevron" aria-hidden="true">
+                              <use href="#icon-selector"></use></svg
+                          ></span>
                         </div>
                       </div>
-                      <small id="pref-editor-font-description" class="font-input-help"
-                        >Used while writing Markdown.</small
-                      >
+
                       <div class="font-fetch-toggle">
                         <input
                           type="checkbox"
@@ -877,7 +1132,7 @@ SOFTWARE.
                             placeholder=" "
                             autocomplete="off"
                             spellcheck="false"
-                            aria-describedby="pref-preview-font-description pref-preview-font-error"
+                            aria-describedby="pref-preview-font-error"
                           />
                           <label class="label-input__label" for="pref-preview-font"
                             >Preview font</label
@@ -885,15 +1140,17 @@ SOFTWARE.
                         </div>
                         <div class="font-size-control">
                           <label for="pref-preview-font-size">Size</label
-                          ><select
-                            id="pref-preview-font-size"
-                            aria-label="Preview font size"
-                          ></select>
+                          ><span class="select"
+                            ><select
+                              id="pref-preview-font-size"
+                              aria-label="Preview font size"
+                            ></select
+                            ><svg class="icon select-chevron" aria-hidden="true">
+                              <use href="#icon-selector"></use></svg
+                          ></span>
                         </div>
                       </div>
-                      <small id="pref-preview-font-description" class="font-input-help"
-                        >Used for rendered note content.</small
-                      >
+
                       <div class="font-fetch-toggle">
                         <input
                           type="checkbox"
@@ -920,24 +1177,17 @@ SOFTWARE.
                     </div>
                   </div>
                   <label class="pref-row"
-                    ><span
-                      ><strong>Hide cursor position preview</strong
-                      ><small>Turn off the matching block highlight in Preview.</small></span
+                    ><span><strong>Hide cursor position preview</strong></span
                     ><input type="checkbox" id="pref-hidecursor" /></label
                   ><label class="pref-row"
-                    ><span
-                      ><strong>Interactive preview</strong
-                      ><small>Toggle tasks and rearrange blocks in Split and Preview.</small></span
+                    ><span><strong>Interactive preview</strong></span
                     ><input type="checkbox" id="pref-interactive-preview"
                   /></label>
                 </section>
                 <section class="pref-subsection" aria-labelledby="prefs-editor-controls-title">
                   <h3 id="prefs-editor-controls-title">Controls</h3>
-                  <p>Choose the visible controls for standard editor views.</p>
                   <label class="pref-row"
-                    ><span
-                      ><strong>Show editor toolbar</strong
-                      ><small>Keep formatting controls above the editor.</small></span
+                    ><span><strong>Show editor toolbar</strong></span
                     ><input type="checkbox" id="pref-hidetoolbar" /></label
                   ><label class="pref-row"
                     ><span
@@ -950,33 +1200,30 @@ SOFTWARE.
                       id="pref-hidesave"
                       aria-describedby="pref-manual-save-copy" /></label
                   ><label class="pref-control"
-                    ><span
-                      ><strong>Save button location</strong
-                      ><small>Choose where the manual Save control appears.</small></span
-                    ><select id="pref-save-location">
-                      <option value="panel">Editor toolbar</option>
-                      <option value="header">App header</option>
-                    </select></label
-                  >
+                    ><span><strong>Save button location</strong></span
+                    ><span class="select select--quiet"
+                      ><select id="pref-save-location">
+                        <option value="panel">Editor toolbar</option>
+                        <option value="header">App header</option></select
+                      ><svg class="icon select-chevron" aria-hidden="true">
+                        <use href="#icon-selector"></use></svg></span
+                  ></label>
                 </section>
                 <section class="pref-subsection" aria-labelledby="prefs-editor-sync-title">
                   <h3 id="prefs-editor-sync-title">Saving and sync</h3>
-                  <p>Control when changes reach your other devices and how that state is shown.</p>
                   <label class="pref-row"
-                    ><span
-                      ><strong>Automatically sync changes</strong
-                      ><small>Changes are always saved on this device.</small></span
+                    ><span><strong>Automatically sync changes</strong></span
                     ><input type="checkbox" id="pref-autosave" checked /></label
                   ><label class="pref-control"
-                    ><span
-                      ><strong>Sync status</strong
-                      ><small>Choose how the current sync state is shown.</small></span
-                    ><select id="pref-status">
-                      <option value="normal">Full</option>
-                      <option value="compact">Compact</option>
-                      <option value="off">Hidden</option>
-                    </select></label
-                  >
+                    ><span><strong>Sync status</strong></span
+                    ><span class="select select--quiet"
+                      ><select id="pref-status">
+                        <option value="normal">Full</option>
+                        <option value="compact">Compact</option>
+                        <option value="off">Hidden</option></select
+                      ><svg class="icon select-chevron" aria-hidden="true">
+                        <use href="#icon-selector"></use></svg></span
+                  ></label>
                 </section>
               </section>
               <section
@@ -988,18 +1235,16 @@ SOFTWARE.
                 hidden
               >
                 <label class="pref-control"
-                  ><span
-                    ><strong>Page width</strong
-                    ><small
-                      >Set the writing page width independently from the rest of the app.</small
-                    ></span
-                  ><select id="pref-zen-page-width">
-                    <option value="compact">Compact</option>
-                    <option value="standard">Standard</option>
-                    <option value="wide">Wide</option>
-                    <option value="full">Full</option>
-                  </select></label
-                >
+                  ><span><strong>Page width</strong></span
+                  ><span class="select select--quiet"
+                    ><select id="pref-zen-page-width">
+                      <option value="compact">Compact</option>
+                      <option value="standard">Standard</option>
+                      <option value="wide">Wide</option>
+                      <option value="full">Full</option></select
+                    ><svg class="icon select-chevron" aria-hidden="true">
+                      <use href="#icon-selector"></use></svg></span
+                ></label>
                 <div class="pref-control font-control">
                   <div class="font-input-wrap">
                     <div class="font-input-row">
@@ -1011,21 +1256,23 @@ SOFTWARE.
                           placeholder=" "
                           autocomplete="off"
                           spellcheck="false"
-                          aria-describedby="pref-zen-font-description pref-zen-font-error"
+                          aria-describedby="pref-zen-font-error"
                         />
                         <label class="label-input__label" for="pref-zen-font">Editor font</label>
                       </div>
                       <div class="font-size-control">
                         <label for="pref-zen-font-size">Size</label>
-                        <select
-                          id="pref-zen-font-size"
-                          aria-label="Zen mode editor font size"
-                        ></select>
+                        <span class="select"
+                          ><select
+                            id="pref-zen-font-size"
+                            aria-label="Zen mode editor font size"
+                          ></select
+                          ><svg class="icon select-chevron" aria-hidden="true">
+                            <use href="#icon-selector"></use></svg
+                        ></span>
                       </div>
                     </div>
-                    <small id="pref-zen-font-description" class="font-input-help"
-                      >Used while writing in Zen mode.</small
-                    >
+
                     <div class="font-fetch-toggle">
                       <input
                         type="checkbox"
@@ -1047,15 +1294,11 @@ SOFTWARE.
                   </div>
                 </div>
                 <label class="pref-row"
-                  ><span
-                    ><strong>Show word count</strong
-                    ><small>Show the current word count in the lower-right corner.</small></span
+                  ><span><strong>Show word count</strong></span
                   ><input type="checkbox" id="pref-zen-word-count"
                 /></label>
                 <label class="pref-row"
-                  ><span
-                    ><strong>Show title</strong
-                    ><small>Show the note title in the lower-left corner.</small></span
+                  ><span><strong>Show title</strong></span
                   ><input type="checkbox" id="pref-zen-show-title"
                 /></label>
                 <label class="pref-row"
@@ -1077,10 +1320,8 @@ SOFTWARE.
                 hidden
               >
                 <div class="pref-row shortcut-reset-row">
-                  <span
-                    ><strong>Default shortcuts</strong
-                    ><small>Restore the original keys and shortcut prefix.</small></span
-                  ><button id="shortcut-reset" class="btn-text" type="button">
+                  <span><strong>Default shortcuts</strong></span
+                  ><button id="shortcut-reset" class="btn-secondary" type="button">
                     Restore defaults
                   </button>
                 </div>
@@ -1091,9 +1332,7 @@ SOFTWARE.
                   aria-live="polite"
                 ></p>
                 <div class="shortcut-prefix-row">
-                  <span class="shortcut-copy"
-                    ><strong>Shortcut prefix</strong><small>Start a two-key sequence.</small></span
-                  >
+                  <span class="shortcut-copy"><strong>Shortcut prefix</strong></span>
                   <button
                     id="shortcut-prefix"
                     class="shortcut-binding"
@@ -1117,7 +1356,7 @@ SOFTWARE.
                     ><small
                       >Restore appearance, editor, Zen mode, and shortcut settings.</small
                     ></span
-                  ><button id="prefs-restore-defaults" class="btn-text" type="button">
+                  ><button id="prefs-restore-defaults" class="btn-secondary" type="button">
                     Restore default settings
                   </button>
                 </div>
@@ -1129,7 +1368,7 @@ SOFTWARE.
                       reconnect.</small
                     ></span
                   >
-                  <button id="devices-refresh" class="btn-text" type="button">Refresh</button>
+                  <button id="devices-refresh" class="btn-secondary" type="button">Refresh</button>
                 </div>
                 <p id="devices-status" class="vault-hint" role="status" aria-live="polite"></p>
                 <div id="devices-list" aria-label="Signed-in devices"></div>
@@ -1238,9 +1477,7 @@ SOFTWARE.
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    <span
-                      ><strong>Source code</strong><small>View the project on GitHub</small></span
-                    >
+                    <span><strong>Source code</strong></span>
                   </a>
                   <a
                     class="about-row"
@@ -1251,7 +1488,7 @@ SOFTWARE.
                     <span><strong>License</strong><small>MIT License</small></span>
                   </a>
                   <div class="about-row about-row-static">
-                    <span><strong>Version</strong><small>Installed application version</small></span
+                    <span><strong>Version</strong></span
                     ><span id="app-version" class="app-version" aria-label="Application version"
                       >vdev</span
                     >
@@ -1440,7 +1677,7 @@ SOFTWARE.
                     </button>
                   </div>
                 </div>
-                <button id="vault-recovery-show" type="button" class="btn-text">
+                <button id="vault-recovery-show" type="button" class="btn-link">
                   Show key again
                 </button>
               </div>
@@ -1450,7 +1687,6 @@ SOFTWARE.
               and the old notes cannot be recovered
             </label>
             <p id="vault-progress" class="vault-progress" role="status" aria-live="polite"></p>
-            <p id="vault-error" class="error" role="alert"></p>
             <div class="modal-actions vault-form-actions">
               <button id="vault-setup-cancel" class="btn-secondary" type="button">Cancel</button>
               <button id="vault-setup-continue" type="button" class="btn-primary">Continue</button>
@@ -1493,7 +1729,7 @@ SOFTWARE.
             <div id="vault-master-fields" class="vault-master-fields" hidden>
               <div id="vault-master-method-summary" class="vault-master-method-summary">
                 <span id="vault-master-method-label"></span>
-                <button id="vault-master-change-method" class="btn-text" type="button">
+                <button id="vault-master-change-method" class="btn-link" type="button">
                   Change method
                 </button>
               </div>
@@ -1643,7 +1879,6 @@ SOFTWARE.
                 </p>
               </div>
             </div>
-            <p id="vault-master-error" class="error" role="alert"></p>
             <div class="modal-actions vault-form-actions">
               <button id="vault-master-cancel" class="btn-secondary" type="button">Cancel</button>
               <button id="vault-master-verify" class="btn-primary" type="button" hidden>
@@ -1690,7 +1925,7 @@ SOFTWARE.
             <div id="vault-recovery-fields" class="vault-master-fields" hidden>
               <div id="vault-recovery-method-summary" class="vault-master-method-summary">
                 <span id="vault-recovery-method-label"></span>
-                <button id="vault-recovery-change-method" class="btn-text" type="button">
+                <button id="vault-recovery-change-method" class="btn-link" type="button">
                   Change method
                 </button>
               </div>
@@ -1830,13 +2065,12 @@ SOFTWARE.
                       </button>
                     </div>
                   </div>
-                  <button id="vault-new-recovery-show" type="button" class="btn-text">
+                  <button id="vault-new-recovery-show" type="button" class="btn-link">
                     Show key again
                   </button>
                 </div>
               </div>
             </div>
-            <p id="vault-recovery-error" class="error" role="alert"></p>
             <div id="vault-recovery-form-actions" class="modal-actions vault-form-actions">
               <button id="vault-recovery-cancel" class="btn-secondary" type="button">Cancel</button>
               <button id="vault-recovery-verify" class="btn-primary" type="button" hidden>
@@ -1847,6 +2081,46 @@ SOFTWARE.
               </button>
             </div>
           </form>
+        </div>
+      </div>
+
+      <div id="tags-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body modal-body--standard tags-modal-body"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tags-title"
+          aria-describedby="tags-summary"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h2 id="tags-title">Tags</h2>
+            <button id="tags-close" class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <p id="tags-summary" class="modal-copy"></p>
+          <form id="tags-new-form" class="tags-new" autocomplete="off">
+            <div class="label-input">
+              <input
+                class="label-input__control"
+                id="tags-new-name"
+                type="text"
+                placeholder=" "
+                spellcheck="false"
+              />
+              <label class="label-input__label" for="tags-new-name">New tag</label>
+            </div>
+            <button class="btn-secondary" type="submit">
+              <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>Add tag
+            </button>
+          </form>
+          <ul id="tags-list" class="tags-list" aria-label="Tags"></ul>
+          <p id="tags-status" class="tags-status" role="status"></p>
+          <div class="modal-actions">
+            <button id="tags-done" class="btn-primary" type="button">Done</button>
+          </div>
         </div>
       </div>
 
@@ -1878,6 +2152,40 @@ SOFTWARE.
             </button>
           </div>
         </div>
+      </div>
+
+      <div id="rename-note-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <form
+          id="rename-note-form"
+          class="modal-body"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rename-note-heading"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="rename-note-heading">Rename note</h3>
+            <button id="rename-note-close" class="modal-close" type="button" aria-label="Cancel">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <div class="meta-field label-input rename-note-field">
+            <input
+              class="label-input__control"
+              type="text"
+              id="rename-note-input"
+              placeholder=" "
+              autocomplete="off"
+              autofocus
+            />
+            <label class="label-input__label" for="rename-note-input">Title</label>
+          </div>
+          <div class="modal-actions">
+            <button id="rename-note-cancel" class="btn-secondary" type="button">Cancel</button>
+            <button id="rename-note-save" class="btn-primary" type="submit">Rename</button>
+          </div>
+        </form>
       </div>
 
       <div id="restore-defaults-modal" class="modal hidden" aria-hidden="true">
@@ -1968,7 +2276,6 @@ SOFTWARE.
               directory, then reload. Notes saved on that server won’t be deleted.
             </p>
           </div>
-          <p id="dataset-switch-error" class="error" role="alert"></p>
           <div class="modal-actions">
             <button id="dataset-switch-keep" class="btn-secondary" type="button" autofocus>
               Keep changes
@@ -1980,6 +2287,25 @@ SOFTWARE.
         </div>
       </div>
 
+      <div id="alert-modal" class="modal alert-modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="alert-title"
+          aria-describedby="alert-message"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="alert-title">Something went wrong</h3>
+          </div>
+          <p id="alert-message" class="modal-copy"></p>
+          <div class="modal-actions">
+            <button id="alert-ok" class="btn-primary" type="button" autofocus>OK</button>
+          </div>
+        </div>
+      </div>
       <div id="device-signout-modal" class="modal hidden" aria-hidden="true">
         <div class="modal-backdrop"></div>
         <div
@@ -1997,7 +2323,6 @@ SOFTWARE.
             </button>
           </div>
           <p id="device-signout-copy" class="modal-copy"></p>
-          <p id="device-signout-error" class="error" role="alert"></p>
           <div class="modal-actions">
             <button id="device-signout-cancel" class="btn-secondary" type="button" autofocus>
               Cancel
@@ -2156,22 +2481,33 @@ SOFTWARE.
         <header>
           <div class="header-inner">
             <div class="header-left">
-              <button
-                id="back-btn"
-                class="btn-text icon-btn"
-                type="button"
-                title="Back to notes"
-                aria-label="Back to notes"
-              >
-                <svg class="icon back-chevron" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m15 6-6 6 6 6" />
-                </svg>
-              </button>
-              <h1 class="app-brand">
-                <img src="/icon-192.png" width="28" height="28" alt="" /><span
-                  >__VYLK_APP_NAME__</span
+              <nav class="editor-crumbs" aria-label="Breadcrumb">
+                <button
+                  id="back-btn"
+                  class="btn-text editor-crumb-root"
+                  type="button"
+                  title="Back to notes"
+                  aria-label="Back to notes"
                 >
-              </h1>
+                  <svg class="icon back-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m15 6-6 6 6 6" /></svg
+                  ><span class="editor-crumb-root-label">Notes</span>
+                </button>
+                <span class="editor-crumb-sep" aria-hidden="true">/</span>
+                <input type="hidden" id="note-title" />
+                <span id="editor-crumb-title" class="editor-crumb-title" aria-current="page"
+                  >Untitled</span
+                >
+                <button
+                  id="rename-btn"
+                  class="btn-text icon-btn editor-rename"
+                  type="button"
+                  title="Rename"
+                  aria-label="Rename note"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-edit"></use></svg>
+                </button>
+              </nav>
             </div>
             <div class="header-right">
               <span
@@ -2180,7 +2516,8 @@ SOFTWARE.
                 data-state="online"
                 role="status"
                 aria-live="polite"
-                ><span class="sync-indicator-dot" aria-hidden="true"></span
+                ><svg class="icon sync-indicator-icon" aria-hidden="true">
+                  <use href="#icon-cloud-check"></use></svg
                 ><span class="sync-indicator-label">Saved</span></span
               >
               <span id="header-save-slot" class="save-slot"></span>
@@ -2200,7 +2537,7 @@ SOFTWARE.
           <span class="offline-notice-message"
             >You're offline. Your changes are saved on this device.</span
           >
-          <button type="button" class="offline-retry">Retry</button>
+          <button type="button" class="btn-secondary offline-retry">Retry</button>
         </div>
         <div class="editor-body">
           <div class="meta-pane">
@@ -2216,33 +2553,33 @@ SOFTWARE.
             </button>
             <div id="note-details" class="meta-body">
               <div class="meta-fields">
-                <div class="meta-field">
-                  <div class="label-input">
-                    <input
-                      class="label-input__control"
-                      type="text"
-                      id="note-title"
-                      placeholder=" "
-                      autocomplete="off"
-                    />
-                    <label class="label-input__label" for="note-title">Title</label>
-                  </div>
-                </div>
-                <div class="meta-field">
-                  <div class="label-input">
-                    <input
-                      class="label-input__control"
-                      type="text"
-                      id="note-tags"
-                      placeholder=" "
-                      autocomplete="off"
-                    />
-                    <label class="label-input__label" for="note-tags">Tags</label>
-                  </div>
+                <div class="meta-field note-tags-field">
+                  <input type="hidden" id="note-tags" />
+                  <label class="sr-only" for="note-tags-entry">Add a tag</label>
+                  <input
+                    type="text"
+                    id="note-tags-entry"
+                    class="tag-input-entry"
+                    placeholder="Add tags"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-describedby="note-tags-hint"
+                  />
+                  <span id="note-tags-hint" class="sr-only"
+                    >Enter or comma adds a tag. Backspace selects the last tag.</span
+                  >
                 </div>
               </div>
               <div class="meta-actions">
-                <button id="delete-btn" class="btn-text danger" type="button">Delete note</button>
+                <button
+                  id="delete-btn"
+                  class="btn-secondary meta-delete"
+                  type="button"
+                  aria-label="Delete note"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-trash"></use></svg>
+                  <span>Delete</span>
+                </button>
               </div>
             </div>
           </div>
@@ -2372,7 +2709,7 @@ SOFTWARE.
                   aria-label="Enter Zen mode"
                   aria-pressed="false"
                 >
-                  <svg class="icon" aria-hidden="true"><use href="#icon-maximize"></use></svg>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-zen"></use></svg>
                 </button>
               </span>
               <span id="panel-save-slot" class="save-slot"
@@ -2508,6 +2845,10 @@ SOFTWARE.
     <script src="/js/editor/source-adapter.js"></script>
     <script src="/js/editor/zen-overlays.js"></script>
     <script src="/js/editor/caret-controller.js"></script>
+    <script src="/js/ui/tags.js"></script>
+    <script src="/js/ui/tag-colors.js"></script>
+    <script src="/js/ui/tag-input.js"></script>
+    <script src="/js/ui/tag-manager.js"></script>
     <script src="/js/ui/dashboard.js"></script>
     <script src="/js/ui/dashboard-controller.js"></script>
     <script src="/js/ui/recovery-entry.js"></script>
@@ -2520,6 +2861,7 @@ SOFTWARE.
     <script src="/js/ui/preferences-store.js"></script>
     <script src="/js/ui/appearance.js"></script>
     <script src="/js/ui/modal.js"></script>
+    <script src="/js/ui/errors.js"></script>
     <script src="/js/ui/dataset-switch.js"></script>
     <script src="/js/ui/conflict-resolver.js"></script>
     <script src="/js/ui/feedback.js"></script>

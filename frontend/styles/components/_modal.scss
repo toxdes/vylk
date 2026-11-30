@@ -16,11 +16,10 @@
 
 .modal-body {
   position: relative;
-  width: min(100%, 28rem);
-  max-height: calc(100dvh - 2rem);
+  width: min(100%, var(--overlay-width-md));
+  max-height: calc(100dvh - 2 * var(--overlay-margin));
   padding: var(--panel-padding);
   overflow-y: auto;
-  scrollbar-gutter: stable both-edges;
   background: var(--card-bg);
   border: 0;
   border-radius: var(--radius-overlay);
@@ -28,16 +27,16 @@
 }
 
 .modal-body--standard {
-  width: min(100%, 34rem);
+  width: min(100%, var(--overlay-width-lg));
 }
 
 .modal-body--form {
-  width: min(100%, 36rem);
+  width: min(100%, var(--overlay-width-lg));
   max-height: min(90dvh, 52rem);
 }
 
 .modal-body--wide {
-  width: min(100%, 68rem);
+  width: min(100%, var(--overlay-width-xl));
 }
 
 .modal-heading {
@@ -53,7 +52,7 @@
   margin: 0;
   font-size: var(--text-md);
   font-weight: var(--weight-medium);
-  letter-spacing: -0.015em;
+  letter-spacing: var(--tracking-tight);
   line-height: var(--control-height);
 }
 
@@ -79,7 +78,6 @@
 .modal-actions button {
   flex-shrink: 0;
   max-width: 100%;
-  min-height: var(--control-height);
 }
 
 @keyframes modal-backdrop-in {
@@ -126,6 +124,11 @@
   }
 
   .modal-body--form {
-    max-height: calc(100dvh - 1rem);
+    max-height: calc(100dvh - 2 * var(--space-2));
   }
+}
+
+/* Alerts open over the dialog that raised them. */
+.alert-modal {
+  z-index: 150;
 }

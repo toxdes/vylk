@@ -1,0 +1,246 @@
+/* Tag colours: one base hue per palette entry; tints and ink mix against each theme's
+   surface and text, so every theme keeps readable chips. Names always accompany colour. */
+[data-color] {
+  --tag-color: var(--muted);
+}
+
+[data-color='red'] {
+  --tag-color: var(--tag-red);
+}
+
+[data-color='orange'] {
+  --tag-color: var(--tag-orange);
+}
+
+[data-color='amber'] {
+  --tag-color: var(--tag-amber);
+}
+
+[data-color='green'] {
+  --tag-color: var(--tag-green);
+}
+
+[data-color='teal'] {
+  --tag-color: var(--tag-teal);
+}
+
+[data-color='blue'] {
+  --tag-color: var(--tag-blue);
+}
+
+[data-color='purple'] {
+  --tag-color: var(--tag-purple);
+}
+
+[data-color='pink'] {
+  --tag-color: var(--tag-pink);
+}
+
+[data-color='gray'] {
+  --tag-color: var(--tag-gray);
+}
+
+.tag-dot {
+  display: block;
+  flex: none;
+  width: calc(0.4375 * var(--font-size));
+  height: calc(0.4375 * var(--font-size));
+  border-radius: 50%;
+  background: var(--tag-color);
+}
+
+/* A note's tags: tinted, label-sized. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--badge-height);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--tag-color) 13%, var(--card-bg));
+  color: color-mix(in srgb, var(--tag-color) 62%, var(--fg));
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
+.tag .tag-dot {
+  width: var(--dot-size);
+  height: var(--dot-size);
+}
+
+/* Colour picker: one swatch per palette hue, the current one ringed in ink. */
+.tag-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.tag-swatch {
+  display: grid;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  place-items: center;
+  border-radius: var(--radius-control);
+  background: transparent;
+}
+
+.tag-swatch:hover {
+  background: var(--surface-hover);
+}
+
+.tag-swatch .tag-dot,
+.tag-row-color .tag-dot {
+  width: var(--space-3);
+  height: var(--space-3);
+  box-shadow:
+    0 0 0 0.125rem var(--card-bg),
+    0 0 0 0.1875rem color-mix(in srgb, var(--tag-color) 45%, var(--border-strong));
+}
+
+.tag-swatch[aria-pressed='true'] .tag-dot {
+  box-shadow:
+    0 0 0 0.125rem var(--card-bg),
+    0 0 0 0.25rem var(--fg);
+}
+
+/* Tags dialog */
+.tags-modal-body .modal-copy {
+  margin-bottom: var(--space-3);
+}
+
+.tags-new {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.tag-row-name {
+  min-width: 0;
+  border: 0.0625rem solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--fg);
+  font-size: var(--text-sm);
+}
+
+.tags-new .label-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.tag-row-name:focus {
+  border-color: var(--accent);
+  outline: 0;
+  box-shadow: var(--field-focus-shadow);
+}
+
+.tags-new .btn-secondary {
+  --icon-size: var(--icon-size-sm);
+
+  flex: none;
+}
+
+.tags-list {
+  max-height: min(50dvh, calc(24 * var(--font-size)));
+  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-0-5) var(--space-2);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.tags-list[aria-busy='true'] {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* Name reads as text until hovered or focused, then shows its field edge. */
+.tag-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-0-5);
+}
+
+.tag-row + .tag-row {
+  border-top: 0.0625rem solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.tag-row-color {
+  display: grid;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  place-items: center;
+  border-radius: var(--radius-control);
+  background: transparent;
+}
+
+.tag-row-color:hover,
+.tag-row-color[aria-expanded='true'] {
+  background: var(--surface-hover);
+}
+
+.tag-row-name {
+  width: 100%;
+  min-height: var(--control-compact-height);
+  padding: 0 var(--space-2);
+  background: transparent;
+  font-weight: var(--weight-medium);
+}
+
+.tag-row-name:hover:not(:focus) {
+  border-color: var(--border);
+}
+
+.tag-row-count {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tag-row-delete {
+  --icon-size: var(--icon-size-sm);
+
+  margin-inline: var(--space-1);
+  color: var(--muted);
+}
+
+.tag-row-delete:hover {
+  color: var(--danger);
+}
+
+.tags-list .tag-palette {
+  padding: var(--space-1) 0 var(--space-2) calc(var(--control-compact-height) + var(--space-2));
+}
+
+.tag-row-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-block: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--danger) 8%, var(--card-bg));
+  color: var(--fg);
+  font-size: var(--text-sm);
+}
+
+.tag-row-confirm-actions {
+  display: flex;
+  gap: var(--space-1-5);
+}
+
+.tag-row-confirm button {
+  min-height: var(--control-compact-height);
+}
+
+.tags-status {
+  min-height: calc(var(--text-xs) * 1.5);
+  margin: var(--space-2) 0 var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}

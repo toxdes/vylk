@@ -6208,6 +6208,546 @@
           }
         }
       }
+    },
+    "/api/tag-settings": {
+      "get": {
+        "operationId": "listTagSettings",
+        "tags": ["Notes"],
+        "summary": "List tag settings",
+        "description": "Lists every tag's display settings, including tags no note uses yet. In an encrypted vault each row carries only a sealed envelope; decrypt it on the client.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tag settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["tags"],
+                  "properties": {
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TagSetting"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "tags": [
+                    {
+                      "id": "Jq3vX9m2LkP0aZr7tYb1Qe",
+                      "revision": 2,
+                      "name": "roadmap",
+                      "color": "teal",
+                      "updated_at": "2026-11-30T18:04:12.417Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "vault_maintenance_in_progress": {
+                    "summary": "The server is removing plaintext data after encryption setup.",
+                    "value": {
+                      "error": "vault maintenance is in progress",
+                      "code": "vault_maintenance_in_progress"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "Upgrade Required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "encrypted_client_required": {
+                    "summary": "The vault is encrypted and the request has no `X-Vylk-Vault-Protocol: 1` header.",
+                    "value": {
+                      "error": "update Vylk to sync this encrypted vault",
+                      "code": "encrypted_client_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "list_tag_settings_failed": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not load tag settings",
+                      "code": "list_tag_settings_failed"
+                    }
+                  },
+                  "vault_status_failed": {
+                    "summary": "The server could not read the vault status.",
+                    "value": {
+                      "error": "could not read vault status",
+                      "code": "vault_status_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tag-settings/{id}": {
+      "put": {
+        "operationId": "saveTagSetting",
+        "tags": ["Notes"],
+        "summary": "Save a tag setting",
+        "description": "Creates or replaces one tag's settings. Send `If-None-Match: *` to create a row, or the row's `revision` in `If-Match` to replace it. A plaintext vault validates the name and colour. An encrypted vault accepts only an envelope sealed with its current key epoch. A vault holds at most 1000 rows. The body limit is 8 KiB.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Tag setting ID, `^[A-Za-z0-9_-]{1,64}$`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Jq3vX9m2LkP0aZr7tYb1Qe"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The row's current `revision`. Without it (or with `*`), the server skips the revision check.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "2"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "`*` creates the row only if it does not exist yet.",
+            "schema": {
+              "type": "string",
+              "const": "*"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagSettingRequest"
+              },
+              "example": {
+                "name": "roadmap",
+                "color": "teal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagSetting"
+                },
+                "example": {
+                  "id": "Jq3vX9m2LkP0aZr7tYb1Qe",
+                  "revision": 2,
+                  "name": "roadmap",
+                  "color": "teal",
+                  "updated_at": "2026-11-30T18:04:12.417Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_request": {
+                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "value": {
+                      "error": "invalid request",
+                      "code": "invalid_request"
+                    }
+                  },
+                  "invalid_tag_setting_id": {
+                    "summary": "`id` does not match `^[A-Za-z0-9_-]{1,64}$`.",
+                    "value": {
+                      "error": "invalid tag setting id",
+                      "code": "invalid_tag_setting_id"
+                    }
+                  },
+                  "invalid_tag_setting_revision": {
+                    "summary": "`If-Match` is not a positive integer.",
+                    "value": {
+                      "error": "invalid tag setting revision",
+                      "code": "invalid_tag_setting_revision"
+                    }
+                  },
+                  "invalid_tag_setting": {
+                    "summary": "A plaintext vault got an envelope, an invalid name, or a colour outside the palette; or an encrypted vault got plaintext fields, a stale epoch, or a malformed envelope.",
+                    "value": {
+                      "error": "invalid tag setting",
+                      "code": "invalid_tag_setting"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "tag_setting_revision_conflict": {
+                    "summary": "`If-Match` is not the row's current revision, or `If-None-Match: *` names a row that exists. Read the rows again and retry.",
+                    "value": {
+                      "error": "tag setting changed on another device",
+                      "code": "tag_setting_revision_conflict"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "too_many_tag_settings": {
+                    "summary": "Creating the row would exceed 1000 rows.",
+                    "value": {
+                      "error": "too many tags",
+                      "code": "too_many_tag_settings"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "vault_migration_in_progress": {
+                    "summary": "Encryption setup is converting notes. Writes are paused until it finishes.",
+                    "value": {
+                      "error": "note writes are paused for encryption",
+                      "code": "vault_migration_in_progress"
+                    }
+                  },
+                  "vault_maintenance_in_progress": {
+                    "summary": "The server is removing plaintext data after encryption setup.",
+                    "value": {
+                      "error": "vault maintenance is in progress",
+                      "code": "vault_maintenance_in_progress"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "Upgrade Required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "encrypted_client_required": {
+                    "summary": "The vault is encrypted and the request has no `X-Vylk-Vault-Protocol: 1` header.",
+                    "value": {
+                      "error": "update Vylk to sync this encrypted vault",
+                      "code": "encrypted_client_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "save_tag_setting_failed": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not save tag setting",
+                      "code": "save_tag_setting_failed"
+                    }
+                  },
+                  "vault_status_failed": {
+                    "summary": "The server could not read the vault status.",
+                    "value": {
+                      "error": "could not read vault status",
+                      "code": "vault_status_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteTagSetting",
+        "tags": ["Notes"],
+        "summary": "Delete a tag setting",
+        "description": "Deletes one tag's settings. A row that does not exist is already deleted, so the request succeeds.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Tag setting ID, `^[A-Za-z0-9_-]{1,64}$`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Jq3vX9m2LkP0aZr7tYb1Qe"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The row's current `revision`. Without it (or with `*`), the server skips the revision check.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "2"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The row is deleted. The response has no body."
+          },
+          "400": {
+            "description": "Bad Request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_tag_setting_id": {
+                    "summary": "`id` does not match `^[A-Za-z0-9_-]{1,64}$`.",
+                    "value": {
+                      "error": "invalid tag setting id",
+                      "code": "invalid_tag_setting_id"
+                    }
+                  },
+                  "invalid_tag_setting_revision": {
+                    "summary": "`If-Match` is not a positive integer.",
+                    "value": {
+                      "error": "invalid tag setting revision",
+                      "code": "invalid_tag_setting_revision"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "tag_setting_revision_conflict": {
+                    "summary": "`If-Match` is not the row's current revision, or `If-None-Match: *` names a row that exists. Read the rows again and retry.",
+                    "value": {
+                      "error": "tag setting changed on another device",
+                      "code": "tag_setting_revision_conflict"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "vault_migration_in_progress": {
+                    "summary": "Encryption setup is converting notes. Writes are paused until it finishes.",
+                    "value": {
+                      "error": "note writes are paused for encryption",
+                      "code": "vault_migration_in_progress"
+                    }
+                  },
+                  "vault_maintenance_in_progress": {
+                    "summary": "The server is removing plaintext data after encryption setup.",
+                    "value": {
+                      "error": "vault maintenance is in progress",
+                      "code": "vault_maintenance_in_progress"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "Upgrade Required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "encrypted_client_required": {
+                    "summary": "The vault is encrypted and the request has no `X-Vylk-Vault-Protocol: 1` header.",
+                    "value": {
+                      "error": "update Vylk to sync this encrypted vault",
+                      "code": "encrypted_client_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "delete_tag_setting_failed": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not delete tag setting",
+                      "code": "delete_tag_setting_failed"
+                    }
+                  },
+                  "vault_status_failed": {
+                    "summary": "The server could not read the vault status.",
+                    "value": {
+                      "error": "could not read vault status",
+                      "code": "vault_status_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7715,6 +8255,68 @@
           "job": {
             "$ref": "#/components/schemas/AIJob",
             "description": "Latest job. Absent before the first job."
+          }
+        }
+      },
+      "TagSetting": {
+        "title": "TagSetting",
+        "type": "object",
+        "required": ["id", "revision", "updated_at"],
+        "description": "One tag's display settings. A plaintext vault returns `name` and `color`; an encrypted vault returns only `epoch` and `envelope`, which seals `{name, color}` on the client.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Random ID chosen by the client. It carries no information about the tag."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Increases on every change. Send it in `If-Match` to update or delete the row."
+          },
+          "name": {
+            "type": "string",
+            "description": "Tag name, at most 256 bytes, without commas or surrounding whitespace. Plaintext vault only."
+          },
+          "color": {
+            "type": "string",
+            "enum": ["red", "orange", "amber", "green", "teal", "blue", "purple", "pink", "gray"],
+            "description": "Palette colour. Plaintext vault only."
+          },
+          "epoch": {
+            "type": "integer",
+            "description": "Vault key epoch that sealed `envelope`. Encrypted vault only."
+          },
+          "envelope": {
+            "$ref": "#/components/schemas/Envelope"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Time of the last change."
+          }
+        }
+      },
+      "TagSettingRequest": {
+        "title": "TagSettingRequest",
+        "type": "object",
+        "description": "A plaintext vault takes `name` and `color`. An encrypted vault takes `epoch` and `envelope` only and rejects plaintext fields.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Tag name. Plaintext vault only."
+          },
+          "color": {
+            "type": "string",
+            "enum": ["red", "orange", "amber", "green", "teal", "blue", "purple", "pink", "gray"],
+            "description": "Palette colour. Plaintext vault only."
+          },
+          "epoch": {
+            "type": "integer",
+            "description": "The vault's current key epoch. Encrypted vault only."
+          },
+          "envelope": {
+            "$ref": "#/components/schemas/Envelope"
           }
         }
       }

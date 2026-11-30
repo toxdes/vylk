@@ -66,6 +66,15 @@ one of those fields to a value different from both the base and desired value.
 Preferences are not encrypted and are not in the note change feed; refresh them
 on preference hints and reconnect.
 
+Tag settings (`/api/tag-settings`) hold each tag's colour and tags no note uses
+yet, one row per tag under a random client-chosen ID. Create a row with
+`If-None-Match: *` and change or delete it with its `revision` in `If-Match`; on
+409, read the rows again and retry. In an encrypted vault each row is sealed
+(see below) and the server rejects plaintext fields. When a vault becomes
+encrypted the server drops its plaintext rows, so the converting client uploads
+them again, sealed. Refresh the rows on `tag_settings` change hints and
+reconnect; rows are not in the note change feed.
+
 ## Durable synchronization
 
 Persist server `instance_id`, vault identity/epoch, pull cursor, queue identifier,
@@ -151,6 +160,9 @@ comma-separated string `tags`; body plaintext is UTF-8 Markdown. AAD is compact
 JSON `["vylk",1,"<vault-id>","<note-id>","summary",<epoch>]` or the same
 array with `"body"`. There must be no whitespace in the encoded AAD,
 and epoch is a JSON integer, not a string.
+Tag settings reuse the summary key. Their plaintext is UTF-8 JSON with string
+`name` and string `color`, and their AAD is
+`["vylk",1,"<vault-id>","tag-setting","<row-id>",<epoch>]`.
 The browser additionally uses `vylk/v1/local` for its encrypted offline cache;
 native clients can use a separately designed protected local storage format.
 

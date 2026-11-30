@@ -678,7 +678,7 @@ describe('markdown preview policy', () => {
     expect(styleSource).toContain('caret-color:var(--accent)');
     expect(styleSource).toContain('.editor-caret-measure');
     expect(styleSource).toContain('.editor-source-wrap.is-caret-visible .editor-current-line');
-    expect(styleSource).toContain('background:color-mix(in srgb,var(--accent) 6%,transparent)');
+    expect(styleSource).toContain('background:color-mix(in srgb,var(--fg) 4%,transparent)');
     expect(styleSource).toContain(
       '#note-content{padding-bottom:var(--space-4);scroll-padding-bottom:var(--space-4);caret-color:var(--accent)}',
     );

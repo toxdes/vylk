@@ -5,7 +5,6 @@
 }
 
 :root {
-  --ui-unit: calc(var(--font-size, 1rem) * 0.8);
   --space-0-5: calc(0.125 * var(--font-size));
   --space-1-5: calc(0.375 * var(--font-size));
   --space-2-5: calc(0.625 * var(--font-size));
@@ -21,7 +20,7 @@
   --space-4: var(--font-size);
   --space-6: calc(1.5 * var(--font-size));
 
-  /* Type scale: 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg page headings; xl display. */
+  /* Type scale: 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg section headings; xl page and note titles. */
   --text-2xs: calc(0.75 * var(--font-size));
   --text-xs: calc(0.8125 * var(--font-size));
   --text-sm: calc(0.9375 * var(--font-size));
@@ -39,6 +38,7 @@
 
   /* The wordmark only. */
   --weight-bold: 700;
+  --icon-size-xs: calc(0.875 * var(--font-size));
   --icon-size-sm: var(--font-size);
   --icon-size-md: calc(1.125 * var(--font-size));
   --icon-size-lg: calc(1.25 * var(--font-size));
@@ -61,6 +61,26 @@
 
   /* Radius roles: sm (chips, badges, cells), control, card, overlay, pill. */
   --radius-sm: calc(0.25 * var(--font-size));
+  --tracking-tight: -0.015em;
+  --tracking-display: -0.025em;
+  --tracking-caps: 0.05em;
+  --underline-offset: 0.15em;
+  --dot-size: calc(0.375 * var(--font-size));
+
+  /* Settings switch: a pill as wide as a control is tall, with a 2px thumb inset. */
+  --switch-width: calc(2.25 * var(--font-size));
+  --switch-height: calc(1.25 * var(--font-size));
+  --switch-inset: var(--space-0-5);
+
+  /* A tappable list row on phones. */
+  --row-touch-height: max(3.25rem, calc(3.25 * var(--font-size)));
+
+  /* Overlay widths: popover, dialog and toast, standard dialog, wide dialog. */
+  --overlay-width-sm: 20rem;
+  --overlay-width-md: 28rem;
+  --overlay-width-lg: 34rem;
+  --overlay-width-xl: 68rem;
+  --overlay-margin: var(--space-4);
   --control-duration: 200ms;
   --control-ease: ease;
   --motion-duration: 180ms;
@@ -73,18 +93,35 @@
   --overlay-shadow: 0 0.75rem 2rem rgb(15 23 42 / 0.2);
   --overlay-backdrop: rgb(15 23 42 / 0.38);
   --float-shadow: 0 0.625rem 1.5rem rgb(15 23 42 / 0.16);
-  --bg: #fafafa;
-  --fg: #0a4067;
-  --muted: #5f6f82;
-  --border: #e2e8f0;
+  --shadow-xs: 0 0.0625rem 0.125rem rgb(16 24 40 / 0.04);
+  --shadow-raised: 0 0.0625rem 0.125rem rgb(16 24 40 / 0.08);
+  --shadow-bar: var(--shadow-xs), 0 0.25rem 1rem -0.375rem rgb(16 24 40 / 0.08);
+  --shadow-menu: 0 0.75rem 2rem -0.5rem rgb(16 24 40 / 0.18), 0 0 0 0.0625rem rgb(16 24 40 / 0.06);
+
+  /* Tag palette hues; chips mix them with each theme's surface and ink. */
+  --tag-red: #e5484d;
+  --tag-orange: #f76b15;
+  --tag-amber: #e2a336;
+  --tag-green: #30a46c;
+  --tag-teal: #12a594;
+  --tag-blue: #0090ff;
+  --tag-purple: #8e4ec6;
+  --tag-pink: #d6409f;
+  --tag-gray: #8b8d98;
+  --bg: #f8f8f9;
+  --fg: #1d2027;
+  --muted: #676d78;
+  --border: #e4e5e9;
   --accent: #ae2448;
   --accent-hover: color-mix(in srgb, var(--accent) 82%, #000);
   --danger: #dc2626;
   --danger-hover: color-mix(in srgb, var(--danger) 82%, #000);
   --card-bg: #fff;
   --surface: var(--bg);
+
+  /* System stacks: no font download; any other font comes from the font preferences. */
   --font: ui-sans-serif, system-ui, -apple-system, blinkmacsystemfont, 'Segoe UI', sans-serif;
-  --mono: ui-monospace, sfmono-regular, menlo, monaco, consolas, 'Liberation Mono', monospace;
+  --mono: ui-monospace, sfmono-regular, menlo, 'Cascadia Mono', consolas, monospace;
   --shadow: 0 0.0625rem 0.1875rem rgb(0, 0, 0, 0.06);
   --border-strong: color-mix(in srgb, var(--border) 72%, var(--fg));
   --surface-hover: color-mix(in srgb, var(--fg) 5%, var(--surface));
@@ -92,15 +129,19 @@
   --focus-ring: color-mix(in srgb, var(--accent) 24%, transparent);
   --focus-outline: 0.125rem solid var(--accent);
 
+  /* Rings sit outside a control, or inside one that is clipped or flush with a container. */
+  --focus-offset: 0.125rem;
+  --focus-offset-inset: -0.125rem;
+
   /* Text on filled colours; appearance.js picks white or dark ink per theme for contrast. */
   --on-accent: #fff;
   --on-danger: #fff;
-  --on-offline: #fff;
   --on-syncing: #fff;
   --accent-active: color-mix(in srgb, var(--accent) 72%, #000);
   --switch-thumb-color: #fff;
   --field-bg: var(--card-bg);
-  --field-border: var(--border-strong);
+  --field-border: var(--border);
+  --field-border-hover: var(--border-strong);
   --field-focus-shadow: 0 0 0 0.125rem var(--focus-ring);
 
   /* Themes supply --online, --syncing, and --offline; semantic aliases follow them. */
@@ -113,15 +154,15 @@
 }
 
 :root.dark {
-  --bg: #0e1124;
-  --fg: #cfd1fc;
-  --muted: #8184ad;
-  --border: #1e293b;
+  --bg: #121317;
+  --fg: #e3e4e8;
+  --muted: #9a9ca6;
+  --border: #2a2c33;
   --accent: #f13c66;
   --accent-hover: color-mix(in srgb, var(--accent) 82%, #000);
   --danger: #ef4444;
   --danger-hover: color-mix(in srgb, var(--danger) 82%, #000);
-  --card-bg: #1a1d31;
+  --card-bg: #1a1b20;
   --surface: var(--bg);
   --shadow: 0 0.0625rem 0.1875rem rgb(0, 0, 0, 0.2);
   color-scheme: dark;
@@ -138,6 +179,8 @@
     --radius-control: round(nearest, 0.375 * var(--font-size), 0.0625rem);
     --radius-sm: round(nearest, 0.25 * var(--font-size), 0.0625rem);
     --radius-overlay: round(nearest, 0.75 * var(--font-size), 0.0625rem);
+    --switch-width: round(nearest, 2.25 * var(--font-size), 0.0625rem);
+    --switch-height: round(nearest, 1.25 * var(--font-size), 0.0625rem);
   }
 }
 
@@ -177,6 +220,6 @@
 
 @media (max-width: 40em) {
   :root {
-    --page-gutter: var(--space-3);
+    --page-gutter: var(--space-4);
   }
 }

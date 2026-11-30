@@ -10,6 +10,7 @@
     loadPreferences,
     onHeartbeat,
     onAIChanged = () => {},
+    onTagSettingsChanged = () => {},
     scheduleSync,
     syncNow,
     window,
@@ -47,6 +48,10 @@
       const type = change?.type || 'notes';
       if (type === 'ai') {
         onAIChanged();
+        return true;
+      }
+      if (type === 'tag_settings') {
+        onTagSettingsChanged();
         return true;
       }
       if (type === 'preferences') {

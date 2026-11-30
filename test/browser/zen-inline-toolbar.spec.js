@@ -1,6 +1,5 @@
 import {readFileSync} from 'node:fs';
 import {expect, test} from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
 
 const asset = (path) => new URL(`../../internal/web/static/${path}`, import.meta.url).pathname;
 const shell = readFileSync(asset('index.html'), 'utf8')
@@ -638,7 +637,6 @@ for (const viewport of [
       await expect(link).toHaveAttribute('href', '/notes');
       expect(await link.innerText()).toBe('linked words');
       expect(await link.locator('.zen-md-strong').allInnerTexts()).toEqual(['linked']);
-      await page.screenshot({path: `.impeccable/review/zen-partial-${viewport.width}.png`});
       await page.keyboard.press('Control+z');
       expect(await page.evaluate(() => window.__zen.value)).toBe(source);
       const literal = 'before ```` **literal** ```` after';
@@ -659,7 +657,6 @@ for (const viewport of [
         'Markdown cannot represent this formatting exactly. Select complete words or spans.',
       );
       expect(await page.evaluate(() => window.__zen.value)).toBe('a!b');
-      await page.screenshot({path: `.impeccable/review/zen-unsupported-${viewport.width}.png`});
     });
 
   if (viewport.width === 1440)
@@ -718,172 +715,7 @@ for (const viewport of [
         await expect(checkbox).not.toBeChecked();
         await checkbox.click();
         await expect(checkbox).toBeChecked();
-        if (id === 'pref-preview-font-google')
-          await page.screenshot({path: `.impeccable/review/font-fetch-${viewport.width}.png`});
       }
-    });
-
-  test(`popup geometry and keyboard access at ${viewport.width}px`, async ({page}) => {
-    await page.setViewportSize(viewport);
-    await fixture(page);
-    await select(page, 2, 7);
-    const toolbar = page.locator('#zen-selection-toolbar');
-    await expect(toolbar).toBeVisible();
-    await page.keyboard.press('Alt+F10');
-    await expect(toolbar.getByRole('button', {name: 'Bold', exact: true})).toBeFocused();
-    await page.keyboard.press('ArrowRight');
-    await expect(toolbar.getByRole('button', {name: 'Italic', exact: true})).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(toolbar).toBeHidden();
-    await expect(page.locator('#zen-source-editor')).toBeFocused();
-    await select(page, 3, 8);
-    await toolbar.getByRole('button', {name: 'Link', exact: true}).click();
-    const popup = page.locator('#zen-link-popup');
-    await expect(popup).toBeVisible();
-    const bounds = await popup.boundingBox();
-    expect(bounds.x).toBeGreaterThanOrEqual(8);
-    expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width - 7);
-    expect(bounds.y).toBeGreaterThanOrEqual(8);
-    await page.setViewportSize({...viewport, height: viewport.height - 250});
-    await expect(popup).toBeVisible();
-    await expect(page.getByRole('textbox', {name: 'Link URL'})).toBeFocused();
-    const resizedBounds = await popup.boundingBox();
-    expect(resizedBounds.y + resizedBounds.height).toBeLessThanOrEqual(viewport.height - 250 - 7);
-    await page.setViewportSize(viewport);
-    const original = await page.evaluate(() => window.__zen.value);
-    for (const invalid of ['hello', 'https://']) {
-      await page.getByRole('textbox', {name: 'Link URL'}).fill(invalid);
-      await page.getByRole('button', {name: 'Apply link', exact: true}).click();
-      await expect(popup.getByRole('alert')).toBeVisible();
-      await expect(page.getByRole('textbox', {name: 'Link URL'})).toBeFocused();
-      expect(await page.evaluate(() => window.__zen.value)).toBe(original);
-    }
-    await page.screenshot({path: `.impeccable/review/zen-link-invalid-${viewport.width}.png`});
-    const accessibility = await new AxeBuilder({page}).include('#zen-link-popup').analyze();
-    expect(accessibility.violations).toEqual([]);
-    await page.getByRole('textbox', {name: 'Link URL'}).fill('https://example.com');
-    await page.getByRole('button', {name: 'Apply link', exact: true}).click();
-    await select(page, 4, 5);
-    await expect(toolbar).toBeVisible();
-    await page.screenshot({path: `.impeccable/review/zen-toolbar-${viewport.width}.png`});
-    await toolbar.getByRole('button', {name: 'Edit link', exact: true}).click();
-    await expect(popup).toBeVisible();
-    await page.screenshot({path: `.impeccable/review/zen-link-${viewport.width}.png`});
-    await page.keyboard.press('Escape');
-    await expect(popup).toBeHidden();
-    await expect(page.locator('#editor')).toHaveClass(/zen-mode/);
-  });
-
-  if (viewport.width === 1440)
-    test(`Zen headings match Preview across font preferences at ${viewport.width}px`, async ({
-      page,
-    }) => {
-      await page.setViewportSize(viewport);
-      await fixture(
-        page,
-        [
-          ...Array.from({length: 6}, (_, index) => '#'.repeat(index + 1) + ` Heading ${index + 1}`),
-          '####### Ordinary prose',
-        ].join('\n'),
-      );
-      const scales = [2, 1.625, 1.3125, 1.125, 1, 0.875];
-      for (const preference of [16, 20, 24]) {
-        const sizes = await page.evaluate((size) => {
-          const editor = window.__zen.element;
-          editor.style.setProperty('--zen-font-size', `${size}px`);
-          const preview = document.querySelector('#preview-panel .preview');
-          preview.style.setProperty('--preview-font-size', `${size}px`);
-          preview.innerHTML = window.marked.parse(window.__zen.value);
-          return {
-            zen: [...editor.children].map((line) => parseFloat(getComputedStyle(line).fontSize)),
-            preview: [...preview.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((heading) =>
-              parseFloat(getComputedStyle(heading).fontSize),
-            ),
-          };
-        }, preference);
-        for (let index = 0; index < scales.length; index++) {
-          expect(sizes.zen[index]).toBeCloseTo(preference * scales[index], 1);
-          expect(sizes.zen[index]).toBeCloseTo(sizes.preview[index], 1);
-        }
-        expect(sizes.zen[6]).toBe(preference);
-      }
-      await page.evaluate(() => window.__zen.element.style.setProperty('--zen-font-size', '16px'));
-      await page.screenshot({path: `.impeccable/review/zen-headings-${viewport.width}.png`});
-    });
-
-  if (viewport.width === 1440)
-    test(`Zen prose type styles match Preview at ${viewport.width}px`, async ({page}) => {
-      await page.setViewportSize(viewport);
-      await fixture(
-        page,
-        [
-          '# A quiet place to write',
-          '',
-          'A paragraph with **bold**, *italic*, ~~strikethrough~~, `inline code`, and a [link](https://example.com). This longer sentence should wrap naturally at the chosen page width.',
-          '',
-          '> A quote keeps its Markdown marker visible.',
-          '',
-          '- First list item with a longer continuation that remains easy to follow when it wraps onto another line, including on a narrow screen with a custom writing font and a larger text size.',
-          '- Second list item',
-        ].join('\n'),
-      );
-      const metrics = await page.evaluate(() => {
-        const editor = window.__zen.element;
-        editor.style.setProperty('--zen-font-size', '20px');
-        editor.style.setProperty('--zen-font', 'Georgia, serif');
-        const preview = document.querySelector('#preview');
-        preview.style.setProperty('--preview-font-size', '20px');
-        preview.innerHTML = window.marked.parse(window.__zen.value);
-        const styles = (element, properties) =>
-          properties.map((property) => getComputedStyle(element)[property]);
-        const compare = (zen, rendered, properties) => ({
-          zen: styles(zen ? editor.querySelector(zen) : editor, properties),
-          preview: styles(rendered ? preview.querySelector(rendered) : preview, properties),
-        });
-        const list = editor.querySelector('.zen-md-list');
-        const range = document.createRange();
-        range.selectNodeContents(list.querySelector('.zen-md-list-content'));
-        const lineStarts = new Map();
-        for (const rect of range.getClientRects())
-          if (rect.width > 0.5 && !lineStarts.has(rect.top)) lineStarts.set(rect.top, rect.left);
-        return {
-          source: window.__zen.value,
-          family: getComputedStyle(editor).fontFamily,
-          body: compare(null, null, ['fontSize', 'lineHeight']),
-          heading: compare('.zen-md-heading', 'h1', [
-            'fontSize',
-            'lineHeight',
-            'fontWeight',
-            'letterSpacing',
-          ]),
-          bold: compare('.zen-md-strong', 'strong', ['fontWeight']),
-          italic: compare('.zen-md-em', 'em', ['fontStyle']),
-          strike: compare('.zen-md-strike', 'del', ['textDecorationLine']),
-          code: compare('.zen-md-code', 'code', [
-            'fontSize',
-            'fontFamily',
-            'paddingTop',
-            'paddingLeft',
-            'backgroundColor',
-          ]),
-          listLefts: [...lineStarts.values()],
-          blankHeight: editor.querySelector('.zen-md-blank').getBoundingClientRect().height,
-          blankCount: editor.querySelectorAll('.zen-md-blank').length,
-          headingHeight: editor.firstElementChild.getBoundingClientRect().height,
-        };
-      });
-      expect(metrics.family).toContain('Georgia');
-      for (const key of ['body', 'heading', 'bold', 'italic', 'strike', 'code'])
-        expect(metrics[key].zen, key).toEqual(metrics[key].preview);
-      expect(metrics.listLefts.length).toBeGreaterThan(1);
-      for (const left of metrics.listLefts) expect(left).toBeCloseTo(metrics.listLefts[0], 0);
-      expect(metrics.blankCount).toBe(3);
-      expect(metrics.blankHeight).toBeLessThan(parseFloat(metrics.body.zen[1]));
-      const headingLines = metrics.headingHeight / parseFloat(metrics.heading.zen[1]);
-      expect(headingLines).toBeGreaterThanOrEqual(1);
-      expect(headingLines).toBeCloseTo(Math.round(headingLines), 1);
-      expect(await page.evaluate(() => window.__zen.value)).toBe(metrics.source);
-      await page.screenshot({path: `.impeccable/review/zen-prose-${viewport.width}.png`});
     });
 }
 

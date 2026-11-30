@@ -3,7 +3,7 @@ import {expect, test} from './server-fixture.js';
 
 // Encryption converts the whole server, so this file gets its own.
 test.use({serverScope: 'vault'});
-import {useEditorFixture} from './editor-fixture.js';
+import {useEditorFixture, renameNote} from './editor-fixture.js';
 
 async function expectCredentialModalToFit(page, modalID, fieldLabelID) {
   const modal = page.locator(`#${modalID} .modal-body`);
@@ -58,7 +58,7 @@ async function confirmRecoveryWords(page, inputSelector, key) {
 
 test('setup is disposable at every step and verification never starts encryption', async ({
   page,
-}, testInfo) => {
+}) => {
   await page.goto('/');
   await page.locator('#login-password').fill('browser-test-password');
   await page.locator('#login-form button[type="submit"]').click();
@@ -84,7 +84,9 @@ test('setup is disposable at every step and verification never starts encryption
     if (exit !== 'password') {
       await page.locator('#vault-old-password').fill('incorrect');
       await page.locator('#vault-setup-continue').click();
-      await expect(page.locator('#vault-error')).toContainText('Wrong password');
+      await expect(
+        page.locator('.label-input:has(#vault-old-password) + .field-error'),
+      ).toContainText('Wrong password');
       await expect(page.locator('#vault-setup-recovery')).toBeHidden();
       expect((await page.request.get('/api/check')).status()).toBe(200);
       await page.locator('#vault-old-password').fill('browser-test-password');
@@ -100,9 +102,6 @@ test('setup is disposable at every step and verification never starts encryption
             (size) => document.documentElement.style.setProperty('--font-size', `${size}rem`),
             size,
           );
-          await page.screenshot({
-            path: testInfo.outputPath(`recovery-display-${width}-${size}.png`),
-          });
         }
       }
       await page.evaluate(() => document.documentElement.style.removeProperty('--font-size'));
@@ -121,7 +120,8 @@ test('setup is disposable at every step and verification never starts encryption
       wrongWords[23] = wrongWords[23] === 'apple' ? 'banana' : 'apple';
       await confirmRecoveryWords(page, '#vault-recovery-confirm', wrongWords.join(' '));
       await page.locator('#vault-start').click();
-      await expect(page.locator('#vault-error')).toHaveText(
+      // All 24 words are in, so the input is hidden and the error follows the word list.
+      await expect(page.locator('#vault-recovery-entered + .field-error')).toHaveText(
         'The words you entered don’t match the recovery key.',
       );
       await page.locator('#vault-recovery-entered .login-recovery-chip-remove').last().click();
@@ -149,9 +149,6 @@ test('setup is disposable at every step and verification never starts encryption
             (size) => document.documentElement.style.setProperty('--font-size', `${size}rem`),
             size,
           );
-          await page.screenshot({
-            path: testInfo.outputPath(`recovery-confirm-${width}-${size}.png`),
-          });
         }
       }
       await page.evaluate(() => document.documentElement.style.removeProperty('--font-size'));
@@ -209,6 +206,17 @@ test('encrypts an existing note and syncs ciphertext between independent devices
   await expect(page.locator('#dashboard')).toBeVisible();
   await useEditorFixture(page);
   expect(bip39Requests).toEqual([]);
+  // A coloured tag made before encryption must be resealed by the converting client.
+  await page.locator('.tag-more').click();
+  await page.locator('.tag-menu-manage').click();
+  await page.locator('#tags-new-name').fill('secret-project');
+  await page.locator('#tags-new-form button[type="submit"]').click();
+  await page.locator('.tag-row[data-tag="secret-project"] .tag-row-color').click();
+  await page.locator('.tag-swatch[data-swatch="teal"]').click();
+  await expect
+    .poll(async () => (await (await page.request.get('/api/tag-settings')).json()).tags.length)
+    .toBe(1);
+  await page.locator('#tags-done').click();
 
   const insecureLegacyContext = await browser.newContext();
   await insecureLegacyContext.addInitScript(() => {
@@ -242,7 +250,7 @@ test('encrypts an existing note and syncs ciphertext between independent devices
   );
 
   await page.locator('#new-note-btn').click();
-  await page.locator('#note-title').fill('Private browser title');
+  await renameNote(page, 'Private browser title');
   await page.locator('#note-content').fill('Private browser body');
   await page.locator('#save-btn').click();
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
@@ -299,7 +307,6 @@ test('encrypts an existing note and syncs ciphertext between independent devices
   await page.locator('#vault-setup-cancel').click();
   await page.setViewportSize({width: 390, height: 844});
   await expect(page.locator('#prefs-panel-encryption')).toBeVisible();
-  await page.locator('#prefs-tab-encryption').click();
   await page.locator('#vault-open-setup').click();
   await expectCredentialModalToFit(page, 'vault-setup-modal', 'vault-old-password');
   await page.locator('#vault-old-password').fill('browser-test-password');
@@ -313,6 +320,7 @@ test('encrypts an existing note and syncs ciphertext between independent devices
     height: element.offsetHeight,
   }));
   expect(mobileLayout.width).toBeLessThanOrEqual(390);
+  await page.locator('#prefs-back').click();
   await page.locator('#prefs-tab-account').click();
   const mobileAccountLayout = await page
     .locator('#prefs-modal .prefs-page-body')
@@ -321,6 +329,7 @@ test('encrypts an existing note and syncs ciphertext between independent devices
       height: element.offsetHeight,
     }));
   expect(mobileLayout).toEqual(mobileAccountLayout);
+  await page.locator('#prefs-back').click();
   await page.locator('#prefs-tab-encryption').click();
   await page.setViewportSize({width: 1280, height: 720});
   await page.locator('#vault-open-setup').click();
@@ -444,6 +453,21 @@ test('encrypts an existing note and syncs ciphertext between independent devices
   });
   expect(wire.status()).toBe(200);
   expect(await wire.text()).not.toContain('Private browser');
+  // Tag settings are back on the server, sealed: no tag name or colour in plain sight.
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get('/api/tag-settings', {
+          headers: {'X-Vylk-Vault-Protocol': '1'},
+        });
+        const {tags} = await response.json();
+        return (
+          tags.length === 1 && Boolean(tags[0].envelope) && !JSON.stringify(tags).includes('secret')
+        );
+      },
+      {timeout: 15000},
+    )
+    .toBe(true);
 
   try {
     await phone.reload();
@@ -456,6 +480,14 @@ test('encrypts an existing note and syncs ciphertext between independent devices
     await expect(phone.locator(`.note-item[data-id="${noteID}"]`)).toContainText(
       'Private browser title',
     );
+    // Another device decrypts the sealed tag settings.
+    await phone.locator('.tag-more').click();
+    await phone.locator('.tag-menu-manage').click();
+    await expect(phone.locator('.tag-row[data-tag="secret-project"]')).toHaveAttribute(
+      'data-color',
+      'teal',
+    );
+    await phone.locator('#tags-done').click();
     await phone.locator(`.note-item[data-id="${noteID}"]`).click();
     await expect(phone.locator('#note-content')).toHaveValue('Private browser body');
     await phone.locator('#note-content').fill('Updated on the second device');
@@ -567,7 +599,9 @@ test('encrypts an existing note and syncs ciphertext between independent devices
   await page.locator('[data-vault-master-method="password"]').click();
   await page.locator('#vault-master-current-secret').fill('incorrect passphrase');
   await page.locator('#vault-master-verify').click();
-  await expect(page.locator('#vault-master-error')).toBeVisible();
+  await expect(
+    page.locator('.label-input:has(#vault-master-current-secret) + .field-error'),
+  ).toBeVisible();
   await expect(page.locator('#vault-master-new-fields')).toBeHidden();
   await page.locator('#vault-master-current-secret').fill(master);
   await page.locator('#vault-master-verify').click();
@@ -627,9 +661,9 @@ test('encrypts an existing note and syncs ciphertext between independent devices
   await expect(page.locator('#vault-recovery-current-recovery')).toBeVisible();
   await expect(page.locator('#vault-recovery-current-field')).toBeHidden();
   await page.locator('#vault-recovery-verify').click();
-  await expect(page.locator('#vault-recovery-error')).toHaveText(
-    'Enter all 24 recovery words to continue.',
-  );
+  await expect(
+    page.locator('.label-input:has(#vault-recovery-current-word) + .field-error'),
+  ).toHaveText('Enter all 24 recovery words to continue.');
   await page.locator('#vault-recovery-current-word').fill(recovery);
   await page.locator('#vault-recovery-current-add').click();
   await expect(page.locator('#vault-recovery-current-count')).toHaveText('24/24 words');
@@ -658,9 +692,9 @@ test('encrypts an existing note and syncs ciphertext between independent devices
   );
   await page.locator('#vault-recovery-current-secret').fill('incorrect passphrase');
   await page.locator('#vault-recovery-verify').click();
-  await expect(page.locator('#vault-recovery-error')).toHaveText(
-    'That password or recovery key is incorrect.',
-  );
+  await expect(
+    page.locator('.label-input:has(#vault-recovery-current-secret) + .field-error'),
+  ).toHaveText('That password or recovery key is incorrect.');
   await expect(page.locator('#vault-new-recovery-step')).toBeHidden();
   await page.locator('#vault-recovery-current-secret').fill(newMaster);
   await page.locator('#vault-recovery-verify').click();
@@ -713,7 +747,7 @@ test('encrypts an existing note and syncs ciphertext between independent devices
     await expect(recoveryPage.locator('#login-error')).toHaveText('Wrong password');
     await enterRecoveryKey(recoveryPage, recovery);
     await recoveryPage.locator('#login-recovery-submit').click();
-    await expect(recoveryPage.locator('#login-recovery-error')).toHaveText(
+    await expect(recoveryPage.locator('#login-recovery-words + .field-error')).toHaveText(
       'That recovery key did not unlock your notes. Check the words and their order.',
     );
     await recoveryPage.locator('#login-recovery-back').click();

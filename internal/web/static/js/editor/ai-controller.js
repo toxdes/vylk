@@ -2,6 +2,7 @@
 import {create as createContextHighlight} from './ai-context-highlight.js';
 import {create as createPanelControls} from './ai-panel-controls.js';
 import {create as createProviderPicker} from './ai-provider-picker.js';
+import {selectShell} from '../ui/select-shell.js';
 import {create as createMobileTabs} from './ai-mobile-tabs.js';
 import {create as createDiscardGuard} from './ai-discard-guard.js';
 import {changedRanges} from './ai-word-diff.js';
@@ -47,7 +48,7 @@ export function create({
   const readonly = [
     source,
     document.querySelector('#note-title'),
-    document.querySelector('#note-tags'),
+    document.querySelector('#note-tags-entry'),
   ]
     .filter(Boolean)
     .map((node) => [node, node.readOnly]);
@@ -105,7 +106,7 @@ export function create({
   function button(label, run, parent = surface, iconName = null) {
     const node = document.createElement('button');
     node.type = 'button';
-    node.className = iconName ? 'btn-text icon-btn' : 'btn-text';
+    node.className = iconName ? 'btn-text icon-btn' : 'btn-secondary';
     if (iconName) {
       node.setAttribute('aria-label', label);
       node.title = label;
@@ -292,7 +293,7 @@ export function create({
   ])
     scopePicker.add(new document.defaultView.Option(label, value));
   const selectionOption = scopePicker.options[2];
-  scopeLabel.append(scopePicker);
+  scopeLabel.append(selectShell(document, scopePicker, {quiet: true}));
   scopePicker.addEventListener(
     'change',
     async () => {
@@ -811,7 +812,8 @@ export function create({
     );
     if (recovery) {
       const resume = recovery;
-      button('Check status', () => operate((signal) => resume(signal)), message);
+      button('Check status', () => operate((signal) => resume(signal)), message).className =
+        'btn-link';
     } else if (retry && isCurrent()) {
       message.append(document.createTextNode(' '));
       button('retry', retry, message).className = 'ai-request-retry';

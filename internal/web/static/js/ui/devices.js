@@ -4,6 +4,7 @@
   function bind({
     api,
     document,
+    errors,
     openModal,
     closeModal,
     onCurrentDeviceRevoked,
@@ -34,7 +35,14 @@
         row.dataset.deviceId = device.id;
         const text = document.createElement('span');
         const title = document.createElement('strong');
-        title.textContent = `${device.name}${device.current ? ' · This device' : ''}`;
+        title.className = 'device-title';
+        title.textContent = device.name;
+        if (device.current) {
+          const badge = document.createElement('span');
+          badge.className = 'device-badge';
+          badge.textContent = 'This device';
+          title.append(' ', badge);
+        }
         const detail = document.createElement('small');
         const lastSeen = new Date(device.last_seen_at);
         detail.textContent = device.localOnly
@@ -53,7 +61,6 @@
           $('#device-signout-copy').textContent = device.localOnly
             ? 'Sign out of this browser? Notes and pending changes will stay on this device. The server session cannot be revoked while the server is unavailable.'
             : `Sign out ${device.name}? Encrypted local changes will be kept. If it is offline, it will lock when it reconnects.`;
-          $('#device-signout-error').textContent = '';
           openModal(modal);
         });
         row.append(text, action);
@@ -130,8 +137,10 @@
           if (!device.localOnly) await onCurrentDeviceRevoked();
         } else await load();
       } catch (error) {
-        $('#device-signout-error').textContent =
-          error.message || 'Could not sign out this device. Try again.';
+        errors.alert(
+          error.message || 'Could not sign out this device. Try again.',
+          'Could not sign out',
+        );
       } finally {
         confirm.disabled = false;
       }

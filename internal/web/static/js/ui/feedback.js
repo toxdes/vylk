@@ -2,12 +2,20 @@
   'use strict';
 
   const SYNC_STATES = {
-    online: {label: 'Saved', title: 'Saved and up to date'},
-    local: {label: 'Saving', title: 'Saved on this device; waiting to sync'},
-    saving: {label: 'Saving', title: 'Saving on this device'},
-    syncing: {label: 'Syncing', title: 'Synchronizing changes'},
-    offline: {label: 'Offline', title: 'Offline — changes are saved on this device'},
-    unsaved: {label: 'Not saved', title: 'Changes could not be saved on this device'},
+    online: {label: 'Saved', title: 'Saved and up to date', icon: 'cloud-check'},
+    local: {label: 'Saving', title: 'Saved on this device; waiting to sync', icon: 'cloud'},
+    saving: {label: 'Saving', title: 'Saving on this device', icon: 'cloud'},
+    syncing: {label: 'Syncing', title: 'Synchronizing changes', icon: 'cloud'},
+    offline: {
+      label: 'Offline',
+      title: 'Offline — changes are saved on this device',
+      icon: 'cloud-off',
+    },
+    unsaved: {
+      label: 'Not saved',
+      title: 'Changes could not be saved on this device',
+      icon: 'alert-circle',
+    },
   };
 
   function waitForRevisionController(serviceWorker, revision, timeoutMs = 15000) {
@@ -75,6 +83,9 @@
         element.title = config.title;
         element.setAttribute('aria-label', config.title);
         element.querySelector('.sync-indicator-label').textContent = config.label;
+        element
+          .querySelector('.sync-indicator-icon use')
+          .setAttribute('href', `#icon-${config.icon}`);
       });
     }
 
@@ -98,7 +109,7 @@
       message.textContent = 'New version available.';
       const reload = document.createElement('button');
       reload.type = 'button';
-      reload.className = 'toast-action';
+      reload.className = 'btn-primary toast-action';
       reload.textContent = 'Reload';
       reload.addEventListener('click', async () => {
         reload.disabled = true;

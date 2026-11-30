@@ -1,5 +1,7 @@
+/* The root anchor: UI scale comes from --font-size, not from here. */
 html {
   font-size: 16px;
+  accent-color: var(--accent);
   background: var(--bg);
   scrollbar-gutter: stable both-edges;
 }
@@ -11,8 +13,8 @@ html {
 }
 
 *::-webkit-scrollbar {
-  width: calc(0.75 * var(--ui-unit));
-  height: calc(0.75 * var(--ui-unit));
+  width: var(--space-2-5);
+  height: var(--space-2-5);
 }
 
 *::-webkit-scrollbar-track {
@@ -71,7 +73,7 @@ button:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
   outline: var(--focus-outline);
-  outline-offset: 0.125rem;
+  outline-offset: var(--focus-offset);
 }
 
 /* Route headings receive script focus for screen readers; they are not interactive targets. */
@@ -105,8 +107,8 @@ textarea:focus-visible {
 }
 
 .boot-spinner {
-  width: calc(1.5 * var(--ui-unit));
-  height: calc(1.5 * var(--ui-unit));
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
   border: 0.125rem solid color-mix(in srgb, var(--accent) 22%, transparent);
   border-top-color: var(--accent);
   border-radius: 50%;
@@ -121,8 +123,8 @@ textarea:focus-visible {
 
 .sr-only {
   position: absolute;
-  width: calc(0.0625 * var(--ui-unit));
-  height: calc(0.0625 * var(--ui-unit));
+  width: 0.0625rem;
+  height: 0.0625rem;
   padding: 0;
   margin: -0.0625rem;
   overflow: hidden;

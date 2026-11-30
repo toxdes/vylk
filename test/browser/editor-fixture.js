@@ -49,3 +49,11 @@ export async function useEditorFixture(page) {
   await startup;
   await expect(page.locator('#dashboard')).toBeVisible();
 }
+
+// The title is edited through the header's Rename dialog.
+export async function renameNote(page, title) {
+  await page.locator('#rename-btn').click();
+  await page.locator('#rename-note-input').fill(title);
+  await page.locator('#rename-note-save').click();
+  await expect(page.locator('#rename-note-modal')).toBeHidden();
+}

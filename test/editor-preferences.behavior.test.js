@@ -80,11 +80,11 @@ describe('keyboard shortcuts', () => {
     expect(app.hooks.getShortcutBinding('format.link')).toBeNull();
   });
 
-  test('uses the configurable Mod+E sequence to reveal Details and select the title', async () => {
+  test('uses the configurable Mod+E sequence to open the rename dialog and rename the note', async () => {
     const app = track(await createApp());
+    const document = app.window.document;
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Rename me', tags: 'work', content: 'body'});
-    app.window.document.querySelector('.meta-pane').classList.add('collapsed');
-    app.window.document.dispatchEvent(
+    document.dispatchEvent(
       new app.window.KeyboardEvent('keydown', {
         key: 'e',
         ctrlKey: true,
@@ -92,16 +92,20 @@ describe('keyboard shortcuts', () => {
         cancelable: true,
       }),
     );
-    app.window.document.dispatchEvent(
+    document.dispatchEvent(
       new app.window.KeyboardEvent('keydown', {key: 't', bubbles: true, cancelable: true}),
     );
-    const title = app.window.document.querySelector('#note-title');
-    expect(app.window.document.querySelector('.meta-pane').classList.contains('collapsed')).toBe(
-      false,
-    );
-    expect(app.window.document.activeElement).toBe(title);
-    expect(title.selectionStart).toBe(0);
-    expect(title.selectionEnd).toBe(title.value.length);
+    const input = document.querySelector('#rename-note-input');
+    expect(document.querySelector('#rename-note-modal').classList.contains('hidden')).toBe(false);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('Rename me');
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(input.value.length);
+
+    input.value = 'Renamed';
+    document.querySelector('#rename-note-form').requestSubmit();
+    expect(document.querySelector('#note-title').value).toBe('Renamed');
+    expect(document.querySelector('#editor-crumb-title').textContent).toBe('Renamed');
   });
 
   test('starts global sequences from the dashboard', async () => {
@@ -951,7 +955,7 @@ describe('editor display preferences', () => {
     await app.hooks.savePref('contentWidth', 'wide');
     expect(root.dataset.contentWidth).toBe('wide');
     expect(styleSource).toContain(':root[data-content-width="wide"]');
-    for (const shell of ['.dashboard-body', '.editor-body', '.header-inner'])
+    for (const shell of ['.dashboard-rail', '.editor-body', '.header-inner'])
       expect(styleSource).toMatch(
         new RegExp(`${shell.replace('.', '\\.')}\\{[^}]*var\\(--content-max-width\\)`),
       );

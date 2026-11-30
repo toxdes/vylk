@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"vylk/internal/store"
 
 	"vylk/internal/ai"
 	"vylk/internal/notesync"
@@ -149,6 +150,7 @@ var wireModels = map[string]any{
 	"ShortcutStep": preference.ShortcutStep{}, "PlainNote": note{},
 	"AIConfiguration": ai.Configuration{}, "AISession": ai.Session{}, "AIHunk": ai.Hunk{},
 	"AIJob": ai.Job{}, "AIPlan": ai.Plan{},
+	"TagSetting": store.TagSetting{}, "TagSettingRequest": tagSettingRequest{},
 }
 
 func TestAPIReferenceWireFields(t *testing.T) {

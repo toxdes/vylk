@@ -1,37 +1,209 @@
 (function (root) {
   'use strict';
 
+  // Tags shown as chips; the rest stay one search away in the tag menu.
+  const TOP_TAGS = 5;
+  const SNIPPET_LENGTH = 180;
+  const VIEWS = ['list', 'grid', 'split'];
+  const VIEW_KEY = 'vylk-note-view';
+  // Below this width the preview has no room, so split shows the plain list.
+  const NARROW_QUERY = '(max-width: 40em)';
+
   function noteTags(tags) {
-    return (tags || '')
-      .split(',')
-      .map((tag) => tag.trim())
-      .filter(Boolean);
+    return root.VylkTags.split(tags);
   }
 
   function noteHasTag(note, tag) {
     return noteTags(note.tags).includes(tag);
   }
 
-  function create({document, emptyState, escapeHTML, formatDate, onOpen, onPin}) {
+  function searchTerms(query) {
+    return query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  }
+
+  // Plain-text preview of the body: Markdown syntax removed, a heading repeating the title skipped.
+  function snippet(content, title) {
+    const parts = [];
+    for (const raw of (content || '').slice(0, 1200).split('\n')) {
+      if (/^\s*(```|---|\|?\s*:?-{3,})/.test(raw)) continue;
+      const line = raw
+        .trim()
+        .replace(/^#{1,6}\s+/, '')
+        .replace(/^>\s?/, '')
+        .replace(/^([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?/, '')
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/[*_`~]+/g, '')
+        .replace(/^\||\|$/g, '')
+        .replace(/\s*\|\s*/g, ' · ')
+        .trim();
+      if (!line) continue;
+      if (!parts.length && line.toLowerCase() === (title || '').trim().toLowerCase()) continue;
+      parts.push(line);
+      if (parts.join(' ').length >= SNIPPET_LENGTH) break;
+    }
+    return parts.join(' · ').slice(0, SNIPPET_LENGTH);
+  }
+
+  function relativeTime(value, now) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const minutes = Math.floor((now - date) / 60000);
+    if (date.toDateString() === now.toDateString()) {
+      if (minutes < 1) return 'Just now';
+      if (minutes < 60) return `${minutes}m ago`;
+      return `${Math.floor(minutes / 60)}h ago`;
+    }
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+    const options = {month: 'short', day: 'numeric'};
+    if (date.getFullYear() !== now.getFullYear()) options.year = 'numeric';
+    return date.toLocaleDateString(undefined, options);
+  }
+
+  function create({
+    document,
+    emptyState,
+    escapeHTML,
+    formatDate,
+    onManageTags,
+    onOpen,
+    onPin,
+    renderNote,
+    storage,
+    tagColors,
+    now = () => new Date(),
+    // Typing waits this long before filtering, so a burst of keys filters once.
+    searchDelay = 100,
+  }) {
     const list = document.querySelector('#note-list');
     const tagBar = document.querySelector('#tag-bar');
+    const search = document.querySelector('#note-search');
+    const sort = document.querySelector('#note-sort');
+    const scopeGroup = document.querySelector('.note-scope');
+    const count = document.querySelector('#note-count');
+    const browser = document.querySelector('#note-browser');
+    const viewGroup = document.querySelector('.note-view');
+    const reader = document.querySelector('#note-reader');
+    const filters = document.querySelector('#dashboard-filters');
+    const filtersToggle = document.querySelector('#filters-toggle');
+    const narrow = document.defaultView?.matchMedia?.(NARROW_QUERY);
+    let view = readView();
+    let selectedID = null;
+    let shownNotes = [];
     let activeTag = null;
+    let scope = 'all';
+    let terms = [];
     let currentNotes = [];
     let currentConflicts = new Set();
+    // Lowercased title, tags, and body per note, rebuilt only when a note changes.
+    let haystacks = new Map();
+    // Plain-text previews, likewise rebuilt only when a note changes.
+    let snippets = new Map();
+    // Rows render a page at a time; scrolling near the end appends the next page.
+    const PAGE = 100;
+    let rowLimit = PAGE;
+    let searchTimer = null;
+    const moreRows = document.createElement('li');
+    moreRows.className = 'note-more';
+    moreRows.setAttribute('aria-hidden', 'true');
+    const IntersectionObserverType = document.defaultView?.IntersectionObserver;
+    const moreObserver =
+      IntersectionObserverType &&
+      new IntersectionObserverType(
+        (entries) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return;
+          rowLimit += PAGE;
+          reconcileRows(shownNotes);
+        },
+        {rootMargin: '0px 0px 600px 0px'},
+      );
 
-    function fingerprint(note) {
+    const chips = document.createElement('div');
+    chips.className = 'tag-chips';
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'tag-more';
+    more.setAttribute('aria-haspopup', 'dialog');
+    more.setAttribute('aria-expanded', 'false');
+    const menu = document.createElement('div');
+    menu.className = 'tag-menu';
+    menu.setAttribute('role', 'dialog');
+    menu.setAttribute('aria-label', 'Tags');
+    menu.hidden = true;
+    menu.innerHTML =
+      '<input class="tag-menu-search" type="search" placeholder="Filter tags" aria-label="Filter tags" autocomplete="off" /><ul class="tag-menu-list"></ul><button type="button" class="tag-menu-manage"><svg class="icon" aria-hidden="true"><use href="#icon-settings-2"></use></svg>Manage tags</button>';
+    const menuSearch = menu.querySelector('.tag-menu-search');
+    const menuList = menu.querySelector('.tag-menu-list');
+    const manage = menu.querySelector('.tag-menu-manage');
+    const moreWrap = document.createElement('div');
+    moreWrap.className = 'tag-more-wrap';
+    moreWrap.append(more, menu);
+    tagBar.replaceChildren(chips, moreWrap);
+
+    function colorOf(tag) {
+      return tagColors?.get(tag) || '';
+    }
+
+    // `escapeHTML` leaves quotes alone, which attribute values need escaped.
+    function attr(value) {
+      return escapeHTML(value).replace(/"/g, '&quot;');
+    }
+
+    function tagChip(tag, className) {
+      const color = colorOf(tag);
+      return `<span class="${className}" data-color="${color}"><span class="tag-dot" aria-hidden="true"></span>${escapeHTML(tag)}</span>`;
+    }
+
+    function haystack(note) {
+      const cached = haystacks.get(note.id);
+      if (cached && cached.updatedAt === note.updated_at) return cached.text;
+      const text = [note.title, note.tags, note.content].join('\n').toLocaleLowerCase();
+      haystacks.set(note.id, {updatedAt: note.updated_at, text});
+      return text;
+    }
+
+    function visibleNotes(notes) {
+      const shown = notes.filter(
+        (note) =>
+          (scope === 'all' || note.pinned) &&
+          (!activeTag || noteHasTag(note, activeTag)) &&
+          terms.every((term) => haystack(note).includes(term)),
+      );
+      if (sort.value !== 'title') return shown;
+      return [...shown].sort(
+        (left, right) =>
+          Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) ||
+          (left.title || 'Untitled').localeCompare(right.title || 'Untitled'),
+      );
+    }
+
+    function fingerprint(note, preview, when) {
       return JSON.stringify([
         note.id,
         note.title || '',
         note.updated_at || '',
         note.tags || '',
+        noteTags(note.tags).map(colorOf),
+        preview,
+        when,
         Boolean(note.pinned),
         currentConflicts.has(note.id),
       ]);
     }
 
+    function previewOf(note) {
+      const cached = snippets.get(note.id);
+      if (cached && cached.updatedAt === note.updated_at) return cached.text;
+      const text = snippet(note.content, note.title);
+      snippets.set(note.id, {updatedAt: note.updated_at, text});
+      return text;
+    }
+
     function updateRow(row, note) {
-      const nextFingerprint = fingerprint(note);
+      const preview = previewOf(note);
+      const when = relativeTime(note.updated_at, now());
+      const nextFingerprint = fingerprint(note, preview, when);
       if (row.dataset.fingerprint === nextFingerprint) return;
       row.dataset.noteId = note.id;
       row.dataset.fingerprint = nextFingerprint;
@@ -46,27 +218,13 @@
         conflict.textContent = 'Conflict';
         title.append(conflict);
       }
-      noteButton.querySelector('.note-meta').textContent = formatDate(note.updated_at);
-
-      const tags = noteTags(note.tags);
-      let tagList = noteButton.querySelector('.note-tags');
-      if (tags.length) {
-        if (!tagList) {
-          tagList = document.createElement('div');
-          tagList.className = 'note-tags';
-          noteButton.append(tagList);
-        }
-        tagList.replaceChildren(
-          ...tags.map((tag) => {
-            const label = document.createElement('span');
-            label.className = 'tag';
-            label.textContent = tag;
-            return label;
-          }),
-        );
-      } else {
-        tagList?.remove();
-      }
+      noteButton.querySelector('.note-snippet').textContent = preview;
+      const meta = noteButton.querySelector('.note-meta');
+      meta.textContent = when;
+      meta.title = formatDate(note.updated_at);
+      noteButton.querySelector('.note-tags').innerHTML = noteTags(note.tags)
+        .map((tag) => tagChip(tag, 'tag'))
+        .join('');
 
       const pin = row.querySelector(':scope > .note-pin');
       const pinned = Boolean(note.pinned);
@@ -86,12 +244,8 @@
       noteButton.type = 'button';
       noteButton.className = 'note-item';
       noteButton.dataset.id = note.id;
-
-      const title = document.createElement('div');
-      title.className = 'note-title';
-      const meta = document.createElement('div');
-      meta.className = 'note-meta';
-      noteButton.append(title, meta);
+      noteButton.innerHTML =
+        '<span class="note-main"><span class="note-title"></span><span class="note-snippet"></span></span><span class="note-tags"></span><span class="note-meta"></span>';
 
       const pin = document.createElement('button');
       pin.type = 'button';
@@ -101,15 +255,95 @@
       return row;
     }
 
-    function reconcileNotes(notes) {
+    function readView() {
+      try {
+        const saved = storage?.getItem(VIEW_KEY);
+        return VIEWS.includes(saved) ? saved : 'list';
+      } catch {
+        return 'list';
+      }
+    }
+
+    function activeView() {
+      return view === 'split' && narrow?.matches ? 'list' : view;
+    }
+
+    function applyView() {
+      browser?.setAttribute('data-view', activeView());
+      for (const option of viewGroup?.querySelectorAll('[data-view]') || [])
+        option.setAttribute('aria-pressed', String(option.dataset.view === view));
+      renderReader();
+    }
+
+    function setView(next) {
+      view = next;
+      try {
+        storage?.setItem(VIEW_KEY, next);
+      } catch {
+        // Private windows may refuse storage; the view still applies for this visit.
+      }
+      applyView();
+    }
+
+    function renderReader() {
+      if (!reader) return;
+      const splitting = activeView() === 'split' && shownNotes.length > 0;
+      reader.hidden = !splitting;
+      for (const button of list.querySelectorAll(':scope > .note-item-row > .note-item')) {
+        if (splitting && button.dataset.id === selectedID)
+          button.setAttribute('aria-current', 'true');
+        else button.removeAttribute('aria-current');
+      }
+      if (!splitting) return;
+      const note = shownNotes.find((item) => item.id === selectedID) || shownNotes[0];
+      if (note.id !== selectedID) {
+        selectedID = note.id;
+        renderReader();
+        return;
+      }
+      const key = JSON.stringify([note.id, note.updated_at, note.title, note.tags, note.content]);
+      if (reader.dataset.key === key) return;
+      const body = reader.querySelector('.note-reader-body');
+      if (reader.dataset.noteId !== note.id) body.scrollTop = 0;
+      reader.dataset.key = key;
+      reader.dataset.noteId = note.id;
+      reader.querySelector('.note-reader-title').textContent = note.title || 'Untitled';
+      reader.querySelector('.note-reader-tags').innerHTML = noteTags(note.tags)
+        .map((tag) => tagChip(tag, 'tag'))
+        .join('');
+      const time = reader.querySelector('.note-reader-time');
+      time.textContent = `Edited ${relativeTime(note.updated_at, now()).toLocaleLowerCase()}`;
+      time.title = formatDate(note.updated_at);
+      body.replaceChildren(renderNote ? renderNote(note.content || '') : '');
+      const lead = body.firstElementChild;
+      const title = (note.title || '').trim().toLocaleLowerCase();
+      if (lead?.tagName === 'H1' && lead.textContent.trim().toLocaleLowerCase() === title)
+        lead.remove();
+    }
+
+    function emptyMessage() {
+      if (terms.length) return `No notes match "${search.value.trim()}"`;
+      if (scope === 'pinned' || activeTag) return 'No notes here yet';
+      const state = emptyState();
+      return state === 'loading'
+        ? 'Loading notes…'
+        : state === 'offline-empty'
+          ? 'No notes are available on this device yet.'
+          : 'No notes yet';
+    }
+
+    function reconcileNotes(notes, {resetPage = false} = {}) {
+      if (resetPage) rowLimit = PAGE;
+      shownNotes = notes;
+      // Phones fold the filters behind one button, which shows when any is applied.
+      filtersToggle.classList.toggle('is-active', scope !== 'all' || Boolean(activeTag));
+      reconcileRows(notes);
+      renderReader();
+    }
+
+    function reconcileRows(notes) {
       if (notes.length === 0) {
-        const state = emptyState();
-        const message =
-          state === 'loading'
-            ? 'Loading notes…'
-            : state === 'offline-empty'
-              ? 'No notes are available on this device yet.'
-              : 'No notes yet';
+        const message = emptyMessage();
         const existing = list.querySelector(':scope > .note-empty');
         if (list.childElementCount === 1 && existing?.textContent === message) return;
         const item = document.createElement('li');
@@ -125,12 +359,15 @@
           row,
         ]),
       );
-      const rows = notes.map((note) => {
+      // Without an observer to page in more, every row renders.
+      const paged = moreObserver ? notes.slice(0, rowLimit) : notes;
+      const rows = paged.map((note) => {
         const row = existing.get(note.id) || createRow(note);
         existing.delete(note.id);
         updateRow(row, note);
         return row;
       });
+      if (paged.length < notes.length) rows.push(moreRows);
       rows.forEach((row, index) => {
         if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
       });
@@ -138,37 +375,155 @@
       [...list.children].forEach((row) => {
         if (!desiredRows.has(row)) row.remove();
       });
+      if (!moreObserver) return;
+      moreObserver.disconnect();
+      if (moreRows.isConnected) moreObserver.observe(moreRows);
+    }
+
+    function tagCounts(notes) {
+      const counts = new Map();
+      for (const note of notes)
+        for (const tag of noteTags(note.tags)) counts.set(tag, (counts.get(tag) || 0) + 1);
+      return [...counts].sort(
+        ([left, leftCount], [right, rightCount]) =>
+          rightCount - leftCount || left.localeCompare(right),
+      );
+    }
+
+    function renderMenu(ranked) {
+      const query = menuSearch.value.trim().toLocaleLowerCase();
+      menuList.innerHTML = ranked
+        .filter(([tag]) => tag.toLocaleLowerCase().includes(query))
+        .map(
+          ([tag, tagCount]) =>
+            `<li class="tag-option" data-color="${colorOf(tag)}"><button type="button" class="tag-option-pick" data-tag="${attr(tag)}" aria-pressed="${tag === activeTag}"><span class="tag-dot" aria-hidden="true"></span><span class="tag-option-name">${escapeHTML(tag)}</span><span class="tag-option-count">${tagCount}</span></button></li>`,
+        )
+        .join('');
+      if (!menuList.childElementCount)
+        menuList.innerHTML = `<li class="tag-menu-empty">${ranked.length ? 'No matching tags' : 'No tags on notes yet'}</li>`;
     }
 
     function renderTags(notes) {
-      const tags = [...new Set(notes.flatMap((note) => noteTags(note.tags)))].sort((left, right) =>
-        left.localeCompare(right),
-      );
-      if (activeTag && !tags.includes(activeTag)) activeTag = null;
-      let html = `<button type="button" class="tag${activeTag ? '' : ' active'}" data-tag="" aria-pressed="${activeTag ? 'false' : 'true'}">All</button>`;
-      tags.forEach((tag) => {
-        const active = tag === activeTag ? ' active' : '';
-        html += `<button type="button" class="tag${active}" data-tag="${escapeHTML(tag)}" aria-pressed="${active ? 'true' : 'false'}">${escapeHTML(tag)}</button>`;
-      });
-      tagBar.innerHTML = html;
+      const ranked = tagCounts(notes);
+      tagColors?.assign(ranked.map(([tag]) => tag));
+      if (activeTag && !ranked.some(([tag]) => tag === activeTag)) activeTag = null;
+      const shown = ranked.slice(0, TOP_TAGS).map(([tag]) => tag);
+      if (activeTag && !shown.includes(activeTag)) shown.splice(TOP_TAGS - 1, 1, activeTag);
+      chips.innerHTML = shown
+        .map((tag) => {
+          const color = colorOf(tag);
+          return `<button type="button" class="tag-chip" data-tag="${attr(tag)}" data-color="${color}" aria-pressed="${tag === activeTag}"><span class="tag-dot" aria-hidden="true"></span>${escapeHTML(tag)}</button>`;
+        })
+        .join('');
+      const hidden = ranked.length - shown.length;
+      more.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#icon-filter"></use></svg>${!ranked.length ? 'Tags' : hidden > 0 ? `${hidden} more` : 'All tags'}`;
+      if (!menu.hidden) renderMenu(ranked);
+    }
+
+    function renderCount(notes) {
+      const pinned = notes.filter((note) => note.pinned).length;
+      const total = `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`;
+      count.textContent = pinned ? `${total} · ${pinned} pinned` : total;
+    }
+
+    function refresh() {
+      renderTags(currentNotes);
+      reconcileNotes(visibleNotes(currentNotes));
     }
 
     function render(notes, conflicts) {
       currentNotes = notes;
       currentConflicts = conflicts;
-      renderTags(notes);
-      reconcileNotes(activeTag ? notes.filter((note) => noteHasTag(note, activeTag)) : notes);
+      const ids = new Set(notes.map((note) => note.id));
+      haystacks = new Map([...haystacks].filter(([id]) => ids.has(id)));
+      snippets = new Map([...snippets].filter(([id]) => ids.has(id)));
+      renderCount(notes);
+      refresh();
     }
 
     function clearMissingActiveTag(notes) {
       if (activeTag && !notes.some((note) => noteHasTag(note, activeTag))) activeTag = null;
     }
 
-    tagBar.addEventListener('click', (event) => {
-      const tag = event.target.closest('.tag');
-      if (!tag) return;
-      activeTag = tag.dataset.tag || null;
-      render(currentNotes, currentConflicts);
+    function setMenuOpen(open) {
+      menu.hidden = !open;
+      more.setAttribute('aria-expanded', String(open));
+      if (!open) return;
+      menuSearch.value = '';
+      renderMenu(tagCounts(currentNotes));
+      menuSearch.focus();
+    }
+
+    function applySearch() {
+      searchTimer = null;
+      terms = searchTerms(search.value);
+      reconcileNotes(visibleNotes(currentNotes), {resetPage: true});
+    }
+    search.addEventListener('input', () => {
+      document.defaultView?.clearTimeout(searchTimer);
+      if (searchDelay <= 0 || !search.value) applySearch();
+      else searchTimer = document.defaultView.setTimeout(applySearch, searchDelay);
+    });
+    search.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !search.value) return;
+      event.stopPropagation();
+      search.value = '';
+      search.dispatchEvent(new document.defaultView.Event('input'));
+    });
+    filtersToggle.addEventListener('click', () => {
+      const open = filtersToggle.getAttribute('aria-expanded') !== 'true';
+      filtersToggle.setAttribute('aria-expanded', String(open));
+      filters.classList.toggle('is-open', open);
+    });
+    sort.addEventListener('change', () =>
+      reconcileNotes(visibleNotes(currentNotes), {resetPage: true}),
+    );
+    scopeGroup.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-scope]');
+      if (!button) return;
+      scope = button.dataset.scope;
+      for (const option of scopeGroup.querySelectorAll('[data-scope]'))
+        option.setAttribute('aria-pressed', String(option === button));
+      reconcileNotes(visibleNotes(currentNotes), {resetPage: true});
+    });
+    chips.addEventListener('click', (event) => {
+      const chip = event.target.closest('.tag-chip');
+      if (!chip) return;
+      activeTag = chip.dataset.tag === activeTag ? null : chip.dataset.tag;
+      refresh();
+    });
+    more.addEventListener('click', () => setMenuOpen(menu.hidden));
+    menuSearch.addEventListener('input', () => renderMenu(tagCounts(currentNotes)));
+    menu.addEventListener('click', (event) => {
+      const pick = event.target.closest('.tag-option-pick');
+      if (!pick) return;
+      activeTag = pick.dataset.tag === activeTag ? null : pick.dataset.tag;
+      setMenuOpen(false);
+      refresh();
+    });
+    manage.addEventListener('click', () => {
+      setMenuOpen(false);
+      // The dialog returns focus to its opener, and the menu is about to hide.
+      more.focus();
+      onManageTags?.();
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (!menu.hidden && !moreWrap.contains(event.target)) setMenuOpen(false);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || menu.hidden) return;
+      event.stopPropagation();
+      setMenuOpen(false);
+      more.focus();
+    });
+    // "/" jumps to search unless the user is already typing somewhere.
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (!search.getClientRects().length) return;
+      event.preventDefault();
+      search.focus();
     });
     list.addEventListener('click', (event) => {
       const pin = event.target.closest('.note-pin');
@@ -178,11 +533,28 @@
         return;
       }
       const note = event.target.closest('.note-item-row')?.querySelector('.note-item');
-      if (note) onOpen(note.dataset.id);
+      if (!note) return;
+      // In split view a click previews. A double click, Enter on the previewed note, or the
+      // preview's Edit button opens it.
+      const reopen = event.detail === 0 && note.dataset.id === selectedID;
+      if (activeView() !== 'split' || event.detail > 1 || reopen) onOpen(note.dataset.id);
+      else {
+        selectedID = note.dataset.id;
+        renderReader();
+      }
     });
+    reader
+      ?.querySelector('.note-reader-open')
+      .addEventListener('click', () => selectedID && onOpen(selectedID));
+    viewGroup?.addEventListener('click', (event) => {
+      const option = event.target.closest('[data-view]');
+      if (option) setView(option.dataset.view);
+    });
+    narrow?.addEventListener?.('change', applyView);
+    applyView();
 
     return {clearMissingActiveTag, render};
   }
 
-  root.VylkDashboard = {create, noteHasTag};
+  root.VylkDashboard = {create, noteHasTag, relativeTime, snippet};
 })(typeof window !== 'undefined' ? window : globalThis);

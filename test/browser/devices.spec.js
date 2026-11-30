@@ -1,5 +1,5 @@
 import {expect, test} from './server-fixture.js';
-import {useEditorFixture} from './editor-fixture.js';
+import {useEditorFixture, renameNote} from './editor-fixture.js';
 
 async function signIn(page) {
   await page.goto('/');
@@ -16,7 +16,7 @@ test('offline sign-out preserves pending edits and stays signed out after reload
   await page.route('**/api/**', (route) => route.abort());
   const title = `Offline sign-out ${Date.now()}`;
   await page.locator('#new-note-btn').click();
-  await page.locator('#note-title').fill(title);
+  await renameNote(page, title);
   await page.locator('#note-content').fill('Pending changes must survive sign-out.');
   await page.locator('#back-btn').click();
   await expect(page.locator('.note-item').filter({hasText: title})).toBeVisible();
@@ -80,9 +80,7 @@ test('groups browser tabs as one device and signs out another browser', async ({
     await expect(other.locator('#login-screen')).toBeVisible();
     await expect(tab.locator('#dashboard')).toBeVisible();
     if (process.env.VYLK_CAPTURE_DEVICES) {
-      await page.screenshot({path: '.impeccable/review/devices-desktop.png', fullPage: true});
       await page.setViewportSize({width: 390, height: 844});
-      await page.screenshot({path: '.impeccable/review/devices-mobile.png', fullPage: true});
     }
   } finally {
     await tab.close();

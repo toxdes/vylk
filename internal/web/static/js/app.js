@@ -257,6 +257,12 @@
   const scheduleZenWordCount = zenOverlays.scheduleWordCount;
   const updateZenOverlays = zenOverlays.update;
   const updateZenTitle = zenOverlays.updateTitle;
+  // The header shows the title; #note-title holds the value the note saves.
+  const updateEditorCrumb = () => {
+    const title = $('#note-title').value.trim() || 'Untitled';
+    $('#editor-crumb-title').textContent = title;
+    $('#editor-crumb-title').title = title;
+  };
   const caretController = window.VylkCaretController.create({
     document,
     getDocumentLength: () => editorDocumentLength,
@@ -578,8 +584,11 @@
     currentRevision = note.revision || 0;
     currentBaseRevision = note.base_revision ?? null;
     savedSnapshot = {title: note.title || '', tags: note.tags || '', content: note.content || ''};
-    if (titleChanged) $('#note-title').value = savedSnapshot.title;
-    if (tagsChanged) $('#note-tags').value = savedSnapshot.tags;
+    if (titleChanged) {
+      $('#note-title').value = savedSnapshot.title;
+      updateEditorCrumb();
+    }
+    if (tagsChanged) tagInput.setValue(savedSnapshot.tags);
     if (!markdownChanged) return;
     setEditorSourceValue(savedSnapshot.content);
     aiController?.rebase();
@@ -629,8 +638,10 @@
   });
   const openModal = modalController.open;
   const closeModal = modalController.close;
+  const errors = window.VylkErrors.create({document, openModal, closeModal});
   datasetSwitch = window.VylkDatasetSwitch.create({
     document,
+    errors,
     offlineStore,
     openModal,
     closeModal,
@@ -909,6 +920,7 @@
     getPreferenceRevision: () => prefs.revision,
     isSyncInFlight: () => syncCoordinator.inFlight(),
     loadPreferences: loadPrefs,
+    onTagSettingsChanged: () => void tagColors.refresh(),
     onAIChanged: () => {
       if (aiOnline()) void aiController?.refreshProviders();
       void refreshAIUI();
@@ -936,6 +948,7 @@
   const vaultSetup = window.VylkVaultSetup.bind({
     vaultSession,
     document,
+    errors,
     openModal,
     closeModal,
     showEncryption: async () => {
@@ -993,6 +1006,7 @@
   window.VylkDevices.bind({
     api,
     document,
+    errors,
     openModal,
     closeModal,
     beforeSignOut: persistBeforeSessionExit,
@@ -1007,6 +1021,7 @@
     },
   });
   window.VylkAuth.bind({
+    errors,
     onSignedIn: () => localStorage.removeItem('vylk-local-signout'),
     api,
     cacheVersion: cacheAppVersion,
@@ -1049,13 +1064,186 @@
     );
   }
 
+  // Tag settings sync through /api/tag-settings, sealed by the vault when it is encrypted.
+  // The offline copy lives in the encrypted offline store, scoped to one server and vault.
+  function tagSettingsScope() {
+    const config = vaultSession.config() || {};
+    return {
+      instance: config.instance_id || '',
+      encrypted: config.mode === 'encrypted',
+      key: `${config.instance_id || ''}:${config.mode || ''}:${config.vault_id || ''}:${config.epoch || 0}`,
+    };
+  }
+  const tagSettingsRemote = {
+    async list() {
+      const {tags} = await vaultSession.request('/api/tag-settings');
+      if (!vaultSession.encrypted())
+        return tags.map(({id, name, color, revision}) => ({id, name, color, revision}));
+      const rows = [];
+      for (const row of tags) {
+        try {
+          rows.push({
+            id: row.id,
+            revision: row.revision,
+            ...(await vaultSession.openTagSetting(row)),
+          });
+        } catch (error) {
+          // An unreadable row is skipped rather than blocking every tag.
+          console.warn('could not open tag setting', error);
+        }
+      }
+      return rows;
+    },
+    async put(id, setting, revision) {
+      const body = vaultSession.encrypted()
+        ? await vaultSession.sealTagSetting(id, setting)
+        : setting;
+      const saved = await vaultSession.request(`/api/tag-settings/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(body),
+        headers: {
+          'Content-Type': 'application/json',
+          ...(revision ? {'If-Match': String(revision)} : {'If-None-Match': '*'}),
+        },
+      });
+      return {id, name: setting.name, color: setting.color, revision: saved.revision};
+    },
+    async remove(id, revision) {
+      await vaultSession.request(`/api/tag-settings/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: {'If-Match': String(revision)},
+      });
+    },
+  };
+  const tagSettingsCache = {
+    async read() {
+      const saved = await getOfflineState('tagSettings');
+      if (!saved?.state) return null;
+      const scope = tagSettingsScope();
+      if (saved.scope?.key === scope.key) return saved.state;
+      // Same server, now encrypted: the server dropped its plaintext rows, so every tag
+      // uploads again, sealed.
+      if (saved.scope?.instance === scope.instance && !saved.scope.encrypted && scope.encrypted) {
+        const tags = new Map(saved.state.rows.map((row) => [row.id, row]));
+        for (const {id, ...edit} of saved.state.pending)
+          if (edit.type === 'delete') tags.delete(id);
+          else tags.set(id, {id, ...edit});
+        return {
+          rows: [],
+          pending: [...tags.values()].map(({id, name, color}) => ({id, type: 'put', name, color})),
+        };
+      }
+      return null;
+    },
+    write: (state) =>
+      offlineStore.setOfflineState('tagSettings', {scope: tagSettingsScope(), state}),
+  };
+  const tagColors = window.VylkTagColors.create({
+    remote: tagSettingsRemote,
+    cache: tagSettingsCache,
+    onChange: () => {
+      tagInput.refresh();
+      void refreshDashboard();
+    },
+  });
+  const LEGACY_TAG_COLORS = 'vylk.mock.tagColors';
+  async function loadTagSettings() {
+    await tagColors.load();
+    // Colours from the browser-only version move to the server once.
+    try {
+      const legacy = window.localStorage.getItem(LEGACY_TAG_COLORS);
+      if (legacy !== null) {
+        tagColors.adopt(legacy);
+        window.localStorage.removeItem(LEGACY_TAG_COLORS);
+      }
+    } catch {
+      // Storage may be blocked; there is then nothing to adopt.
+    }
+  }
+  window.addEventListener('online', () => void tagColors.flush());
+  const tagInput = window.VylkTagInput.create({
+    document,
+    field: $('#note-tags'),
+    entry: $('#note-tags-entry'),
+    loadNotes: getLocalNotes,
+    tagColors,
+  });
+
+  // Renames `from` to `to` on every note, or removes it when `to` is null. Each change is
+  // an ordinary queued save; notes with an unresolved conflict are left for the resolver.
+  async function retagNotes(from, to) {
+    if (isDirty || noteSaver.hasPendingSave()) await saveCurrentNote(false);
+    const [notes, conflicts] = await Promise.all([getLocalNotes(), unresolvedConflictIDs()]);
+    const now = new Date().toISOString();
+    let changed = 0;
+    let skipped = 0;
+    for (const note of notes) {
+      if (!window.VylkTags.split(note.tags).includes(from)) continue;
+      if (conflicts.has(note.id)) {
+        skipped++;
+        continue;
+      }
+      const baseRevision = note.pending
+        ? (note.base_revision ?? note.revision ?? 0)
+        : (note.revision ?? 0);
+      const next = {
+        ...note,
+        tags: window.VylkTags.replace(note.tags, from, to),
+        updated_at: now,
+        pending: true,
+        base_revision: baseRevision,
+        base_title: note.pending ? (note.base_title ?? note.title ?? '') : note.title || '',
+        base_tags: note.pending ? (note.base_tags ?? note.tags ?? '') : note.tags || '',
+        base_content: note.pending ? (note.base_content ?? '') : note.content || '',
+      };
+      await saveLocalNoteAndQueue(
+        next,
+        {type: 'note.save', note_id: note.id, base_revision: baseRevision, note: next},
+        note,
+      );
+      if (note.id === currentNoteId) updateOpenNote(next);
+      changed++;
+    }
+    if (changed) scheduleSync();
+    return {changed, skipped};
+  }
+
+  const tagManager = window.VylkTagManager.create({
+    document,
+    loadNotes: getLocalNotes,
+    modal: {open: (modal) => openModal(modal), close: (modal) => closeModal(modal)},
+    onChange: () => {
+      tagInput.refresh();
+      void refreshDashboard();
+    },
+    retag: retagNotes,
+    tagColors,
+  });
+  $('#tags-close').addEventListener('click', () => tagManager.close());
+  $('#tags-done').addEventListener('click', () => tagManager.close());
+  $('#tags-modal .modal-backdrop').addEventListener('click', () => tagManager.close());
+
   const dashboardView = window.VylkDashboard.create({
     document,
+    tagColors,
+    onManageTags: () => void tagManager.open(),
     emptyState: () => dashboardHydrationState,
     escapeHTML: esc,
     formatDate,
     onOpen: (noteID) => void openNote(noteID),
     onPin: (noteID) => void toggleNotePin(noteID),
+    // The split view's preview uses the editor's Markdown pipeline and preview styles.
+    renderNote: (markdown) => {
+      const template = document.createElement('template');
+      if (window.marked?.parse)
+        template.innerHTML = marked.parse(markdown, markdownRenderOptions());
+      previewContent.sanitize(template.content);
+      return template.content;
+    },
+    storage: {
+      getItem: (key) => window.localStorage.getItem(key),
+      setItem: (key, value) => window.localStorage.setItem(key, value),
+    },
   });
 
   const dashboardController = window.VylkDashboardController.create({
@@ -1136,7 +1324,8 @@
     isDirty = false;
     savedSnapshot = {title: '', tags: '', content: ''};
     $('#note-title').value = title;
-    $('#note-tags').value = '';
+    updateEditorCrumb();
+    tagInput.setValue('');
     setEditorSourceValue('');
     $('#preview').innerHTML = '';
     previewRenderer?.invalidate();
@@ -1147,7 +1336,7 @@
     scheduleEditorCaretCue();
     if (initialPanelState === 'zen') focusCurrentSourceEditor();
     else if (initialPanelState === 'preview') focusPreview();
-    else $('#note-title').focus();
+    else focusCurrentSourceEditor();
   }
 
   function showNoteInEditor(data) {
@@ -1161,7 +1350,8 @@
     isDirty = false;
     savedSnapshot = {title: data.title || '', tags: data.tags || '', content: data.content || ''};
     $('#note-title').value = data.title || '';
-    $('#note-tags').value = data.tags || '';
+    updateEditorCrumb();
+    tagInput.setValue(data.tags || '');
     setEditorSourceValue(data.content || '');
     $('#preview').replaceChildren();
     previewRenderer?.invalidate({metadata: true});
@@ -1340,6 +1530,15 @@
     markDirty();
     scheduleSave();
     updateZenTitle();
+    updateEditorCrumb();
+  });
+  // Tags are the last field before the note, so Tab skips the toolbar and starts writing.
+  $('#note-tags-entry').addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
+      return;
+    event.preventDefault();
+    if (panelController.state() === 'preview') focusPreview();
+    else focusCurrentSourceEditor();
   });
   $('#note-tags').addEventListener('input', () => {
     markDirty();
@@ -1550,6 +1749,30 @@
     isPreviewVisible,
     requestRender: () => requestPreviewRender({announceBusy: true}),
     window,
+  });
+
+  // --- Rename ---
+  const renameNoteModal = $('#rename-note-modal');
+  const renameInput = $('#rename-note-input');
+  function openRenameNoteModal() {
+    // AI review makes the note read-only.
+    if (!currentNoteId || $('#note-title').readOnly) return;
+    renameInput.value = $('#note-title').value;
+    openModal(renameNoteModal);
+    renameInput.select();
+  }
+  const closeRenameNoteModal = () => closeModal(renameNoteModal);
+  $('#rename-btn').addEventListener('click', openRenameNoteModal);
+  $('#rename-note-close').addEventListener('click', closeRenameNoteModal);
+  $('#rename-note-cancel').addEventListener('click', closeRenameNoteModal);
+  renameNoteModal.querySelector('.modal-backdrop').addEventListener('click', closeRenameNoteModal);
+  $('#rename-note-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const title = renameInput.value.trim();
+    closeRenameNoteModal();
+    if (title === $('#note-title').value) return;
+    $('#note-title').value = title;
+    $('#note-title').dispatchEvent(new Event('input'));
   });
 
   // --- Delete ---
@@ -2126,8 +2349,10 @@
     preferencesDialog?.updateManualSaveControl();
   }
 
+  // Account settings: preferences, plus tag colours, which load alongside them.
   async function loadPrefs() {
     await preferencesStore.load();
+    void loadTagSettings().catch((error) => console.warn('could not load tag settings', error));
   }
 
   // --- Commands and keyboard shortcuts ---
@@ -2274,15 +2499,9 @@
     createNote: createNewNoteFromShortcut,
     editTags: () => {
       setDetailsExpanded(true);
-      const tags = $('#note-tags');
-      tags.focus({preventScroll: true});
-      tags.selectionStart = tags.selectionEnd = tags.value.length;
+      tagInput.focus();
     },
-    editTitle: () => {
-      setDetailsExpanded(true);
-      $('#note-title').focus({preventScroll: true});
-      $('#note-title').select();
-    },
+    editTitle: openRenameNoteModal,
     focusSource: focusSourceEditor,
     format: insertFmt,
     openPreferences,
@@ -2483,6 +2702,7 @@
           aiSettings = module.create({
             document,
             api,
+            errors,
             enabled: () => prefs.aiEnabled,
             setEnabled: async (enabled) => {
               if (!enabled && !(await confirmAIExit())) return false;
@@ -2507,7 +2727,7 @@
     void aiSettingsLoading
       .then((settings) => settings.refresh())
       .catch((error) => {
-        $('#ai-settings-status').textContent = error.message;
+        errors.alert(error.message);
       });
   });
 
@@ -2603,7 +2823,7 @@
         markServerOffline();
       } else {
         showLoginScreen();
-        $('#login-error').textContent = 'Could not start the app. Please reload.';
+        errors.alert('Could not start the app. Please reload.', 'Could not start Vylk');
       }
     } finally {
       $('#app').classList.remove('booting');
@@ -2615,11 +2835,13 @@
 
   async function refreshInsecureVaultAccess() {
     if (window.isSecureContext !== false || !vaultSession.config()) return;
+    const onLogin = !screens.login.classList.contains('hidden');
     try {
       await vaultSession.bootstrap();
       if (!vaultSession.requiresSecureContext()) return;
-      // The sign-in form may predate encryption; replace it with the HTTPS notice.
-      if (!screens.login.classList.contains('hidden')) {
+      // A session revoked by the switch to encryption may have shown the password form
+      // from the old configuration; this page needs the HTTPS notice instead.
+      if (onLogin) {
         vaultSession.lock();
         showLoginScreen();
         return;

@@ -1,0 +1,47 @@
+/* Checkboxes share one box and a drawn check in the accent. Switch rows restyle their own. */
+input[type='checkbox'] {
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  margin: 0;
+  border: 0.0625rem solid var(--field-border-hover);
+  border-radius: var(--radius-sm);
+  background: var(--field-bg);
+  cursor: pointer;
+  appearance: none;
+}
+
+input[type='checkbox']::before {
+  width: calc(0.625 * var(--icon-size-sm));
+  height: calc(0.625 * var(--icon-size-sm));
+  background: var(--on-accent);
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  content: '';
+  transform: scale(0);
+  transition: transform var(--control-duration) var(--control-ease);
+}
+
+input[type='checkbox']:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+input[type='checkbox']:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+input[type='checkbox']:checked::before {
+  transform: scale(1);
+}
+
+input[type='checkbox']:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+input[type='checkbox']:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}

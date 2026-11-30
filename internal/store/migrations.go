@@ -62,6 +62,7 @@ var Migrations = []Migration{
 	{Version: 21, Up: migrateAI},
 	{Version: 22, Up: migrateAIOutputProfile},
 	{Version: 23, Up: migrateAIPlanningLimits},
+	{Version: 24, Up: migrateTagSettings},
 }
 
 func migrateSessionDevices(tx *sql.Tx) error {

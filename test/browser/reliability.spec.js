@@ -1,5 +1,5 @@
 import {expect, test} from './server-fixture.js';
-import {useEditorFixture} from './editor-fixture.js';
+import {useEditorFixture, renameNote} from './editor-fixture.js';
 
 const password = 'browser-test-password';
 
@@ -20,7 +20,7 @@ async function signIn(page) {
 async function createNote(page, title = `Browser test ${Date.now()}`) {
   await page.locator('#new-note-btn').click();
   await expect(page.locator('#editor')).toBeVisible();
-  await page.locator('#note-title').fill(title);
+  await renameNote(page, title);
   await page.locator('#note-content').fill('Durable browser test content');
   await page.locator('#save-btn').click();
   await page.locator('#back-btn').click();

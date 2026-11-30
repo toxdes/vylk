@@ -56,7 +56,7 @@
   margin: 1.65em 0 0.65em;
   color: var(--fg);
   font-weight: 700;
-  letter-spacing: -0.025em;
+  letter-spacing: var(--tracking-display);
   line-height: 1.2;
 }
 
@@ -141,7 +141,7 @@
 .preview a {
   color: var(--accent);
   text-decoration-thickness: 0.0625rem;
-  text-underline-offset: 0.15em;
+  text-underline-offset: var(--underline-offset);
 }
 
 .preview a:hover {
@@ -260,7 +260,7 @@
 
 .preview-drag-handle:focus-visible {
   outline: var(--focus-outline);
-  outline-offset: 0.0625rem;
+  outline-offset: var(--focus-offset);
 }
 
 .preview-drag-handle .icon {
@@ -297,7 +297,7 @@
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--fg);
   outline: var(--focus-outline);
-  outline-offset: 0.0625rem;
+  outline-offset: var(--focus-offset);
 }
 
 .interactive-preview-card:is(:hover, :focus-within, .is-selected) > .preview-edit-button {
@@ -424,8 +424,8 @@
 
 .preview-list-marker[data-kind='bullet']::before {
   display: block;
-  width: calc(0.35 * var(--ui-unit));
-  height: calc(0.35 * var(--ui-unit));
+  width: 0.3em;
+  height: 0.3em;
   margin: 0.65em auto 0;
   border-radius: 50%;
   background: currentcolor;

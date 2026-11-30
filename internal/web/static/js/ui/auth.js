@@ -8,6 +8,7 @@
     clearDiagnostic,
     connectEvents,
     document,
+    errors,
     handleServerIdentity,
     loadPreferences,
     openModal,
@@ -24,7 +25,10 @@
     const recoveryEntryModal = document.querySelector('#login-recovery-entry-modal');
     const recoveryLostModal = document.querySelector('#login-recovery-lost-modal');
     const recoveryForm = document.querySelector('#login-recovery-form');
-    const recoveryError = document.querySelector('#login-recovery-error');
+    const recoveryWordTarget = [
+      document.querySelector('#login-recovery-word'),
+      document.querySelector('#login-recovery-words'),
+    ];
     const recoverySubmit = document.querySelector('#login-recovery-submit');
     const recoveryNotice = document.querySelector('#recovery-signin-notice');
     const recoveryEntry = window.VylkRecoveryEntry.create({
@@ -34,9 +38,7 @@
       list: document.querySelector('#login-recovery-words'),
       count: document.querySelector('#login-recovery-count'),
       submit: recoverySubmit,
-      onError: (message) => {
-        recoveryError.textContent = message;
-      },
+      onError: (message) => errors.field(recoveryWordTarget, message),
     });
 
     async function completeSignIn(result, usedRecovery = false) {
@@ -122,7 +124,7 @@
       if (!recoveryEntry.ready()) return;
       recoverySubmit.disabled = true;
       recoverySubmit.textContent = 'Signing in…';
-      recoveryError.textContent = '';
+      errors.clear(recoveryForm);
       try {
         setAuthenticationRequired(false);
         clearDiagnostic();
@@ -141,16 +143,23 @@
         recoveryEntry.clear();
       } catch (error) {
         if (['server_instance_changed', 'authentication_superseded'].includes(error.code)) return;
-        recoveryError.textContent =
+        // Key problems belong to the words; anything else is not the field's fault.
+        const keyMessage =
           error.code === 'invalid_credentials' || error.name === 'OperationError'
             ? 'That recovery key did not unlock your notes. Check the words and their order.'
-            : error.code === 'login_rate_limited'
+            : /24 words/i.test(error.message || '')
+              ? 'Check that your recovery key has the correct 24 words in order.'
+              : '';
+        if (keyMessage) errors.field(recoveryWordTarget, keyMessage);
+        else
+          errors.alert(
+            error.code === 'login_rate_limited'
               ? 'Too many attempts. Please try again later.'
               : error.kind === 'network' || error.kind === 'timeout'
                 ? 'Could not reach Vylk. Reconnect and try again.'
-                : /24 words/i.test(error.message || '')
-                  ? 'Check that your recovery key has the correct 24 words in order.'
-                  : 'Could not sign in. Please try again.';
+                : 'Could not sign in. Please try again.',
+            'Could not sign in',
+          );
       } finally {
         recoverySubmit.textContent = 'Sign in';
         recoverySubmit.disabled = !recoveryEntry.ready();
@@ -188,12 +197,12 @@
         await completeSignIn(result);
       } catch (error) {
         if (['server_instance_changed', 'authentication_superseded'].includes(error.code)) return;
-        document.querySelector('#login-error').textContent =
-          error.code === 'invalid_credentials'
-            ? 'Wrong password'
-            : error.code === 'login_rate_limited'
-              ? 'Too many attempts. Please try again later.'
-              : 'Could not sign in. Please try again.';
+        if (['invalid_credentials', 'login_rate_limited'].includes(error.code))
+          document.querySelector('#login-error').textContent =
+            error.code === 'invalid_credentials'
+              ? 'Wrong password'
+              : 'Too many attempts. Please try again later.';
+        else errors.alert('Could not sign in. Please try again.', 'Could not sign in');
       }
     });
   }

@@ -84,13 +84,19 @@
       show({route, section, detail});
     }
 
+    /* Phones show the section list or one section; wider screens show both. */
+    function setView(view) {
+      $('.prefs-page-body').dataset.view = view;
+    }
+
     function show({route, section, detail}) {
       render();
+      const modal = $('#prefs-modal');
+      const opening = modal.classList.contains('hidden') || modal.classList.contains('is-closing');
+      if (opening) setView(section ? 'section' : 'list');
       section ||= 'appearance';
       if (route === 'push') setRoute({section, detail});
       else if (route === 'replace') setRoute({section, detail, replace: true});
-      const modal = $('#prefs-modal');
-      const opening = modal.classList.contains('hidden') || modal.classList.contains('is-closing');
       if (opening) openModal(modal);
       suppressSectionRoute = true;
       selectSection(section);
@@ -119,6 +125,11 @@
     $('#prefs-btn').addEventListener('click', open);
     $('#editor-prefs-btn').addEventListener('click', open);
     $$('.prefs-close').forEach((button) => button.addEventListener('click', close));
+    $('#prefs-back').addEventListener('click', () => {
+      rememberSectionScroll();
+      setView('list');
+      $('.prefs-nav.active').focus();
+    });
     $('#prefs-modal .modal-backdrop').addEventListener('click', close);
     $('#prefs-restore-defaults').addEventListener('click', () =>
       openModal($('#restore-defaults-modal')),
@@ -167,13 +178,20 @@
     appearance.bindFontControls((key, value) => void save(key, value));
 
     const sectionScrollPositions = new WeakMap();
+    /* A hidden pane reports no scroll, so only a visible section is remembered. */
+    function rememberSectionScroll() {
+      const content = $('.prefs-content');
+      const previous = $('.prefs-section.active');
+      if (previous && content.getClientRects().length) {
+        sectionScrollPositions.set(previous, content.scrollTop);
+      }
+    }
     $$('.prefs-nav').forEach((button) =>
       button.addEventListener('click', () => {
         const section = button.dataset.prefSection;
         document.dispatchEvent(new CustomEvent('vylk:preferences-section', {detail: section}));
         const content = $('.prefs-content');
-        const previous = $('.prefs-section.active');
-        if (previous) sectionScrollPositions.set(previous, content.scrollTop);
+        rememberSectionScroll();
         $$('.prefs-nav').forEach((item) => {
           const active = item === button;
           item.classList.toggle('active', active);
@@ -185,7 +203,8 @@
           panel.classList.toggle('active', active);
           panel.hidden = !active;
         });
-        $('#prefs-title').textContent = button.textContent;
+        $('#prefs-title').textContent = button.querySelector('.prefs-nav-label').textContent;
+        if (!suppressSectionRoute) setView('section');
         const current = $('.prefs-section.active');
         content.scrollTop = section === 'encryption' ? 0 : sectionScrollPositions.get(current) || 0;
         if (!suppressSectionRoute) closeEncryptionDetail();

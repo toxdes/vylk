@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {promisify} from 'node:util';
 import {BROWSER_BINARY, expect, test} from './server-fixture.js';
+import {renameNote} from './editor-fixture.js';
 
 // These tests share one demo server port and binary, so they run in order.
 test.describe.configure({mode: 'default'});
@@ -105,8 +106,9 @@ async function signInCurrentPage(page) {
 
 async function createNote(page, title, offline = false) {
   await page.locator('#new-note-btn').click();
-  await page.locator('#note-title').fill(title);
-  await page.locator('#note-tags').fill('demo, reset, markdown');
+  await renameNote(page, title);
+  await page.locator('#note-tags-entry').fill('demo, reset, markdown');
+  await page.keyboard.press('Enter');
   await page
     .locator('#note-content')
     .fill('# Markdown\n\n**Bold** café ✓\n\n- [ ] task\n\n```go\nfmt.Println("hello")\n```');
@@ -379,7 +381,7 @@ test('switches from an encrypted server to a fresh database without losing data 
     // both tabs would hide interference from stale cross-tab callbacks.
     if (previousSource === process.cwd())
       await expect(other.locator('#dataset-switch-modal')).toBeVisible();
-    await expect(page.locator('#login-error')).not.toContainText('Could not start');
+    await expect(page.locator('#alert-message')).not.toContainText('Could not start');
     await page.locator('#dataset-switch-keep').click();
     const inspectStorage = () =>
       page.evaluate(async () => {

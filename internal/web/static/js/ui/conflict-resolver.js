@@ -87,7 +87,7 @@
       selectAll(
         '.conflict-fields, .conflict-metadata-compare, .conflict-compare, #conflict-selection-status, .conflict-result, .conflict-base:not(#conflict-deleted-details)',
       ).forEach((element) => element.classList.remove('hidden'));
-      select('#conflict-copy').className = 'btn-text';
+      select('#conflict-copy').className = 'btn-secondary';
       select('#conflict-copy').textContent = 'Keep as copy';
       select('#conflict-save').className = 'btn-primary';
       select('#conflict-save').textContent = 'Save resolution';
@@ -131,7 +131,7 @@
       ].join('\n');
       select('#conflict-copy').className = 'btn-primary';
       select('#conflict-copy').textContent = 'Keep as new note';
-      select('#conflict-save').className = 'btn-text danger';
+      select('#conflict-save').className = 'btn-secondary danger';
       select('#conflict-save').textContent = 'Accept deletion';
       openModal(select('#conflict-modal'));
     }

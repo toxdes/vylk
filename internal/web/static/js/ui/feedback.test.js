@@ -12,8 +12,8 @@ function setup({
 } = {}) {
   const dom = new JSDOM(
     `
-    <span id="sync-status"><span class="sync-indicator-label"></span></span>
-    <span id="editor-status"><span class="sync-indicator-label"></span></span>
+    <span id="sync-status"><svg class="sync-indicator-icon"><use></use></svg><span class="sync-indicator-label"></span></span>
+    <span id="editor-status"><svg class="sync-indicator-icon"><use></use></svg><span class="sync-indicator-label"></span></span>
     <div class="offline-notice hidden">
       <span class="offline-notice-message"></span>
       <button class="offline-retry">Retry</button>
@@ -111,6 +111,11 @@ describe('feedback controller', () => {
     expect(document.querySelector('#sync-status .sync-indicator-label').textContent).toBe(
       'Not saved',
     );
+    expect(
+      [...document.querySelectorAll('.sync-indicator-icon use')].map((use) =>
+        use.getAttribute('href'),
+      ),
+    ).toEqual(['#icon-alert-circle', '#icon-alert-circle']);
 
     feedback.showOfflineNotice(true);
     expect(document.querySelector('.offline-notice').classList.contains('hidden')).toBe(false);

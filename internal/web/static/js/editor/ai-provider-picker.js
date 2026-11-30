@@ -1,8 +1,10 @@
+import {selectShell} from '../ui/select-shell.js';
+
 export function create({document, parent, api, signal, onChanged, onError}) {
   const select = document.createElement('select');
   select.className = 'ai-provider-picker';
   select.setAttribute('aria-label', 'AI provider');
-  parent.append(select);
+  parent.append(selectShell(document, select, {quiet: true}));
   let selected = null;
   let choices = [];
   let disabled = false;

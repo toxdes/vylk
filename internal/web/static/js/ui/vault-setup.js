@@ -102,6 +102,7 @@
     vaultSession,
     showEncryption,
     document,
+    errors,
     openModal,
     closeModal,
     onDismiss = () => {},
@@ -120,7 +121,6 @@
     const recoveryDownload = document.querySelector('#vault-download-recovery');
     const recoveryBegin = document.querySelector('#vault-recovery-begin');
     const progress = document.querySelector('#vault-progress');
-    const error = document.querySelector('#vault-error');
     const setupModal = document.querySelector('#vault-setup-modal');
     const setupContinue = document.querySelector('#vault-setup-continue');
     const setupRecovery = document.querySelector('#vault-setup-recovery');
@@ -161,8 +161,15 @@
     const recoveryCurrentRecovery = document.querySelector('#vault-recovery-current-recovery');
     const recoveryMethodSummary = document.querySelector('#vault-recovery-method-summary');
     const recoveryFormActions = document.querySelector('#vault-recovery-form-actions');
-    const masterError = document.querySelector('#vault-master-error');
-    const recoveryError = document.querySelector('#vault-recovery-error');
+    const $ = (selector) => document.querySelector(selector);
+    // Word inputs hide once all 24 words are in; their list then carries the error.
+    const setupWords = [$('#vault-recovery-confirm'), $('#vault-recovery-entered')];
+    const masterWords = [$('#vault-master-recovery-word'), $('#vault-master-recovery-words')];
+    const currentWords = [$('#vault-recovery-current-word'), $('#vault-recovery-current-words')];
+    const newWords = [$('#vault-new-recovery-confirm'), $('#vault-new-recovery-entered')];
+    const incorrectSecret = (cause) =>
+      cause?.name === 'OperationError' ||
+      /invalid recovery key|encrypted data failed authentication/i.test(cause?.message || '');
     let generatedRecoveryKey = '';
     let running = false;
     let generatedNewRecovery = '';
@@ -184,9 +191,7 @@
       onChange: (ready) => {
         if (!resetMode) setupSubmit.disabled = !ready;
       },
-      onError: (message) => {
-        error.textContent = message;
-      },
+      onError: (message) => errors.field(setupWords, message),
     });
     const masterRecoveryEntry = root.VylkRecoveryEntry.create({
       document,
@@ -194,9 +199,7 @@
       label: document.querySelector('#vault-master-recovery-word-label'),
       list: document.querySelector('#vault-master-recovery-words'),
       count: document.querySelector('#vault-master-recovery-count'),
-      onError: (message) => {
-        masterError.textContent = message;
-      },
+      onError: (message) => errors.field(masterWords, message),
     });
     const recoveryCurrentEntry = root.VylkRecoveryEntry.create({
       document,
@@ -204,9 +207,7 @@
       label: document.querySelector('#vault-recovery-current-word-label'),
       list: document.querySelector('#vault-recovery-current-words'),
       count: document.querySelector('#vault-recovery-current-count'),
-      onError: (message) => {
-        recoveryError.textContent = message;
-      },
+      onError: (message) => errors.field(currentWords, message),
     });
     const newRecoveryEntry = root.VylkRecoveryEntry.create({
       document,
@@ -215,9 +216,7 @@
       list: document.querySelector('#vault-new-recovery-entered'),
       count: document.querySelector('#vault-new-recovery-count'),
       confirmation: true,
-      onError: (message) => {
-        recoveryError.textContent = message;
-      },
+      onError: (message) => errors.field(newWords, message),
       onChange: (ready) => {
         if (!newRecoveryEntryStep.hidden) recoveryFormActions.hidden = !ready;
       },
@@ -335,7 +334,7 @@
       setupInitialized = true;
       resumingSetup = !resetMode && vaultSession.config()?.mode === 'preparing';
       setupSubmit.disabled = false;
-      error.textContent = '';
+      errors.clear(form);
       progress.textContent = '';
       form.reset();
       verifiedSetupPassword = '';
@@ -359,9 +358,10 @@
         try {
           await prepareSetupRecovery(++setupGeneration);
         } catch (cause) {
-          error.textContent =
+          errors.alert(
             cause.message ||
-            'Could not prepare your recovery key. Close this window and try again.';
+              'Could not prepare your recovery key. Close this window and try again.',
+          );
         }
       }
     }
@@ -391,7 +391,7 @@
       const generation = ++setupGeneration;
       verifyingSetup = true;
       setupContinue.disabled = true;
-      error.textContent = '';
+      errors.clear(form);
       try {
         await vaultSession.request('/api/vault/setup/verify-password', {
           method: 'POST',
@@ -411,11 +411,11 @@
             .focus();
         }
       } catch (cause) {
-        if (generation === setupGeneration)
-          error.textContent =
-            cause.code === 'invalid_credentials'
-              ? 'Wrong password. Try again.'
-              : cause.message || 'Could not verify your password. Try again.';
+        if (generation === setupGeneration) {
+          if (cause.code === 'invalid_credentials')
+            errors.field(oldPassword, 'Wrong password. Try again.');
+          else errors.alert(cause.message || 'Could not verify your password. Try again.');
+        }
       } finally {
         if (generation === setupGeneration) {
           verifyingSetup = false;
@@ -450,7 +450,7 @@
       recoveryEntryStep.hidden = true;
       document.querySelector('#vault-recovery-heading').textContent =
         'Write down your recovery key';
-      error.textContent = '';
+      errors.clear(form);
       progress.textContent = '';
     }
 
@@ -488,7 +488,7 @@
       masterForm.reset();
       resetMasterMethod();
       updateCurrentChoice('master');
-      masterError.textContent = '';
+      errors.clear(masterForm);
       openModal(masterModal);
       masterMethods.querySelector('button').focus({preventScroll: true});
     }
@@ -513,7 +513,7 @@
       newWeakConfirm.checked = false;
       newWeakConfirmRow.hidden = true;
       document.querySelector('#vault-new-master-strength').textContent = '';
-      masterError.textContent = '';
+      errors.clear(masterForm);
     }
 
     function chooseMasterMethod(method) {
@@ -537,11 +537,14 @@
       if (credentialRunning || !masterMethod) return;
       const usingRecovery = masterMethod === 'recovery';
       const secret = usingRecovery ? masterRecoveryEntry.value() : currentSecret.value;
-      masterError.textContent = '';
+      errors.clear(masterForm);
       if (!secret || (usingRecovery && !masterRecoveryEntry.ready())) {
-        masterError.textContent = usingRecovery
-          ? 'Enter all 24 recovery words to continue.'
-          : 'Enter your current password to continue.';
+        errors.field(
+          usingRecovery ? masterWords : currentSecret,
+          usingRecovery
+            ? 'Enter all 24 recovery words to continue.'
+            : 'Enter your current password to continue.',
+        );
         (usingRecovery
           ? document.querySelector('#vault-master-recovery-word')
           : currentSecret
@@ -568,11 +571,12 @@
         masterSubmit.hidden = false;
         newMaster.focus({preventScroll: true});
       } catch (cause) {
-        masterError.textContent =
-          cause?.name === 'OperationError' ||
-          /invalid recovery key|encrypted data failed authentication/i.test(cause?.message || '')
-            ? 'That password or recovery key is incorrect.'
-            : cause?.message || 'Could not check your password or recovery key.';
+        if (incorrectSecret(cause))
+          errors.field(
+            usingRecovery ? masterWords : currentSecret,
+            'That password or recovery key is incorrect.',
+          );
+        else errors.alert(cause?.message || 'Could not check your password or recovery key.');
       } finally {
         credentialRunning = false;
         masterVerify.disabled = false;
@@ -584,7 +588,7 @@
       recoveryForm.reset();
       resetRecoveryMethod();
       updateCurrentChoice('recovery');
-      recoveryError.textContent = '';
+      errors.clear(recoveryForm);
       hideNewRecovery();
       openModal(recoveryModal);
       recoveryMethods.querySelector('button').focus({preventScroll: true});
@@ -598,7 +602,7 @@
       recoverySubmit.hidden = true;
       recoveryCurrent.value = '';
       recoveryCurrentEntry.clear();
-      recoveryError.textContent = '';
+      errors.clear(recoveryForm);
       hideNewRecovery();
     }
 
@@ -642,11 +646,14 @@
       if (credentialRunning || !recoveryMethod) return;
       const usingRecovery = recoveryMethod === 'recovery';
       const currentValue = usingRecovery ? recoveryCurrentEntry.value() : recoveryCurrent.value;
-      recoveryError.textContent = '';
+      errors.clear(recoveryForm);
       if (!currentValue || (usingRecovery && !recoveryCurrentEntry.ready())) {
-        recoveryError.textContent = usingRecovery
-          ? 'Enter all 24 recovery words to continue.'
-          : 'Enter your password to continue.';
+        errors.field(
+          usingRecovery ? currentWords : recoveryCurrent,
+          usingRecovery
+            ? 'Enter all 24 recovery words to continue.'
+            : 'Enter your password to continue.',
+        );
         (usingRecovery
           ? document.querySelector('#vault-recovery-current-word')
           : recoveryCurrent
@@ -677,11 +684,13 @@
         recoveryFormActions.hidden = true;
         document.querySelector('#vault-new-recovery-download').focus({preventScroll: true});
       } catch (cause) {
-        recoveryError.textContent =
-          cause?.name === 'OperationError' ||
-          /invalid recovery key|encrypted data failed authentication/i.test(cause?.message || '')
-            ? 'That password or recovery key is incorrect.'
-            : cause?.message || 'Could not check your current password or recovery key.';
+        if (incorrectSecret(cause))
+          errors.field(
+            usingRecovery ? currentWords : recoveryCurrent,
+            'That password or recovery key is incorrect.',
+          );
+        else
+          errors.alert(cause?.message || 'Could not check your current password or recovery key.');
       } finally {
         credentialRunning = false;
         recoveryVerify.disabled = false;
@@ -693,14 +702,14 @@
         masterForm.reset();
         resetMasterMethod();
         updateCurrentChoice('master');
-        masterError.textContent = '';
+        errors.clear(masterForm);
         document.querySelector('#vault-new-master-strength').textContent = '';
         return;
       }
       recoveryForm.reset();
       resetRecoveryMethod();
       updateCurrentChoice('recovery');
-      recoveryError.textContent = '';
+      errors.clear(recoveryForm);
       hideNewRecovery();
     }
 
@@ -714,7 +723,7 @@
       input.value = '';
       if (kind === 'master') masterRecoveryEntry.clear();
       else recoveryCurrentEntry.clear();
-      document.querySelector(`#vault-${kind}-error`).textContent = '';
+      errors.clear(kind === 'master' ? masterForm : recoveryForm);
       if (kind === 'recovery') hideNewRecovery();
     }
 
@@ -850,7 +859,7 @@
         refresh();
         onComplete();
       } catch (cause) {
-        error.textContent = setupErrorMessage(cause, resetMode);
+        errors.alert(setupErrorMessage(cause, resetMode), 'Encryption setup stopped');
       } finally {
         running = false;
         document.querySelector('#vault-start').disabled = false;
@@ -863,15 +872,15 @@
         await continueSetup();
         return;
       }
-      error.textContent = '';
+      errors.clear(form);
       const chosen = resetMode || resumingSetup ? master.value : verifiedSetupPassword;
       if (!generatedRecoveryKey && vaultSession.config()?.mode !== 'preparing') {
-        error.textContent = 'Could not prepare your recovery key. Close this window and try again.';
+        errors.alert('Could not prepare your recovery key. Close this window and try again.');
         return;
       }
       if (resetMode) {
-        if (chosen !== document.querySelector('#vault-master-confirm').value) {
-          error.textContent = 'Passwords do not match.';
+        if (chosen !== $('#vault-master-confirm').value) {
+          errors.field($('#vault-master-confirm'), 'Passwords do not match.');
           return;
         }
         const score = await assessStrength();
@@ -879,25 +888,28 @@
           chosen === oldPassword.value ||
           (score !== 4 && vaultSession.config()?.require_strong_passwords === true)
         ) {
-          error.textContent = 'Choose a strong password different from your Vylk sign-in password.';
+          errors.field(
+            master,
+            'Choose a strong password different from your Vylk sign-in password.',
+          );
           return;
         }
         if (score < 4 && !weakConfirm.checked) {
-          error.textContent = 'Confirm that you understand this password is easy to guess.';
+          errors.field(weakConfirm, 'Confirm that you understand this password is easy to guess.');
           weakConfirm.focus();
           return;
         }
       }
       if (!recoveryEntry.ready()) {
-        error.textContent = 'Enter all 24 recovery words.';
+        errors.field(setupWords, 'Enter all 24 recovery words.');
         return;
       }
       if (generatedRecoveryKey && recoveryEntry.value() !== generatedRecoveryKey) {
-        error.textContent = 'The words you entered don’t match the recovery key.';
+        errors.field(setupWords, 'The words you entered don’t match the recovery key.');
         return;
       }
       if (resetMode && !resetAck.checked) {
-        error.textContent = 'Confirm that you understand the old notes cannot be recovered.';
+        errors.field(resetAck, 'Confirm that you understand the old notes cannot be recovered.');
         return;
       }
       void runSetup();
@@ -948,16 +960,16 @@
         : recoveryMethod === 'recovery'
           ? recoveryCurrentEntry.value()
           : recoveryCurrent.value;
-      const error = isMaster ? masterError : recoveryError;
+      const credentialForm = isMaster ? masterForm : recoveryForm;
       const submit = document.querySelector(
         isMaster ? '#vault-master-submit' : '#vault-recovery-submit',
       );
-      error.textContent = '';
+      errors.clear(credentialForm);
       let next = generatedNewRecovery;
       if (isMaster) {
         next = newMaster.value;
       } else if (!next) {
-        error.textContent = 'Could not prepare your recovery key. Close this window and try again.';
+        errors.alert('Could not prepare your recovery key. Close this window and try again.');
         return;
       }
       if (isMaster) {
@@ -968,19 +980,22 @@
           next === currentValue ||
           (score !== 4 && vaultSession.config()?.require_strong_passwords === true)
         ) {
-          error.textContent = 'Confirm a strong password different from the current one.';
+          errors.field(newMaster, 'Confirm a strong password different from the current one.');
           return;
         }
         if (score < 4 && !newWeakConfirm.checked) {
-          error.textContent = 'Confirm that you understand this password is easy to guess.';
+          errors.field(
+            newWeakConfirm,
+            'Confirm that you understand this password is easy to guess.',
+          );
           newWeakConfirm.focus();
           return;
         }
       } else if (!newRecoveryEntry.ready()) {
-        error.textContent = 'Enter all 24 recovery words.';
+        errors.field(newWords, 'Enter all 24 recovery words.');
         return;
       } else if (newRecoveryEntry.value() !== next) {
-        error.textContent = 'The words you entered don’t match the recovery key.';
+        errors.field(newWords, 'The words you entered don’t match the recovery key.');
         return;
       }
       credentialRunning = true;
@@ -1000,7 +1015,7 @@
         closeModal(modal);
         onCredentialChanged();
       } catch (cause) {
-        error.textContent = cause.message || 'Could not change the vault credential.';
+        errors.alert(cause.message || 'Could not change the vault credential.');
       } finally {
         credentialRunning = false;
         submit.disabled = false;

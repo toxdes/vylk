@@ -56,8 +56,8 @@
       {
         id: 'editor.title',
         group: 'Editor',
-        label: 'Edit title',
-        description: 'Show Details and replace the title.',
+        label: 'Rename note',
+        description: 'Open the rename dialog.',
         defaultBinding: sequenceShortcut('t'),
         scope: 'editor',
         run: editTitle,

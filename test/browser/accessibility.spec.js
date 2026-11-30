@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import {expect, test} from './server-fixture.js';
-import {useEditorFixture} from './editor-fixture.js';
+import {useEditorFixture, renameNote} from './editor-fixture.js';
 
 const password = 'browser-test-password';
 
@@ -74,7 +74,7 @@ test('dashboard note actions are reachable as native controls', async ({page}) =
   await signIn(page);
   await page.locator('#new-note-btn').click();
   await expect(page.locator('#editor')).toBeVisible();
-  await page.locator('#note-title').fill('Keyboard note');
+  await renameNote(page, 'Keyboard note');
   await page.locator('#note-content').fill('Keyboard content');
   await page.locator('#save-btn').click();
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
@@ -85,10 +85,7 @@ test('dashboard note actions are reachable as native controls', async ({page}) =
   await expect(note).toHaveAttribute('type', 'button');
   await note.focus();
   await expect(note).toBeFocused();
-  await page
-    .locator('#tag-bar .tag')
-    .first()
-    .evaluate((button) => button.click());
+  await page.locator('.note-scope [data-scope="all"]').evaluate((button) => button.click());
   await expect(note).toBeFocused();
   await note.press('Enter');
   await expect(page.locator('#editor')).toBeVisible();

@@ -16,13 +16,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-1-5);
-
-  input[type='checkbox'] {
-    flex: none;
-    margin: 0;
-    accent-color: var(--accent);
-    cursor: pointer;
-  }
 }
 
 .ai-launch[hidden],
@@ -70,7 +63,7 @@
 }
 
 #editor:has(.ai-review) > header > .header-inner {
-  width: 100%;
+  margin-inline: var(--page-gutter);
 }
 
 .editor-panels:has(.ai-review) {
@@ -86,8 +79,8 @@
   position: fixed;
   z-index: 12;
   display: grid;
-  width: var(--control-height);
-  height: var(--control-height);
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
   padding: 0;
   place-items: center;
   border: 0.0625rem solid var(--border-strong);
@@ -200,20 +193,14 @@
 .ai-context-remove {
   display: grid;
   flex: none;
-  width: 1.3em;
-  height: 1.3em;
-  padding: 0;
-  border-radius: inherit;
-  background: transparent;
   color: var(--muted);
   font: inherit;
   place-items: center;
 }
 
-.ai-context-open:hover,
-.ai-context-remove:hover {
+.ai-context-open:hover {
   background: transparent;
-  color: var(--accent);
+  color: var(--fg);
 }
 
 .ai-context-dialog {
@@ -245,34 +232,8 @@
   gap: var(--control-gap);
 }
 
-.ai-scope-picker,
-.ai-provider-picker {
-  min-width: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  color: var(--fg);
-  background: var(--card-bg);
-  font: inherit;
-  text-overflow: ellipsis;
-
-  &:hover:not(:disabled) {
-    color: var(--accent);
-  }
-
-  &:focus-visible {
-    outline: var(--focus-outline);
-    outline-offset: 0.125rem;
-  }
-}
-
-.ai-scope-picker {
-  padding: var(--space-1);
-}
-
-.ai-provider-picker {
+.select:has(> .ai-provider-picker) {
   max-width: 35%;
-  padding: var(--space-0-5) var(--space-1);
-  font-size: var(--text-sm);
 }
 
 .zen-selection-toolbar .ai-selection-launch {
@@ -283,10 +244,6 @@
   padding: 0 var(--control-padding-inline);
   font: inherit;
   white-space: nowrap;
-}
-
-.ai-profile-help {
-  color: var(--fg);
 }
 
 .ai-query-status {
@@ -331,7 +288,7 @@
 
   &:has(textarea:focus-visible) {
     border-color: var(--accent);
-    outline: 0.125rem solid var(--focus-ring);
+    box-shadow: var(--field-focus-shadow);
   }
 }
 
@@ -464,7 +421,7 @@
 
     &:focus-visible {
       outline: var(--focus-outline);
-      outline-offset: 0.125rem;
+      outline-offset: var(--focus-offset);
     }
   }
 }
@@ -539,6 +496,17 @@
   }
 }
 
+// A one-line option under its field, like the Google Fonts toggle.
+.ai-config-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  cursor: pointer;
+}
+
 .ai-config-connection,
 .ai-config-limits {
   display: grid;
@@ -593,7 +561,7 @@
 
 #prefs-panel-ai a {
   color: var(--ai-accent-text);
-  text-underline-offset: 0.125em;
+  text-underline-offset: var(--underline-offset);
 }
 
 .ai-test-spinner {
@@ -676,7 +644,7 @@
 
     button:focus-visible {
       outline: var(--focus-outline);
-      outline-offset: 0.125rem;
+      outline-offset: var(--focus-offset);
     }
 
     .ai-select-text {
@@ -795,7 +763,7 @@
   color: var(--ai-accent-text);
   font: inherit;
   text-decoration: underline;
-  text-underline-offset: 0.15em;
+  text-underline-offset: var(--underline-offset);
 }
 
 .ai-hunk-ref {

@@ -30,6 +30,10 @@
   color: transparent;
 }
 
+.label-input__control:hover {
+  border-color: var(--field-border-hover);
+}
+
 .label-input__control:focus {
   border-color: var(--accent);
   box-shadow: var(--field-focus-shadow);
@@ -48,8 +52,8 @@
   position: absolute;
   z-index: 1;
   top: 50%;
-  left: calc(0.4375 * var(--ui-unit));
-  max-width: calc(100% - 1rem);
+  left: calc(var(--control-padding-inline) - var(--space-1-5));
+  max-width: calc(100% - 2 * var(--control-padding-inline));
   padding: 0 var(--space-1-5);
   overflow: hidden;
   transform: translateY(-50%);
@@ -62,8 +66,15 @@
   line-height: var(--leading-tight);
   pointer-events: none;
   text-overflow: ellipsis;
-  transition: transform 0.2s;
+  transition:
+    transform 0.2s,
+    color var(--control-duration) var(--control-ease);
   white-space: nowrap;
+}
+
+/* The label takes the accent with the focused border. */
+.label-input__control:focus + .label-input__label {
+  color: var(--accent);
 }
 
 .label-input__control:focus + .label-input__label,
@@ -77,7 +88,7 @@
   top: 0;
   right: 0;
   display: grid;
-  width: calc(2.25 * var(--ui-unit));
+  width: var(--icon-button-size);
   height: 100%;
   padding: 0;
   place-items: center;
@@ -101,7 +112,7 @@
 .label-input__action:focus-visible {
   z-index: 2;
   outline: var(--focus-outline);
-  outline-offset: -0.25rem;
+  outline-offset: var(--focus-offset-inset);
 }
 
 .label-input__toggle [hidden] {
@@ -109,7 +120,7 @@
 }
 
 .label-input:has(.label-input__toggle, .label-input__action) .label-input__control {
-  padding-right: var(--space-8);
+  padding-right: var(--icon-button-size);
 }
 
 #login-form .label-input {
@@ -130,28 +141,17 @@
   font-size: var(--text-sm);
 }
 
-.label-input #note-title,
-.label-input #note-tags {
-  width: 100%;
-  padding-block: 0;
-  border-radius: var(--radius-control);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
-  letter-spacing: normal;
-  line-height: var(--leading-none);
-}
-
-.label-input #note-title:hover,
-.label-input #note-tags:hover {
-  border-color: var(--border-strong);
-}
-
-.label-input #note-title:focus,
-.label-input #note-tags:focus {
-  border-color: var(--accent);
-}
-
 .vault-setup-form .label-input__label {
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
+}
+
+/* Disabled fields dim with their label, matching disabled pickers. */
+.label-input:has(> .label-input__control:disabled) {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.label-input__control:disabled {
+  cursor: not-allowed;
 }

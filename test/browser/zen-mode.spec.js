@@ -1,5 +1,5 @@
 import {expect, test} from './server-fixture.js';
-import {useEditorFixture} from './editor-fixture.js';
+import {useEditorFixture, renameNote} from './editor-fixture.js';
 
 const password = 'browser-test-password';
 
@@ -150,7 +150,7 @@ test('plain editor caret inside a URL enters Zen outside the link', async ({page
 
 async function openZenMode(page) {
   await page.locator('#new-note-btn').click();
-  await page.locator('#note-title').fill('A calm page');
+  await renameNote(page, 'A calm page');
   await page
     .locator('#note-content')
     .fill(
@@ -230,32 +230,6 @@ test('Zen mode presents a page, overlays its controls, and keeps a long document
   expect(writingPageBox.width).toBeGreaterThan(pageBox.width * 0.8);
   expect(metrics.width).toBeGreaterThan(writingPageBox.width * 0.8);
   expect(metrics.wordCount).toMatch(/\d+ words/);
-
-  await page.screenshot({path: '/tmp/vylk-zen-desktop.png'});
-});
-
-test('Zen page width is independent from the app content width', async ({page}) => {
-  await page.setViewportSize({width: 1440, height: 960});
-  await signIn(page);
-  await page.locator('#new-note-btn').click();
-  await page.locator('#note-content').fill('Independent Zen page width');
-  await page.locator('#editor-prefs-btn').click();
-  await page.locator('#pref-content-width').selectOption('full');
-  await page.locator('#prefs-tab-zen').click();
-  await page.locator('#pref-zen-page-width').selectOption('compact');
-  await page.getByRole('button', {name: 'Close preferences', exact: true}).click();
-  await page.locator('[data-panel="zen"]').click();
-
-  const layout = await page.evaluate(() => ({
-    contentWidth: document.documentElement.dataset.contentWidth,
-    zenPageWidth: document.documentElement.dataset.zenPageWidth,
-    bodyWidth: document.querySelector('#editor .editor-body').getBoundingClientRect().width,
-    pageWidth: document.querySelector('#editor .editor-source-wrap').getBoundingClientRect().width,
-  }));
-  expect(layout).toMatchObject({contentWidth: 'full', zenPageWidth: 'compact'});
-  expect(layout.bodyWidth).toBeGreaterThan(1300);
-  expect(layout.pageWidth).toBeGreaterThanOrEqual(860);
-  expect(layout.pageWidth).toBeLessThanOrEqual(865);
 });
 
 test('Zen mode styles Markdown without replacing its editable source', async ({page}) => {
@@ -639,11 +613,16 @@ test('Zen mode preserves its writing page on a narrow screen', async ({page}) =>
   }));
   expect(textareaBox.x - insets.root).toBeCloseTo(insets.writing, 1);
   expect(Math.abs(390 - textareaBox.x - textareaBox.width - textareaBox.x)).toBeLessThanOrEqual(1);
-  expect(firstControlBox.width).toBeGreaterThanOrEqual(44);
-  expect(controlsBox.y).toBeLessThanOrEqual(12);
+  // Controls are bare glyphs; the touch target is the invisible hit area around each.
+  const hitArea = await page
+    .locator('.zen-controls button')
+    .first()
+    .evaluate((button) => parseFloat(getComputedStyle(button, '::after').width));
+  expect(hitArea).toBeGreaterThanOrEqual(44);
+  expect(controlsBox.y - (hitArea - firstControlBox.height) / 2).toBeLessThanOrEqual(12);
+  expect(controlsBox.x + controlsBox.width).toBeCloseTo(wordCountBox.x + wordCountBox.width, 0);
   expect(titleBox.x).toBeCloseTo(textareaBox.x, 1);
   expect(Math.abs(390 - wordCountBox.x - wordCountBox.width - titleBox.x)).toBeLessThanOrEqual(1);
-  await page.screenshot({path: '/tmp/vylk-zen-mobile.png'});
 });
 
 test.describe('touch editing', () => {

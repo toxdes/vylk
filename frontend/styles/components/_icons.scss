@@ -11,6 +11,8 @@
   flex: none;
 }
 
+button,
+summary,
 .label-input__toggle,
 .label-input__action,
 .shortcut-clear,
@@ -30,7 +32,6 @@
   --icon-size: var(--icon-size-sm);
 }
 
-.ai-composer .ai-send,
 .ai-query-status,
 .ai-test-result {
   --icon-size: var(--icon-size-md);

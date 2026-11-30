@@ -33,6 +33,7 @@ function bindAuth(mode) {
   };
   const dependencies = {
     document: window.document,
+    errors: {alert: vi.fn(), field: vi.fn(), clear: vi.fn()},
     localStorage: window.localStorage,
     vaultSession,
     vaultSetup: {open: vi.fn(async () => {})},

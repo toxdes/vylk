@@ -8,6 +8,26 @@
   overflow-wrap: anywhere;
 }
 
+.device-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+/* The current device is tagged, not suffixed: a tinted pill beside its name. */
+.device-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-0-5) var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-none);
+}
+
 .device-row > button {
   flex: none;
   white-space: nowrap;
@@ -30,9 +50,6 @@
 }
 
 .pref-row input[type='checkbox'] {
-  --switch-width: calc(1.9 * var(--font-size));
-  --switch-height: calc(1.1 * var(--font-size));
-  --switch-inset: calc(0.15 * var(--font-size));
   --switch-thumb: calc(var(--switch-height) - 2 * var(--switch-inset));
 
   position: relative;
@@ -45,7 +62,6 @@
   border-radius: var(--radius-pill);
   background: var(--border);
   cursor: pointer;
-  outline: none;
   transition: background var(--control-duration) var(--control-ease);
   flex-shrink: 0;
 }
@@ -58,8 +74,14 @@
   height: var(--switch-thumb);
   border-radius: 50%;
   background: var(--switch-thumb-color);
+  clip-path: none;
   content: '';
+  transform: none;
   transition: transform var(--control-duration) var(--control-ease);
+}
+
+.pref-row input[type='checkbox']:hover:not(:checked, :disabled) {
+  background: var(--border-strong);
 }
 
 .pref-row input[type='checkbox']:checked {
@@ -68,7 +90,7 @@
 
 .pref-row input[type='checkbox']:focus-visible {
   outline: var(--focus-outline);
-  outline-offset: 0.125rem;
+  outline-offset: var(--focus-offset);
 }
 
 .pref-row input[type='checkbox']:checked::before {
@@ -81,10 +103,6 @@
 
 .vault-overview {
   margin-block-end: var(--group-gap);
-}
-
-.vault-overview strong {
-  font-size: var(--text-md);
 }
 
 .vault-status-line {
@@ -126,12 +144,12 @@
   color: var(--accent);
   font-weight: var(--weight-semibold);
   text-decoration: underline;
-  text-underline-offset: 0.18em;
+  text-underline-offset: var(--underline-offset);
 }
 
 .vault-secure-context-note a:focus-visible {
   outline: var(--focus-outline);
-  outline-offset: 0.125rem;
+  outline-offset: var(--focus-offset);
 }
 
 .vault-info summary {
@@ -149,11 +167,6 @@
 .vault-info-icon {
   display: flex;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-height);
-  height: var(--control-height);
-  border-radius: var(--radius-control);
 }
 
 .vault-info summary::-webkit-details-marker {
@@ -170,7 +183,7 @@
 
 .vault-info summary:focus-visible {
   outline: var(--focus-outline);
-  outline-offset: 0.125rem;
+  outline-offset: var(--focus-offset);
 }
 
 .vault-info-copy {
@@ -206,7 +219,7 @@
 
 .vault-option:focus-visible {
   outline: var(--focus-outline);
-  outline-offset: -0.125rem;
+  outline-offset: var(--focus-offset-inset);
 }
 
 .vault-option > span {
@@ -293,7 +306,7 @@
 .vault-setup-form input:not([type='checkbox'], [type='radio'], .label-input__control),
 .vault-setup-form textarea {
   width: 100%;
-  min-height: calc(2.75 * var(--ui-unit));
+  min-height: var(--control-height);
   padding: var(--space-2) var(--space-2-5);
   color: var(--fg);
   background: var(--card-bg);
@@ -306,7 +319,7 @@
 .vault-setup-form input[type='checkbox']:focus-visible,
 .vault-setup-form textarea:focus-visible {
   outline: var(--focus-outline);
-  outline-offset: 0.125rem;
+  outline-offset: var(--focus-offset);
 }
 
 .vault-check {
@@ -327,8 +340,7 @@
 }
 
 .vault-hint,
-.vault-progress,
-.vault-setup-form .error {
+.vault-progress {
   margin: 0;
 }
 
@@ -426,7 +438,6 @@
 }
 
 .vault-progress:empty,
-.vault-setup-form .error:empty,
 .vault-setup-form .vault-hint:empty {
   display: none;
 }
@@ -512,7 +523,7 @@
 
 .conflict-version pre,
 .conflict-base pre {
-  min-height: calc(7 * var(--ui-unit));
+  min-height: calc(2.5 * var(--control-height));
   max-height: 17rem;
   margin: 0;
   padding: var(--space-2);
@@ -555,7 +566,7 @@
 /* The merged note is a field: same surface as other inputs, same type as the version panes. */
 .conflict-result textarea {
   width: 100%;
-  min-height: calc(15 * var(--ui-unit));
+  min-height: calc(3 * var(--space-16));
   padding: var(--space-2);
   border: 0.0625rem solid var(--field-border);
   border-radius: var(--radius-control);
@@ -618,8 +629,8 @@
 }
 
 .note-conflict::before {
-  width: calc(0.3 * var(--ui-unit));
-  height: calc(0.3 * var(--ui-unit));
+  width: var(--dot-size);
+  height: var(--dot-size);
   border-radius: 50%;
   background: currentcolor;
   box-shadow: 0 0 0 0.125rem color-mix(in srgb, currentcolor 13%, transparent);
@@ -638,7 +649,7 @@
 
 .conflict-select {
   width: 100%;
-  min-height: calc(2.5 * var(--ui-unit));
+  min-height: var(--control-height);
   padding-inline: var(--control-padding-inline);
   border-radius: 0;
   background: var(--surface);
@@ -685,13 +696,5 @@
 
   .conflict-actions #conflict-later {
     margin-left: auto;
-  }
-}
-
-@supports (width: round(nearest, 1rem, 0.0625rem)) {
-  .pref-row input[type='checkbox'] {
-    --switch-width: round(nearest, 1.9 * var(--font-size), 0.0625rem);
-    --switch-height: round(nearest, 1.1 * var(--font-size), 0.0625rem);
-    --switch-inset: round(nearest, 0.15 * var(--font-size), 0.0625rem);
   }
 }

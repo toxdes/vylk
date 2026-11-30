@@ -1,8 +1,8 @@
 /* Preferences stays over the current screen while its sections share one navigator. */
 .prefs-modal-body {
   width: min(100%, 64rem);
-  height: min(46rem, calc(100dvh - 2rem));
-  max-height: calc(100dvh - 2rem);
+  height: min(46rem, calc(100dvh - 2 * var(--overlay-margin)));
+  max-height: calc(100dvh - 2 * var(--overlay-margin));
   padding: 0;
   overflow: hidden;
   scrollbar-gutter: auto;
@@ -78,16 +78,10 @@
   top: 0;
   z-index: 2;
   width: 100%;
-  padding: var(--space-2) var(--panel-padding);
-  background: var(--card-bg);
 }
 
 .prefs-sidebar-heading .prefs-close {
   display: none;
-}
-
-.prefs-close:focus-visible {
-  outline-offset: -0.125rem;
 }
 
 .prefs-content-header h2 {
@@ -158,48 +152,28 @@
   font-weight: var(--weight-regular);
 }
 
-.pref-control select {
-  width: min(var(--settings-control-width), 42%);
-  padding: var(--space-1-5) var(--space-2);
-  border: 0.0625rem solid var(--field-border);
-  border-radius: var(--radius-control);
-  background: var(--field-bg);
-  color: var(--fg);
-}
-
-.pref-control select:hover {
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--field-border));
-}
-
-.pref-control select:focus {
-  border-color: var(--accent);
-  outline: 0;
-  box-shadow: var(--field-focus-shadow);
+.pref-control > .select {
+  max-width: 60%;
 }
 
 .pref-control input[type='color'] {
-  width: calc(3 * var(--ui-unit));
-  height: calc(2 * var(--ui-unit));
+  flex: none;
+  width: var(--control-compact-height);
+  height: var(--control-compact-height);
   padding: var(--space-0-5);
-  border: 0.0625rem solid var(--border);
+  border: 0.0625rem solid var(--field-border);
   border-radius: var(--radius-control);
-  background: var(--card-bg);
+  background: var(--field-bg);
   cursor: pointer;
 }
 
 .accent-actions {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-1-5);
-  flex: 0 0 auto;
-  width: min(var(--settings-control-width), 42%);
-}
-
-.accent-actions select {
-  flex: 1;
   min-width: 0;
-  width: 100%;
 }
 
 .prefs-content .pref-row {
@@ -222,67 +196,10 @@
 }
 
 @media (max-width: 40em) {
-  .prefs-modal-body {
-    height: calc(100dvh - calc(2 * var(--ui-unit)));
-  }
-
-  .prefs-tabs-scroll {
-    margin-block-end: var(--space-2);
-    overflow: auto hidden;
-    scrollbar-width: thin;
-  }
-
-  .prefs-sidebar nav {
-    display: flex;
-    gap: var(--space-0-5);
-    width: max-content;
-    min-width: 100%;
-    padding: var(--space-0-5);
-    border-radius: var(--radius-control);
-    background: var(--surface-hover);
-  }
-
-  .prefs-nav {
-    flex: 1 0 auto;
-    min-height: var(--control-height);
-    padding: var(--space-1) var(--control-padding-inline);
-    text-align: center;
-    white-space: nowrap;
-  }
-
-  .prefs-nav.active {
-    background: var(--card-bg);
-    color: var(--fg);
-  }
-
   .prefs-nav:focus-visible {
     outline: var(--focus-outline);
-    outline-offset: -0.125rem;
+    outline-offset: var(--focus-offset-inset);
   }
-
-  .pref-control {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .pref-control select,
-  .accent-actions,
-  .accent-actions select {
-    width: 100%;
-  }
-
-  .accent-actions {
-    justify-content: stretch;
-  }
-
-  .pref-control input[type='color'] {
-    width: 100%;
-  }
-}
-
-select,
-option {
-  font: inherit;
 }
 
 .font-input-row {
@@ -332,7 +249,7 @@ option {
   position: relative;
   z-index: 1;
   outline: var(--focus-outline);
-  outline-offset: -0.125rem;
+  outline-offset: var(--focus-offset-inset);
 }
 
 .about-row-static {
@@ -382,10 +299,6 @@ option {
   .prefs-sidebar-heading .prefs-close {
     display: inline-flex;
   }
-
-  .prefs-content-header .prefs-close {
-    display: none;
-  }
 }
 
 .font-control {
@@ -411,21 +324,15 @@ option {
   cursor: default;
 }
 
-.font-fetch-toggle input {
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-
 .font-fetch-toggle a {
   color: var(--accent);
   text-decoration: underline;
-  text-underline-offset: 0.15em;
+  text-underline-offset: var(--underline-offset);
 }
 
 .font-fetch-toggle a:focus-visible {
   outline: var(--focus-outline);
-  outline-offset: 0.125rem;
+  outline-offset: var(--focus-offset);
 }
 
 .font-error {
@@ -438,7 +345,7 @@ option {
 .font-input-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) min(var(--settings-control-width), 42%);
-  align-items: end;
+  align-items: center;
   gap: var(--space-3);
 }
 
@@ -449,54 +356,44 @@ option {
   line-height: var(--leading-snug);
 }
 
-.pref-control strong,
-.pref-row strong {
-  font-weight: var(--weight-medium);
-}
-
 .pref-control small,
 .pref-row small {
   line-height: var(--leading-normal);
 }
 
-.pref-control select {
-  flex: 0 0 auto;
-  min-height: var(--control-height);
-  padding: var(--space-0-5) var(--control-padding-inline);
-  appearance: auto;
-  font-family: var(--font);
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-}
-
-.pref-control option {
-  background: var(--card-bg);
-  color: var(--fg);
-}
-
-.font-control .label-input,
+/* The Size picker takes the same floating label as the font field beside it. */
 .font-size-control {
-  display: flex;
-  flex-direction: column;
-  gap: var(--field-gap);
+  position: relative;
   min-width: 0;
 }
 
-.font-control .label-input .label-input__control + .label-input__label,
 .font-size-control > label {
-  position: static;
-  order: -1;
-  max-width: 100%;
-  padding: 0;
-  transform: none;
-  background: transparent;
-  color: var(--fg);
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: calc(var(--control-padding-inline) - var(--space-1-5));
+  padding: 0 var(--space-1-5);
+  transform: translateY(-50%) scale(0.8);
+  transform-origin: top left;
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  color: var(--muted);
   font-size: var(--text-sm);
   line-height: var(--leading-tight);
+  pointer-events: none;
+  transition: color var(--control-duration) var(--control-ease);
 }
 
-.font-control select {
+.font-size-control:focus-within > label {
+  color: var(--accent);
+}
+
+/* Boxed pickers match the text field beside them. */
+.font-control .select {
   width: 100%;
+}
+
+.font-control .select > select {
   height: var(--control-height);
   min-height: var(--control-height);
 }
@@ -504,10 +401,6 @@ option {
 @media (max-width: 40em) {
   .font-input-row {
     grid-template-columns: minmax(0, 1fr) calc(8.5 * var(--font-size));
-  }
-
-  .pref-control select {
-    width: 100%;
   }
 
   .pref-row > span {
