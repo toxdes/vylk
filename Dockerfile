@@ -1,7 +1,7 @@
 # Build Vylk and package it for the selected Linux architecture.
 
 # Bun minifies and precompresses the web assets during build.py; it stays in this stage.
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.2-alpine AS bun
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine AS bun
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 

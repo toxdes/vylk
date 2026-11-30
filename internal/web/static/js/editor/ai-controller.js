@@ -147,9 +147,11 @@ export function create({
   contextChip.className = 'tag ai-context-chip';
   const contextOpen = button('View shared text', openContext, contextChip, 'quote');
   contextOpen.className = 'ai-context-open';
-  contextOpen.setAttribute('aria-label', 'View shared text');
+  // The name must contain the visible text (WCAG 2.5.3), so the action is a hidden prefix.
+  contextOpen.removeAttribute('aria-label');
   contextOpen.setAttribute('aria-haspopup', 'dialog');
   contextOpen.setAttribute('aria-controls', 'ai-context-dialog');
+  text('span', 'View shared text: ', contextOpen).className = 'sr-only';
   const contextLabel = text('span', '', contextOpen);
   contextLabel.className = 'ai-context-prefix';
   const contextCount = text('span', '', contextOpen);

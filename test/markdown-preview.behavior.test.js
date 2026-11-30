@@ -349,7 +349,7 @@ describe('markdown preview policy', () => {
     );
     await vi.waitFor(() =>
       expect(app.hooks.getInteractivePreviewState().ghostTransform).toBe(
-        'translate3d(50px,30px,0)',
+        'translate3d(50px, 30px, 0px)',
       ),
     );
     expect(app.hooks.getInteractivePreviewState()).toMatchObject({
@@ -491,7 +491,7 @@ describe('markdown preview policy', () => {
     );
     await vi.waitFor(() =>
       expect(app.hooks.getInteractivePreviewState().ghostTransform).toBe(
-        'translate3d(50px,30px,0)',
+        'translate3d(50px, 30px, 0px)',
       ),
     );
     app.window.document.dispatchEvent(

@@ -468,7 +468,7 @@ test('saves each accepted selection edit and keeps the review open for follow-up
     '- [ ] Draft the launch outline\n- [ ] Review the launch outline',
   );
   await expect(page.locator('.ai-note-review')).toBeHidden();
-  await page.getByRole('button', {name: 'View shared text', exact: true}).click();
+  await page.getByRole('button', {name: /^View shared text/}).click();
   await expect(page.locator('.ai-context-preview')).toHaveText(
     '- [ ] Draft the launch outline\n- [ ] Review the launch outline',
   );
@@ -531,7 +531,7 @@ test('previews shared context from a chip, follows interface typography, and kee
   await expect(mirror.locator('mark')).toHaveText('Plan launch');
   await expect(page.locator('.ai-note-review')).toBeHidden();
   await expect(page.locator('.ai-context-count')).toHaveText('2 words');
-  const selectionChip = page.getByRole('button', {name: 'View shared text', exact: true});
+  const selectionChip = page.getByRole('button', {name: /^View shared text/});
   await selectionChip.click();
   const contextDialog = page.getByRole('dialog', {name: 'Shared selection', exact: true});
   await expect(contextDialog).toBeVisible();
@@ -589,7 +589,7 @@ test('previews shared context from a chip, follows interface typography, and kee
   );
   await shareNote(page);
   await expect(mirror.locator('mark')).toHaveText(original);
-  const noteChip = page.getByRole('button', {name: 'View shared text', exact: true});
+  const noteChip = page.getByRole('button', {name: /^View shared text/});
   await noteChip.click();
   const noteDialog = page.getByRole('dialog', {name: 'Shared note', exact: true});
   await expect(noteDialog.locator('.ai-context-preview')).toHaveText(original);
