@@ -6715,6 +6715,11 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   box-shadow: var(--field-focus-shadow);
 }
 
+.ai-thinking {
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-xs);
+}
+
 .ai-composer-controls {
   display: flex;
   justify-content: flex-end;

@@ -312,12 +312,13 @@ export function create({
     {signal: lifetime.signal},
   );
   const thinkingLabel = document.createElement('label');
-  thinkingLabel.className = 'checkbox-label';
+  thinkingLabel.className = 'checkbox-label ai-thinking';
   thinkingLabel.hidden = true;
   const thinking = document.createElement('input');
   thinking.type = 'checkbox';
   thinkingLabel.append(thinking, document.createTextNode(' Use thinking (slower)'));
-  sharing.append(thinkingLabel);
+  // Its own line above the controls: the scope, word count, provider, and Send fill that row.
+  inputRow.insertBefore(thinkingLabel, providerControls);
   void providers.refresh();
   const send = button('Send', null, providerControls, 'send');
   send.type = 'submit';
