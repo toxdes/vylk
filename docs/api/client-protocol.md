@@ -38,8 +38,10 @@ to authenticated responses, not just login. Preserve each cookie header.
 
 VYLK also sends `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: same-origin`, and its app-oriented `Content-Security-Policy`
-on all responses. Its own gzip middleware excludes `/api/` routes; a reverse
-proxy can still compress them or add headers. Do not require transport headers
+on all responses. Note lists, sync, search, preferences, and AI session responses
+over 1 KiB are gzipped when the request sends `Accept-Encoding: gzip`; vault,
+sign-in, and event-stream routes never are. A reverse proxy can still compress
+other routes or add headers. Do not require transport headers
 to match a hardcoded set. SSE additionally sends `Cache-Control: no-cache` and
 `X-Accel-Buffering: no`. Bootstrap sends `Cache-Control: no-store`; other JSON API
 responses do not set an application cache TTL.
