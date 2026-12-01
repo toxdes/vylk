@@ -589,6 +589,11 @@ header .prefs-btn {
   list-style: none;
 }
 
+.note-searching .note-status {
+  justify-content: flex-start;
+  gap: var(--space-1-5);
+}
+
 /* No notes at all: one heading, one line, one action. */
 .note-start {
   display: grid;

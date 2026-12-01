@@ -94,8 +94,12 @@
     let searchTimer = null;
     const searchingRow = document.createElement('li');
     searchingRow.className = 'note-searching';
-    searchingRow.setAttribute('role', 'status');
-    searchingRow.append(spinner(), 'Searching note text…');
+    // A list may hold only list items, so the live region sits inside the row.
+    const searchingStatus = document.createElement('span');
+    searchingStatus.className = 'note-status';
+    searchingStatus.setAttribute('role', 'status');
+    searchingStatus.append(spinner(), 'Searching note text…');
+    searchingRow.append(searchingStatus);
     const moreRows = document.createElement('li');
     moreRows.className = 'note-more';
     moreRows.setAttribute('aria-hidden', 'true');
@@ -336,11 +340,14 @@
       item.className = 'note-empty';
       item.dataset.key = `${kind}:${text}`;
       if (kind === 'busy') {
-        item.classList.add('note-status');
-        item.setAttribute('role', 'status');
+        // A list may hold only list items, so the live region sits inside the item.
+        const status = document.createElement('span');
+        status.className = 'note-status';
+        status.setAttribute('role', 'status');
         const label = document.createElement('span');
         label.textContent = text;
-        item.append(spinner(), label);
+        status.append(spinner(), label);
+        item.append(status);
       } else if (kind === 'start') {
         item.classList.add('note-start');
         item.innerHTML =

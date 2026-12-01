@@ -117,7 +117,8 @@ describe('dashboard view', () => {
     const view = createDashboard({emptyState: () => state, onCreate: () => created++});
     view.dashboard.render([], new Set());
     const loading = view.document.querySelector('.note-empty');
-    expect(loading.getAttribute('role')).toBe('status');
+    expect(loading.getAttribute('role')).toBeNull();
+    expect(loading.querySelector('[role="status"]')).not.toBeNull();
     expect(loading.querySelector('.spinner')).not.toBeNull();
     expect(loading.textContent).toBe('Loading notes…');
 
