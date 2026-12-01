@@ -1,6 +1,24 @@
 import AxeBuilder from '@axe-core/playwright';
 import {expect, test} from './server-fixture.js';
 
+// The note's encrypted record in the offline store; it changes whenever the note is saved.
+async function sealedNote(page, noteID) {
+  return page.evaluate(async (id) => {
+    const request = indexedDB.open('vylk-offline');
+    const db = await new Promise((resolve) => {
+      request.onsuccess = () => resolve(request.result);
+    });
+    try {
+      const record = db.transaction('notes', 'readonly').objectStore('notes').get(id);
+      return await new Promise((resolve) => {
+        record.onsuccess = () => resolve(record.result?.vault_ciphertext?.data || null);
+      });
+    } finally {
+      db.close();
+    }
+  }, noteID);
+}
+
 // Encryption converts the whole server, so this file gets its own.
 test.use({serverScope: 'vault'});
 import {useEditorFixture, renameNote} from './editor-fixture.js';
@@ -524,9 +542,12 @@ test('encrypts an existing note and syncs ciphertext between independent devices
     await phone.reload();
     await expect(phone.locator('#editor')).toBeVisible();
     await expect(phone.locator('#note-content')).toHaveValue('Updated on the second device');
+    const sealedBefore = await sealedNote(phone, noteID);
     await phone.locator('#note-content').fill('Saved offline under encryption');
     await phone.keyboard.press('ControlOrMeta+s');
     await expect(phone.locator('#note-content')).toHaveValue('Saved offline under encryption');
+    // The local save is asynchronous; reload only once the sealed record has changed.
+    await expect.poll(() => sealedNote(phone, noteID)).not.toBe(sealedBefore);
     await phone.reload();
     await expect(phone.locator('#editor')).toBeVisible();
     await expect(phone.locator('#note-content')).toHaveValue('Saved offline under encryption');
