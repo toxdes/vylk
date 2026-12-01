@@ -681,7 +681,7 @@
       } catch (_) {}
     },
     switched: async () => {
-      for (const key of ['vylk-prefs', 'vylk-panel-ratio', 'theme']) localStorage.removeItem(key);
+      for (const key of ['vylk-prefs', 'vylk-device-state', 'theme']) localStorage.removeItem(key);
       vaultSession.lock();
       setDashboardRoute({replace: true});
       // Keep the revisioned application cache; it contains no account/note data.
@@ -1146,6 +1146,15 @@
       void refreshDashboard();
     },
   });
+  const deviceState = window.VylkDeviceState.create({
+    api,
+    storage: window.localStorage,
+    onChange: () => {
+      dashboardView.applyLayout();
+      panelController?.reloadRatio();
+    },
+  });
+  window.addEventListener('online', () => void deviceState.save());
   const LEGACY_TAG_COLORS = 'vylk.mock.tagColors';
   async function loadTagSettings() {
     await tagColors.load();
@@ -1240,10 +1249,7 @@
       previewContent.sanitize(template.content);
       return template.content;
     },
-    storage: {
-      getItem: (key) => window.localStorage.getItem(key),
-      setItem: (key, value) => window.localStorage.setItem(key, value),
-    },
+    deviceState,
   });
 
   const dashboardController = window.VylkDashboardController.create({
@@ -1632,7 +1638,7 @@
     getPreferences: () => prefs,
     getPreviewSource: () => previewRenderer?.source(),
     getSource: editorSourceValue,
-    localStorage,
+    deviceState,
     onExecuteCommand: (commandID) => executeShortcutCommand(commandID, {source: 'button'}),
     onPanelChanged: () => {
       aiController?.close();
@@ -2353,6 +2359,7 @@
   async function loadPrefs() {
     await preferencesStore.load();
     void loadTagSettings().catch((error) => console.warn('could not load tag settings', error));
+    void deviceState.load();
   }
 
   // --- Commands and keyboard shortcuts ---
@@ -2637,6 +2644,7 @@
       )
         return;
       aiController = module.create({
+        deviceState,
         document,
         api,
         online: aiOnline(),

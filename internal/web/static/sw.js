@@ -9,6 +9,7 @@ const ASSETS = [
   '/style.css',
   '/js/ui/themes.js',
   '/js/ui/tags.js',
+  '/js/ui/device-state.js',
   '/js/ui/tag-colors.js',
   '/js/ui/tag-input.js',
   '/js/ui/tag-manager.js',

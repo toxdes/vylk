@@ -18,6 +18,10 @@ const dashboardControllerSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'ui', 'dashboard-controller.js'),
   'utf8',
 );
+const deviceStateSource = fs.readFileSync(
+  path.join(staticDirectory, 'js', 'ui', 'device-state.js'),
+  'utf8',
+);
 const tagColorsSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'ui', 'tag-colors.js'),
   'utf8',
@@ -487,6 +491,7 @@ export async function createApp({
   window.eval(caretControllerSource);
   window.eval(dashboardSource);
   window.eval(dashboardControllerSource);
+  window.eval(deviceStateSource);
   window.eval(tagColorsSource);
   tagSources.forEach((source) => window.eval(source));
   window.eval(recoveryEntrySource);

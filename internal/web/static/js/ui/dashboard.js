@@ -5,7 +5,6 @@
   const TOP_TAGS = 5;
   const SNIPPET_LENGTH = 180;
   const VIEWS = ['list', 'grid', 'split'];
-  const VIEW_KEY = 'vylk-note-view';
   // Below this width the preview has no room, so split shows the plain list.
   const NARROW_QUERY = '(max-width: 40em)';
 
@@ -70,7 +69,7 @@
     onOpen,
     onPin,
     renderNote,
-    storage,
+    deviceState,
     tagColors,
     now = () => new Date(),
     // Typing waits this long before filtering, so a burst of keys filters once.
@@ -89,6 +88,7 @@
     const filtersToggle = document.querySelector('#filters-toggle');
     const narrow = document.defaultView?.matchMedia?.(NARROW_QUERY);
     let view = readView();
+    sort.value = readSort();
     let selectedID = null;
     let shownNotes = [];
     let activeTag = null;
@@ -256,12 +256,12 @@
     }
 
     function readView() {
-      try {
-        const saved = storage?.getItem(VIEW_KEY);
-        return VIEWS.includes(saved) ? saved : 'list';
-      } catch {
-        return 'list';
-      }
+      const saved = deviceState?.get('noteView');
+      return VIEWS.includes(saved) ? saved : 'list';
+    }
+
+    function readSort() {
+      return deviceState?.get('noteSort') === 'title' ? 'title' : 'updated';
     }
 
     function activeView() {
@@ -277,11 +277,7 @@
 
     function setView(next) {
       view = next;
-      try {
-        storage?.setItem(VIEW_KEY, next);
-      } catch {
-        // Private windows may refuse storage; the view still applies for this visit.
-      }
+      deviceState?.set('noteView', next);
       applyView();
     }
 
@@ -475,9 +471,20 @@
       filtersToggle.setAttribute('aria-expanded', String(open));
       filters.classList.toggle('is-open', open);
     });
-    sort.addEventListener('change', () =>
-      reconcileNotes(visibleNotes(currentNotes), {resetPage: true}),
-    );
+    sort.addEventListener('change', () => {
+      deviceState?.set('noteSort', sort.value);
+      reconcileNotes(visibleNotes(currentNotes), {resetPage: true});
+    });
+
+    // Re-reads view and sort after this device's saved layout arrives from the server.
+    function applyLayout() {
+      const nextSort = readSort();
+      view = readView();
+      applyView();
+      if (sort.value === nextSort) return;
+      sort.value = nextSort;
+      reconcileNotes(visibleNotes(currentNotes), {resetPage: true});
+    }
     scopeGroup.addEventListener('click', (event) => {
       const button = event.target.closest('[data-scope]');
       if (!button) return;
@@ -553,7 +560,7 @@
     narrow?.addEventListener?.('change', applyView);
     applyView();
 
-    return {clearMissingActiveTag, render};
+    return {applyLayout, clearMissingActiveTag, render};
   }
 
   root.VylkDashboard = {create, noteHasTag, relativeTime, snippet};

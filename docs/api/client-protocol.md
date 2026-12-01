@@ -77,6 +77,11 @@ encrypted the server drops its plaintext rows, so the converting client uploads
 them again, sealed. Refresh the rows on `tag_settings` change hints and
 reconnect; rows are not in the note change feed.
 
+Device layout (`/api/device-state`) holds the note view, sort order, and panel
+sizes of the device that sends the request, keyed by its session's device. `PUT`
+replaces it; out-of-range values are dropped. It holds no note content, is not
+encrypted, and is deleted when the device is signed out.
+
 ## Durable synchronization
 
 Persist server `instance_id`, vault identity/epoch, pull cursor, queue identifier,

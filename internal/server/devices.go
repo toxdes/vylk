@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"vylk/internal/httpx"
+	"vylk/internal/store"
 )
 
 func sessionToken(r *http.Request) string {
@@ -88,5 +89,7 @@ func (a *app) handleSignOutDevice(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "device_signout_failed", "could not sign out device")
 		return
 	}
+	// A signed-out device's layout would otherwise outlive it forever.
+	_ = store.DeleteDeviceUIState(a.db, id)
 	w.WriteHeader(http.StatusNoContent)
 }

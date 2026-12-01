@@ -1,6 +1,7 @@
 // Local panel geometry and selection affordances share the editor's existing
 // separator and caret measurement patterns. Nothing here edits note content.
 export function create({
+  deviceState,
   document,
   source,
   mount,
@@ -24,9 +25,7 @@ export function create({
   divider.tabIndex = 0;
   mount.insertBefore(divider, surface);
   source.parentElement.append(selectButton);
-  let width =
-    Number(window.localStorage.getItem('vylk-ai-panel-width')) ||
-    Math.min(400, window.innerWidth * 0.3);
+  let width = Number(deviceState.get('aiPanelWidth')) || Math.min(400, window.innerWidth * 0.3);
   let frame = null;
   let destroyed = false;
   let candidate = null;
@@ -39,7 +38,7 @@ export function create({
     divider.setAttribute('aria-valuemax', String(Math.round(maximum)));
     divider.setAttribute('aria-valuenow', String(Math.round(width)));
     divider.setAttribute('aria-valuetext', `${Math.round(width)} pixels`);
-    if (persist) window.localStorage.setItem('vylk-ai-panel-width', String(width));
+    if (persist) deviceState.set('aiPanelWidth', width);
   }
   function update() {
     frame = null;

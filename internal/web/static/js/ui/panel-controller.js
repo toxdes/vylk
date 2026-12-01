@@ -6,13 +6,13 @@
     cancelDrag,
     cancelZenCaret,
     cancelZenWordCount,
+    deviceState,
     document,
     focusPreview,
     focusSource,
     getPreferences,
     getPreviewSource,
     getSource,
-    localStorage,
     onExecuteCommand,
     onPanelChanged,
     renderPreview,
@@ -25,10 +25,11 @@
     let panelState = 'both';
     let zenReturnState = 'editor';
     let zenView = 'editor';
-    let panelRatio = Math.min(
-      0.8,
-      Math.max(0.2, Number(localStorage.getItem('vylk-panel-ratio')) || 0.5),
-    );
+    let panelRatio = storedRatio();
+
+    function storedRatio() {
+      return Math.min(0.8, Math.max(0.2, Number(deviceState.get('panelRatio')) || 0.5));
+    }
 
     const query = (selector) => document.querySelector(selector);
     function placeSaveButton() {
@@ -57,7 +58,7 @@
 
     function setRatio(ratio) {
       panelRatio = Math.min(0.8, Math.max(0.2, ratio));
-      localStorage.setItem('vylk-panel-ratio', String(panelRatio));
+      deviceState.set('panelRatio', panelRatio);
       applyRatio();
     }
 
@@ -183,6 +184,11 @@
 
     return {
       placeSaveButton,
+      // Applies this device's saved ratio after it arrives from the server.
+      reloadRatio: () => {
+        panelRatio = storedRatio();
+        applyRatio();
+      },
       returnState: () => zenReturnState,
       setState,
       setZenView: (view) => {

@@ -5,12 +5,9 @@ await import('./tags.js');
 await import('./tag-colors.js');
 await import('./dashboard.js');
 
-function memoryStorage() {
+function memoryDeviceState() {
   const values = new Map();
-  return {
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
-  };
+  return {get: (key) => values.get(key), set: (key, value) => values.set(key, value)};
 }
 
 function createDashboard(overrides = {}) {
@@ -177,7 +174,7 @@ describe('dashboard view', () => {
   });
 
   test('colours every tag it shows and keeps a chosen colour', () => {
-    const tagColors = globalThis.VylkTagColors.create({storage: memoryStorage()});
+    const tagColors = globalThis.VylkTagColors.create();
     tagColors.set('blog', 'red');
     const view = createDashboard({tagColors});
     view.dashboard.render([{id: 'n', title: 'n', tags: 'blog, ideas, work'}], new Set());
@@ -235,10 +232,10 @@ describe('views', () => {
     return template.content;
   }
 
-  function splitDashboard(storage = memoryStorage()) {
+  function splitDashboard(deviceState = memoryDeviceState()) {
     let document = null;
     const view = createDashboard({
-      storage,
+      deviceState,
       renderNote: (markdown) => renderNote(document, markdown),
     });
     document = view.document;
@@ -246,16 +243,33 @@ describe('views', () => {
   }
 
   test('remembers the chosen view on this device', () => {
-    const storage = memoryStorage();
-    const first = splitDashboard(storage);
+    const deviceState = memoryDeviceState();
+    const first = splitDashboard(deviceState);
     first.document.querySelector('[data-view="grid"]').click();
     expect(first.document.querySelector('#note-browser').dataset.view).toBe('grid');
     expect(first.document.querySelector('[data-view="grid"]').getAttribute('aria-pressed')).toBe(
       'true',
     );
 
-    const second = splitDashboard(storage);
+    const second = splitDashboard(deviceState);
     expect(second.document.querySelector('#note-browser').dataset.view).toBe('grid');
+  });
+
+  test('remembers the sort order and applies a layout saved on the server', () => {
+    const deviceState = memoryDeviceState();
+    const view = splitDashboard(deviceState);
+    view.dashboard.render(notes, new Set());
+    const sort = view.document.querySelector('#note-sort');
+    sort.value = 'title';
+    sort.dispatchEvent(new view.document.defaultView.Event('change'));
+    expect(deviceState.get('noteSort')).toBe('title');
+    expect(splitDashboard(deviceState).document.querySelector('#note-sort').value).toBe('title');
+
+    deviceState.set('noteView', 'grid');
+    deviceState.set('noteSort', 'updated');
+    view.dashboard.applyLayout();
+    expect(view.document.querySelector('#note-browser').dataset.view).toBe('grid');
+    expect(sort.value).toBe('updated');
   });
 
   test('split view previews the clicked note and opens it on a double click or Edit', () => {

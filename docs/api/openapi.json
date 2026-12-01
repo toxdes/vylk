@@ -381,6 +381,129 @@
         }
       }
     },
+    "/api/device-state": {
+      "get": {
+        "operationId": "getDeviceState",
+        "tags": ["Devices"],
+        "summary": "Get device layout",
+        "description": "Returns the layout state of the device that sent the request: note view, sort order, and panel sizes. A device with no saved state gets `{}`.",
+        "responses": {
+          "200": {
+            "description": "This device's layout state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceUIState"
+                },
+                "example": {
+                  "noteView": "grid",
+                  "noteSort": "title",
+                  "panelRatio": 0.55,
+                  "aiPanelWidth": 360
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveDeviceState",
+        "tags": ["Devices"],
+        "summary": "Save device layout",
+        "description": "Replaces this device's layout state. Unknown or out-of-range values are dropped, not rejected; the response shows what was kept. The state holds no note content and is not encrypted. Signing a device out deletes its state.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceUIState"
+              },
+              "example": {
+                "noteView": "grid",
+                "noteSort": "title",
+                "panelRatio": 0.55,
+                "aiPanelWidth": 360
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceUIState"
+                },
+                "example": {
+                  "noteView": "grid",
+                  "noteSort": "title",
+                  "panelRatio": 0.55,
+                  "aiPanelWidth": 360
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_request": {
+                    "summary": "The body is not a JSON object or has unknown fields.",
+                    "value": {
+                      "error": "invalid request",
+                      "code": "invalid_request"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/devices/{id}": {
       "delete": {
         "operationId": "revokeDevice",
@@ -6983,6 +7106,34 @@
           "current": {
             "type": "boolean",
             "description": "True for the device that sent this request."
+          }
+        }
+      },
+      "DeviceUIState": {
+        "title": "Device layout",
+        "type": "object",
+        "properties": {
+          "noteView": {
+            "type": "string",
+            "enum": ["list", "grid", "split"],
+            "description": "Note browser layout."
+          },
+          "noteSort": {
+            "type": "string",
+            "enum": ["updated", "title"],
+            "description": "Note list order."
+          },
+          "panelRatio": {
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 0.8,
+            "description": "Editor share of the editor and preview split."
+          },
+          "aiPanelWidth": {
+            "type": "number",
+            "minimum": 240,
+            "maximum": 640,
+            "description": "AI sidebar width in CSS pixels."
           }
         }
       },

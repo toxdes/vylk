@@ -9,6 +9,7 @@ import {changedRanges} from './ai-word-diff.js';
 import {changedSpan, mapOffset, mergeEdits} from './ai-rebase.js';
 
 export function create({
+  deviceState,
   document,
   api,
   snapshot,
@@ -399,6 +400,7 @@ export function create({
   selectButton.className = 'ai-select-text';
   selectButton.hidden = true;
   const panelControls = createPanelControls({
+    deviceState,
     document,
     source,
     mount,
