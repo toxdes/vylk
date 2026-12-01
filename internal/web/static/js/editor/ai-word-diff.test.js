@@ -12,6 +12,14 @@ test('highlights separate word changes without marking shared context', () => {
   expect(highlighted(after, ranges.after)).toEqual(['launch', 'message']);
 });
 
+test('joins changed words separated only by spaces into one highlight', () => {
+  const before = 'and we need to do many things.';
+  const after = 'and three tasks remain.';
+  const ranges = changedRanges(before, after, budget());
+  expect(highlighted(before, ranges.before)).toEqual(['we need to do many things']);
+  expect(highlighted(after, ranges.after)).toEqual(['three tasks remain']);
+});
+
 test('handles insertions, deletions, Unicode, whitespace and unchanged text', () => {
   for (const [before, after] of [
     ['', 'new'],

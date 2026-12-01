@@ -5896,7 +5896,7 @@
         "operationId": "runAISessionAction",
         "tags": ["AI"],
         "summary": "Run an AI session action",
-        "description": "Runs one step of a session. Every action except `cancel` needs the current `version`, and each change to the session increases `version`. `plan` prepares a request and returns a plan. It does not generate a response. `start` runs a plan as a background job and returns 202. Starting the same plan again returns the same job. Poll `GET /api/ai/sessions/{id}?job=1&wait=1` until the job finishes, then get the session. `cancel` stops the job and the pending plans, and keeps the session. `review` accepts or rejects suggested changes in the draft. It does not save the note. `accept_all` accepts every pending hunk. `undo` reverts the last acceptance and discards the pending hunks. `finalize` returns the draft when every hunk has a decision and the draft differs from the original. `context` replaces the shared text and scope. Resolve every pending hunk first. `rebase` replaces the shared text after another device edits the note. Hunks that the edit touches become `outdated`. `configuration` switches the session to another checked configuration. It does not change the default. `turn` runs a request synchronously and returns the session. It can take up to 10 minutes. Use `plan` and `start` instead. A session allows 20 requests. The body limit is 100 KiB, or about 6 MiB for `context` and `rebase`.",
+        "description": "Runs one step of a session. Every action except `cancel` needs the current `version`, and each change to the session increases `version`. `plan` prepares a request and returns a plan. It does not generate a response. `start` runs a plan as a background job and returns 202. Starting the same plan again returns the same job. Poll `GET /api/ai/sessions/{id}?job=1&wait=1` until the job finishes, then get the session. `cancel` stops the job and the pending plans, and keeps the session. `review` accepts or rejects suggested changes in the draft. It does not save the note. `accept_all` accepts every pending hunk, and `reject_all` rejects them. `undo` reverts the last acceptance and discards the pending hunks. `finalize` returns the draft when every hunk has a decision and the draft differs from the original. `context` replaces the shared text and scope. Resolve every pending hunk first. `rebase` replaces the shared text after another device edits the note. Hunks that the edit touches become `outdated`. `configuration` switches the session to another checked configuration. It does not change the default. `turn` runs a request synchronously and returns the session. It can take up to 10 minutes. Use `plan` and `start` instead. A session allows 20 requests. The body limit is 100 KiB, or about 6 MiB for `context` and `rebase`.",
         "parameters": [
           {
             "name": "id",
@@ -5960,7 +5960,7 @@
                   },
                   "action": {
                     "type": "string",
-                    "enum": ["accept", "reject", "accept_all", "undo", "finalize"],
+                    "enum": ["accept", "reject", "accept_all", "reject_all", "undo", "finalize"],
                     "description": "Review step. Used by `review`."
                   },
                   "hunk_id": {

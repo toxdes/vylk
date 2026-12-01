@@ -76,6 +76,16 @@ export function changedRanges(before, after, budget) {
       add(result.after, right[j++]);
     else add(result.before, left[i++]);
   }
+  // Changed words separated only by spaces read as one change, so they highlight as one run.
+  const join = (value, ranges) =>
+    ranges.reduce((joined, range) => {
+      const last = joined.at(-1);
+      if (last && !value.slice(last[1], range[0]).trim()) last[1] = range[1];
+      else joined.push([...range]);
+      return joined;
+    }, []);
+  result.before = join(before, result.before);
+  result.after = join(after, result.after);
   const marks = result.before.length + result.after.length;
   if (marks > budget.marks) return fallback;
   budget.marks -= marks;

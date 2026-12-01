@@ -240,8 +240,10 @@ export function create({
       test.setAttribute('aria-busy', String(isTesting));
       test.replaceChildren();
       if (isTesting) {
-        const spinner = icon('loader', test);
-        spinner.classList.add('ai-test-spinner');
+        const spinner = document.createElement('span');
+        spinner.className = 'spinner';
+        spinner.setAttribute('aria-hidden', 'true');
+        test.append(spinner);
       }
       test.append(document.createTextNode(isTesting ? 'Testing' : 'Test'));
       save.disabled =

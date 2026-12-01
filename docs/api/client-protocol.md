@@ -460,7 +460,7 @@ The editor highlights changed words within diff lines with bounded, cached
 intraline comparisons; larger changes fall back to a focused highlight.
 
 Send `{action, hunk_id?, version}` to `POST /api/ai/sessions/{id}/review`, with
-action `accept`, `reject`, `accept_all`, `undo`, or `finalize`. Review stages edits
+action `accept`, `reject`, `accept_all`, `reject_all`, `undo`, or `finalize`. Review stages edits
 without writing notes. Follow-ups use the accepted working draft and replace
 pending proposals only when they produce new edits. Answer-only replies preserve
 unreviewed suggestions. Undo reverses the last acceptance (Accept all is one action)

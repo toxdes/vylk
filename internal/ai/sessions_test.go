@@ -156,6 +156,26 @@ func TestAcceptAllIsOneUndoAndBrowserOffsetsAreUTF16(t *testing.T) {
 		t.Fatal(s.Draft, err)
 	}
 }
+func TestRejectAllDeclinesEveryPendingChange(t *testing.T) {
+	m := NewManager()
+	defer m.Stop()
+	s, _ := m.Create("o", "n", "note", "one\ntwo", Configuration{})
+	_, _, _, _ = m.Begin(s.ID, "o", "edit", 0)
+	s, err := m.Finish(s.ID, "o", "{}", Reply{Answer: "ok", Edits: []Edit{{"one", "ONE"}, {"two", "TWO"}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err = m.Review(s.ID, "o", "reject_all", "", s.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Draft != "one\ntwo" || s.Hunks[0].Decision != "rejected" || s.Hunks[1].Decision != "rejected" {
+		t.Fatal(s.Draft, s.Hunks)
+	}
+	if _, err = m.Review(s.ID, "o", "reject_all", "", s.Version); err == nil {
+		t.Fatal("reject_all with nothing pending succeeded")
+	}
+}
 func TestManagerBoundsAndStop(t *testing.T) {
 	m := NewManager()
 	for range 4 {

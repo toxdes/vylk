@@ -145,30 +145,18 @@ export function create({
   const contextBar = text('div', '');
   contextBar.className = 'ai-context-bar';
   const contextChip = text('div', '', contextBar);
-  contextChip.className = 'tag ai-context-chip';
-  const contextOpen = button('View shared text', openContext, contextChip, 'quote');
+  contextChip.className = 'ai-context-chip';
+  // Shows how much is shared; opens a preview of it. Sharing nothing is a scope choice.
+  const contextOpen = button('View shared text', openContext, contextChip);
   contextOpen.className = 'ai-context-open';
-  // The name must contain the visible text (WCAG 2.5.3), so the action is a hidden prefix.
-  contextOpen.removeAttribute('aria-label');
+  contextOpen.replaceChildren();
   contextOpen.setAttribute('aria-haspopup', 'dialog');
   contextOpen.setAttribute('aria-controls', 'ai-context-dialog');
+  // The name must contain the visible text (WCAG 2.5.3), so the action is a hidden prefix.
   text('span', 'View shared text: ', contextOpen).className = 'sr-only';
-  const contextLabel = text('span', '', contextOpen);
-  contextLabel.className = 'ai-context-prefix';
   const contextCount = text('span', '', contextOpen);
   contextCount.className = 'ai-context-count';
   let countedText = null;
-  const contextRemove = button(
-    'Remove shared selection',
-    () => {
-      if (busy || Boolean(recovery) || savePending) return;
-      changeScope('none');
-      prompt.focus({preventScroll: true});
-    },
-    contextChip,
-    'x',
-  );
-  contextRemove.className = 'ai-context-remove';
   const contextDialog = document.createElement('div');
   contextDialog.id = 'ai-context-dialog';
   contextDialog.className = 'modal hidden';
@@ -227,13 +215,17 @@ export function create({
   offlineNotice.setAttribute('role', 'status');
   const emptyState = text('div', '', body);
   emptyState.className = 'ai-empty-state';
-  text('p', 'Try a prompt', emptyState);
+  text('p', 'Suggestions', emptyState).className = 'ai-empty-label';
   const suggestions = [
-    ['Fix grammar and typos', 'Fix grammar and typos in the shared text.'],
-    ['Break this task into actionable subtasks', 'Break this task down into actionable subtasks.'],
-    ['Insert a quote', 'Insert a quote.'],
-  ].map(([label, query]) =>
-    button(
+    ['Fix grammar and typos', 'Fix grammar and typos in the shared text.', 'check'],
+    [
+      'Break this task into actionable subtasks',
+      'Break this task down into actionable subtasks.',
+      'list',
+    ],
+    ['Insert a quote', 'Insert a quote.', 'quote'],
+  ].map(([label, query, iconName]) => {
+    const suggestion = button(
       label,
       () => {
         prompt.value = query;
@@ -242,8 +234,11 @@ export function create({
         prompt.dispatchEvent(new document.defaultView.Event('input', {bubbles: true}));
       },
       emptyState,
-    ),
-  );
+    );
+    suggestion.className = 'ai-suggestion';
+    suggestion.prepend(icon(iconName, document.createDocumentFragment()));
+    return suggestion;
+  });
   const conversation = text('div', '', body);
   conversation.className = 'ai-conversation';
   const status = text('div', '', body);
@@ -270,7 +265,6 @@ export function create({
   const composer = document.createElement('form');
   composer.className = 'ai-composer';
   surface.append(composer);
-  composer.append(contextBar);
   const inputRow = text('div', '', composer);
   inputRow.className = 'ai-composer-input';
   const prompt = document.createElement('textarea');
@@ -284,7 +278,7 @@ export function create({
   const sharing = text('div', '', providerControls);
   sharing.className = 'ai-sharing';
   providerControls.prepend(sharing);
-  const scopeLabel = text('label', 'Using:', sharing);
+  const scopeLabel = text('label', '', sharing);
   scopeLabel.className = 'ai-scope-label';
   const scopePicker = document.createElement('select');
   scopePicker.className = 'ai-scope-picker';
@@ -296,7 +290,10 @@ export function create({
   ])
     scopePicker.add(new document.defaultView.Option(label, value));
   const selectionOption = scopePicker.options[2];
+  let refocusScope = false;
   scopeLabel.append(selectShell(document, scopePicker, {quiet: true}));
+  // What is shared sits beside the scope it belongs to: a word count that opens a preview.
+  sharing.append(contextBar);
   scopePicker.addEventListener(
     'change',
     async () => {
@@ -307,6 +304,9 @@ export function create({
       if (!mobileTabs.mobile() && !(await confirmDiscard({queryRetained: true}))) return;
       if (closed || !online) return;
       if (next === 'selection' && selection) Object.assign(original, selection);
+      // The picker is disabled while the scope changes, which drops focus to the page;
+      // render() hands it back once the picker is enabled again.
+      refocusScope = true;
       await changeScope(next, true);
     },
     {signal: lifetime.signal},
@@ -393,7 +393,11 @@ export function create({
       if (!closed) render();
     }
   }
+  const reviewCount = text('span', '', noteHeader);
+  reviewCount.className = 'ai-review-count';
+  const rejectAll = button('Reject all', () => review('reject_all'), noteHeader);
   const acceptAll = button('Accept all', () => review('accept_all'), noteHeader);
+  acceptAll.className = 'btn-primary';
   const retrySave = button('Retry save', () => operate(saveDraft), composer);
   retrySave.className = 'btn-primary';
   const selectButton = button('Select this text', null, surface, 'quote');
@@ -427,7 +431,10 @@ export function create({
       }
       if (!mobileTabs.mobile() && !(await confirmDiscard())) return;
       Object.assign(original, selection);
-      if (!mobileTabs.mobile()) prompt.value = '';
+      if (!mobileTabs.mobile()) {
+        prompt.value = '';
+        fitPrompt();
+      }
       changeScope('selection', true);
       mobileTabs.show('ai');
       prompt.focus({preventScroll: true});
@@ -641,22 +648,12 @@ export function create({
     contextHighlight.setScope(scope, original.start, original.end, original.value);
     contextBar.hidden = scope === 'none';
     const shared = sharedText();
-    const prefix = Array.from(shared.slice(0, 240).replace(/\s+/g, ' ').trim())
-      .slice(0, 60)
-      .join('');
-    contextLabel.textContent = `${prefix}…`;
     if (shared !== countedText) {
       const count = countWords(shared);
       contextCount.textContent = `${count} ${count === 1 ? 'word' : 'words'}`;
       countedText = shared;
     }
     contextTitle.textContent = scope === 'note' ? 'Shared note' : 'Shared selection';
-    contextRemove.setAttribute(
-      'aria-label',
-      scope === 'note' ? 'Remove shared note' : 'Remove shared selection',
-    );
-    contextRemove.title = scope === 'note' ? 'Remove shared note' : 'Remove shared selection';
-    contextRemove.disabled = !online || busy || Boolean(recovery) || savePending;
     if (!contextDialog.classList.contains('hidden')) contextPreview.textContent = shared;
     panelControls.update();
     const pending = (session?.hunks || []).filter((hunk) => !hunk.decision);
@@ -671,7 +668,11 @@ export function create({
       Boolean(recovery) ||
       savePending ||
       (mobileTabs.mobile() && pending.length > 0);
-    if (mobileTabs.mobile() && pending.length) contextRemove.disabled = true;
+    if (refocusScope && !scopePicker.disabled) {
+      refocusScope = false;
+      if ([null, document.body].includes(document.activeElement))
+        scopePicker.focus({preventScroll: true});
+    }
     note.hidden = !reviewing;
     source.hidden = reviewing;
     emptyState.hidden = entries.length > 0;
@@ -739,10 +740,14 @@ export function create({
           const reference = text('span', hunk.ref, controls);
           reference.className = 'ai-hunk-ref';
           reference.id = `ai-hunk-ref-${hunk.id}`;
-          button('Reject change', () => review('reject', hunk.id), controls, 'x').disabled =
-            busy || Boolean(recovery) || savePending;
-          button('Accept change', () => review('accept', hunk.id), controls, 'check').disabled =
-            busy || Boolean(recovery) || savePending;
+          for (const [label, action, iconName] of [
+            ['Reject change', 'reject', 'x'],
+            ['Accept change', 'accept', 'check'],
+          ]) {
+            const control = button(label, () => review(action, hunk.id), controls, iconName);
+            control.classList.add(`ai-hunk-${action}`);
+            control.disabled = busy || Boolean(recovery) || savePending;
+          }
           for (const control of controls.querySelectorAll('button'))
             control.setAttribute('aria-describedby', reference.id);
           let ranges = wordDiffs.get(hunk.id);
@@ -792,6 +797,9 @@ export function create({
     closeButton.disabled = busy && savePending;
     acceptAll.hidden = !pending.length;
     acceptAll.disabled = !online || busy || Boolean(recovery) || savePending;
+    rejectAll.hidden = acceptAll.hidden;
+    rejectAll.disabled = acceptAll.disabled;
+    reviewCount.textContent = `${pending.length} ${pending.length === 1 ? 'change' : 'changes'}`;
     retrySave.hidden = !savePending || busy;
     retrySave.disabled = !online || busy;
     surface.setAttribute('aria-busy', String(busy));
@@ -837,7 +845,10 @@ export function create({
     busy = true;
     render({content: false});
     status.replaceChildren();
-    icon('loader', status).classList.add('ai-test-spinner');
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    status.append(spinner);
     text('span', 'Working', status);
     const elapsed = text('span', '0s', status);
     // The live region announces Working once, rather than every clock tick.
@@ -860,7 +871,7 @@ export function create({
             : session?.changed
               ? 'Changes saved.'
               : 'Review complete.'
-          : canRetry
+          : canRetry && document.defaultView.performance.now() - started >= 1000
             ? `Took ${formatElapsed(document.defaultView.performance.now() - started)}`
             : '';
       }
@@ -1015,6 +1026,7 @@ export function create({
             entries.push({role: 'user', value: query});
             historyBytes += query.length;
             prompt.value = '';
+            fitPrompt();
             recorded = true;
           }
           render();
@@ -1078,6 +1090,12 @@ export function create({
     },
     {signal: lifetime.signal},
   );
+  // The message box grows with its text up to its CSS max-height, then scrolls.
+  function fitPrompt() {
+    prompt.style.height = 'auto';
+    prompt.style.height = `${prompt.scrollHeight}px`;
+  }
+  prompt.addEventListener('input', fitPrompt, {signal: lifetime.signal});
   prompt.addEventListener(
     'keydown',
     (event) => {

@@ -443,7 +443,8 @@ test('saves each accepted selection edit and keeps the review open for follow-up
   await expect(page.locator('.ai-message--assistant p')).toHaveText(
     'Here is a practical first step.',
   );
-  await expect(page.locator('.ai-query-status')).toHaveText(/^Took \d+(?:\.\d)?s$/);
+  // Requests under a second show no duration.
+  await expect(page.locator('.ai-query-status')).toBeEmpty();
   await expect(page.getByRole('button', {name: 'Accept changes', exact: true})).toHaveCount(0);
   await expect(page.locator('#note-content')).toHaveValue(original);
   const first = calls.findLast((call) => call.messages.at(-1).content.includes('expand launch'));
@@ -551,12 +552,11 @@ test('previews shared context from a chip, follows interface typography, and kee
   await page.locator('#ai-context-dialog .modal-backdrop').click({position: {x: 4, y: 4}});
   await expect(contextDialog).toBeHidden();
   await expect(selectionChip).toBeFocused();
-  await page.getByRole('button', {name: 'Remove shared selection', exact: true}).click();
+  await page.getByRole('combobox', {name: 'Shared text', exact: true}).selectOption('none');
   await discardIfAsked(page);
   await expect(page.locator('.ai-context-bar')).toBeHidden();
   await expect(mirror).toBeHidden();
   await expect(page.getByRole('combobox', {name: 'Shared text', exact: true})).toHaveValue('none');
-  await expect(page.locator('#ai-prompt')).toBeFocused();
   expect(await source.evaluate((node) => node.selectionStart === node.selectionEnd)).toBe(true);
   await expect(page.locator('.ai-review')).toHaveCount(1);
   await page.getByRole('combobox', {name: 'Shared text', exact: true}).selectOption('selection');
@@ -582,8 +582,10 @@ test('previews shared context from a chip, follows interface typography, and kee
       review: metrics('.ai-note-review'),
     };
   });
-  expect(fonts.sidebar).toEqual(fonts.body);
-  expect(fonts.prompt).toEqual(fonts.body);
+  // The sidebar uses the interface font at the content step of the type scale (--text-sm).
+  expect(fonts.sidebar.family).toEqual(fonts.body.family);
+  expect(parseFloat(fonts.sidebar.size)).toBeCloseTo(parseFloat(fonts.body.size) * 0.9375, 1);
+  expect(fonts.prompt).toEqual(fonts.sidebar);
   expect(fonts.review.family).toEqual(
     await source.evaluate((node) => getComputedStyle(node).fontFamily),
   );
@@ -615,7 +617,7 @@ test('previews shared context from a chip, follows interface typography, and kee
   await expect(noteChip).toBeFocused();
   await page.setViewportSize({width: 1440, height: 960});
   await expect(page.locator('.ai-query-status')).toBeEmpty();
-  await page.getByRole('button', {name: 'Remove shared note', exact: true}).click();
+  await page.getByRole('combobox', {name: 'Shared text', exact: true}).selectOption('none');
   await discardIfAsked(page);
   await expect(page.getByRole('combobox', {name: 'Shared text', exact: true})).toHaveValue('none');
   await expect(mirror).toBeHidden();
@@ -684,7 +686,7 @@ test('resizes AI, shows pending prompts, and starts a fresh query from a new sel
   await scopePicker.selectOption('selection');
   const sidebar = page.locator('.ai-review');
   await expect(page.locator('.ai-review-header strong')).toHaveText('AI');
-  await expect(page.locator('.ai-context-prefix')).toHaveText('first…');
+  await expect(page.locator('.ai-context-mirror mark')).toHaveText(/^first/);
   await expect(page.locator('.ai-context-count')).toHaveText('1 word');
   const separator = page.getByRole('separator', {name: 'Resize AI sidebar'});
   const before = (await sidebar.boundingBox()).width;
@@ -711,7 +713,7 @@ test('resizes AI, shows pending prompts, and starts a fresh query from a new sel
   await send.click();
   await expect(page.locator('.ai-message--user p')).toHaveText('give me ideas');
   await expect(page.locator('.ai-query-status')).toHaveText(/^Working\d+s$/);
-  await expect(page.locator('.ai-query-status .ai-test-spinner')).toBeVisible();
+  await expect(page.locator('.ai-query-status .spinner')).toBeVisible();
   await source.evaluate((node) => {
     node.focus();
     node.setSelectionRange(6, 12);
@@ -726,7 +728,7 @@ test('resizes AI, shows pending prompts, and starts a fresh query from a new sel
   await expect(select).toBeEnabled();
   await select.click();
   await discardIfAsked(page);
-  await expect(page.locator('.ai-context-prefix')).toHaveText('second…');
+  await expect(page.locator('.ai-context-mirror mark')).toHaveText(/^second/);
   await expect(page.locator('.ai-context-count')).toHaveText('1 word');
   await expect(page.locator('.ai-message')).toHaveCount(0);
   await expect(page.locator('#ai-prompt')).toHaveValue('');
@@ -1265,7 +1267,8 @@ test('sends a whole-note request directly and reviews combined diffs in the edit
   await expect(page.locator('.ai-message--assistant p')).toHaveText(
     'Suggested changes are ready to review.',
   );
-  await expect(page.locator('.ai-query-status')).toHaveText(/^Took \d+(?:\.\d)?s$/);
+  // Requests under a second show no duration.
+  await expect(page.locator('.ai-query-status')).toBeEmpty();
   let covered = '';
   // Sections run in parallel, so arrival order is not source order.
   const contexts = requests
@@ -1319,7 +1322,7 @@ test('cancels a section job and can start another query without stale changes', 
   await expect(page.locator('.ai-query-status')).toHaveText('Request cancelled.');
   await expect(page.locator('.ai-hunk')).toHaveCount(0);
   await expect(page.locator('#note-content')).toHaveValue(original);
-  await page.getByRole('button', {name: 'Remove shared note', exact: true}).click();
+  await page.getByRole('combobox', {name: 'Shared text', exact: true}).selectOption('none');
   await discardIfAsked(page);
   await page.locator('#ai-prompt').fill('give me ideas');
   await page.getByRole('button', {name: 'Send', exact: true}).click();
@@ -1353,7 +1356,7 @@ test('selects unchanged text from editor diff review as a fresh context', async 
   await expect(select).toBeVisible();
   await select.click();
   await discardIfAsked(page);
-  await expect(page.locator('.ai-context-prefix')).toHaveText('Untouched paragraph…');
+  await expect(page.locator('.ai-context-mirror mark')).toHaveText(/^Untouched paragraph/);
   await expect(page.locator('.ai-message')).toHaveCount(0);
   await expect(page.locator('.ai-hunk')).toHaveCount(0);
   await expect(page.locator('#note-content')).toBeVisible();
@@ -1404,8 +1407,10 @@ test('shows elapsed time beside Working and replaces it with completed duration'
   const status = page.locator('.ai-query-status');
   try {
     await expect(status).toHaveText(/^Working\d+s$/);
-    await expect(status.locator('span[aria-hidden="true"]')).toHaveText(/^[1-9]\d*s$/);
-    await expect(status.locator('.ai-test-spinner')).toBeVisible();
+    await expect(status.locator('span[aria-hidden="true"]:not(.spinner)')).toHaveText(
+      /^[1-9]\d*s$/,
+    );
+    await expect(status.locator('.spinner')).toBeVisible();
     for (const width of [1440, 390]) {
       await page.setViewportSize({width, height: 960});
       await expect
@@ -1422,7 +1427,7 @@ test('shows elapsed time beside Working and replaces it with completed duration'
     release();
   }
   await expect(status).toHaveText(/^Took /);
-  await expect(status.locator('.ai-test-spinner')).toHaveCount(0);
+  await expect(status.locator('.spinner')).toHaveCount(0);
   await closeAI(page);
 });
 
@@ -1621,7 +1626,7 @@ test('mobile tabs preserve query, scroll and conversation while selecting shared
   await ask.click();
   await expect(ai).toHaveAttribute('aria-selected', 'true');
   await expect(prompt).toHaveValue('draft to keep');
-  await expect(page.locator('.ai-context-prefix')).toHaveText('first…');
+  await expect(page.locator('.ai-context-mirror mark')).toHaveText(/^first/);
   await expect(page.getByRole('combobox', {name: 'Shared text', exact: true})).toHaveValue(
     'selection',
   );
@@ -1779,7 +1784,7 @@ test('offline AI keeps the conversation and draft while blocking new requests', 
   await expect(page.getByRole('combobox', {name: 'AI provider'})).toBeEnabled();
   await page.locator('#ai-prompt').press('Enter');
   await expect(page.locator('.ai-message--assistant')).toHaveCount(1);
-  await expect(page.locator('.ai-query-status')).toContainText('Took');
+  await expect(page.locator('.ai-query-status')).toBeEmpty();
   await page.locator('#ai-prompt').fill('keep this draft');
   await page.context().setOffline(true);
   await expect(page.locator('.ai-offline-notice')).toBeVisible();
@@ -1920,7 +1925,7 @@ test('empty conversation suggestions fill and focus the query without sending', 
   await page.locator('#ai-launch').click();
   const empty = page.locator('.ai-empty-state');
   const prompt = page.getByRole('textbox', {name: 'Message', exact: true});
-  await expect(empty).toContainText('Try a prompt');
+  await expect(empty).toContainText('Suggestions');
   const before = calls.length;
   for (const [label, query] of [
     ['Fix grammar and typos', 'Fix grammar and typos in the shared text.'],
