@@ -5,6 +5,7 @@ import sodium from 'libsodium-wrappers-sumo';
 await import('../internal/web/static/js/core/indexeddb.js');
 await import('../internal/web/static/js/core/vault-crypto.js');
 await import('../internal/web/static/js/core/vault-local.js');
+await import('../internal/web/static/js/core/note-summary.js');
 await import('../internal/web/static/js/core/offline-store.js');
 await sodium.ready;
 globalThis.VylkSodium = sodium;
@@ -59,7 +60,7 @@ test('first-use adoption does not adopt an explicitly switched replacement', asy
   const name = crypto.randomUUID();
   const offline = create(name);
   const online = create(name);
-  await offline.getLocalNotes();
+  await offline.getNoteSummaries();
   await online.inspectDataset({instance_id: 'original', mode: 'legacy'});
   await online.switchDataset({instance_id: 'replacement', mode: 'legacy'});
   expect(await offline.inspectDataset({instance_id: 'replacement', mode: 'legacy'})).toEqual({
@@ -195,5 +196,5 @@ test('the switching tab cannot reuse its old callbacks before the replacement pa
   expect(await oldPage.inspectDataset(replacement)).toEqual({changed: true});
   const newPage = create(name);
   expect(await newPage.inspectDataset(replacement)).toEqual({changed: false});
-  expect(await newPage.getLocalNotes()).toEqual([]);
+  expect(await newPage.getNoteSummaries()).toEqual([]);
 });

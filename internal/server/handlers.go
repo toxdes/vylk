@@ -60,20 +60,6 @@ func (a *app) handleListNotes(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, notes)
 }
 
-func (a *app) handleSearchNotes(w http.ResponseWriter, r *http.Request) {
-	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if len(query) > 256 {
-		httpx.WriteAPIError(w, http.StatusBadRequest, "search_query_too_long", "search query is too long")
-		return
-	}
-	notes, err := store.SearchNotes(a.db, query, 50)
-	if err != nil {
-		httpx.WriteAPIError(w, http.StatusInternalServerError, "search_failed", "could not search notes")
-		return
-	}
-	httpx.WriteJSON(w, notes)
-}
-
 func (a *app) handleSyncChanges(w http.ResponseWriter, r *http.Request) {
 	since := int64(0)
 	if raw := r.URL.Query().Get("since"); raw != "" {

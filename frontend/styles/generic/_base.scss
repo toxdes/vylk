@@ -106,16 +106,23 @@ textarea:focus-visible {
   display: none !important;
 }
 
-.boot-spinner {
-  width: var(--icon-size-lg);
-  height: var(--icon-size-lg);
+.spinner {
+  --spinner-size: var(--icon-size-sm);
+
+  flex: none;
+  width: var(--spinner-size);
+  height: var(--spinner-size);
   border: 0.125rem solid color-mix(in srgb, var(--accent) 22%, transparent);
   border-top-color: var(--accent);
   border-radius: 50%;
-  animation: boot-spin 0.7s linear infinite;
+  animation: spinner-spin 0.7s linear infinite;
 }
 
-@keyframes boot-spin {
+.boot-spinner {
+  --spinner-size: var(--icon-size-lg);
+}
+
+@keyframes spinner-spin {
   to {
     transform: rotate(360deg);
   }

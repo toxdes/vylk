@@ -11,7 +11,7 @@
     document,
     getCurrentNoteID,
     getLocalNote,
-    getLocalNotes,
+    getNoteSummaries,
     getUnresolvedConflict,
     hasPendingOperation,
     isDashboardVisible,
@@ -72,7 +72,7 @@
       title = title.trim().replace(/\s+/g, ' ');
       if (!title) return;
       if (isDirty()) await saveCurrentNote(false);
-      const existing = (await getLocalNotes()).find(
+      const existing = (await getNoteSummaries()).find(
         (note) => normalizeWikiTitle(note.title || '') === normalizeWikiTitle(title),
       );
       if (existing) {
@@ -242,7 +242,7 @@
         }
       }
       if (!isCurrent()) return;
-      setDashboardHydrationState((await getLocalNotes()).length ? 'ready' : 'loading');
+      setDashboardHydrationState((await getNoteSummaries()).length ? 'ready' : 'loading');
       await loadDashboard({sync: false});
       if (!isCurrent()) return;
       const conflicts = await unresolvedConflictIDs();

@@ -3,7 +3,7 @@
 
   function create({
     databaseName = 'vylk-offline',
-    databaseVersion = 5,
+    databaseVersion = 6,
     indexedDB: configuredIndexedDB,
     createID,
     onBlocked = () => {},
@@ -21,6 +21,10 @@
     let expectedInstanceID = null;
     let boundDatasetIdentity;
     const databaseAPI = () => configuredIndexedDB || root.indexedDB;
+    const {matches, summarize} = root.VylkNoteSummary;
+    // Bodies read per transaction while searching; small enough to keep memory flat.
+    const SEARCH_BATCH = 200;
+    let summariesReady = null;
 
     function openOfflineDB() {
       if (databasePromise) return databasePromise;
@@ -52,6 +56,10 @@
           }
           if (event.oldVersion < 5 && !db.objectStoreNames.contains('keys')) {
             db.createObjectStore('keys', {keyPath: 'id'});
+          }
+          // Note summaries, filled from `notes` on first use (see ensureSummaries).
+          if (event.oldVersion < 6 && !db.objectStoreNames.contains('note_meta')) {
+            db.createObjectStore('note_meta', {keyPath: 'id'});
           }
         };
         request.onsuccess = async () => {
@@ -252,7 +260,7 @@
       if (!config.instance_id) throw new Error('The server did not identify its notes database.');
       const cleared = await withTransaction(
         openOfflineDB,
-        ['notes', 'queue', 'state', 'keys'],
+        ['notes', 'note_meta', 'queue', 'state', 'keys'],
         'readwrite',
         async (stores) => {
           const identity = await requestValue(stores.keys.get('dataset-identity'));
@@ -276,7 +284,36 @@
       return cleared;
     }
 
-    async function withOfflineStore(names, mode, work) {
+    // Every write to `notes` also writes its summary, in the same transaction, so the
+    // two stores cannot disagree whichever code path changes a note.
+    function withSummaries(stores) {
+      const {notes, note_meta: summaries} = stores;
+      const mirrored = new Proxy(notes, {
+        get(target, property) {
+          if (property === 'put')
+            return (note) => {
+              summaries.put(summarize(note));
+              return target.put(note);
+            };
+          if (property === 'delete')
+            return (id) => {
+              summaries.delete(id);
+              return target.delete(id);
+            };
+          if (property === 'clear')
+            return () => {
+              summaries.clear();
+              return target.clear();
+            };
+          const value = Reflect.get(target, property, target);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+      return {...stores, notes: mirrored};
+    }
+
+    async function withOfflineStore(requested, mode, work) {
+      const names = requested.includes('notes') ? [...requested, 'note_meta'] : requested;
       try {
         // Include the format marker in the same transaction as every operation.
         // IndexedDB then serializes it with migration's marker write, so a tab
@@ -299,9 +336,10 @@
               throw new Error('local vault has changed');
             }
             const selected = Object.fromEntries(names.map((name) => [name, stores[name]]));
-            return work(
-              localCryptor ? encryptedStores(selected, localCryptor, transaction) : selected,
-            );
+            const opened = localCryptor
+              ? encryptedStores(selected, localCryptor, transaction)
+              : selected;
+            return work(names === requested ? opened : withSummaries(opened));
           },
         );
       } catch (error) {
@@ -410,7 +448,7 @@
         return true;
       });
       if (!needsMigration) return;
-      for (const name of ['notes', 'queue', 'state']) {
+      for (const name of ['notes', 'note_meta', 'queue', 'state']) {
         await withBoundTransaction([...new Set([name, 'state'])], 'readwrite', async (stores) => {
           const marker = await requestValue(stores.state.get('vault-local-format'));
           if (marker?.value === 1 && matchesVault(marker)) return;
@@ -495,6 +533,7 @@
     }
 
     function lockVaultLocal() {
+      summariesReady = null;
       localCryptor?.close();
       localCryptor = null;
       localVaultID = null;
@@ -519,19 +558,63 @@
       );
     }
 
-    async function getLocalNotes() {
-      const notes = await getAllLocalNotes();
-      return notes
-        .filter((note) => !note.deleted)
-        .sort((a, b) => {
-          if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
-          if (a.pinned && b.pinned && Number(a.pin_order || 0) !== Number(b.pin_order || 0))
-            return Number(b.pin_order || 0) - Number(a.pin_order || 0);
-          return (
-            (b.updated_at || '').localeCompare(a.updated_at || '') ||
-            String(a.id).localeCompare(String(b.id))
+    // Builds summaries for notes stored before the summary store existed, once per
+    // dataset; the flag lives in `state`, so clearing the stores clears it too.
+    function ensureSummaries() {
+      summariesReady ||= withOfflineStore(['notes', 'state'], 'readwrite', async (stores) => {
+        if ((await requestValue(stores.state.get('noteSummaries')))?.value === 1) return;
+        await requestValue(stores.note_meta.clear());
+        for (const note of await requestValue(stores.notes.getAll()))
+          stores.note_meta.put(summarize(note));
+        await requestValue(stores.state.put({key: 'noteSummaries', value: 1}));
+      }).catch((error) => {
+        summariesReady = null;
+        throw error;
+      });
+      return summariesReady;
+    }
+
+    function compareNotes(a, b) {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      if (a.pinned && b.pinned && Number(a.pin_order || 0) !== Number(b.pin_order || 0))
+        return Number(b.pin_order || 0) - Number(a.pin_order || 0);
+      return (
+        (b.updated_at || '').localeCompare(a.updated_at || '') ||
+        String(a.id).localeCompare(String(b.id))
+      );
+    }
+
+    // Every live note without its body, in list order; `deleted` keeps tombstones too.
+    async function getNoteSummaries({deleted = false} = {}) {
+      await ensureSummaries();
+      const summaries = await withOfflineStore(['notes'], 'readonly', (stores) =>
+        requestValue(stores.note_meta.getAll()),
+      );
+      return (deleted ? summaries : summaries.filter((note) => !note.deleted)).sort(compareNotes);
+    }
+
+    // IDs of notes whose title, tags, or body contain every term. Bodies are read a batch
+    // at a time and dropped, so memory stays flat; `within` narrows the scan to earlier
+    // matches, and an aborted `signal` stops it between batches, returning null.
+    async function searchNotes(terms, {within = null, signal = null} = {}) {
+      const ids = within
+        ? [...within]
+        : await withOfflineStore(['notes'], 'readonly', (stores) =>
+            requestValue(stores.notes.getAllKeys()),
           );
-        });
+      const found = new Set();
+      for (let index = 0; index < ids.length; index += SEARCH_BATCH) {
+        if (signal?.aborted) return null;
+        const batch = ids.slice(index, index + SEARCH_BATCH);
+        const notes = await withOfflineStore(['notes'], 'readonly', (stores) =>
+          Promise.all(batch.map((id) => requestValue(stores.notes.get(id)))),
+        );
+        for (const note of notes)
+          if (note && !note.deleted && matches(note, terms, note.content)) found.add(note.id);
+        // Yield so typing and rendering stay responsive between batches.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      return signal?.aborted ? null : found;
     }
 
     async function nextLocalPinOrder() {
@@ -968,7 +1051,8 @@
       beforeClear();
       lockVaultLocal();
       const db = await openOfflineDB();
-      const names = ['notes', 'queue', 'state', 'keys'].filter((name) =>
+      summariesReady = null;
+      const names = ['notes', 'note_meta', 'queue', 'state', 'keys'].filter((name) =>
         db.objectStoreNames.contains(name),
       );
       await withBoundTransaction(names, 'readwrite', async (stores) => {
@@ -1016,7 +1100,7 @@
       commitNoteAcknowledgement,
       getAllLocalNotes,
       getLocalNote,
-      getLocalNotes,
+      getNoteSummaries,
       getOfflineState,
       getUnresolvedConflict,
       hasPendingOperation,
@@ -1038,6 +1122,7 @@
       removePendingOperationIfIdentityMatches,
       repairSyncSequenceGap,
       saveLocalNoteAndQueue,
+      searchNotes,
       setOfflineState,
       setUnresolvedConflict,
       supersedeQueuedNoteOperations,

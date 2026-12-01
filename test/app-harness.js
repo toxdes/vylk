@@ -90,6 +90,10 @@ const indexedDBSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'core', 'indexeddb.js'),
   'utf8',
 );
+const noteSummarySource = fs.readFileSync(
+  path.join(staticDirectory, 'js', 'core', 'note-summary.js'),
+  'utf8',
+);
 const offlineStoreSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'core', 'offline-store.js'),
   'utf8',
@@ -251,7 +255,7 @@ globalThis.__vylkTestHooks = {
   quarantineQueueOperation,
   saveLocalNoteAndQueue,
   toggleNotePin,
-  getLocalNotes,
+  getNoteSummaries,
   pendingOperations,
   pendingOperationsForNote,
   markOperationAttempted: id => window.__vylkTestFixtures.markOperationAttempted(offlineStore, id),
@@ -441,6 +445,7 @@ export async function createApp({
   window.eval(apiClientSource);
   window.eval(routesSource);
   window.eval(indexedDBSource);
+  window.eval(noteSummarySource);
   window.eval(offlineStoreSource);
   window.eval(vaultCryptoSource);
   window.eval(vaultLocalSource);

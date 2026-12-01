@@ -38,7 +38,7 @@ to authenticated responses, not just login. Preserve each cookie header.
 
 VYLK also sends `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: same-origin`, and its app-oriented `Content-Security-Policy`
-on all responses. Note lists, sync, search, preferences, and AI session responses
+on all responses. Note lists, sync, preferences, and AI session responses
 over 1 KiB are gzipped when the request sends `Accept-Encoding: gzip`; vault,
 sign-in, and event-stream routes never are. A reverse proxy can still compress
 other routes or add headers. Do not require transport headers
@@ -76,6 +76,9 @@ yet, one row per tag under a random client-chosen ID. Create a row with
 encrypted the server drops its plaintext rows, so the converting client uploads
 them again, sealed. Refresh the rows on `tag_settings` change hints and
 reconnect; rows are not in the note change feed.
+
+There is no search route. Clients search their synced copy of the notes, in both
+plaintext and encrypted vaults.
 
 Device layout (`/api/device-state`) holds the note view, sort order, and panel
 sizes of the device that sends the request, keyed by its session's device. `PUT`
@@ -173,7 +176,7 @@ Tag settings reuse the summary key. Their plaintext is UTF-8 JSON with string
 The browser additionally uses `vylk/v1/local` for its encrypted offline cache;
 native clients can use a separately designed protected local storage format.
 
-Send `X-Vylk-Vault-Protocol: 1` on note/search/tag/sync routes in encrypted mode.
+Send `X-Vylk-Vault-Protocol: 1` on note/tag/sync routes in encrypted mode.
 Auth, keys, preferences, migration, and SSE do not require that header.
 Encrypted saves contain `summary`, `body`, and `epoch`, never plaintext fields.
 Search and tag filtering happen locally after decryption. On stale epoch, stop

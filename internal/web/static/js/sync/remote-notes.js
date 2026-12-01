@@ -3,7 +3,7 @@
 
   function create({
     api,
-    getAllLocalNotes,
+    getAllNoteSummaries,
     getCurrentNoteID,
     getOfflineState,
     handleServerIdentity,
@@ -208,7 +208,7 @@
       if (!Array.isArray(summaries)) throw new Error('could not reconcile local notes');
       const remoteIDs = new Set(summaries.map((note) => note.id));
       const guards = await loadGuards();
-      const locals = await getAllLocalNotes();
+      const locals = await getAllNoteSummaries();
       const localByID = new Map(locals.map((note) => [note.id, note]));
       const downloadIDs = summaries
         .filter((summary) => {

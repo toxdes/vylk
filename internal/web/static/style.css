@@ -319,16 +319,22 @@ textarea:focus-visible {
   display: none !important;
 }
 
-.boot-spinner {
-  width: var(--icon-size-lg);
-  height: var(--icon-size-lg);
+.spinner {
+  --spinner-size: var(--icon-size-sm);
+  flex: none;
+  width: var(--spinner-size);
+  height: var(--spinner-size);
   border: 0.125rem solid color-mix(in srgb, var(--accent) 22%, transparent);
   border-top-color: var(--accent);
   border-radius: 50%;
-  animation: boot-spin 0.7s linear infinite;
+  animation: spinner-spin 0.7s linear infinite;
 }
 
-@keyframes boot-spin {
+.boot-spinner {
+  --spinner-size: var(--icon-size-lg);
+}
+
+@keyframes spinner-spin {
   to {
     transform: rotate(360deg);
   }
@@ -2110,10 +2116,67 @@ header .prefs-btn {
 }
 
 .note-empty {
+  grid-column: 1/-1;
   padding: var(--space-8) 0;
   color: var(--muted);
   font-size: var(--text-sm);
   text-align: center;
+}
+
+/* Loading and searching: spinner beside the message. */
+.note-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+/* Title matches are shown; bodies are still being searched. */
+.note-searching {
+  display: flex;
+  grid-column: 1/-1;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+/* No notes at all: one heading, one line, one action. */
+.note-start {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-12) var(--space-4);
+}
+
+.note-start-icon {
+  --icon-size: var(--icon-size-lg);
+  display: grid;
+  width: var(--space-10);
+  height: var(--space-10);
+  margin-bottom: var(--space-2);
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.note-start-title {
+  margin: 0;
+  color: var(--fg);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+
+.note-start-text {
+  max-width: 34ch;
+  margin: 0;
+}
+
+.note-start .btn-primary {
+  margin-top: var(--space-3);
 }
 
 @media (max-width: 40em) {
@@ -2252,6 +2315,11 @@ header .prefs-btn {
   grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
   align-items: start;
   gap: var(--space-4);
+}
+
+/* With nothing to preview, the list (and its empty state) takes the full width. */
+.note-browser[data-view='split']:has(> .note-reader[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .note-browser[data-view='split'] .note-item {

@@ -121,10 +121,10 @@
   });
   const {
     closeOfflineDatabaseConnection,
-    getAllLocalNotes,
     getLocalNote,
-    getLocalNotes,
+    getNoteSummaries,
     getOfflineState,
+    searchNotes,
     getUnresolvedConflict,
     hasPendingOperation,
     latestLaterOperation,
@@ -551,7 +551,7 @@
 
   const remoteNotes = window.VylkRemoteNotes.create({
     api,
-    getAllLocalNotes,
+    getAllNoteSummaries: () => getNoteSummaries({deleted: true}),
     getCurrentNoteID: () => currentNoteId,
     getOfflineState,
     handleServerIdentity,
@@ -1174,7 +1174,7 @@
     document,
     field: $('#note-tags'),
     entry: $('#note-tags-entry'),
-    loadNotes: getLocalNotes,
+    loadNotes: getNoteSummaries,
     tagColors,
   });
 
@@ -1182,16 +1182,19 @@
   // an ordinary queued save; notes with an unresolved conflict are left for the resolver.
   async function retagNotes(from, to) {
     if (isDirty || noteSaver.hasPendingSave()) await saveCurrentNote(false);
-    const [notes, conflicts] = await Promise.all([getLocalNotes(), unresolvedConflictIDs()]);
+    const [summaries, conflicts] = await Promise.all([getNoteSummaries(), unresolvedConflictIDs()]);
     const now = new Date().toISOString();
     let changed = 0;
     let skipped = 0;
-    for (const note of notes) {
-      if (!window.VylkTags.split(note.tags).includes(from)) continue;
-      if (conflicts.has(note.id)) {
+    for (const summary of summaries) {
+      if (!window.VylkTags.split(summary.tags).includes(from)) continue;
+      if (conflicts.has(summary.id)) {
         skipped++;
         continue;
       }
+      // Saving needs the body; read each tagged note only when it changes.
+      const note = await getLocalNote(summary.id);
+      if (!note) continue;
       const baseRevision = note.pending
         ? (note.base_revision ?? note.revision ?? 0)
         : (note.revision ?? 0);
@@ -1219,7 +1222,7 @@
 
   const tagManager = window.VylkTagManager.create({
     document,
-    loadNotes: getLocalNotes,
+    loadNotes: getNoteSummaries,
     modal: {open: (modal) => openModal(modal), close: (modal) => closeModal(modal)},
     onChange: () => {
       tagInput.refresh();
@@ -1235,6 +1238,8 @@
   const dashboardView = window.VylkDashboard.create({
     document,
     tagColors,
+    // The first-note prompt does exactly what the header's New note button does.
+    onCreate: () => $('#new-note-btn').click(),
     onManageTags: () => void tagManager.open(),
     emptyState: () => dashboardHydrationState,
     escapeHTML: esc,
@@ -1250,13 +1255,15 @@
       return template.content;
     },
     deviceState,
+    loadNote: getLocalNote,
+    searchNotes,
   });
 
   const dashboardController = window.VylkDashboardController.create({
     getConflictIDs: unresolvedConflictIDs,
     getCurrentNoteID: () => currentNoteId,
     getLocalNote,
-    getLocalNotes,
+    getNoteSummaries,
     isDashboardVisible: () => !screens.dashboard.classList.contains('hidden'),
     isDirty: () => isDirty,
     isEditorVisible: () => !screens.editor.classList.contains('hidden'),
@@ -1504,7 +1511,7 @@
     document,
     getCurrentNoteID: () => currentNoteId,
     getLocalNote,
-    getLocalNotes,
+    getNoteSummaries,
     getUnresolvedConflict,
     hasPendingOperation,
     isDashboardVisible: () => !screens.dashboard.classList.contains('hidden'),
@@ -1829,7 +1836,7 @@
     currentNoteId = null;
     currentRevision = 0;
     currentBaseRevision = null;
-    dashboardView.clearMissingActiveTag(await getLocalNotes());
+    dashboardView.clearMissingActiveTag(await getNoteSummaries());
     setIdleSyncStatus();
     scheduleSync();
     await loadDashboard({sync: false});

@@ -348,7 +348,7 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 		"DELETE FROM note_tags",
 		// Plaintext tag settings are dropped; the converting client re-uploads them sealed.
 		"DELETE FROM tag_settings",
-		"DROP TABLE note_metadata_fts",
+		"DROP TABLE IF EXISTS note_metadata_fts",
 		"DELETE FROM notes",
 		"DELETE FROM sync_operations",
 		"UPDATE sync_operation_stats SET operation_count = 0, payload_bytes = 0 WHERE id = 1",

@@ -39,7 +39,7 @@ describe('navigation route restoration', () => {
       },
       getCurrentNoteID: () => (currentRoute === 'note' ? 'note-a' : null),
       getLocalNote: () => localNote.promise,
-      getLocalNotes: vi.fn(async () => []),
+      getNoteSummaries: vi.fn(async () => []),
       getUnresolvedConflict: vi.fn(),
       hasPendingOperation: vi.fn(),
       isDashboardVisible: () => dashboardVisible,

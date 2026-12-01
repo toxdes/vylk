@@ -193,36 +193,6 @@ func ListNotesPage(db *sql.DB, tag, cursor string, limit int) (note.Page, error)
 	return page, nil
 }
 
-func SearchNotes(db *sql.DB, query string, limit int) ([]note.Note, error) {
-	if limit < 1 || limit > 100 {
-		return nil, fmt.Errorf("invalid search limit")
-	}
-	match := MetadataSearchQuery(query)
-	if match == "" {
-		return []note.Note{}, nil
-	}
-	rows, err := db.Query(`
-		SELECT n.id, n.title, n.filename, n.tags, n.pinned, n.pin_order, n.created_at, n.updated_at, n.revision
-		FROM note_metadata_fts
-		JOIN notes n ON n.id = note_metadata_fts.note_id
-		WHERE note_metadata_fts MATCH ?
-		ORDER BY bm25(note_metadata_fts), n.updated_at DESC
-		LIMIT ?`, match, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var notes []note.Note
-	for rows.Next() {
-		var n note.Note
-		if err := rows.Scan(&n.ID, &n.Title, &n.Filename, &n.Tags, &n.Pinned, &n.PinOrder, &n.CreatedAt, &n.UpdatedAt, &n.Revision); err != nil {
-			return nil, err
-		}
-		notes = append(notes, n)
-	}
-	return notes, rows.Err()
-}
-
 func ListSyncChanges(db *sql.DB, since int64, limit int) (notesync.ChangesPage, error) {
 	var oldest, newest sql.NullInt64
 	if err := db.QueryRow("SELECT MIN(sequence), MAX(sequence) FROM sync_changes").Scan(&oldest, &newest); err != nil {
@@ -261,21 +231,6 @@ func ListSyncChanges(db *sql.DB, since int64, limit int) (notesync.ChangesPage, 
 		return notesync.ChangesPage{}, err
 	}
 	return page, nil
-}
-
-func MetadataSearchQuery(raw string) string {
-	words := strings.Fields(raw)
-	if len(words) > 8 {
-		words = words[:8]
-	}
-	quoted := make([]string, 0, len(words))
-	for _, word := range words {
-		word = strings.ReplaceAll(word, `"`, `""`)
-		if word != "" {
-			quoted = append(quoted, `"`+word+`"`+"*")
-		}
-	}
-	return strings.Join(quoted, " AND ")
 }
 
 type rowQuerier interface {
@@ -359,12 +314,6 @@ func UpsertNoteTx(tx *sql.Tx, id, title, filename, tags, now string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec("DELETE FROM note_metadata_fts WHERE note_id = ?", id); err != nil {
-		return err
-	}
-	if _, err := tx.Exec("INSERT INTO note_metadata_fts (note_id, title, tags) VALUES (?, ?, ?)", id, title, tags); err != nil {
-		return err
-	}
 	if _, err := tx.Exec("DELETE FROM note_tags WHERE note_id = ?", id); err != nil {
 		return err
 	}
@@ -392,9 +341,6 @@ func DeleteNoteTx(tx *sql.Tx, id, now string) error {
 		return err
 	}
 	if err := CompactSyncChangesTx(tx); err != nil {
-		return err
-	}
-	if _, err := tx.Exec("DELETE FROM note_metadata_fts WHERE note_id = ?", id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec("DELETE FROM notes WHERE id = ?", id); err != nil {

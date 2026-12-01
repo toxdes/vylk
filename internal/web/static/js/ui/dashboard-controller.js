@@ -5,7 +5,7 @@
     getConflictIDs,
     getCurrentNoteID,
     getLocalNote,
-    getLocalNotes,
+    getNoteSummaries,
     isDashboardVisible,
     isDirty,
     isEditorVisible,
@@ -19,7 +19,7 @@
 
     async function refresh() {
       const generation = ++renderGeneration;
-      const [notes, conflicts] = await Promise.all([getLocalNotes(), getConflictIDs()]);
+      const [notes, conflicts] = await Promise.all([getNoteSummaries(), getConflictIDs()]);
       if (generation === renderGeneration) view.render(notes, conflicts);
     }
 

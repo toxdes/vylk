@@ -141,9 +141,9 @@ func TestParseArtificialRTTDelay(t *testing.T) {
 
 func TestAPIValidationErrorsUseStableJSONCodes(t *testing.T) {
 	a := &app{}
-	request := httptest.NewRequest(http.MethodGet, "/api/search?q="+strings.Repeat("x", 257), nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/sync?since=-1", nil)
 	result := httptest.NewRecorder()
-	a.handleSearchNotes(result, request)
+	a.handleSyncChanges(result, request)
 
 	if result.Code != http.StatusBadRequest || !strings.Contains(result.Header().Get("Content-Type"), "application/json") {
 		t.Fatalf("validation response = status %d, content type %q", result.Code, result.Header().Get("Content-Type"))
@@ -152,7 +152,7 @@ func TestAPIValidationErrorsUseStableJSONCodes(t *testing.T) {
 	if err := json.Unmarshal(result.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode validation response: %v", err)
 	}
-	if body["code"] != "search_query_too_long" || body["error"] != "search query is too long" {
+	if body["code"] != "invalid_sync_sequence" || body["error"] != "invalid sync sequence" {
 		t.Fatalf("validation body = %#v", body)
 	}
 }

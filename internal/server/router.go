@@ -31,7 +31,6 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("DELETE /api/devices/{id}", a.auth(a.vaultChange(a.handleSignOutDevice)))
 	// compressJSON marks routes whose responses shrink by more than 40% (see compression.go).
 	mux.HandleFunc("GET /api/notes", compressJSON(a.vaultRoute(a.handleListNotes, a.handleVaultListNotes, false)))
-	mux.HandleFunc("GET /api/search", compressJSON(a.vaultRoute(a.handleSearchNotes, a.handleVaultClientSearch, false)))
 	mux.HandleFunc("GET /api/sync", compressJSON(a.vaultRoute(a.handleSyncChanges, a.handleSyncChanges, false)))
 	mux.HandleFunc("GET /api/sync/notes", compressJSON(a.vaultRoute(a.handleBulkGetNotes, a.handleVaultBulkGetNotes, false)))
 	mux.HandleFunc("POST /api/sync/push", a.vaultRoute(a.handleSyncPush, a.handleVaultSyncPush, true))

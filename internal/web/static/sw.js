@@ -40,6 +40,7 @@ const ASSETS = [
   '/js/core/vault-crypto.js',
   '/js/core/vault-kdf-worker.js',
   '/js/core/vault-local.js',
+  '/js/core/note-summary.js',
   '/js/core/offline-store.js',
   '/js/core/vault-session.js',
   '/js/core/sync-batch.js',

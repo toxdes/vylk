@@ -3,7 +3,6 @@
 
   // Tags shown as chips; the rest stay one search away in the tag menu.
   const TOP_TAGS = 5;
-  const SNIPPET_LENGTH = 180;
   const VIEWS = ['list', 'grid', 'split'];
   // Below this width the preview has no room, so split shows the plain list.
   const NARROW_QUERY = '(max-width: 40em)';
@@ -14,33 +13,6 @@
 
   function noteHasTag(note, tag) {
     return noteTags(note.tags).includes(tag);
-  }
-
-  function searchTerms(query) {
-    return query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  }
-
-  // Plain-text preview of the body: Markdown syntax removed, a heading repeating the title skipped.
-  function snippet(content, title) {
-    const parts = [];
-    for (const raw of (content || '').slice(0, 1200).split('\n')) {
-      if (/^\s*(```|---|\|?\s*:?-{3,})/.test(raw)) continue;
-      const line = raw
-        .trim()
-        .replace(/^#{1,6}\s+/, '')
-        .replace(/^>\s?/, '')
-        .replace(/^([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?/, '')
-        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/[*_`~]+/g, '')
-        .replace(/^\||\|$/g, '')
-        .replace(/\s*\|\s*/g, ' · ')
-        .trim();
-      if (!line) continue;
-      if (!parts.length && line.toLowerCase() === (title || '').trim().toLowerCase()) continue;
-      parts.push(line);
-      if (parts.join(' ').length >= SNIPPET_LENGTH) break;
-    }
-    return parts.join(' · ').slice(0, SNIPPET_LENGTH);
   }
 
   function relativeTime(value, now) {
@@ -60,20 +32,33 @@
     return date.toLocaleDateString(undefined, options);
   }
 
+  const {matches, searchTerms, snippet} = root.VylkNoteSummary;
+
+  /**
+   * Notes arrive as summaries (no body). Bodies are read on demand:
+   * loadNote(id) for the split reader, searchNotes(terms, {within, signal}) for search.
+   * Both default to the bodies of the notes passed to render(), when they carry them.
+   */
   function create({
     document,
     emptyState,
     escapeHTML,
     formatDate,
+    onCreate,
     onManageTags,
     onOpen,
     onPin,
     renderNote,
     deviceState,
     tagColors,
+    loadNote = null,
+    searchNotes = null,
     now = () => new Date(),
     // Typing waits this long before filtering, so a burst of keys filters once.
     searchDelay = 100,
+    // A body scan faster than this shows its results directly, with no "Searching…"
+    // flash; a slower one shows title and tag matches first.
+    partialDelay = 120,
   }) {
     const list = document.querySelector('#note-list');
     const tagBar = document.querySelector('#tag-bar');
@@ -96,14 +81,21 @@
     let terms = [];
     let currentNotes = [];
     let currentConflicts = new Set();
-    // Lowercased title, tags, and body per note, rebuilt only when a note changes.
-    let haystacks = new Map();
-    // Plain-text previews, likewise rebuilt only when a note changes.
-    let snippets = new Map();
+    // Search: title and tag matches show at once; body matches arrive when the scan of
+    // stored bodies finishes. `lastScan` lets a longer query re-check only earlier matches.
+    let bodyMatches = null;
+    let scan = null;
+    let lastScan = null;
+    let partialTimer = null;
+    let readerLoad = 0;
     // Rows render a page at a time; scrolling near the end appends the next page.
     const PAGE = 100;
     let rowLimit = PAGE;
     let searchTimer = null;
+    const searchingRow = document.createElement('li');
+    searchingRow.className = 'note-searching';
+    searchingRow.setAttribute('role', 'status');
+    searchingRow.append(spinner(), 'Searching note text…');
     const moreRows = document.createElement('li');
     moreRows.className = 'note-more';
     moreRows.setAttribute('aria-hidden', 'true');
@@ -155,20 +147,12 @@
       return `<span class="${className}" data-color="${color}"><span class="tag-dot" aria-hidden="true"></span>${escapeHTML(tag)}</span>`;
     }
 
-    function haystack(note) {
-      const cached = haystacks.get(note.id);
-      if (cached && cached.updatedAt === note.updated_at) return cached.text;
-      const text = [note.title, note.tags, note.content].join('\n').toLocaleLowerCase();
-      haystacks.set(note.id, {updatedAt: note.updated_at, text});
-      return text;
-    }
-
     function visibleNotes(notes) {
       const shown = notes.filter(
         (note) =>
           (scope === 'all' || note.pinned) &&
           (!activeTag || noteHasTag(note, activeTag)) &&
-          terms.every((term) => haystack(note).includes(term)),
+          (!terms.length || matches(note, terms) || Boolean(bodyMatches?.has(note.id))),
       );
       if (sort.value !== 'title') return shown;
       return [...shown].sort(
@@ -193,11 +177,7 @@
     }
 
     function previewOf(note) {
-      const cached = snippets.get(note.id);
-      if (cached && cached.updatedAt === note.updated_at) return cached.text;
-      const text = snippet(note.content, note.title);
-      snippets.set(note.id, {updatedAt: note.updated_at, text});
-      return text;
+      return note.snippet ?? snippet(note.content, note.title);
     }
 
     function updateRow(row, note) {
@@ -297,11 +277,26 @@
         renderReader();
         return;
       }
-      const key = JSON.stringify([note.id, note.updated_at, note.title, note.tags, note.content]);
+      const key = JSON.stringify([note.id, note.updated_at, note.title, note.tags]);
       if (reader.dataset.key === key) return;
+      reader.dataset.key = key;
+      const load = ++readerLoad;
+      // Summaries carry no body: read it, then swap title and body together so the
+      // reader never shows one note's title over another's text.
+      if (note.content !== undefined) {
+        fillReader(note);
+        return;
+      }
+      void Promise.resolve(loadNote?.(note.id))
+        .catch(() => null)
+        .then((full) => {
+          if (load === readerLoad) fillReader(full || note);
+        });
+    }
+
+    function fillReader(note) {
       const body = reader.querySelector('.note-reader-body');
       if (reader.dataset.noteId !== note.id) body.scrollTop = 0;
-      reader.dataset.key = key;
       reader.dataset.noteId = note.id;
       reader.querySelector('.note-reader-title').textContent = note.title || 'Untitled';
       reader.querySelector('.note-reader-tags').innerHTML = noteTags(note.tags)
@@ -317,20 +312,54 @@
         lead.remove();
     }
 
-    function emptyMessage() {
-      if (terms.length) return `No notes match "${search.value.trim()}"`;
-      if (scope === 'pinned' || activeTag) return 'No notes here yet';
+    // What an empty list shows: a busy status, the first-note prompt, or a message.
+    function emptyContent() {
+      if (terms.length && scan) return {kind: 'busy', text: 'Searching…'};
+      if (terms.length) return {kind: 'text', text: `No notes match "${search.value.trim()}"`};
+      if (scope === 'pinned' || activeTag) return {kind: 'text', text: 'No notes here yet'};
       const state = emptyState();
-      return state === 'loading'
-        ? 'Loading notes…'
-        : state === 'offline-empty'
-          ? 'No notes are available on this device yet.'
-          : 'No notes yet';
+      if (state === 'loading') return {kind: 'busy', text: 'Loading notes…'};
+      if (state === 'offline-empty')
+        return {kind: 'text', text: 'No notes are available on this device yet.'};
+      return {kind: 'start', text: 'No notes yet'};
+    }
+
+    function spinner() {
+      const element = document.createElement('span');
+      element.className = 'spinner';
+      element.setAttribute('aria-hidden', 'true');
+      return element;
+    }
+
+    function emptyItem({kind, text}) {
+      const item = document.createElement('li');
+      item.className = 'note-empty';
+      item.dataset.key = `${kind}:${text}`;
+      if (kind === 'busy') {
+        item.classList.add('note-status');
+        item.setAttribute('role', 'status');
+        const label = document.createElement('span');
+        label.textContent = text;
+        item.append(spinner(), label);
+      } else if (kind === 'start') {
+        item.classList.add('note-start');
+        item.innerHTML =
+          '<span class="note-start-icon" aria-hidden="true"><svg class="icon"><use href="#icon-edit"></use></svg></span><h2 class="note-start-title"></h2><p class="note-start-text">Notes you write will appear here.</p><button type="button" class="btn-primary btn-lg note-start-create"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>New note</button>';
+        item.querySelector('.note-start-title').textContent = text;
+        item.querySelector('.note-start-create').addEventListener('click', () => onCreate?.());
+      } else {
+        item.textContent = text;
+      }
+      return item;
     }
 
     function reconcileNotes(notes, {resetPage = false} = {}) {
       if (resetPage) rowLimit = PAGE;
       shownNotes = notes;
+      // While searching, the count confirms the query ran even when results are instant.
+      if (terms.length)
+        count.textContent = `${notes.length} ${notes.length === 1 ? 'match' : 'matches'} for "${search.value.trim()}"`;
+      else renderCount(currentNotes);
       // Phones fold the filters behind one button, which shows when any is applied.
       filtersToggle.classList.toggle('is-active', scope !== 'all' || Boolean(activeTag));
       reconcileRows(notes);
@@ -339,13 +368,14 @@
 
     function reconcileRows(notes) {
       if (notes.length === 0) {
-        const message = emptyMessage();
+        const content = emptyContent();
         const existing = list.querySelector(':scope > .note-empty');
-        if (list.childElementCount === 1 && existing?.textContent === message) return;
-        const item = document.createElement('li');
-        item.className = 'note-empty';
-        item.textContent = message;
-        list.replaceChildren(item);
+        if (
+          list.childElementCount === 1 &&
+          existing?.dataset.key === `${content.kind}:${content.text}`
+        )
+          return;
+        list.replaceChildren(emptyItem(content));
         return;
       }
 
@@ -363,6 +393,7 @@
         updateRow(row, note);
         return row;
       });
+      if (scan) rows.push(searchingRow);
       if (paged.length < notes.length) rows.push(moreRows);
       rows.forEach((row, index) => {
         if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
@@ -430,10 +461,10 @@
     function render(notes, conflicts) {
       currentNotes = notes;
       currentConflicts = conflicts;
-      const ids = new Set(notes.map((note) => note.id));
-      haystacks = new Map([...haystacks].filter(([id]) => ids.has(id)));
-      snippets = new Map([...snippets].filter(([id]) => ids.has(id)));
       renderCount(notes);
+      // Notes changed, so earlier body matches may be stale: search again in place.
+      lastScan = null;
+      if (terms.length) scanBodies();
       refresh();
     }
 
@@ -452,8 +483,78 @@
 
     function applySearch() {
       searchTimer = null;
-      terms = searchTerms(search.value);
+      const next = searchTerms(search.value);
+      if (next.join(' ') === terms.join(' ')) return;
+      terms = next;
+      bodyMatches = null;
+      if (!terms.length) stopScan();
+      else scanBodies();
+      if (scan && partialDelay > 0) {
+        document.defaultView.clearTimeout(partialTimer);
+        partialTimer = document.defaultView.setTimeout(showPartial, partialDelay);
+        return;
+      }
       reconcileNotes(visibleNotes(currentNotes), {resetPage: true});
+    }
+
+    function showPartial() {
+      partialTimer = null;
+      reconcileNotes(visibleNotes(currentNotes), {resetPage: true});
+    }
+
+    // Notes holding every earlier term are the only ones that can hold a longer query.
+    function narrows(previous, next) {
+      return previous.every((term) => next.some((candidate) => candidate.includes(term)));
+    }
+
+    function fallbackSearch(query) {
+      return new Set(
+        currentNotes.filter((note) => matches(note, query, note.content)).map((note) => note.id),
+      );
+    }
+
+    function stopScan() {
+      document.defaultView?.clearTimeout(partialTimer);
+      partialTimer = null;
+      scan?.abort();
+      scan = null;
+      list.removeAttribute('aria-busy');
+    }
+
+    // Without a store to scan, bodies come from the notes passed to render(), at once.
+    function scanBodies() {
+      if (searchNotes) {
+        void scanStoredBodies();
+        return;
+      }
+      bodyMatches = fallbackSearch(terms);
+    }
+
+    async function scanStoredBodies() {
+      scan?.abort();
+      const controller = new AbortController();
+      scan = controller;
+      const query = terms;
+      const within = lastScan && narrows(lastScan.terms, query) ? lastScan.found : null;
+      list.setAttribute('aria-busy', 'true');
+      let found = null;
+      try {
+        found = searchNotes
+          ? await searchNotes(query, {within, signal: controller.signal})
+          : fallbackSearch(query);
+      } catch (error) {
+        console.warn('note search failed; showing title and tag matches', error);
+      }
+      if (scan !== controller) return;
+      // Results replace the previous query's list only now if partial ones never showed.
+      const fresh = partialTimer !== null;
+      stopScan();
+      if (found) {
+        bodyMatches = found;
+        lastScan = {terms: query, found};
+      }
+      // Otherwise keep the page and scroll position the reader already has.
+      reconcileNotes(visibleNotes(currentNotes), {resetPage: fresh});
     }
     search.addEventListener('input', () => {
       document.defaultView?.clearTimeout(searchTimer);

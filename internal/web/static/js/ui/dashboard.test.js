@@ -3,6 +3,7 @@ import {JSDOM} from 'jsdom';
 
 await import('./tags.js');
 await import('./tag-colors.js');
+await import('../core/note-summary.js');
 await import('./dashboard.js');
 
 function memoryDeviceState() {
@@ -32,6 +33,7 @@ function createDashboard(overrides = {}) {
   const dashboard = globalThis.VylkDashboard.create({
     document: dom.window.document,
     searchDelay: 0,
+    partialDelay: 0,
     emptyState: () => 'ready',
     escapeHTML: (value) => value,
     formatDate: (value) => `date:${value}`,
@@ -68,9 +70,13 @@ describe('dashboard view', () => {
     search.value = 'sync work';
     search.dispatchEvent(new view.document.defaultView.Event('input'));
     expect(titles()).toEqual(['Roadmap']);
+    expect(view.document.querySelector('#note-count').textContent).toBe('1 match for "sync work"');
     view.document.querySelector('[data-tag="home"]').click();
     expect(view.document.querySelector('.note-empty').textContent).toBe(
       'No notes match "sync work"',
+    );
+    expect(view.document.querySelector('#note-count').textContent).toBe(
+      '0 matches for "sync work"',
     );
   });
 
@@ -103,6 +109,29 @@ describe('dashboard view', () => {
 
     expect(view.opened).toEqual(['a', 'a']);
     expect(view.pinned).toEqual(['a']);
+  });
+
+  test('shows a spinner while loading and a first-note prompt when there are no notes', () => {
+    let state = 'loading';
+    let created = 0;
+    const view = createDashboard({emptyState: () => state, onCreate: () => created++});
+    view.dashboard.render([], new Set());
+    const loading = view.document.querySelector('.note-empty');
+    expect(loading.getAttribute('role')).toBe('status');
+    expect(loading.querySelector('.spinner')).not.toBeNull();
+    expect(loading.textContent).toBe('Loading notes…');
+
+    state = 'ready';
+    view.dashboard.render([], new Set());
+    const start = view.document.querySelector('.note-start');
+    expect(start.querySelector('.note-start-title').textContent).toBe('No notes yet');
+    start.querySelector('.note-start-create').click();
+    expect(created).toBe(1);
+
+    // Filters that hide every note are not the first-run state.
+    view.document.querySelector('[data-scope="pinned"]').click();
+    expect(view.document.querySelector('.note-start')).toBeNull();
+    expect(view.document.querySelector('.note-empty').textContent).toBe('No notes here yet');
   });
 
   test('renders the lifecycle-specific empty state', () => {
@@ -326,5 +355,148 @@ describe('row text', () => {
     expect(relative(at(2026, 10, 26, 23, 0), now)).toBe('Yesterday');
     expect(relative(at(2026, 10, 20, 9, 0), now)).toMatch(/20/);
     expect(relative('garbage', now)).toBe('');
+  });
+});
+
+describe('stored bodies', () => {
+  // Summaries as the offline store returns them: no bodies.
+  const summaries = [
+    {id: 'a', title: 'Roadmap', tags: 'work', snippet: 'Ship sync', updated_at: '2'},
+    {id: 'b', title: 'Groceries', tags: '', snippet: 'Coffee', updated_at: '1'},
+  ];
+  const bodies = {a: '# Roadmap\n\nShip sync', b: 'Coffee and oat milk'};
+
+  function deferred() {
+    let resolve;
+    const promise = new Promise((done) => (resolve = done));
+    return {promise, resolve};
+  }
+
+  function search(view, value) {
+    const input = view.document.querySelector('#note-search');
+    input.value = value;
+    input.dispatchEvent(new view.document.defaultView.Event('input'));
+  }
+
+  const ids = (view) =>
+    [...view.document.querySelectorAll('.note-item-row')].map((row) => row.dataset.noteId);
+
+  test('shows title and tag matches at once and body matches when the scan finishes', async () => {
+    const scans = [];
+    const view = createDashboard({
+      searchNotes: (terms, options) => {
+        const scan = {terms, options, ...deferred()};
+        scans.push(scan);
+        return scan.promise;
+      },
+    });
+    view.dashboard.render(summaries, new Set());
+    const list = view.document.querySelector('#note-list');
+
+    search(view, 'oat');
+    expect(list.textContent).toBe('Searching…');
+    expect(list.getAttribute('aria-busy')).toBe('true');
+    scans[0].resolve(new Set(['b']));
+    await scans[0].promise;
+    await Promise.resolve();
+    expect(ids(view)).toEqual(['b']);
+    expect(list.hasAttribute('aria-busy')).toBe(false);
+
+    // A longer query re-checks only the earlier matches.
+    search(view, 'oat milk');
+    expect(scans[1].options.within).toEqual(new Set(['b']));
+    // A title match shows before its scan finishes; a newer query aborts the older scan.
+    search(view, 'road');
+    expect(ids(view)).toEqual(['a']);
+    expect(scans[1].options.signal.aborted).toBe(true);
+    expect(scans[2].options.within).toBeNull();
+
+    search(view, '');
+    expect(scans[2].options.signal.aborted).toBe(true);
+    expect(list.hasAttribute('aria-busy')).toBe(false);
+    expect(ids(view)).toEqual(['a', 'b']);
+  });
+
+  test('a fast scan shows its results without a "Searching…" flash', async () => {
+    const view = createDashboard({partialDelay: 50, searchNotes: async () => new Set(['b'])});
+    view.dashboard.render(summaries, new Set());
+    search(view, 'oat');
+    // The previous list stays until the results are ready.
+    expect(ids(view)).toEqual(['a', 'b']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ids(view)).toEqual(['b']);
+  });
+
+  test('a slow scan shows title and tag matches first', async () => {
+    const view = createDashboard({partialDelay: 5, searchNotes: () => new Promise(() => {})});
+    view.dashboard.render(summaries, new Set());
+    search(view, 'work');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(ids(view)).toEqual(['a']);
+    expect(view.document.querySelector('#note-list').getAttribute('aria-busy')).toBe('true');
+    // Title matches are listed; a status row says bodies are still being searched.
+    const status = view.document.querySelector('.note-searching');
+    expect(status.textContent).toBe('Searching note text…');
+    expect(status.querySelector('.spinner')).not.toBeNull();
+  });
+
+  test('a scan that finds nothing says so, and a failed scan keeps title matches', async () => {
+    let fail = false;
+    const view = createDashboard({
+      searchNotes: async () => {
+        if (fail) throw new Error('locked');
+        return new Set();
+      },
+    });
+    view.dashboard.render(summaries, new Set());
+    search(view, 'nothing');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(view.document.querySelector('#note-list').textContent).toBe('No notes match "nothing"');
+
+    fail = true;
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      search(view, 'groceries');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    } finally {
+      console.warn = warn;
+    }
+    expect(ids(view)).toEqual(['b']);
+  });
+
+  test('the split reader loads the body and swaps title and text together', async () => {
+    const loads = new Map();
+    let document = null;
+    const view = createDashboard({
+      deviceState: {get: () => 'split', set: () => {}},
+      loadNote: (id) => {
+        const load = deferred();
+        loads.set(id, load);
+        return load.promise;
+      },
+      renderNote: (markdown) => {
+        const template = document.createElement('template');
+        template.innerHTML = `<p>${markdown}</p>`;
+        return template.content;
+      },
+    });
+    document = view.document;
+    view.dashboard.render(summaries, new Set());
+    const title = document.querySelector('.note-reader-title');
+    const body = document.querySelector('.note-reader-body');
+
+    loads.get('a').resolve({...summaries[0], content: bodies.a});
+    await loads.get('a').promise;
+    await Promise.resolve();
+    expect([title.textContent, body.textContent]).toEqual(['Roadmap', bodies.a]);
+
+    // Until the next body arrives, the reader keeps the previous note whole.
+    document.querySelector('.note-item[data-id="b"]').click();
+    expect([title.textContent, body.textContent]).toEqual(['Roadmap', bodies.a]);
+    loads.get('b').resolve({...summaries[1], content: bodies.b});
+    await loads.get('b').promise;
+    await Promise.resolve();
+    expect([title.textContent, body.textContent]).toEqual(['Groceries', bodies.b]);
   });
 });

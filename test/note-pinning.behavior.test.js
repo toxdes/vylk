@@ -98,7 +98,7 @@ describe('note pinning', () => {
       pin_order: 20,
     });
 
-    const notes = await app.hooks.getLocalNotes();
+    const notes = await app.hooks.getNoteSummaries();
     expect(notes.map((note) => note.id)).toEqual(['pinned-home', 'pinned-work', 'recent-work']);
     expect(
       notes.filter((note) => (note.tags || '').split(',').includes('work')).map((note) => note.id),
@@ -606,7 +606,7 @@ describe('offline database migrations', () => {
     expect(legacy).toBeUndefined();
 
     expect(await app.hooks.getOfflineDatabaseInfo()).toMatchObject({
-      version: 5,
+      version: 6,
       queueIndexes: expect.arrayContaining(['note_id', 'client_sequence']),
     });
   });
