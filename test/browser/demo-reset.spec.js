@@ -83,12 +83,13 @@ async function createDemo({disableVaultChanges = true, sourceDirectory = process
   async function build(cwd) {
     // The current tree was already built once for the whole suite.
     if (path.resolve(cwd) === suiteSource) return cp(BROWSER_BINARY, binary);
-    // Upgrade fixtures can build a copied source tree without Git metadata.
-    await promisify(execFile)('go', ['build', '-buildvcs=false', '-o', binary, './cmd/vylk'], {
-      cwd,
-      env,
-      timeout: 60000,
-    });
+    // Upgrade fixtures can build a copied source tree without Git metadata. The flags match
+    // build.py's, so this reuses the packages global setup already compiled into GOCACHE.
+    await promisify(execFile)(
+      'go',
+      ['build', '-trimpath', '-buildvcs=false', '-o', binary, './cmd/vylk'],
+      {cwd, env: {...env, CGO_ENABLED: '0'}, timeout: 180000},
+    );
   }
 }
 
@@ -226,7 +227,7 @@ for (const {motion, pending} of [{motion: 'never', pending: true}]) {
   test(`Switch installs an updated app with saved ${motion} motion preferences${pending ? ' and pending edits' : ''}`, async ({
     browser,
   }) => {
-    test.setTimeout(120000);
+    test.setTimeout(240000);
     const demo = await createDemo({
       sourceDirectory: process.env.VYLK_BROWSER_UPGRADE_SOURCE || process.cwd(),
     });
