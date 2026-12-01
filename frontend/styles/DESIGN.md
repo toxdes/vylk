@@ -30,3 +30,13 @@ negative margins or positioning offsets to compensate for inconsistent component
 Positioned overlays, caret geometry, floating labels, safe-area insets, and document
 rhythm retain their own functional constraints. Markdown typography uses em units
 independently of interface density.
+
+## Feedback
+
+- An error that one field causes shows under that field (`errors.field`). Editing the field clears it.
+- Other results show as toasts (`showToast(text, kind)`): `success`, `warning`, `error`, or the default
+  `info`. Each kind sets `--toast-tone`, which colours the icon, tint, border, and the outline action.
+  Errors stay longer and are announced as alerts.
+- A failure that needs a decision opens the alert dialog (`errors.alert`).
+- Progress, loading, empty states, and metadata stay inline. They describe the current state, not a result.
+  Loading uses the shared `.spinner`.
