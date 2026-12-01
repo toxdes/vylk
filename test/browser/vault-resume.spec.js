@@ -14,7 +14,7 @@ test('resumes an interrupted vault conversion after a page reload', async ({page
   await page.locator('#new-note-btn').click();
   await renameNote(page, 'Resume title');
   await page.locator('#note-content').fill('Resume body');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteID = new URL(page.url()).pathname.slice(1);
   await page.locator('#back-btn').click();

@@ -324,11 +324,7 @@ body:has(#editor.zen-mode) #toast-region .toast {
   display: none;
 }
 
-body:has(#editor.zen-mode) #toast-region .toast.warning {
-  display: block;
-}
-
-body:has(#editor.zen-mode) #toast-region .toast.update {
+body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   display: flex;
 }
 

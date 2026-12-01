@@ -19,13 +19,18 @@ async function setup(initial) {
   const dom = new JSDOM(`<div id="tags-modal" class="hidden">
     <p id="tags-summary"></p>
     <form id="tags-new-form"><input id="tags-new-name"><button type="submit">Add</button></form>
-    <ul id="tags-list"></ul><p id="tags-status"></p></div>`);
+    <ul id="tags-list"></ul></div>`);
   const document = dom.window.document;
   let notes = initial;
   const tagColors = globalThis.VylkTagColors.create({storage: memoryStorage()});
   tagColors.assign(notes.flatMap((note) => globalThis.VylkTags.split(note.tags)));
+  // Problems with a typed name belong to that field; other failures are toasts.
+  const fieldErrors = [];
+  const toasts = [];
   const manager = globalThis.VylkTagManager.create({
     document,
+    errors: {field: (target, text) => fieldErrors.push([target, text])},
+    showToast: (text, kind) => toasts.push([text, kind]),
     loadNotes: async () => notes,
     modal: {open: (node) => node.classList.remove('hidden'), close: () => {}},
     onChange: () => {},
@@ -49,7 +54,7 @@ async function setup(initial) {
     [...document.querySelectorAll('.tag-row')].find((r) => r.dataset.tag === tag);
   const key = (target, name) =>
     target.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key: name, bubbles: true}));
-  return {document, notes: () => notes, row, rows, key, settle, tagColors};
+  return {document, fieldErrors, notes: () => notes, row, rows, key, settle, tagColors, toasts};
 }
 
 test('lists note tags and tags with no notes, alphabetically', async () => {
@@ -72,7 +77,9 @@ test('refuses to add a tag that exists in another case', async () => {
     .dispatchEvent(new view.document.defaultView.Event('submit'));
   await view.settle();
   expect(view.rows()).toEqual(['work:1 note']);
-  expect(view.document.querySelector('#tags-status').textContent).toMatch(/already exists/);
+  const [[field, text]] = view.fieldErrors;
+  expect(field.id).toBe('tags-new-name');
+  expect(text).toMatch(/already exists/);
 });
 
 test('renames a tag on every note and keeps its colour', async () => {
@@ -123,7 +130,9 @@ test('rejects a name with a comma and restores the old one', async () => {
   name.value = 'a, b';
   view.key(name, 'Enter');
   expect(name.value).toBe('work');
-  expect(view.document.querySelector('#tags-status').textContent).toMatch(/commas/);
+  const [[field, text]] = view.fieldErrors;
+  expect(field).toBe(name);
+  expect(text).toMatch(/commas/);
   expect(view.notes()[0].tags).toBe('work');
 });
 
@@ -133,4 +142,15 @@ test('recolours from the palette', async () => {
   view.document.querySelector('.tag-swatch[data-swatch="pink"]').click();
   expect(view.tagColors.get('work')).toBe('pink');
   expect(view.row('work').dataset.color).toBe('pink');
+});
+
+test('confirms a change with a success toast instead of a status line', async () => {
+  const view = await setup([{tags: 'work'}]);
+  view.document.querySelector('#tags-new-name').value = 'ideas';
+  view.document
+    .querySelector('#tags-new-form')
+    .dispatchEvent(new view.document.defaultView.Event('submit'));
+  await view.settle();
+  expect(view.toasts).toEqual([['Added “ideas”.', 'success']]);
+  expect(view.fieldErrors).toEqual([]);
 });

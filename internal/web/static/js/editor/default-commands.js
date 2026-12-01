@@ -38,8 +38,8 @@
       {
         id: 'note.save',
         group: 'General',
-        label: 'Save note',
-        description: 'Save the current note now.',
+        label: 'Sync note',
+        description: 'Sync the current note now.',
         defaultBinding: directShortcut('s'),
         scope: 'editor',
         run: saveNote,

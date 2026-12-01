@@ -139,7 +139,7 @@ test('navigation respects reduced motion and releases the outgoing screen', asyn
     await expect(page.locator('#editor')).toBeVisible();
     await expect(page.locator('#editor .editor-body')).toHaveCSS('animation-name', 'none');
     await page.locator('#note-content').fill('Navigation cleanup');
-    await page.locator('#save-btn').click();
+    await page.keyboard.press('ControlOrMeta+s');
     await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
     if (browserBack) await page.goBack();
     else await page.locator('#back-btn').click();

@@ -139,6 +139,7 @@
   --status-online: var(--success);
   --status-syncing: var(--warning);
   --status-offline: var(--offline, #c24141);
+  --status-info: var(--info, #2f7fd8);
   color-scheme: light;
 }
 
@@ -427,7 +428,6 @@ summary,
 .shortcut-clear,
 .fmt-bar,
 .view-control,
-#save-btn,
 .zen-selection-toolbar,
 .zen-link-popup,
 .preview-edit-button,
@@ -881,10 +881,11 @@ input[type='checkbox'] {
 }
 
 input[type='checkbox']::before {
-  width: calc(0.625 * var(--icon-size-sm));
-  height: calc(0.625 * var(--icon-size-sm));
+  width: calc(0.75 * var(--icon-size-sm));
+  height: calc(0.75 * var(--icon-size-sm));
   background: var(--on-accent);
-  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.25 5 8.75 9.5 3.5' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center/contain no-repeat;
   content: '';
   transform: scale(0);
   transition: transform var(--control-duration) var(--control-ease);
@@ -1057,7 +1058,7 @@ input[type='checkbox']:disabled {
 
 .tags-list {
   max-height: min(50dvh, 24 * var(--font-size));
-  margin: 0 calc(-1 * var(--space-2));
+  margin: 0 calc(-1 * var(--space-2)) var(--space-4);
   padding: var(--space-0-5) var(--space-2);
   overflow-y: auto;
   list-style: none;
@@ -1149,13 +1150,6 @@ input[type='checkbox']:disabled {
 
 .tag-row-confirm button {
   min-height: var(--control-compact-height);
-}
-
-.tags-status {
-  min-height: calc(var(--text-xs) * 1.5);
-  margin: var(--space-2) 0 var(--space-3);
-  color: var(--muted);
-  font-size: var(--text-xs);
 }
 
 /* Shared dialog shell. Content-specific layouts live with their features. */
@@ -2785,10 +2779,6 @@ header .prefs-btn {
   gap: var(--space-2-5);
 }
 
-.save-slot {
-  display: contents;
-}
-
 /* Single-panel views */
 .panels-single {
   justify-content: center;
@@ -3664,7 +3654,7 @@ header .prefs-btn {
   height: var(--switch-thumb);
   border-radius: 50%;
   background: var(--switch-thumb-color);
-  clip-path: none;
+  mask: none;
   content: '';
   transform: none;
   transition: transform var(--control-duration) var(--control-ease);
@@ -4401,7 +4391,7 @@ header .prefs-btn {
   display: none;
 }
 
-#editor.hide-save-button #save-btn {
+.pref-control[hidden] {
   display: none;
 }
 
@@ -4797,6 +4787,19 @@ header .prefs-btn {
   flex: none;
 }
 
+.toast .toast-action {
+  border-color: color-mix(in srgb, var(--toast-tone) 55%, var(--border));
+  background: transparent;
+  color: color-mix(in srgb, var(--toast-tone) 80%, var(--fg));
+}
+.toast .toast-action:hover:not(:disabled) {
+  border-color: var(--toast-tone);
+  background: color-mix(in srgb, var(--toast-tone) 12%, var(--card-bg));
+}
+.toast .toast-action:active:not(:disabled) {
+  background: color-mix(in srgb, var(--toast-tone) 18%, var(--card-bg));
+}
+
 .toast-region {
   position: fixed;
   z-index: 130;
@@ -4811,20 +4814,26 @@ header .prefs-btn {
 }
 
 .toast {
+  --toast-tone: var(--muted);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
   width: 100%;
-  padding: var(--space-2) var(--space-2-5);
-  border: 0.0625rem solid color-mix(in srgb, var(--accent) 24%, var(--border));
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--accent) 4%, var(--card-bg));
+  padding: var(--space-3);
+  border: 0.0625rem solid color-mix(in srgb, var(--toast-tone) 30%, var(--border));
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--toast-tone) 7%, var(--card-bg));
   box-shadow: var(--float-shadow);
   color: var(--fg);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
   opacity: 0;
-  transform: translateY(var(--space-1-5));
+  transform: translateY(var(--space-2)) scale(0.97);
+  transform-origin: 50% 100%;
   transition:
-    opacity var(--control-duration) var(--control-ease),
-    transform var(--control-duration) var(--control-ease);
+    opacity 220ms var(--control-ease),
+    transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
 }
 
 .toast.visible {
@@ -4832,26 +4841,45 @@ header .prefs-btn {
   transform: none;
 }
 
-.toast.warning {
-  border-color: color-mix(in srgb, var(--status-syncing) 28%, var(--border));
-  background: color-mix(in srgb, var(--status-syncing) 5%, var(--card-bg));
+.toast.leaving {
+  opacity: 0;
+  transform: translateY(var(--space-1)) scale(0.98);
+  transition:
+    opacity 160ms var(--control-ease),
+    transform 160ms var(--control-ease);
+}
+
+.toast .toast-icon {
+  flex: none;
+  width: var(--icon-size-sm);
+  height: calc(var(--text-sm) * var(--leading-snug));
+  color: var(--toast-tone);
+}
+
+.toast-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast.info {
+  --toast-tone: var(--status-info);
 }
 
 .toast.success {
-  border-color: color-mix(in srgb, var(--status-online) 28%, var(--border));
-  background: color-mix(in srgb, var(--status-online) 5%, var(--card-bg));
+  --toast-tone: var(--status-online);
+}
+
+.toast.warning {
+  --toast-tone: var(--status-syncing);
+}
+
+.toast.error {
+  --toast-tone: var(--status-offline);
 }
 
 .toast:has(.toast-action) {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
   pointer-events: auto;
-}
-
-.toast.update span {
-  min-width: 0;
 }
 
 @media (max-width: 40em) {
@@ -4876,6 +4904,81 @@ header .prefs-btn {
     min-height: var(--control-touch-size);
   }
 }
+/* Manual sync: a persistent reminder of notes waiting to sync, which opens their list. */
+.unsynced-btn {
+  cursor: pointer;
+  font-family: inherit;
+}
+.unsynced-btn[hidden] {
+  display: none;
+}
+.unsynced-btn:hover {
+  background: color-mix(in srgb, var(--sync-color) 22%, var(--card-bg));
+}
+.unsynced-btn:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+/* The reminder replaces the status while it shows, and stays whatever the status display. */
+.header-right:has(> .unsynced-btn:not([hidden])) > .sync-indicator[role='status'] {
+  display: none;
+}
+
+:root[data-status-display] .unsynced-btn:not([hidden]) {
+  display: inline-flex;
+  padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-2);
+}
+:root[data-status-display] .unsynced-btn:not([hidden]) .sync-indicator-label {
+  display: inline;
+}
+
+.unsynced-list {
+  max-height: calc(16 * var(--font-size));
+  margin: 0 0 var(--space-4);
+  padding: var(--space-1);
+  overflow-y: auto;
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-card);
+  list-style: none;
+}
+.unsynced-list:empty {
+  display: none;
+}
+
+.unsynced-note {
+  display: grid;
+  gap: var(--space-0-5);
+  width: 100%;
+  min-height: var(--control-compact-height);
+  padding: var(--space-2) var(--space-2-5);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.unsynced-note:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.unsynced-note:disabled {
+  color: var(--muted);
+}
+.unsynced-note .unsynced-note-snippet {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.unsynced-note:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset-inset);
+}
+
 /* A browser-backed mirror keeps the active visual row aligned with native text
    wrapping while the visible cue remains a single lightweight element. */
 .editor-source-wrap {
@@ -4945,8 +5048,7 @@ header .prefs-btn {
   gap: calc(var(--icon-button-size) - var(--icon-size-sm));
 }
 
-.view-control,
-#panel-save-slot #save-btn {
+.view-control {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -5738,11 +5840,7 @@ body:has(#editor.zen-mode) #toast-region .toast {
   display: none;
 }
 
-body:has(#editor.zen-mode) #toast-region .toast.warning {
-  display: block;
-}
-
-body:has(#editor.zen-mode) #toast-region .toast.update {
+body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   display: flex;
 }
 

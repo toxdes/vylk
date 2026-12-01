@@ -16,6 +16,8 @@ type deviceUIState struct {
 	NoteSort     string  `json:"noteSort,omitempty"`
 	PanelRatio   float64 `json:"panelRatio,omitempty"`
 	AIPanelWidth float64 `json:"aiPanelWidth,omitempty"`
+	// Manual sync keeps this device's edits local until the reader syncs them.
+	SyncMode string `json:"syncMode,omitempty"`
 }
 
 // Out-of-range values are dropped rather than rejected, so an older client's state
@@ -32,6 +34,9 @@ func (s *deviceUIState) clean() {
 	}
 	if s.AIPanelWidth < 240 || s.AIPanelWidth > 640 {
 		s.AIPanelWidth = 0
+	}
+	if s.SyncMode != "automatic" && s.SyncMode != "manual" {
+		s.SyncMode = ""
 	}
 }
 

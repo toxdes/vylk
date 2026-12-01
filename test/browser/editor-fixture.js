@@ -23,7 +23,6 @@ export async function useEditorFixture(page) {
       startView: 'split',
       fontSize: '1rem',
       reduceMotion: 'system',
-      hideSaveButton: false,
       interactivePreview: false,
       zenFontFamily: 'system-monospace',
       zenFontFamilyGoogle: false,

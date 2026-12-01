@@ -252,7 +252,7 @@ test('encrypts an existing note and syncs ciphertext between independent devices
   await page.locator('#new-note-btn').click();
   await renameNote(page, 'Private browser title');
   await page.locator('#note-content').fill('Private browser body');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteID = new URL(page.url()).pathname.slice(1);
   await page.locator('#back-btn').click();
@@ -491,7 +491,7 @@ test('encrypts an existing note and syncs ciphertext between independent devices
     await phone.locator(`.note-item[data-id="${noteID}"]`).click();
     await expect(phone.locator('#note-content')).toHaveValue('Private browser body');
     await phone.locator('#note-content').fill('Updated on the second device');
-    await phone.locator('#save-btn').click();
+    await phone.keyboard.press('ControlOrMeta+s');
     await expect
       .poll(
         async () => {
@@ -525,7 +525,7 @@ test('encrypts an existing note and syncs ciphertext between independent devices
     await expect(phone.locator('#editor')).toBeVisible();
     await expect(phone.locator('#note-content')).toHaveValue('Updated on the second device');
     await phone.locator('#note-content').fill('Saved offline under encryption');
-    await phone.locator('#save-btn').click();
+    await phone.keyboard.press('ControlOrMeta+s');
     await expect(phone.locator('#note-content')).toHaveValue('Saved offline under encryption');
     await phone.reload();
     await expect(phone.locator('#editor')).toBeVisible();

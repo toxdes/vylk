@@ -76,7 +76,7 @@ test('dashboard note actions are reachable as native controls', async ({page}) =
   await expect(page.locator('#editor')).toBeVisible();
   await renameNote(page, 'Keyboard note');
   await page.locator('#note-content').fill('Keyboard content');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteID = new URL(page.url()).pathname.slice(1);
   await page.locator('#back-btn').click();

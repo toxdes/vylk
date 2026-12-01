@@ -956,10 +956,11 @@ test('preferences test a configuration before Save and keep shared inputs aligne
     });
   await page.route('**/api/ai/configurations/test', failTest);
   await testButton.click();
-  // A failed test reads under the API key, beside the Test button that ran it.
-  await expect(page.locator('.label-input:has(#ai-config-key) + .field-error')).toHaveText(
+  // A failed test is a connection failure, not one field's: it is an error toast.
+  await expect(page.locator('#toast-region .toast.error')).toHaveText(
     'Provider rejected this API key.',
   );
+  await expect(form.locator('.field-error')).toHaveCount(0);
   await expect(save).toBeDisabled();
   await expect(testButton).toBeEnabled();
   await expect(form.locator('.ai-test-result')).toBeEmpty();
@@ -1319,7 +1320,7 @@ test('cancels a section job and can start another query without stale changes', 
   await page.getByRole('button', {name: 'Send', exact: true}).click();
   await expect(page.locator('.ai-query-status')).toHaveText(/^Working\d+s$/);
   await page.getByRole('button', {name: 'Cancel request', exact: true}).click();
-  await expect(page.locator('.ai-query-status')).toHaveText('Request cancelled.');
+  await expect(page.locator('#toast-region .toast', {hasText: 'Request cancelled.'})).toBeVisible();
   await expect(page.locator('.ai-hunk')).toHaveCount(0);
   await expect(page.locator('#note-content')).toHaveValue(original);
   await page.getByRole('combobox', {name: 'Shared text', exact: true}).selectOption('none');
@@ -1580,7 +1581,9 @@ test('unknown cancellation remains locked until stopping is acknowledged', async
   fail = false;
   release();
   await stop.click();
-  await expect(page.locator('.ai-query-status')).toHaveText(/Request (cancelled|completed)\./);
+  await expect(
+    page.locator('#toast-region .toast', {hasText: /Request (cancelled|completed)\./}),
+  ).toBeVisible();
   await expect(page.getByRole('button', {name: 'Send', exact: true})).toBeEnabled();
   await closeAI(page);
 });
@@ -2069,7 +2072,7 @@ test('provider picker lists unchecked providers and restores selection after a f
     route.fulfill({status: 400, json: {error: 'Switch failed'}}),
   );
   await picker.selectOption(configuration.id);
-  await expect(page.locator('.ai-query-status')).toContainText('Switch failed');
+  await expect(page.locator('#toast-region .toast.error')).toContainText('Switch failed');
   await expect(picker).toHaveValue(original);
   await expect(picker).toBeEnabled();
   await page.unroute(`**/api/ai/configurations/${configuration.id}/default`);
@@ -2140,7 +2143,9 @@ test('stopping a new plan does not report a previous job as completed', async ({
   await page.locator('#ai-prompt').press('Enter');
   await page.getByRole('button', {name: 'Cancel request', exact: true}).click();
   try {
-    await expect(page.locator('.ai-query-status')).toHaveText('Request cancelled.');
+    await expect(
+      page.locator('#toast-region .toast', {hasText: 'Request cancelled.'}),
+    ).toBeVisible();
     await expect(page.locator('.ai-message--assistant')).toHaveCount(1);
   } finally {
     release();

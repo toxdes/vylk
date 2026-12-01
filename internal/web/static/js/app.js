@@ -48,6 +48,7 @@
   let aiDefault = null;
   let noteSaver = null;
   let navigationController = null;
+  let deviceState = null;
   let savedSnapshot = {title: '', tags: '', content: ''};
   let editorSessionGeneration = 0;
   const {
@@ -208,12 +209,108 @@
   };
   const cacheAppVersion = feedback.cacheVersion;
   const clearSyncDiagnostic = feedback.clearDiagnostic;
-  const finishSyncStatusPresentation = (state) =>
+  const finishSyncStatusPresentation = (state) => {
     feedback.finishStatusPresentation(isDirty && state !== 'offline' ? 'saving' : state);
+    void refreshUnsynced();
+  };
   const hideOfflineNotice = feedback.hideOfflineNotice;
   const setSyncDiagnostic = feedback.setDiagnostic;
-  const setSyncStatus = (state) =>
+  const setSyncStatus = (state) => {
     feedback.setStatus(isDirty && !['offline', 'unsaved'].includes(state) ? 'saving' : state);
+    void refreshUnsynced();
+  };
+
+  // Manual sync is a per-device choice; devices that never chose fall back to the old
+  // account-wide setting.
+  function manualSync() {
+    const mode = deviceState?.get('syncMode');
+    return mode ? mode === 'manual' : prefs.autoSave === false;
+  }
+
+  async function setManualSync(manual) {
+    // Changes queued under automatic sync go out before the device stops uploading.
+    if (manual) await syncNow({upload: true}).catch(() => false);
+    deviceState.set('syncMode', manual ? 'manual' : 'automatic');
+    applySyncMode();
+    // Back to automatic: send everything held for a manual sync now.
+    if (!manual) scheduleSync({upload: true}, 0);
+  }
+
+  function applySyncMode() {
+    applyEditorPrefs();
+    updateManualSavePreferenceControl();
+    void setIdleSyncStatus();
+  }
+
+  // In manual sync, a header button counts the notes waiting to sync and lists them.
+  let unsyncedGeneration = 0;
+  async function unsyncedNotes() {
+    const ids = new Set(
+      (await pendingOperations())
+        .map((operation) => operation.note_id)
+        .filter((id) => id && id !== '__prefs__'),
+    );
+    if (!ids.size) return [];
+    const summaries = await getNoteSummaries({deleted: true});
+    return [...ids].map(
+      (id) => summaries.find((note) => note.id === id) || {id, title: '', deleted: true},
+    );
+  }
+
+  async function refreshUnsynced() {
+    const generation = ++unsyncedGeneration;
+    let notes = [];
+    try {
+      notes = manualSync() ? await unsyncedNotes() : [];
+    } catch (_) {
+      return;
+    }
+    if (generation !== unsyncedGeneration) return;
+    const label = `${notes.length} pending`;
+    for (const button of document.querySelectorAll('.unsynced-btn')) {
+      button.hidden = notes.length === 0;
+      button.querySelector('.sync-indicator-label').textContent = label;
+      button.title = `${notes.length} ${notes.length === 1 ? 'note' : 'notes'} waiting to sync`;
+    }
+    if (!$('#unsynced-modal').classList.contains('hidden')) renderUnsyncedList(notes);
+  }
+
+  function renderUnsyncedList(notes) {
+    const list = $('#unsynced-list');
+    list.replaceChildren(
+      ...notes.map((note) => {
+        const item = document.createElement('li');
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'unsynced-note';
+        const title = document.createElement('span');
+        title.className = 'unsynced-note-title';
+        title.textContent = note.deleted ? 'Deleted note' : note.title || 'Untitled';
+        open.append(title);
+        // Untitled notes are told apart by their opening text.
+        if (note.snippet) {
+          const snippet = document.createElement('span');
+          snippet.className = 'unsynced-note-snippet';
+          snippet.textContent = note.snippet;
+          open.append(snippet);
+        }
+        open.disabled = Boolean(note.deleted);
+        open.addEventListener('click', () => {
+          closeModal($('#unsynced-modal'));
+          void openNote(note.id);
+        });
+        item.append(open);
+        return item;
+      }),
+    );
+    $('#unsynced-empty').hidden = notes.length > 0;
+    $('#unsynced-sync').disabled = notes.length === 0;
+  }
+
+  async function openUnsynced() {
+    renderUnsyncedList(await unsyncedNotes());
+    openModal($('#unsynced-modal'));
+  }
   const showOfflineNotice = feedback.showOfflineNotice;
   const showSyncCompleteToast = feedback.showSyncComplete;
   const showToast = feedback.showToast;
@@ -543,7 +640,15 @@
       )
         return;
       if (typeof document === 'undefined') return;
-      setSyncStatus(syncCoordinator?.failed() ? 'offline' : operations.length ? 'local' : 'online');
+      setSyncStatus(
+        syncCoordinator?.failed()
+          ? 'offline'
+          : !operations.length
+            ? 'online'
+            : manualSync()
+              ? 'unsynced'
+              : 'local',
+      );
     } catch (error) {
       console.warn('could not determine pending sync status', error);
     }
@@ -666,13 +771,14 @@
       for (const screen of Object.values(screens)) screen.setAttribute('inert', '');
       const message =
         'Notes database changed. Your local changes are kept. Restore the previous database and notes directory, then reload.';
-      $('#login-error').textContent = message;
+      // The banner keeps the paused state visible in the app; the toast also reaches the
+      // sign-in screen, where the banner is not shown.
       showOfflineNotice(false, message);
+      showToast(message, 'error');
     },
     resume: () => {
       datasetChangePaused = false;
       for (const screen of Object.values(screens)) screen.removeAttribute('inert');
-      $('#login-error').textContent = '';
       hideOfflineNotice();
     },
     broadcast: (message) => {
@@ -863,6 +969,7 @@
   syncCoordinator = window.VylkSyncCoordinator.create({
     apiClient,
     canSync: () => !credentialChangePaused && !datasetChangePaused && !authenticationRequired,
+    canUpload: () => !manualSync(),
     authenticationRequired: () => authenticationRequired,
     clearDiagnostic: clearSyncDiagnostic,
     connectEvents: () => connectServerEvents(),
@@ -883,7 +990,7 @@
     notifyCompleted: notifySyncCompleted,
     onAuthenticationRequired: () => {
       requireAuthentication();
-      $('#login-error').textContent = 'Your session expired. Sign in again.';
+      showToast('Your session expired. Sign in again.', 'warning');
     },
     onOffline: (firstFailure) => {
       if (dashboardHydrationState === 'loading') {
@@ -1007,6 +1114,7 @@
     api,
     document,
     errors,
+    showToast,
     openModal,
     closeModal,
     beforeSignOut: persistBeforeSessionExit,
@@ -1022,6 +1130,7 @@
   });
   window.VylkAuth.bind({
     errors,
+    showToast,
     onSignedIn: () => localStorage.removeItem('vylk-local-signout'),
     api,
     cacheVersion: cacheAppVersion,
@@ -1146,12 +1255,13 @@
       void refreshDashboard();
     },
   });
-  const deviceState = window.VylkDeviceState.create({
+  deviceState = window.VylkDeviceState.create({
     api,
     storage: window.localStorage,
     onChange: () => {
       dashboardView.applyLayout();
       panelController?.reloadRatio();
+      applySyncMode();
     },
   });
   window.addEventListener('online', () => void deviceState.save());
@@ -1222,6 +1332,8 @@
 
   const tagManager = window.VylkTagManager.create({
     document,
+    errors,
+    showToast,
     loadNotes: getNoteSummaries,
     modal: {open: (modal) => openModal(modal), close: (modal) => closeModal(modal)},
     onChange: () => {
@@ -1291,12 +1403,7 @@
     $('.meta-toggle').setAttribute('aria-expanded', String(!collapsed));
     $('#editor').classList.toggle('header-hidden', panelController.state() === 'zen');
     document.documentElement.dataset.statusDisplay = prefs.statusDisplay;
-    $('#editor').classList.toggle(
-      'hide-save-button',
-      Boolean(prefs.hideSaveButton && prefs.autoSave),
-    );
     updateZenOverlays();
-    panelController.placeSaveButton();
     if (prefs.hideToolbar) {
       $('.fmt-bar').classList.add('hidden');
     } else {
@@ -1448,7 +1555,7 @@
   }
 
   noteSaver = window.VylkNoteSaver.create({
-    autoSaveEnabled: () => prefs.autoSave,
+    autoSaveEnabled: () => !manualSync(),
     editorVisible: () => !screens.editor.classList.contains('hidden'),
     getConflict: getUnresolvedConflict,
     getLocalNote,
@@ -1536,9 +1643,39 @@
     window,
   });
 
-  $('#save-btn').addEventListener('click', () =>
-    executeShortcutCommand('note.save', {source: 'button'}),
-  );
+  for (const button of document.querySelectorAll('.unsynced-btn'))
+    button.addEventListener('click', () => void openUnsynced());
+  const closeUnsynced = () => closeModal($('#unsynced-modal'));
+  $('#unsynced-close').addEventListener('click', closeUnsynced);
+  $('#unsynced-cancel').addEventListener('click', closeUnsynced);
+  $('#unsynced-modal .modal-backdrop').addEventListener('click', closeUnsynced);
+  $('#unsynced-sync').addEventListener('click', async function () {
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    this.prepend(spinner);
+    this.disabled = true;
+    try {
+      if (isDirty) await saveCurrentNote(false);
+      let synced = await syncNow({upload: true});
+      // A background sync already running answers "not now" rather than failing; wait for
+      // it, then upload.
+      if (!synced && !syncCoordinator.failed()) {
+        await syncCoordinator.waitForIdle();
+        synced = await syncNow({upload: true});
+      }
+      if (synced) {
+        closeUnsynced();
+        showToast('Changes synced.', 'success');
+      } else if (!syncCoordinator.failed())
+        // Offline already has its own banner and toast; this covers the other failures.
+        showToast('Could not sync. Your changes are still on this device. Try again.', 'error');
+    } finally {
+      spinner.remove();
+      this.disabled = false;
+      await refreshUnsynced();
+    }
+  });
   $('#note-title').addEventListener('input', () => {
     markDirty();
     scheduleSave();
@@ -1642,7 +1779,6 @@
     document,
     focusPreview,
     focusSource: focusCurrentSourceEditor,
-    getPreferences: () => prefs,
     getPreviewSource: () => previewRenderer?.source(),
     getSource: editorSourceValue,
     deviceState,
@@ -2328,8 +2464,7 @@
       appearance.applyFontSizes();
       applyContentWidth();
       applyEditorPrefs();
-      if (changed.has('autoSave') || changed.has('hideSaveButton'))
-        updateManualSavePreferenceControl();
+      if (changed.has('autoSave')) updateManualSavePreferenceControl();
       if (
         changed.has('shortcutPrefix') ||
         changed.has('keyboardShortcuts') ||
@@ -2501,6 +2636,8 @@
     closeModal,
     document,
     getPreferences: () => prefs,
+    isManualSync: manualSync,
+    setManualSync,
     openModal,
     openEncryptionDetail: vaultSetup.openDetail,
     renderShortcuts: renderShortcutPreferences,
@@ -2718,6 +2855,7 @@
             document,
             api,
             errors,
+            showToast,
             enabled: () => prefs.aiEnabled,
             setEnabled: async (enabled) => {
               if (!enabled && !(await confirmAIExit())) return false;
@@ -2790,8 +2928,7 @@
       if (vaultSession.config()?.mode === 'preparing') {
         showLoginScreen();
         if (!vaultSession.requiresSecureContext())
-          $('#login-error').textContent =
-            'Sign in with your current Vylk password to resume encryption.';
+          showToast('Sign in with your current Vylk password to resume encryption.');
         return;
       }
       if (vaultSession.encrypted()) {

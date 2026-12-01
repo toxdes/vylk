@@ -386,7 +386,7 @@
         "operationId": "getDeviceState",
         "tags": ["Devices"],
         "summary": "Get device layout",
-        "description": "Returns the layout state of the device that sent the request: note view, sort order, and panel sizes. A device with no saved state gets `{}`.",
+        "description": "Returns the layout state of the device that sent the request: note view, sort order, panel sizes, and sync mode. A device with no saved state gets `{}`.",
         "responses": {
           "200": {
             "description": "This device's layout state.",
@@ -399,7 +399,8 @@
                   "noteView": "grid",
                   "noteSort": "title",
                   "panelRatio": 0.55,
-                  "aiPanelWidth": 360
+                  "aiPanelWidth": 360,
+                  "syncMode": "automatic"
                 }
               }
             }
@@ -441,7 +442,8 @@
                 "noteView": "grid",
                 "noteSort": "title",
                 "panelRatio": 0.55,
-                "aiPanelWidth": 360
+                "aiPanelWidth": 360,
+                "syncMode": "automatic"
               }
             }
           }
@@ -458,7 +460,8 @@
                   "noteView": "grid",
                   "noteSort": "title",
                   "panelRatio": 0.55,
-                  "aiPanelWidth": 360
+                  "aiPanelWidth": 360,
+                  "syncMode": "automatic"
                 }
               }
             }
@@ -6971,6 +6974,11 @@
             "minimum": 240,
             "maximum": 640,
             "description": "AI sidebar width in CSS pixels."
+          },
+          "syncMode": {
+            "type": "string",
+            "enum": ["automatic", "manual"],
+            "description": "Whether this device uploads edits as they happen or only when the reader syncs."
           }
         }
       },

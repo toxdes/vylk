@@ -138,7 +138,7 @@ export function create({
       if (thinkingLabel.hidden) thinking.checked = false;
     },
     onError: (error) => {
-      status.textContent = error.message || 'Could not load AI providers.';
+      showToast(error.message || 'Could not load AI providers.', 'error');
     },
   });
   const closeButton = button('Close AI', requestClose, header, 'x');
@@ -376,13 +376,12 @@ export function create({
     render({content: false});
     try {
       await confirm(controller.signal);
-      if (!closed && request === controller)
-        status.textContent =
-          outcome === 'completed'
-            ? 'Request completed.'
-            : outcome === 'failed'
-              ? 'Request failed.'
-              : 'Request cancelled.';
+      if (!closed && request === controller) {
+        status.textContent = '';
+        if (outcome === 'completed') showToast('Request completed.');
+        else if (outcome === 'failed') showToast('Request failed.', 'error');
+        else showToast('Request cancelled.');
+      }
     } catch (error) {
       if (!closed && request === controller) showFailure(error);
     } finally {
@@ -865,13 +864,14 @@ export function create({
       await run(controller.signal);
       if (!closed && request === controller) {
         const remaining = (session?.hunks || []).filter((hunk) => !hunk.decision).length;
-        status.textContent = reviewFocus
-          ? remaining
-            ? `${remaining} ${remaining === 1 ? 'change' : 'changes'} left to review.`
-            : session?.changed
-              ? 'Changes saved.'
-              : 'Review complete.'
-          : canRetry && document.defaultView.performance.now() - started >= 1000
+        // The review header counts what is left; finishing a review confirms as a toast.
+        if (reviewFocus && !remaining)
+          showToast(
+            session?.changed ? 'Changes saved.' : 'Review complete.',
+            session?.changed ? 'success' : '',
+          );
+        status.textContent =
+          !reviewFocus && canRetry && document.defaultView.performance.now() - started >= 1000
             ? `Took ${formatElapsed(document.defaultView.performance.now() - started)}`
             : '';
       }
@@ -1012,7 +1012,7 @@ export function create({
       )
         return;
       if (historyBytes + prompt.value.length > 1 << 20) {
-        status.textContent = 'Conversation limit reached. Close AI and start again.';
+        showToast('Conversation limit reached. Close AI and start again.', 'warning');
         return;
       }
       const query = prompt.value;

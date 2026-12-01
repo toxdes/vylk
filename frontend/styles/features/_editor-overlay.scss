@@ -68,8 +68,7 @@
   gap: calc(var(--icon-button-size) - var(--icon-size-sm));
 }
 
-.view-control,
-#panel-save-slot #save-btn {
+.view-control {
   display: inline-flex;
   align-items: center;
   justify-content: center;

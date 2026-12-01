@@ -86,7 +86,7 @@ test('note deletion uses the shared confirmation dialog', async ({page}) => {
   await page.locator('#new-note-btn').click();
   await renameNote(page, 'Note to delete');
   await page.locator('#note-content').fill('Delete only after confirmation');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteID = new URL(page.url()).pathname.slice(1);
   const noteStatus = async () => (await page.request.get(`/api/notes/${noteID}`)).status();
@@ -110,7 +110,7 @@ test('in-app Back does not leave a stale note in browser history', async ({page}
   await page.locator('#new-note-btn').click();
   await renameNote(page, 'History test note');
   await page.locator('#note-content').fill('History test content');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteID = new URL(page.url()).pathname.slice(1);
   await page.locator('#back-btn').click();
@@ -138,7 +138,7 @@ test('browser Back saves the current note before returning to the dashboard', as
   await page.locator('#new-note-btn').click();
   await renameNote(page, 'Browser Back save test');
   await page.locator('#note-content').fill('Saved before browser navigation');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteURL = page.url();
 
@@ -161,7 +161,7 @@ test('direct note URLs get one dashboard history parent', async ({page}) => {
   await page.locator('#new-note-btn').click();
   await renameNote(page, 'Deep link history test');
   await page.locator('#note-content').fill('Deep link content');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteURL = page.url();
   await page.locator('#back-btn').click();
@@ -174,16 +174,17 @@ test('direct note URLs get one dashboard history parent', async ({page}) => {
   await expect(page.locator('#dashboard')).toBeVisible();
 });
 
-test('editor preferences are available after Save', async ({page}) => {
+test('editor preferences are available after syncing', async ({page}) => {
   await signIn(page);
   await page.locator('#new-note-btn').click();
   await renameNote(page, 'Editor preferences test');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
 
-  const editorActions = page.locator('#editor header .header-right button');
+  const editorActions = page.locator('#editor header .header-right button:visible');
   await expect(editorActions).toHaveCount(1);
-  await expect(page.locator('#panel-save-slot #save-btn')).toBeVisible();
+  // With automatic sync (the default) there is no Sync button.
+  await expect(page.locator('#save-btn')).toBeHidden();
   await expect(page.locator('#editor-prefs-btn')).toBeVisible();
   await page.locator('#editor-prefs-btn').click();
   await expect(page.locator('#prefs-modal')).toBeVisible();
@@ -193,7 +194,7 @@ test('browser Back closes Preferences and restores the note', async ({page}) => 
   await signIn(page);
   await page.locator('#new-note-btn').click();
   await renameNote(page, 'Preferences history test');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteURL = page.url();
 
@@ -215,7 +216,7 @@ test('closing note Preferences leaves one Back step to the dashboard', async ({p
   await signIn(page);
   await page.locator('#new-note-btn').click();
   await renameNote(page, 'Preferences close history test');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
 
   await page.locator('#editor-prefs-btn').click();

@@ -10,7 +10,6 @@
     document,
     focusPreview,
     focusSource,
-    getPreferences,
     getPreviewSource,
     getSource,
     onExecuteCommand,
@@ -32,22 +31,6 @@
     }
 
     const query = (selector) => document.querySelector(selector);
-    function placeSaveButton() {
-      const preferences = getPreferences();
-      const saveButton = query('#save-btn');
-      const headerSlot = query('#header-save-slot');
-      const panelSlot = query('#panel-save-slot');
-      if (!saveButton || !headerSlot || !panelSlot) return;
-      const previewOnly = panelState === 'preview';
-      saveButton.disabled = previewOnly;
-      saveButton.setAttribute('aria-disabled', String(previewOnly));
-      if (preferences.saveButtonLocation === 'header') {
-        headerSlot.append(saveButton);
-        return;
-      }
-      panelSlot.append(saveButton);
-    }
-
     function applyRatio() {
       query('#editor-panels').style.setProperty(
         '--editor-panel-width',
@@ -91,7 +74,6 @@
       query('#editor').classList.toggle('zen-mode', state === 'zen');
       query('#editor').classList.toggle('header-hidden', state === 'zen');
       const interactiveModeChanged = onPanelChanged();
-      placeSaveButton();
       document.querySelectorAll('.view-control').forEach((button) => {
         const active =
           state === button.dataset.panel || (state === 'zen' && button.dataset.panel === 'zen');
@@ -183,7 +165,6 @@
     applyRatio();
 
     return {
-      placeSaveButton,
       // Applies this device's saved ratio after it arrives from the server.
       reloadRatio: () => {
         panelRatio = storedRatio();

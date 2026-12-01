@@ -22,7 +22,7 @@ async function createNote(page, title = `Browser test ${Date.now()}`) {
   await expect(page.locator('#editor')).toBeVisible();
   await renameNote(page, title);
   await page.locator('#note-content').fill('Durable browser test content');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await page.locator('#back-btn').click();
   await expect(page.locator('.note-item').filter({hasText: title})).toBeVisible();
   return title;

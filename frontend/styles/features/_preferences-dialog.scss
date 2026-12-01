@@ -74,7 +74,9 @@
   height: var(--switch-thumb);
   border-radius: 50%;
   background: var(--switch-thumb-color);
-  clip-path: none;
+
+  // The thumb reuses the checkbox's ::before; drop the check-mark mask it carries.
+  mask: none;
   content: '';
   transform: none;
   transition: transform var(--control-duration) var(--control-ease);

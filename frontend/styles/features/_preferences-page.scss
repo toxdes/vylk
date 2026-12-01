@@ -116,7 +116,7 @@
   display: none;
 }
 
-#editor.hide-save-button #save-btn {
+.pref-control[hidden] {
   display: none;
 }
 

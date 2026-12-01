@@ -5,6 +5,7 @@
     api,
     document,
     errors,
+    showToast,
     openModal,
     closeModal,
     onCurrentDeviceRevoked,
@@ -79,7 +80,8 @@
         status.textContent = result.devices.length ? '' : 'No signed-in devices.';
       } catch (error) {
         if (request !== generation) return;
-        status.textContent = 'Could not load devices. Try Refresh.';
+        status.textContent = '';
+        showToast('Could not load devices. Try Refresh.', 'error');
         if (serverUnavailable(error) && onLocalSignOut) {
           try {
             const id = currentDevice?.id || (await getCurrentDeviceID());

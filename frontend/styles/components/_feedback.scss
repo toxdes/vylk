@@ -91,6 +91,23 @@
   flex: none;
 }
 
+// An outline button in the toast's tone: it follows the toast's colour without adding a
+// second solid block to an already tinted surface.
+.toast .toast-action {
+  border-color: color-mix(in srgb, var(--toast-tone) 55%, var(--border));
+  background: transparent;
+  color: color-mix(in srgb, var(--toast-tone) 80%, var(--fg));
+
+  &:hover:not(:disabled) {
+    border-color: var(--toast-tone);
+    background: color-mix(in srgb, var(--toast-tone) 12%, var(--card-bg));
+  }
+
+  &:active:not(:disabled) {
+    background: color-mix(in srgb, var(--toast-tone) 18%, var(--card-bg));
+  }
+}
+
 .toast-region {
   position: fixed;
   z-index: 130;
@@ -105,20 +122,29 @@
 }
 
 .toast {
+  --toast-tone: var(--muted);
+
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
   width: 100%;
-  padding: var(--space-2) var(--space-2-5);
-  border: 0.0625rem solid color-mix(in srgb, var(--accent) 24%, var(--border));
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--accent) 4%, var(--card-bg));
+  padding: var(--space-3);
+  border: 0.0625rem solid color-mix(in srgb, var(--toast-tone) 30%, var(--border));
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--toast-tone) 7%, var(--card-bg));
   box-shadow: var(--float-shadow);
   color: var(--fg);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
   opacity: 0;
-  transform: translateY(var(--space-1-5));
+  transform: translateY(var(--space-2)) scale(0.97);
+  transform-origin: 50% 100%;
+
+  // Entering eases in with a slight overshoot; leaving is quicker and plain.
   transition:
-    opacity var(--control-duration) var(--control-ease),
-    transform var(--control-duration) var(--control-ease);
+    opacity 220ms var(--control-ease),
+    transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
 }
 
 .toast.visible {
@@ -126,26 +152,47 @@
   transform: none;
 }
 
-.toast.warning {
-  border-color: color-mix(in srgb, var(--status-syncing) 28%, var(--border));
-  background: color-mix(in srgb, var(--status-syncing) 5%, var(--card-bg));
+.toast.leaving {
+  opacity: 0;
+  transform: translateY(var(--space-1)) scale(0.98);
+  transition:
+    opacity 160ms var(--control-ease),
+    transform 160ms var(--control-ease);
+}
+
+// A 16px glyph in a box exactly one text line tall: it centres on the first line, and
+// longer messages wrap beside it rather than under it.
+.toast .toast-icon {
+  flex: none;
+  width: var(--icon-size-sm);
+  height: calc(var(--text-sm) * var(--leading-snug));
+  color: var(--toast-tone);
+}
+
+.toast-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast.info {
+  --toast-tone: var(--status-info);
 }
 
 .toast.success {
-  border-color: color-mix(in srgb, var(--status-online) 28%, var(--border));
-  background: color-mix(in srgb, var(--status-online) 5%, var(--card-bg));
+  --toast-tone: var(--status-online);
+}
+
+.toast.warning {
+  --toast-tone: var(--status-syncing);
+}
+
+.toast.error {
+  --toast-tone: var(--status-offline);
 }
 
 .toast:has(.toast-action) {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
   pointer-events: auto;
-}
-
-.toast.update span {
-  min-width: 0;
 }
 
 @media (max-width: 40em) {
@@ -172,5 +219,89 @@
   .toast-action {
     min-width: var(--control-touch-size);
     min-height: var(--control-touch-size);
+  }
+}
+
+/* Manual sync: a persistent reminder of notes waiting to sync, which opens their list. */
+.unsynced-btn {
+  cursor: pointer;
+  font-family: inherit;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &:hover {
+    background: color-mix(in srgb, var(--sync-color) 22%, var(--card-bg));
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-offset);
+  }
+}
+
+/* The reminder replaces the status while it shows, and stays whatever the status display. */
+.header-right:has(> .unsynced-btn:not([hidden])) > .sync-indicator[role='status'] {
+  display: none;
+}
+
+:root[data-status-display] .unsynced-btn:not([hidden]) {
+  display: inline-flex;
+  padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-2);
+
+  .sync-indicator-label {
+    display: inline;
+  }
+}
+
+.unsynced-list {
+  max-height: calc(16 * var(--font-size));
+  margin: 0 0 var(--space-4);
+  padding: var(--space-1);
+  overflow-y: auto;
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-card);
+  list-style: none;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.unsynced-note {
+  display: grid;
+  gap: var(--space-0-5);
+  width: 100%;
+  min-height: var(--control-compact-height);
+  padding: var(--space-2) var(--space-2-5);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  overflow-wrap: anywhere;
+
+  &:hover:not(:disabled) {
+    background: var(--surface-hover);
+  }
+
+  &:disabled {
+    color: var(--muted);
+  }
+
+  .unsynced-note-snippet {
+    overflow: hidden;
+    color: var(--muted);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-offset-inset);
   }
 }

@@ -2,6 +2,7 @@ export function create({
   document,
   api,
   errors,
+  showToast,
   enabled,
   setEnabled,
   onChanged,
@@ -316,10 +317,10 @@ export function create({
         }
       } catch (error) {
         if (!controller.signal.aborted && activeForm === form)
-          // A failed test is the connection's fault, so it reads under the key and Test.
-          errors.field(
-            inputs.key,
+          // A failed test is the connection's fault, not one field's, so it is a toast.
+          showToast(
             error.message || 'Test failed. Check the endpoint, API key, and model.',
+            'error',
           );
       } finally {
         if (request === controller) {

@@ -56,10 +56,10 @@ SOFTWARE.
         <path d="M12 3 20 7v5c0 4.5-3 7.5-8 9-5-1.5-8-4.5-8-9V7l8-4Z" />
         <path d="m9 12 2 2 4-4" />
       </symbol>
-      <symbol id="icon-save" viewBox="0 0 24 24">
-        <path d="M5 3h11l3 3v15H5z" />
-        <path d="M8 3v5h8V3" />
-        <path d="M8 21v-6h8v6" />
+      <symbol id="icon-cloud-upload" viewBox="0 0 24 24">
+        <path d="M7 18a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7h-1" />
+        <path d="M9 15l3 -3l3 3" />
+        <path d="M12 12l0 9" />
       </symbol>
       <symbol id="icon-settings" viewBox="0 0 256 256">
         <path
@@ -148,6 +148,17 @@ SOFTWARE.
         <path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6z" />
         <path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0" />
         <path d="M8 11v-4a4 4 0 1 1 8 0v4" />
+      </symbol>
+      <symbol id="icon-circle-check" viewBox="0 0 24 24">
+        <path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />
+        <path d="M9 12l2 2l4 -4" />
+      </symbol>
+      <symbol id="icon-alert-triangle" viewBox="0 0 24 24">
+        <path d="M12 9v4" />
+        <path
+          d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"
+        />
+        <path d="M12 16h.01" />
       </symbol>
       <symbol id="icon-info-circle" viewBox="0 0 24 24">
         <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" />
@@ -565,6 +576,18 @@ SOFTWARE.
               >
             </div>
             <div class="header-right">
+              <button
+                type="button"
+                class="sync-indicator unsynced-btn"
+                data-state="unsynced"
+                aria-haspopup="dialog"
+                aria-controls="unsynced-modal"
+                hidden
+              >
+                <svg class="icon sync-indicator-icon" aria-hidden="true">
+                  <use href="#icon-cloud-upload"></use></svg
+                ><span class="sync-indicator-label">0 pending</span>
+              </button>
               <span
                 id="sync-status"
                 class="sync-indicator"
@@ -1187,32 +1210,23 @@ SOFTWARE.
                   <h3 id="prefs-editor-controls-title">Controls</h3>
                   <label class="pref-row"
                     ><span><strong>Show editor toolbar</strong></span
-                    ><input type="checkbox" id="pref-hidetoolbar" /></label
-                  ><label class="pref-row"
-                    ><span
-                      ><strong>Show manual Save button</strong
-                      ><small id="pref-manual-save-copy"
-                        >Show a control for syncing changes now.</small
-                      ></span
-                    ><input
-                      type="checkbox"
-                      id="pref-hidesave"
-                      aria-describedby="pref-manual-save-copy" /></label
-                  ><label class="pref-control"
-                    ><span><strong>Save button location</strong></span
-                    ><span class="select select--quiet"
-                      ><select id="pref-save-location">
-                        <option value="panel">Editor toolbar</option>
-                        <option value="header">App header</option></select
-                      ><svg class="icon select-chevron" aria-hidden="true">
-                        <use href="#icon-selector"></use></svg></span
-                  ></label>
+                    ><input type="checkbox" id="pref-hidetoolbar"
+                  /></label>
                 </section>
                 <section class="pref-subsection" aria-labelledby="prefs-editor-sync-title">
                   <h3 id="prefs-editor-sync-title">Saving and sync</h3>
-                  <label class="pref-row"
-                    ><span><strong>Automatically sync changes</strong></span
-                    ><input type="checkbox" id="pref-autosave" checked /></label
+                  <label class="pref-control"
+                    ><span
+                      ><strong>Sync</strong
+                      ><small id="pref-sync-copy"
+                        >Changes sync to your other devices as you type.</small
+                      ></span
+                    ><span class="select select--quiet"
+                      ><select id="pref-sync-mode" aria-describedby="pref-sync-copy">
+                        <option value="automatic">Automatic</option>
+                        <option value="manual">Manual</option></select
+                      ><svg class="icon select-chevron" aria-hidden="true">
+                        <use href="#icon-selector"></use></svg></span></label
                   ><label class="pref-control"
                     ><span><strong>Sync status</strong></span
                     ><span class="select select--quiet"
@@ -2116,7 +2130,6 @@ SOFTWARE.
             </button>
           </form>
           <ul id="tags-list" class="tags-list" aria-label="Tags"></ul>
-          <p id="tags-status" class="tags-status" role="status"></p>
           <div class="modal-actions">
             <button id="tags-done" class="btn-primary" type="button">Done</button>
           </div>
@@ -2187,6 +2200,63 @@ SOFTWARE.
         </form>
       </div>
 
+      <div id="unsynced-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="unsynced-title"
+          aria-describedby="unsynced-copy"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="unsynced-title">Pending changes</h3>
+            <button id="unsynced-close" class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <p id="unsynced-copy" class="modal-copy">
+            These notes have changes saved only on this device.
+          </p>
+          <ul id="unsynced-list" class="unsynced-list" aria-labelledby="unsynced-title"></ul>
+          <p id="unsynced-empty" class="modal-copy" hidden>Everything is synced.</p>
+          <div class="modal-actions">
+            <button id="unsynced-cancel" class="btn-secondary" type="button">Close</button>
+            <button id="unsynced-sync" class="btn-primary" type="button" autofocus>Sync now</button>
+          </div>
+        </div>
+      </div>
+      <div id="manual-sync-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="manual-sync-title"
+          aria-describedby="manual-sync-copy"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="manual-sync-title">Turn off automatic sync?</h3>
+            <button id="manual-sync-close" class="modal-close" type="button" aria-label="Cancel">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <p id="manual-sync-copy" class="modal-copy">
+            Your edits are still saved on this device, but your other devices won't see them until
+            you sync them with Ctrl+S or the Pending button in the header.
+          </p>
+          <div class="modal-actions">
+            <button id="manual-sync-cancel" class="btn-secondary" type="button" autofocus>
+              Keep syncing
+            </button>
+            <button id="manual-sync-confirm" class="btn-primary" type="button">
+              Turn off sync
+            </button>
+          </div>
+        </div>
+      </div>
       <div id="restore-defaults-modal" class="modal hidden" aria-hidden="true">
         <div class="modal-backdrop"></div>
         <div
@@ -2509,6 +2579,18 @@ SOFTWARE.
               </nav>
             </div>
             <div class="header-right">
+              <button
+                type="button"
+                class="sync-indicator unsynced-btn"
+                data-state="unsynced"
+                aria-haspopup="dialog"
+                aria-controls="unsynced-modal"
+                hidden
+              >
+                <svg class="icon sync-indicator-icon" aria-hidden="true">
+                  <use href="#icon-cloud-upload"></use></svg
+                ><span class="sync-indicator-label">0 pending</span>
+              </button>
               <span
                 id="editor-status"
                 class="sync-indicator"
@@ -2519,7 +2601,6 @@ SOFTWARE.
                   <use href="#icon-cloud-check"></use></svg
                 ><span class="sync-indicator-label">Saved</span></span
               >
-              <span id="header-save-slot" class="save-slot"></span>
               <button
                 id="editor-prefs-btn"
                 class="prefs-btn icon-btn"
@@ -2711,18 +2792,6 @@ SOFTWARE.
                   <svg class="icon" aria-hidden="true"><use href="#icon-zen"></use></svg>
                 </button>
               </span>
-              <span id="panel-save-slot" class="save-slot"
-                ><button
-                  id="save-btn"
-                  class="prefs-btn icon-btn save-note-btn"
-                  type="button"
-                  title="Save note"
-                  aria-label="Save note"
-                >
-                  <svg class="icon" aria-hidden="true">
-                    <use href="#icon-save"></use>
-                  </svg></button
-              ></span>
             </div>
           </div>
           <div class="editor-panels" id="editor-panels">

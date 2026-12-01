@@ -9,6 +9,8 @@
     closeModal,
     document,
     getPreferences,
+    isManualSync,
+    setManualSync,
     openModal,
     openEncryptionDetail,
     renderShortcuts,
@@ -22,26 +24,23 @@
     let suppressSectionRoute = false;
 
     function updateManualSaveControl() {
-      const preferences = getPreferences();
-      const control = $('#pref-hidesave');
-      const copy = $('#pref-manual-save-copy');
-      if (!control || !copy) return;
-      control.checked = preferences.autoSave ? !preferences.hideSaveButton : true;
-      control.disabled = !preferences.autoSave;
-      copy.textContent = preferences.autoSave
-        ? 'Show a control for syncing changes now.'
-        : 'Manual Save stays available while automatic sync is off.';
+      const mode = $('#pref-sync-mode');
+      const copy = $('#pref-sync-copy');
+      if (!mode || !copy) return;
+      const manual = isManualSync();
+      mode.value = manual ? 'manual' : 'automatic';
+      copy.textContent = manual
+        ? 'Changes stay on this device until you sync them with Ctrl+S or the Pending button.'
+        : 'Changes sync to your other devices as you type.';
     }
 
     function render() {
       const preferences = getPreferences();
       appearance.renderOptions();
       $('#pref-reduce-motion').value = preferences.reduceMotion;
-      $('#pref-autosave').checked = preferences.autoSave;
       $('#pref-start-view').value = preferences.startView;
       $('#pref-hidetoolbar').checked = !preferences.hideToolbar;
       updateManualSaveControl();
-      $('#pref-save-location').value = preferences.saveButtonLocation;
       $('#pref-collapse').checked = preferences.collapseDetails;
       $('#pref-hidecursor').checked = preferences.hideCursorHighlight;
       $('#pref-interactive-preview').checked = preferences.interactivePreview;
@@ -147,11 +146,46 @@
         this.disabled = false;
       }
     });
-    bindCheckbox('#pref-autosave', 'autoSave', false, updateManualSaveControl);
+    // Turning automatic sync off is easy to forget, so the first time on this device asks.
+    const MANUAL_SYNC_WARNED = 'vylk-manual-sync-warned';
+    function manualSyncWarned() {
+      try {
+        return localStorage.getItem(MANUAL_SYNC_WARNED) === '1';
+      } catch {
+        return false;
+      }
+    }
+    async function setAutoSync(enabled) {
+      await setManualSync(!enabled);
+      updateManualSaveControl();
+    }
+    function closeManualSync() {
+      closeModal($('#manual-sync-modal'));
+    }
+    $('#pref-sync-mode').addEventListener('change', function () {
+      const automatic = this.value === 'automatic';
+      if (automatic || manualSyncWarned()) {
+        void setAutoSync(automatic);
+        return;
+      }
+      this.value = 'automatic';
+      openModal($('#manual-sync-modal'));
+    });
+    $('#manual-sync-close').addEventListener('click', closeManualSync);
+    $('#manual-sync-cancel').addEventListener('click', closeManualSync);
+    $('#manual-sync-modal .modal-backdrop').addEventListener('click', closeManualSync);
+    $('#manual-sync-confirm').addEventListener('click', async () => {
+      try {
+        localStorage.setItem(MANUAL_SYNC_WARNED, '1');
+      } catch {
+        // Without storage the warning simply shows again next time.
+      }
+      $('#pref-sync-mode').value = 'manual';
+      closeManualSync();
+      await setAutoSync(false);
+    });
     bindValue('#pref-start-view', 'startView');
     bindCheckbox('#pref-hidetoolbar', 'hideToolbar', true);
-    bindCheckbox('#pref-hidesave', 'hideSaveButton', true);
-    bindValue('#pref-save-location', 'saveButtonLocation');
     bindCheckbox('#pref-collapse', 'collapseDetails');
     bindCheckbox('#pref-hidecursor', 'hideCursorHighlight');
     bindCheckbox('#pref-interactive-preview', 'interactivePreview');

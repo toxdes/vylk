@@ -122,7 +122,7 @@ test('icon buttons only recolour on hover, and an accent glyph darkens', async (
   await signIn(page);
   await createNote(page);
   const color = await accent(page);
-  for (const selector of ['#editor-prefs-btn', '.fmt-bar button >> nth=0', '#save-btn']) {
+  for (const selector of ['#editor-prefs-btn', '.fmt-bar button >> nth=0']) {
     const button = page.locator(selector);
     await button.hover();
     await expect(button).toHaveCSS('color', color);

@@ -150,6 +150,9 @@
   --status-online: var(--success);
   --status-syncing: var(--warning);
   --status-offline: var(--offline, #c24141);
+
+  // Neutral information; themes may supply --info.
+  --status-info: var(--info, #2f7fd8);
   color-scheme: light;
 }
 

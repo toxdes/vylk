@@ -4,6 +4,12 @@
   const SYNC_STATES = {
     online: {label: 'Saved', title: 'Saved and up to date', icon: 'cloud-check'},
     local: {label: 'Saving', title: 'Saved on this device; waiting to sync', icon: 'cloud'},
+    // Manual sync: saved on this device and waiting for the reader to sync it.
+    unsynced: {
+      label: 'Pending',
+      title: 'Saved on this device. Press Ctrl+S to sync it.',
+      icon: 'cloud-upload',
+    },
     saving: {label: 'Saving', title: 'Saving on this device', icon: 'cloud'},
     syncing: {label: 'Syncing', title: 'Synchronizing changes', icon: 'cloud'},
     offline: {
@@ -89,24 +95,51 @@
       });
     }
 
-    function showToast(message, kind = '') {
+    const TOAST_ICONS = {
+      success: 'circle-check',
+      warning: 'alert-triangle',
+      error: 'alert-circle',
+      info: 'info-circle',
+    };
+
+    // A toast is an icon in its kind's colour beside the message; the region's polite live
+    // announcement carries the text, and errors interrupt as alerts.
+    function createToast(kind, text) {
       const toast = document.createElement('div');
       toast.className = `toast ${kind}`;
-      toast.textContent = message;
+      if (kind === 'error') toast.setAttribute('role', 'alert');
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'icon toast-icon');
+      svg.setAttribute('aria-hidden', 'true');
+      const use = document.createElementNS(svg.namespaceURI, 'use');
+      use.setAttribute('href', `#icon-${TOAST_ICONS[kind] || TOAST_ICONS.info}`);
+      svg.append(use);
+      const message = document.createElement('span');
+      message.className = 'toast-message';
+      message.textContent = text;
+      toast.append(svg, message);
       select('#toast-region').append(toast);
       requestFrame(() => toast.classList.add('visible'));
-      window.setTimeout(() => {
-        toast.classList.remove('visible');
-        window.setTimeout(() => toast.remove(), 180);
-      }, 3200);
+      return {toast, message};
+    }
+
+    function dismissToast(toast) {
+      toast.classList.remove('visible');
+      toast.classList.add('leaving');
+      window.setTimeout(() => toast.remove(), 200);
+    }
+
+    // kind: 'info' (default), 'success', 'warning', or 'error'. Errors that belong to no
+    // single field show here; they stay a little longer, since they ask the reader to act.
+    function showToast(text, kind = '') {
+      const {toast} = createToast(kind || 'info', text);
+      window.setTimeout(() => dismissToast(toast), kind === 'error' ? 6000 : 3200);
     }
 
     function showUpdateAvailable() {
       if (updateToast) return;
-      const toast = document.createElement('div');
-      toast.className = 'toast update';
-      const message = document.createElement('span');
-      message.textContent = 'New version available.';
+      const {toast, message} = createToast('info', 'New version available.');
+      toast.classList.add('update');
       const reload = document.createElement('button');
       reload.type = 'button';
       reload.className = 'btn-primary toast-action';
@@ -128,9 +161,7 @@
           reload.textContent = 'Reload';
         }
       });
-      toast.append(message, reload);
-      select('#toast-region').append(toast);
-      requestFrame(() => toast.classList.add('visible'));
+      toast.append(reload);
       updateToast = toast;
     }
 

@@ -9,6 +9,7 @@
     connectEvents,
     document,
     errors,
+    showToast,
     handleServerIdentity,
     loadPreferences,
     openModal,
@@ -197,11 +198,11 @@
         await completeSignIn(result);
       } catch (error) {
         if (['server_instance_changed', 'authentication_superseded'].includes(error.code)) return;
-        if (['invalid_credentials', 'login_rate_limited'].includes(error.code))
-          document.querySelector('#login-error').textContent =
-            error.code === 'invalid_credentials'
-              ? 'Wrong password'
-              : 'Too many attempts. Please try again later.';
+        // A wrong password belongs to the field; being rate limited does not.
+        if (error.code === 'invalid_credentials')
+          document.querySelector('#login-error').textContent = 'Wrong password';
+        else if (error.code === 'login_rate_limited')
+          showToast('Too many attempts. Please try again later.', 'error');
         else errors.alert('Could not sign in. Please try again.', 'Could not sign in');
       }
     });

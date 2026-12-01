@@ -26,10 +26,12 @@ function setup(
   windows.push(dom.window);
   const document = dom.window.document;
   const errors = {alert: vi.fn(), field: vi.fn(), clear: vi.fn()};
+  const showToast = vi.fn();
   const devices = globalThis.VylkDevices.bind({
     api,
     document,
     errors,
+    showToast,
     beforeSignOut,
     onCurrentDeviceRevoked,
     getCurrentDeviceID,
@@ -41,7 +43,7 @@ function setup(
       modal.hidden = true;
     },
   });
-  return {devices, document, errors};
+  return {devices, document, errors, showToast};
 }
 
 test('renders device names as text and signs out only after confirmation', async () => {
@@ -76,12 +78,15 @@ test('keeps a single current-device sign-out available when the device API is of
   });
   const localSignOut = vi.fn(async () => {});
   const save = vi.fn(async () => {});
-  const {devices, document} = setup(api, {
+  const {devices, document, showToast} = setup(api, {
     getCurrentDeviceID: async () => 'current',
     onLocalSignOut: localSignOut,
     beforeSignOut: save,
   });
   await devices.load();
+  // The failure is a toast, not a line in the list.
+  expect(showToast).toHaveBeenCalledWith('Could not load devices. Try Refresh.', 'error');
+  expect(document.querySelector('#devices-status').textContent).toBe('');
   expect(document.querySelectorAll('#devices-list button')).toHaveLength(1);
   expect(document.querySelector('#devices-list').textContent).toContain('This device');
   document.querySelector('#devices-list button').click();

@@ -13,11 +13,13 @@ input[type='checkbox'] {
   appearance: none;
 }
 
+// An evenly stroked check with round ends, drawn as a mask so it takes --on-accent.
 input[type='checkbox']::before {
-  width: calc(0.625 * var(--icon-size-sm));
-  height: calc(0.625 * var(--icon-size-sm));
+  width: calc(0.75 * var(--icon-size-sm));
+  height: calc(0.75 * var(--icon-size-sm));
   background: var(--on-accent);
-  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.25 5 8.75 9.5 3.5' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
   content: '';
   transform: scale(0);
   transition: transform var(--control-duration) var(--control-ease);

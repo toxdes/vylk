@@ -18,12 +18,11 @@
     return `${count} ${count === 1 ? 'note' : 'notes'}`;
   }
 
-  function create({document, loadNotes, modal, onChange, retag, tagColors}) {
+  function create({document, errors, loadNotes, modal, onChange, retag, showToast, tagColors}) {
     const dialog = document.querySelector('#tags-modal');
     const form = dialog.querySelector('#tags-new-form');
     const newName = dialog.querySelector('#tags-new-name');
     const list = dialog.querySelector('#tags-list');
-    const status = dialog.querySelector('#tags-status');
     const summary = dialog.querySelector('#tags-summary');
     const palette = root.VylkTagColors.PALETTE;
     let tags = [];
@@ -61,8 +60,9 @@
       return palette.find((color) => color.id === id)?.label || 'None';
     }
 
-    function say(message) {
-      status.textContent = message;
+    // Results of a change (added, renamed, recoloured, …) confirm as toasts.
+    function confirmDone(message) {
+      if (message) showToast(message, 'success');
     }
 
     function confirmRow() {
@@ -191,10 +191,10 @@
       confirming = null;
       render();
       try {
-        say(await task());
+        confirmDone(await task());
       } catch (error) {
         console.error('tag change failed', error);
-        say('Could not change the tag. Try again.');
+        showToast('Could not change the tag. Try again.', 'error');
       } finally {
         busy = false;
         await reload(focus);
@@ -245,7 +245,7 @@
       const parsed = root.VylkTags.parseName(input.value);
       if (parsed.error) {
         input.value = from;
-        say(parsed.error);
+        errors.field(input, parsed.error);
         return;
       }
       if (parsed.name === from) {
@@ -266,18 +266,18 @@
       event.preventDefault();
       const parsed = root.VylkTags.parseName(newName.value);
       if (parsed.error) {
-        say(parsed.error);
+        errors.field(newName, parsed.error);
         return;
       }
       const existing = findTag(tags, parsed.name);
       if (existing) {
-        say(`“${existing.name}” already exists.`);
+        errors.field(newName, `“${existing.name}” already exists.`);
         render({tag: existing.name, part: 'name'});
         return;
       }
       tagColors.assign([parsed.name]);
       newName.value = '';
-      say(`Added “${parsed.name}”.`);
+      confirmDone(`Added “${parsed.name}”.`);
       void reload({part: 'new'});
       onChange();
     });
@@ -290,7 +290,7 @@
       if (button.dataset.swatch) {
         tagColors.set(tag, button.dataset.swatch);
         paletteFor = null;
-        say(`“${tag}” is now ${colorLabel(button.dataset.swatch).toLocaleLowerCase()}.`);
+        confirmDone(`“${tag}” is now ${colorLabel(button.dataset.swatch).toLocaleLowerCase()}.`);
         render({tag, part: 'color'});
         onChange();
       } else if (action === 'color') {
@@ -347,7 +347,6 @@
       paletteFor = null;
       confirming = null;
       newName.value = '';
-      say('');
       tags = listTags(await loadNotes(), tagColors.names());
       render();
       modal.open(dialog);
