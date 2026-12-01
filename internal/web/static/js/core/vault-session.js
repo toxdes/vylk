@@ -248,6 +248,28 @@
       return {...routing, ...metadata, content};
     }
 
+    // Tag settings travel sealed in encrypted vaults: {epoch, envelope} on the wire.
+    async function sealTagSetting(id, setting) {
+      if (!unlocked()) throw new Error('vault is locked');
+      return {
+        epoch: config.epoch,
+        envelope: await cryptography.encryptTagSetting(
+          setting,
+          keys,
+          config.vault_id,
+          id,
+          config.epoch,
+        ),
+      };
+    }
+
+    async function openTagSetting(row) {
+      if (!unlocked()) throw new Error('vault is locked');
+      if (row.epoch !== config.epoch)
+        throw new Error('tag setting uses an unavailable vault key epoch');
+      return cryptography.decryptTagSetting(row.envelope, keys, config.vault_id, row.id, row.epoch);
+    }
+
     async function request(path, options = {}) {
       if (!encrypted() || !path.startsWith('/api/') || path.startsWith('/api/vault/'))
         return apiClient.request(path, options);
@@ -500,10 +522,12 @@
       encrypted,
       lock,
       migrate,
+      openTagSetting,
       request,
       requiresSecureContext,
       resumeRemembered,
       reset,
+      sealTagSetting,
       syncFetch,
       unlock,
       unlocked,

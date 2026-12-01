@@ -5,6 +5,7 @@ import sodium from 'libsodium-wrappers-sumo';
 await import('../internal/web/static/js/core/indexeddb.js');
 await import('../internal/web/static/js/core/vault-crypto.js');
 await import('../internal/web/static/js/core/vault-local.js');
+await import('../internal/web/static/js/core/note-summary.js');
 await import('../internal/web/static/js/core/offline-store.js');
 await sodium.ready;
 globalThis.VylkSodium = sodium;
@@ -137,6 +138,7 @@ describe('encrypted offline store', () => {
     expect(queue[0].note.title).toBe('Secret title');
     expect(await store.getOfflineState('private-state')).toEqual({text: 'Secret state'});
     expect(JSON.stringify(await raw(databaseName, 'notes', 'note-1'))).not.toContain('Secret');
+    expect(JSON.stringify(await raw(databaseName, 'note_meta', 'note-1'))).not.toContain('Secret');
     expect(JSON.stringify(await raw(databaseName, 'queue', queue[0].id))).not.toContain('Secret');
     expect(JSON.stringify(await raw(databaseName, 'state', 'private-state'))).not.toContain(
       'Secret',
@@ -144,6 +146,12 @@ describe('encrypted offline store', () => {
 
     await store.putLocalNote({id: 'note-2', title: 'Second secret', content: 'Second body'});
     expect(JSON.stringify(await raw(databaseName, 'notes', 'note-2'))).not.toContain('Second');
+    expect(JSON.stringify(await raw(databaseName, 'note_meta', 'note-2'))).not.toContain('Second');
+    expect((await store.getNoteSummaries()).map((note) => note.title).sort()).toEqual([
+      'Second secret',
+      'Secret title',
+    ]);
+    expect([...(await store.searchNotes(['second', 'body']))]).toEqual(['note-2']);
     await store.queueOperation({
       type: 'note.save',
       note_id: 'note-2',

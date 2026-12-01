@@ -21,7 +21,7 @@
     let active = true;
 
     function identity(store, record) {
-      if (store === 'notes') return [record.id];
+      if (store === 'notes' || store === 'note_meta') return [record.id];
       if (store === 'queue') return [record.note_id, record.client_sequence];
       return [record.key];
     }
@@ -44,7 +44,7 @@
         key,
       );
       const routing =
-        store === 'notes'
+        store === 'notes' || store === 'note_meta'
           ? {id: record.id}
           : store === 'queue'
             ? {

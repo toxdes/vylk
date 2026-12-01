@@ -54,7 +54,10 @@ type Assets struct {
 	name     string
 	revision string
 	shell    []byte
-	files    fs.FS
+	// shellGzip is the shell compressed once at startup; its placeholders are filled
+	// at startup, so it cannot be precompressed at build time.
+	shellGzip []byte
+	static    *staticFiles
 }
 
 func New(name string) (*Assets, error) {
@@ -66,7 +69,13 @@ func New(name string) (*Assets, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Assets{name: name, revision: Revision(name), shell: shell, files: files}, nil
+	return &Assets{
+		name:      name,
+		revision:  Revision(name),
+		shell:     shell,
+		shellGzip: gzipBytes(shell),
+		static:    &staticFiles{files: files},
+	}, nil
 }
 
 func (a *Assets) Revision() string { return a.revision }
@@ -98,7 +107,11 @@ func revisionOf(files fs.FS, name string) string {
 	hash := sha256.New()
 	_, _ = hash.Write([]byte("app-name\x00" + name + "\x00"))
 	for _, path := range revisionFiles {
+		// Release builds embed text assets only as gzip and Brotli copies.
 		data, err := fs.ReadFile(files, path)
+		if err != nil {
+			data, err = fs.ReadFile(files, path+".gz")
+		}
 		if err != nil {
 			return "unknown"
 		}
@@ -111,7 +124,8 @@ func revisionOf(files fs.FS, name string) string {
 		if err != nil {
 			return err
 		}
-		if entry.IsDir() || !strings.HasSuffix(path, ".js") || strings.HasSuffix(path, ".test.js") {
+		script := strings.TrimSuffix(path, ".gz")
+		if entry.IsDir() || !strings.HasSuffix(script, ".js") || strings.HasSuffix(script, ".test.js") {
 			return nil
 		}
 		data, err := fs.ReadFile(files, path)
@@ -142,8 +156,18 @@ func RenderAppShell(name string) ([]byte, error) {
 }
 
 func ServeAppShell(w http.ResponseWriter, r *http.Request, shell []byte) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	serveShell(w, r, shell, nil)
+}
+
+// serveShell sends the shell gzipped when the client accepts it and a copy exists.
+func serveShell(w http.ResponseWriter, r *http.Request, shell, shellGzip []byte) {
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
+	w.Header().Add("Vary", "Accept-Encoding")
+	if shellGzip != nil && accepts(r.Header.Get("Accept-Encoding"), "gzip") {
+		writeEncoded(w, r, "text/html; charset=utf-8", "gzip", shellGzip)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	http.ServeContent(w, r, "index.html", zeroTime, bytes.NewReader(shell))
 }
 
@@ -178,10 +202,10 @@ func (a *Assets) Manifest(w http.ResponseWriter, _ *http.Request) {
 // Handler serves immutable assets and the SPA shell. isAppPath identifies
 // application routes that should receive the shell instead of a static 404.
 func (a *Assets) Handler(isAppPath func(string) bool) http.Handler {
-	fileServer := CacheMiddleware(http.FileServer(http.FS(a.files)), isAppPath)
+	fileServer := CacheMiddleware(http.HandlerFunc(a.static.serve), isAppPath)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" || isAppPath(r.URL.Path) {
-			ServeAppShell(w, r, a.shell)
+			serveShell(w, r, a.shell, a.shellGzip)
 			return
 		}
 		fileServer.ServeHTTP(w, r)

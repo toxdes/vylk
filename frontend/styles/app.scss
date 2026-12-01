@@ -3,6 +3,9 @@
 @use 'generic/base';
 @use 'components/icons';
 @use 'components/controls';
+@use 'components/select';
+@use 'components/checkbox';
+@use 'components/tags';
 @use 'components/modal';
 @use 'components/recovery-words';
 @use 'features/auth';
@@ -18,5 +21,7 @@
 @use 'features/shortcuts';
 @use 'components/labeled-input';
 @use 'features/preferences-typography';
+@use 'features/preferences-cards';
 @use 'components/motion';
 @use 'features/ai';
+@use 'features/mobile';

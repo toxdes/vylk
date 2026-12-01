@@ -6,6 +6,7 @@ import sodium from 'libsodium-wrappers-sumo';
 await import('../internal/web/static/js/core/indexeddb.js');
 await import('../internal/web/static/js/core/vault-crypto.js');
 await import('../internal/web/static/js/core/vault-local.js');
+await import('../internal/web/static/js/core/note-summary.js');
 await import('../internal/web/static/js/core/offline-store.js');
 await import('../internal/web/static/js/sync/acknowledgements.js');
 await import('../internal/web/static/js/editor/note-saver.js');

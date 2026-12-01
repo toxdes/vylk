@@ -27,7 +27,7 @@ export function create({document, modal}) {
     resolve?.(value);
   }
   for (const [label, value, className] of [
-    ['Keep conversation', false, 'btn-text'],
+    ['Keep conversation', false, 'btn-secondary'],
     ['Discard conversation', true, 'btn-primary danger'],
   ]) {
     const button = document.createElement('button');

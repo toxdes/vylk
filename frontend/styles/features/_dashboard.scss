@@ -1,19 +1,34 @@
 /* Dashboard */
+
 header {
-  border-bottom: 0.0625rem solid var(--border);
-  background: var(--card-bg);
+  flex: none;
+  padding-block: var(--space-3) var(--space-1);
 }
 
-/* Full-width border; the inner row follows the content rail. */
+/* The list scrolls beneath the bar on a band of page colour. */
+#dashboard > header {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  background: var(--bg);
+}
+
+/* The bar floats on the content rail as a card, rather than spanning the window. */
 .header-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2-5);
-  width: min(100%, var(--content-max-width));
-  min-height: calc(3.25 * var(--ui-unit));
-  margin-inline: auto;
-  padding: var(--space-2) var(--page-gutter);
+  min-height: calc(3.25 * var(--font-size));
+  margin-inline: max(
+    var(--page-gutter),
+    calc((100% - var(--content-max-width)) / 2 + var(--page-gutter))
+  );
+  padding: 0 var(--space-3);
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-overlay);
+  background: color-mix(in srgb, var(--card-bg) 85%, transparent);
+  box-shadow: var(--shadow-bar);
 }
 
 .header-left,
@@ -25,20 +40,18 @@ header {
 }
 
 .header-left {
+  flex: 1;
   gap: var(--space-1);
 }
 
+/* Adjacent action hit areas meet without overlapping. */
 .header-right {
-  gap: var(--space-1-5);
+  gap: calc(var(--icon-button-size) - var(--icon-size-sm));
   flex-shrink: 0;
 }
 
-header h1 {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  letter-spacing: -0.02em;
-  line-height: var(--leading-tight);
+header .prefs-btn {
+  color: var(--muted);
 }
 
 /* The wordmark matches the lander brand. */
@@ -46,16 +59,18 @@ header h1 {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2-5);
+  margin: 0;
   color: var(--fg);
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
-  letter-spacing: -0.04em;
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
 }
 
 .app-brand img {
   display: block;
-  width: calc(1.8125 * var(--ui-unit));
-  height: calc(1.8125 * var(--ui-unit));
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
   border-radius: var(--radius-control);
   object-fit: cover;
   flex: none;
@@ -63,13 +78,6 @@ header h1 {
 
 .app-brand span {
   display: block;
-}
-
-.dashboard-body {
-  width: 100%;
-  max-width: var(--content-max-width);
-  margin: 0 auto;
-  padding: var(--space-5) 0;
 }
 
 #dashboard:not(.hidden) .dashboard-body {
@@ -80,132 +88,429 @@ header h1 {
   animation-name: app-content-return;
 }
 
-.toolbar {
+.dashboard-rail {
+  display: grid;
+  gap: var(--space-4);
+  width: min(100%, var(--content-max-width));
+  margin-inline: auto;
+  padding: var(--space-6) var(--page-gutter) var(--space-8);
+}
+
+/* Search fills the row up to the primary action. The heading is for screen readers only:
+   the header and the list already say where you are. */
+.dashboard-head {
   display: flex;
-  justify-content: flex-end;
-  padding: var(--space-2) var(--page-gutter);
+}
+
+.dashboard-actions {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dashboard-search {
+  display: flex;
+  position: relative;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.dashboard-search > .icon {
+  position: absolute;
+  left: var(--control-padding-inline);
+  pointer-events: none;
+}
+
+.filters-toggle {
+  display: none;
+}
+
+.dashboard-search .kbd {
+  position: absolute;
+  right: var(--space-1-5);
+  pointer-events: none;
+}
+
+.dashboard-search:focus-within .kbd {
+  display: none;
+}
+
+.kbd {
+  display: inline-grid;
+  min-width: calc(1.25 * var(--font-size));
+  height: calc(1.25 * var(--font-size));
+  padding: 0 var(--space-1);
+  place-items: center;
+  border: 0.0625rem solid var(--border-strong);
+  border-bottom-width: 0.125rem;
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-none);
+}
+
+#note-search {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 calc(var(--space-2) + var(--space-5)) 0
+    calc(var(--control-padding-inline) + var(--icon-size-md) + var(--space-2));
+  border: 0.0625rem solid color-mix(in srgb, var(--border) 55%, var(--border-strong));
+  border-radius: var(--radius-control);
+  background: var(--field-bg);
+  box-shadow: var(--shadow-xs);
+  color: var(--fg);
+  font-size: var(--text-sm);
+}
+
+#note-search::placeholder {
+  color: var(--muted);
+}
+
+#note-search:focus {
+  border-color: var(--accent);
+  outline: 0;
+  box-shadow: var(--field-focus-shadow);
+}
+
+/* The native clear control ignores the theme; draw it in the muted ink instead. */
+#note-search::-webkit-search-cancel-button {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  background: var(--muted);
+  cursor: pointer;
+  appearance: none;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* Filter row: scope, tag chips, then sort at the far end. */
+.dashboard-filters {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+/* Segmented controls: scope and view. */
+.note-scope,
+.note-view {
+  display: inline-flex;
+  flex: none;
+  padding: var(--space-0-5);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--fg) 6%, var(--bg));
+}
+
+.note-scope button,
+.note-view button {
+  min-height: var(--control-compact-height);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: color-mix(in srgb, var(--fg) 35%, var(--muted));
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.note-view button {
+  --icon-size: var(--icon-size-sm);
+
+  padding: 0 var(--space-2);
+}
+
+.note-scope button[aria-pressed='true'],
+.note-view button[aria-pressed='true'] {
+  background: var(--card-bg);
+  box-shadow: var(--shadow-raised);
+  color: var(--fg);
+}
+
+.filters-sep {
+  flex: none;
+  width: 0.0625rem;
+  height: var(--space-5);
+  margin-inline: var(--space-1-5);
+  background: var(--border-strong);
 }
 
 #tag-bar {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--page-gutter);
-}
-
-#tag-bar .tag {
-  display: inline-flex;
+  flex: 1;
   align-items: center;
-  min-height: var(--control-height);
-  padding-block: 0;
+  gap: var(--space-1-5);
+  min-width: 0;
 }
 
-.tag {
-  display: inline-block;
+.tag-chips {
+  display: flex;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.tag-chip,
+.tag-more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1-5);
   min-height: var(--control-compact-height);
-  padding: var(--space-1) var(--control-padding-inline);
-  border: 0.0625rem solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted);
+  padding: 0 var(--space-2-5);
+  border: 0.0625rem solid color-mix(in srgb, var(--border) 55%, var(--border-strong));
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-xs);
+  color: color-mix(in srgb, var(--fg) 85%, var(--muted));
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
-  cursor: pointer;
-  user-select: none;
-  transition:
-    background var(--control-duration) var(--control-ease),
-    color var(--control-duration) var(--control-ease);
 }
 
-.tag:hover {
+.tag-chip:hover,
+.tag-more:hover {
+  border-color: color-mix(in srgb, var(--fg) 25%, var(--border-strong));
+}
+
+.tag-chip[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--tag-color) 40%, transparent);
+  background: color-mix(in srgb, var(--tag-color) 13%, var(--card-bg));
+  color: color-mix(in srgb, var(--tag-color) 62%, var(--fg));
+}
+
+.tag-more {
+  --icon-size: var(--icon-size-sm);
+
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.tag-more-wrap {
+  position: relative;
+  flex: none;
+}
+
+.tag-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + var(--space-1-5));
+  left: 0;
+  width: calc(16 * var(--font-size));
+  padding: var(--space-1-5);
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-menu);
+}
+
+.tag-menu-search {
+  width: 100%;
+  min-height: var(--control-compact-height);
+  margin-bottom: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-bottom: 0.0625rem solid var(--border);
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--text-sm);
+}
+
+.tag-menu-search:focus-visible {
+  outline: none;
+}
+
+.tag-menu-list {
+  max-height: calc(18 * var(--font-size));
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.tag-option {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-control);
+}
+
+.tag-option:hover {
+  background: var(--surface-hover);
+}
+
+.tag-option-pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--control-compact-height);
+  padding: 0 var(--space-2);
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.tag-option-pick[aria-pressed='true'] {
+  font-weight: var(--weight-semibold);
+}
+
+.tag-option-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-option-count {
+  color: var(--muted);
+  font-size: var(--text-2xs);
+}
+
+.tag-menu-manage {
+  --icon-size: var(--icon-size-sm);
+
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--control-compact-height);
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-top: 0.0625rem solid var(--border);
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.tag-menu-manage:hover {
   background: var(--surface-hover);
   color: var(--fg);
 }
 
-.tag.active {
-  border-color: color-mix(in srgb, var(--accent) 20%, var(--border));
-  background: var(--accent-soft);
-  color: var(--accent);
+.tag-menu-empty {
+  padding: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
 }
 
+.note-sort {
+  display: inline-flex;
+  position: relative;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+/* Above the picker shell, which paints its hover fill over earlier siblings. */
+.note-sort > .icon {
+  position: absolute;
+  z-index: 1;
+  left: var(--space-2);
+  pointer-events: none;
+}
+
+.note-sort:hover {
+  color: var(--fg);
+}
+
+/* The sort icon leads the quiet picker. */
+#note-sort {
+  padding-inline-start: calc(var(--space-2) + var(--icon-size-md) + var(--space-1-5));
+}
+
+/* One list surface; rows split by hairlines. */
 #note-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
   margin: 0;
-  padding: var(--space-2-5) var(--page-gutter);
+  padding: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-xs);
   list-style: none;
 }
 
 .note-item-row {
   display: flex;
-  align-items: flex-start;
+  position: relative;
+  align-items: center;
   gap: var(--space-2);
-  padding: var(--panel-padding);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
+  padding-inline: var(--space-4) var(--space-2);
   cursor: pointer;
-  transition: border-color var(--control-duration) var(--control-ease);
+  transition: background-color var(--control-duration) var(--control-ease);
+}
+
+.note-item-row + .note-item-row {
+  border-top: 0.0625rem solid var(--border);
 }
 
 .note-item-row:hover {
-  border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
+  background: var(--surface-hover);
 }
 
 .note-item {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto calc(5.5 * var(--font-size));
+  align-items: center;
+  gap: var(--space-4);
   flex: 1;
   min-width: 0;
-  padding: 0;
+  padding: var(--space-3) 0;
   border: 0;
-  border-radius: 0;
   background: transparent;
   color: var(--fg);
   cursor: pointer;
   font: inherit;
   text-align: left;
-  transition: border-color var(--control-duration) var(--control-ease);
+}
+
+.note-main {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
 }
 
 .note-item .note-title {
-  margin-bottom: var(--space-1);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  letter-spacing: -0.01em;
-  line-height: var(--control-height);
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-snippet {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-snippet:empty {
+  display: none;
+}
+
+.note-item .note-tags {
+  display: flex;
+  gap: var(--space-1-5);
 }
 
 .note-item .note-meta {
   color: var(--muted);
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
   line-height: var(--leading-snug);
-}
-
-.note-item .note-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
-}
-
-.note-item .note-tags .tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--badge-height);
-  padding: 0 var(--space-2);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--muted);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
-  cursor: default;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .note-pin {
@@ -217,6 +522,13 @@ header h1 {
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
+}
+
+/* The glyph centres on the title's first line, whatever the row's height. */
+.note-item-row > .note-pin {
+  align-self: flex-start;
+  height: calc(var(--text-sm) * var(--leading-snug));
+  margin-block-start: var(--space-3);
 }
 
 .note-pin .unpin-icon {
@@ -237,42 +549,332 @@ header h1 {
   pointer-events: auto;
 }
 
-.note-pin:hover,
 .note-pin[aria-pressed='true'] {
   background: transparent;
   color: var(--accent);
 }
 
+/* Invisible marker after the rendered page of rows; reaching it renders the next page. */
+.note-more {
+  grid-column: 1 / -1;
+  height: 0.0625rem;
+  list-style: none;
+}
+
 .note-empty {
+  grid-column: 1 / -1;
   padding: var(--space-8) 0;
   color: var(--muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   text-align: center;
 }
 
+/* Loading and searching: spinner beside the message. */
+.note-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+/* Title matches are shown; bodies are still being searched. */
+.note-searching {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.note-searching .note-status {
+  justify-content: flex-start;
+  gap: var(--space-1-5);
+}
+
+/* No notes at all: one heading, one line, one action. */
+.note-start {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-12) var(--space-4);
+}
+
+.note-start-icon {
+  --icon-size: var(--icon-size-lg);
+
+  display: grid;
+  width: var(--space-10);
+  height: var(--space-10);
+  margin-bottom: var(--space-2);
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.note-start-title {
+  margin: 0;
+  color: var(--fg);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+
+.note-start-text {
+  max-width: 34ch;
+  margin: 0;
+}
+
+.note-start .btn-primary {
+  margin-top: var(--space-3);
+}
+
 @media (max-width: 40em) {
-  .header-right {
-    gap: var(--space-1);
+  .dashboard-rail {
+    gap: var(--space-3);
+    padding-top: var(--space-4);
   }
 
-  .dashboard-body {
-    padding-block: var(--space-1-5);
+  .dashboard-head,
+  .dashboard-actions {
+    width: 100%;
   }
 
-  .toolbar {
-    padding: var(--space-1-5) var(--page-gutter);
+  .dashboard-search .kbd {
+    display: none;
   }
 
-  #tag-bar {
-    padding: var(--space-1) var(--page-gutter);
+  /* One scrolling row keeps filters from wrapping; its groups keep their natural width. */
+  .dashboard-filters {
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
-  #note-list {
-    padding: var(--space-1-5) var(--page-gutter);
+  #tag-bar,
+  .tag-chips {
+    flex: none;
+  }
+
+  .tag-menu {
+    position: fixed;
+    inset: auto var(--page-gutter) var(--page-gutter);
+    width: auto;
+  }
+
+  .note-item-row {
+    padding-inline: var(--space-3) var(--space-1);
+  }
+
+  .note-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'main meta'
+      'tags tags';
+    gap: var(--space-1-5) var(--space-3);
+  }
+
+  .note-main {
+    grid-area: main;
+  }
+
+  .note-item .note-meta {
+    grid-area: meta;
+    align-self: start;
+  }
+
+  .note-item .note-tags {
+    grid-area: tags;
+  }
+
+  .note-item .note-tags:empty {
+    display: none;
   }
 
   .note-pin {
     opacity: 1;
     pointer-events: auto;
   }
+}
+
+/* Views. Grid: cards with a longer preview, the pin in the corner. */
+.note-browser[data-view='grid'] #note-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-3);
+  overflow: visible;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.note-browser[data-view='grid'] .note-item-row {
+  align-items: stretch;
+  padding: 0;
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-xs);
+}
+
+.note-browser[data-view='grid'] .note-item-row:hover {
+  border-color: var(--border-strong);
+}
+
+.note-browser[data-view='grid'] .note-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  min-height: calc(11 * var(--font-size));
+  padding: var(--space-3);
+}
+
+.note-browser[data-view='grid'] .note-main {
+  gap: var(--space-1-5);
+}
+
+/* Only the title's lines run beside the corner pin. */
+.note-browser[data-view='grid'] .note-item .note-title {
+  padding-right: calc(var(--icon-size-sm) + var(--space-2));
+}
+
+.note-browser[data-view='grid'] .note-item .note-title,
+.note-browser[data-view='grid'] .note-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
+.note-browser[data-view='grid'] .note-item .note-title {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.note-browser[data-view='grid'] .note-snippet {
+  -webkit-line-clamp: 4;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.note-browser[data-view='grid'] .note-item .note-tags {
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+
+.note-browser[data-view='grid'] .note-item .note-meta {
+  text-align: left;
+}
+
+.note-browser[data-view='grid'] .note-item-row > .note-pin {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  height: calc(var(--text-md) * var(--leading-snug));
+  margin: 0;
+}
+
+/* Split: a narrow list beside a preview of the selected note. */
+.note-browser[data-view='split'] {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+
+/* With nothing to preview, the list (and its empty state) takes the full width. */
+.note-browser[data-view='split']:has(> .note-reader[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.note-browser[data-view='split'] .note-item {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'main meta'
+    'tags tags';
+  gap: var(--space-1-5) var(--space-3);
+}
+
+.note-browser[data-view='split'] .note-main {
+  grid-area: main;
+}
+
+.note-browser[data-view='split'] .note-item .note-meta {
+  grid-area: meta;
+  align-self: start;
+}
+
+.note-browser[data-view='split'] .note-item .note-tags {
+  grid-area: tags;
+}
+
+.note-browser[data-view='split'] .note-item .note-tags:empty {
+  display: none;
+}
+
+.note-item-row:has(> .note-item[aria-current='true']) {
+  background: var(--accent-soft);
+}
+
+/* The preview stays in view below the bar while the list scrolls. */
+.note-reader:not([hidden]) {
+  display: flex;
+  position: sticky;
+  top: calc(3.25 * var(--font-size) + var(--space-6));
+  flex-direction: column;
+  max-height: calc(100dvh - 3.25 * var(--font-size) - var(--space-10));
+  overflow: hidden;
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-xs);
+}
+
+.note-reader-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6) var(--space-3);
+  border-bottom: 0.0625rem solid var(--border);
+}
+
+.note-reader-heading {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.note-reader-title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.note-reader-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.note-reader-tags {
+  display: contents;
+}
+
+.note-reader-open {
+  flex: none;
+}
+
+/* A one-sided scrollbar gutter keeps the text on the heading's edge. */
+.note-reader-body.preview {
+  padding: var(--space-5) var(--space-6) var(--space-8);
+  scrollbar-gutter: stable;
 }

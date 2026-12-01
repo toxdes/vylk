@@ -168,7 +168,8 @@
           return false;
         })
         .then(() => currentSave)
-        .then((saved) => (saved ? syncNow() : false));
+        // Saving with sync is always the reader's request, so it uploads even in manual sync.
+        .then((saved) => (saved ? syncNow({upload: true}) : false));
       return syncCompletionPromise;
     }
 

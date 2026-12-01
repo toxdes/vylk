@@ -38,6 +38,9 @@ When you type, the app saves the note on your device first. It then sends the ch
 - **Saving** means that the change is on this device and is waiting to reach the program.
 - **Saved** means that the program has the change.
 - **Offline** means that the device cannot reach the program. Your changes stay on this device until it reconnects.
+- **Pending** means that the change is on this device and waits for you to sync it. It appears only with manual sync.
+
+Sync is automatic by default. With manual sync, a device keeps your changes until you sync them, and still receives changes from your other devices. Manual sync applies to one device. To turn it on, read [Sync manually on one device](how-to.md#sync-manually-on-one-device).
 
 Each open app keeps a connection to the program. The program sends a signal on this connection every 25 seconds. If the app receives nothing for 70 seconds, it shows that you are offline. When the connection returns, the app downloads the changes that it missed and then sends the changes that it kept.
 

@@ -1,5 +1,8 @@
 # Build Vylk and package it for the selected Linux architecture.
 
+# Bun minifies and precompresses the web assets during build.py; it stays in this stage.
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine AS bun
+
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 
 ARG TARGETOS=linux
@@ -12,7 +15,8 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 
-RUN apk add --no-cache python3
+RUN apk add --no-cache python3 libstdc++ libgcc
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 
 RUN mkdir -p /build/release \
     && if [ "${TARGETARCH}" = "amd64" ]; then \

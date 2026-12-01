@@ -1,11 +1,11 @@
-/* Displayed and entered recovery words share one control scale. */
+/* Displayed and entered recovery words are tokens on the compact control scale, like the buttons beside them. */
 .vault-recovery-words li,
 .login-recovery-chip {
   display: inline-flex;
   align-items: center;
-  min-height: var(--control-height);
-  gap: var(--control-gap);
-  padding: var(--space-1) var(--control-padding-inline);
+  min-height: var(--control-compact-height);
+  gap: var(--space-1-5);
+  padding: 0 var(--space-2-5);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--card-bg);

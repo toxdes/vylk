@@ -27,7 +27,9 @@ bundles are regenerated with `bun run build:crypto`. Read [AGENTS.md](../AGENTS.
 for module ownership and engineering standards, and update the
 [API reference](api/README.md) when changing endpoints.
 
-`python3 build.py` cross-compiles release binaries. [Yesb](https://github.com/toxdes/yesb)
+`python3 build.py` cross-compiles release binaries. It needs Bun: release binaries embed
+minified assets as Brotli and gzip copies (`frontend/build-assets.js`), while
+`go build ./cmd/vylk` embeds the plain sources for development. [Yesb](https://github.com/toxdes/yesb)
 owns distribution: Debian/RPM packages, AUR, archives, and Docker images. Use
 `./yesb/build_all.py` for package builds. To build a local runtime image:
 

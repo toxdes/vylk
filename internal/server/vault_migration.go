@@ -346,7 +346,9 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 		 SELECT n.id, s.summary, s.filename, n.pinned, n.pin_order, n.created_at, n.updated_at, n.revision, s.epoch
 		 FROM notes n JOIN vault_staged_notes s ON s.id = n.id`,
 		"DELETE FROM note_tags",
-		"DROP TABLE note_metadata_fts",
+		// Plaintext tag settings are dropped; the converting client re-uploads them sealed.
+		"DELETE FROM tag_settings",
+		"DROP TABLE IF EXISTS note_metadata_fts",
 		"DELETE FROM notes",
 		"DELETE FROM sync_operations",
 		"UPDATE sync_operation_stats SET operation_count = 0, payload_bytes = 0 WHERE id = 1",

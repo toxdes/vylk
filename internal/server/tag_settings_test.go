@@ -1,0 +1,148 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"vylk/internal/auth"
+	"vylk/internal/web"
+)
+
+type tagSettingsClient struct {
+	t       *testing.T
+	handler http.Handler
+	token   string
+	vault   bool
+}
+
+func newTagSettingsClient(t *testing.T, encrypted bool) *tagSettingsClient {
+	t.Helper()
+	db, err := openDB(filepath.Join(t.TempDir(), "vylk.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := initDB(db); err != nil {
+		t.Fatal(err)
+	}
+	if encrypted {
+		if _, err := db.Exec(`INSERT INTO vault_config (id, mode, vault_id, kdf_salt, kdf_memory_kib, kdf_iterations,
+			auth_hash, recovery_hash, wrapped_key, wrapped_recovery_key, epoch)
+			VALUES (1, 'encrypted', 'vault', 'salt', 19456, 2, x'01', x'02', '{}', '{}', 3)`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sessions := auth.NewSessionStore(db)
+	token, err := sessions.CreateDevice("", "Test browser")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assets, err := web.New(web.DefaultName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app{db: db, sessions: sessions, password: "secret"}
+	return &tagSettingsClient{t: t, handler: newHandler(a, assets, 0), token: token, vault: encrypted}
+}
+
+func (c *tagSettingsClient) do(method, path, body, ifMatch string) *httptest.ResponseRecorder {
+	c.t.Helper()
+	request := httptest.NewRequest(method, path, strings.NewReader(body))
+	request.AddCookie(&http.Cookie{Name: "session", Value: c.token})
+	request.Header.Set("Content-Type", "application/json")
+	if c.vault {
+		request.Header.Set("X-Vylk-Vault-Protocol", "1")
+	}
+	switch ifMatch {
+	case "":
+	case "new":
+		request.Header.Set("If-None-Match", "*")
+	default:
+		request.Header.Set("If-Match", ifMatch)
+	}
+	response := httptest.NewRecorder()
+	c.handler.ServeHTTP(response, request)
+	return response
+}
+
+func (c *tagSettingsClient) list() []map[string]any {
+	c.t.Helper()
+	response := c.do(http.MethodGet, "/api/tag-settings", "", "")
+	if response.Code != http.StatusOK {
+		c.t.Fatalf("list = %d: %s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Tags []map[string]any `json:"tags"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		c.t.Fatal(err)
+	}
+	return body.Tags
+}
+
+func TestTagSettingsRoundTripInPlainVaults(t *testing.T) {
+	client := newTagSettingsClient(t, false)
+	created := client.do(http.MethodPut, "/api/tag-settings/tag-1", `{"name":"work","color":"blue"}`, "new")
+	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), `"revision":1`) {
+		t.Fatalf("create = %d: %s", created.Code, created.Body.String())
+	}
+	// A second create of the same id is a conflict, not a silent overwrite.
+	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", `{"name":"work","color":"red"}`, "new"); response.Code != http.StatusConflict {
+		t.Fatalf("duplicate create = %d", response.Code)
+	}
+	updated := client.do(http.MethodPut, "/api/tag-settings/tag-1", `{"name":"work","color":"green"}`, "1")
+	if updated.Code != http.StatusOK || !strings.Contains(updated.Body.String(), `"revision":2`) {
+		t.Fatalf("update = %d: %s", updated.Code, updated.Body.String())
+	}
+	tags := client.list()
+	if len(tags) != 1 || tags[0]["name"] != "work" || tags[0]["color"] != "green" {
+		t.Fatalf("list = %#v", tags)
+	}
+	if response := client.do(http.MethodDelete, "/api/tag-settings/tag-1", "", "1"); response.Code != http.StatusConflict {
+		t.Fatalf("stale delete = %d", response.Code)
+	}
+	if response := client.do(http.MethodDelete, "/api/tag-settings/tag-1", "", "2"); response.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d", response.Code)
+	}
+	if len(client.list()) != 0 {
+		t.Fatal("deleted tag setting is still listed")
+	}
+}
+
+func TestTagSettingsRejectInvalidInput(t *testing.T) {
+	client := newTagSettingsClient(t, false)
+	for _, test := range []struct{ path, body string }{
+		{"/api/tag-settings/tag-1", `{"name":"work","color":"magenta"}`},
+		{"/api/tag-settings/tag-1", `{"name":"a,b","color":"red"}`},
+		{"/api/tag-settings/tag-1", `{"name":" padded","color":"red"}`},
+		{"/api/tag-settings/tag-1", `{"name":"","color":"red"}`},
+		{"/api/tag-settings/tag-1", `{"name":"work","color":"red","envelope":{"v":1,"nonce":"n","ciphertext":"c"}}`},
+		{"/api/tag-settings/bad%20id", `{"name":"work","color":"red"}`},
+	} {
+		if response := client.do(http.MethodPut, test.path, test.body, ""); response.Code != http.StatusBadRequest {
+			t.Errorf("PUT %s %s = %d", test.path, test.body, response.Code)
+		}
+	}
+}
+
+func TestEncryptedVaultsStoreOnlySealedTagSettings(t *testing.T) {
+	client := newTagSettingsClient(t, true)
+	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", `{"name":"work","color":"blue"}`, ""); response.Code != http.StatusBadRequest {
+		t.Fatalf("plaintext in encrypted vault = %d", response.Code)
+	}
+	sealed := `{"epoch":3,"envelope":{"v":1,"nonce":"bm9uY2U=","ciphertext":"c2VhbGVk"}}`
+	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", strings.Replace(sealed, `"epoch":3`, `"epoch":2`, 1), ""); response.Code != http.StatusBadRequest {
+		t.Fatalf("stale epoch = %d", response.Code)
+	}
+	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", sealed, ""); response.Code != http.StatusOK {
+		t.Fatalf("sealed = %d: %s", response.Code, response.Body.String())
+	}
+	tags := client.list()
+	if len(tags) != 1 || tags[0]["name"] != nil || tags[0]["color"] != nil || tags[0]["envelope"] == nil {
+		t.Fatalf("encrypted list = %#v", tags)
+	}
+}

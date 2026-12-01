@@ -3,6 +3,7 @@
 
   function create({
     document,
+    errors,
     offlineStore,
     fetchBootstrap,
     endSession,
@@ -17,7 +18,6 @@
     const modal = document.querySelector('#dataset-switch-modal');
     const keep = document.querySelector('#dataset-switch-keep');
     const confirm = document.querySelector('#dataset-switch-confirm');
-    const error = document.querySelector('#dataset-switch-error');
     let target = null;
     let busy = false;
 
@@ -42,7 +42,6 @@
       target = config;
       pause();
       if (newlyDetected) {
-        error.textContent = '';
         openModal(modal);
         if (notify) broadcast({type: 'dataset-changed', config});
       }
@@ -58,7 +57,6 @@
       busy = true;
       keep.disabled = true;
       confirm.disabled = true;
-      error.textContent = '';
       try {
         const config = await fetchBootstrap();
         if (config.instance_id !== target.instance_id) {
@@ -85,10 +83,12 @@
         broadcast({type: 'dataset-switched', instanceID: config.instance_id});
         await switched(config, cleared);
       } catch (cause) {
-        error.textContent =
+        errors.alert(
           cause.code === 'server_instance_changed'
             ? 'The server changed again. Review the current database before switching.'
-            : cause.message || 'Could not switch databases. Your local data is kept.';
+            : cause.message || 'Could not switch databases. Your local data is kept.',
+          'Could not switch databases',
+        );
       } finally {
         busy = false;
         keep.disabled = false;

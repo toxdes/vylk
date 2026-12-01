@@ -2,7 +2,7 @@ import {expect, test} from './server-fixture.js';
 
 // Encryption converts the whole server, so this file gets its own.
 test.use({serverScope: 'vault-resume'});
-import {useEditorFixture} from './editor-fixture.js';
+import {useEditorFixture, renameNote} from './editor-fixture.js';
 
 test('resumes an interrupted vault conversion after a page reload', async ({page}) => {
   test.setTimeout(90000);
@@ -12,9 +12,9 @@ test('resumes an interrupted vault conversion after a page reload', async ({page
   await expect(page.locator('#dashboard')).toBeVisible();
   await useEditorFixture(page);
   await page.locator('#new-note-btn').click();
-  await page.locator('#note-title').fill('Resume title');
+  await renameNote(page, 'Resume title');
   await page.locator('#note-content').fill('Resume body');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteID = new URL(page.url()).pathname.slice(1);
   await page.locator('#back-btn').click();
@@ -81,7 +81,10 @@ test('resumes an interrupted vault conversion after a page reload', async ({page
   // Interrupt after IndexedDB has been encrypted but before server cutover.
   await page.route('**/api/vault/migration/commit', (route) => route.abort('failed'));
   await page.locator('#vault-start').click();
-  await expect(page.locator('#vault-error')).not.toHaveText('');
+  // A failed cutover is not a field's fault, so it surfaces as an alert.
+  await expect(page.locator('#alert-modal')).toBeVisible();
+  await expect(page.locator('#alert-message')).not.toHaveText('');
+  await page.locator('#alert-ok').click();
   expect(
     await page.evaluate(async () => {
       const request = indexedDB.open('vylk-offline');

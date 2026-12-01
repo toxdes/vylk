@@ -102,6 +102,9 @@
         add: (value) => store.add(cryptor.encryptRecord(storeName, value)),
         put: (value) => store.put(cryptor.encryptRecord(storeName, value)),
         delete: (...args) => store.delete(...args),
+        clear: () => store.clear(),
+        // Keys are stored in the clear for routing, so they need no decryption.
+        getAllKeys: (...args) => store.getAllKeys(...args),
         index: (name) => {
           const index = store.index(name);
           return {

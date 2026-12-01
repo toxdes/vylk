@@ -62,6 +62,9 @@ var Migrations = []Migration{
 	{Version: 21, Up: migrateAI},
 	{Version: 22, Up: migrateAIOutputProfile},
 	{Version: 23, Up: migrateAIPlanningLimits},
+	{Version: 24, Up: migrateTagSettings},
+	{Version: 25, Up: migrateDeviceUIState},
+	{Version: 26, Up: migrateDropMetadataSearch},
 }
 
 func migrateSessionDevices(tx *sql.Tx) error {
@@ -435,6 +438,12 @@ func migrateClearLegacyIPBans(tx *sql.Tx) error {
 
 func migrateRemoveUnusedTagIndex(tx *sql.Tx) error {
 	_, err := tx.Exec("DROP INDEX IF EXISTS idx_notes_tags")
+	return err
+}
+
+// Clients search notes locally, so the server-side metadata index is no longer kept.
+func migrateDropMetadataSearch(tx *sql.Tx) error {
+	_, err := tx.Exec("DROP TABLE IF EXISTS note_metadata_fts")
 	return err
 }
 

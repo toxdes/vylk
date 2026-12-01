@@ -5,10 +5,9 @@
   // Every weight the UI styles use, upright and italic.
   const GOOGLE_FONT_FACES = 'ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600;1,700';
   const SYSTEM_FONT_STACK =
-    'ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
+    'Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
   const SYSTEM_SERIF_STACK = 'ui-serif,Georgia,Cambria,"Times New Roman",Times,serif';
-  const SYSTEM_MONO_STACK =
-    'ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace';
+  const SYSTEM_MONO_STACK = 'ui-monospace,SFMono-Regular,Menlo,"Cascadia Mono",Consolas,monospace';
   const fontSlots = [
     {
       preference: 'fontFamily',

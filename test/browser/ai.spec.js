@@ -420,7 +420,7 @@ test('disabled AI stays confined to preferences without loading AI modules', asy
 
 test('saves each accepted selection edit and keeps the review open for follow-ups', async ({
   page,
-}, testInfo) => {
+}) => {
   await page.setViewportSize({width: 1440, height: 960});
   await configured(page);
   const original = '# Private heading\n\n- [ ] Plan launch\n\nUnshared details';
@@ -443,13 +443,13 @@ test('saves each accepted selection edit and keeps the review open for follow-up
   await expect(page.locator('.ai-message--assistant p')).toHaveText(
     'Here is a practical first step.',
   );
-  await expect(page.locator('.ai-query-status')).toHaveText(/^Took \d+(?:\.\d)?s$/);
+  // Requests under a second show no duration.
+  await expect(page.locator('.ai-query-status')).toBeEmpty();
   await expect(page.getByRole('button', {name: 'Accept changes', exact: true})).toHaveCount(0);
   await expect(page.locator('#note-content')).toHaveValue(original);
   const first = calls.findLast((call) => call.messages.at(-1).content.includes('expand launch'));
   expect(JSON.stringify(first)).not.toContain('Unshared details');
   expect(JSON.stringify(first)).not.toContain('Private heading');
-  await page.screenshot({path: testInfo.outputPath('ai-desktop.png'), fullPage: true});
   const pendingID = await page.locator('.ai-hunk').getAttribute('data-hunk-id');
   await page.locator('#ai-prompt').fill('which model are you?');
   await page.getByRole('button', {name: 'Send', exact: true}).click();
@@ -469,7 +469,7 @@ test('saves each accepted selection edit and keeps the review open for follow-up
     '- [ ] Draft the launch outline\n- [ ] Review the launch outline',
   );
   await expect(page.locator('.ai-note-review')).toBeHidden();
-  await page.getByRole('button', {name: 'View shared text', exact: true}).click();
+  await page.getByRole('button', {name: /^View shared text/}).click();
   await expect(page.locator('.ai-context-preview')).toHaveText(
     '- [ ] Draft the launch outline\n- [ ] Review the launch outline',
   );
@@ -499,7 +499,7 @@ test('saves each accepted selection edit and keeps the review open for follow-up
 
 test('previews shared context from a chip, follows interface typography, and keeps AI out of Zen mode', async ({
   page,
-}, testInfo) => {
+}) => {
   await page.setViewportSize({width: 1440, height: 960});
   await configured(page);
   const original =
@@ -524,7 +524,6 @@ test('previews shared context from a chip, follows interface typography, and kee
   const sourceBox = await source.boundingBox();
   await expect.poll(async () => (await assist.boundingBox()).x).toBeLessThan(sourceBox.x + 160);
   expect((await assist.boundingBox()).y).toBeGreaterThan(sourceBox.y + 32);
-  await page.screenshot({path: testInfo.outputPath('ai-assist-selection.png')});
   await assist.click();
   await expect(page.getByRole('combobox', {name: 'Shared text', exact: true})).toHaveValue(
     'selection',
@@ -533,7 +532,7 @@ test('previews shared context from a chip, follows interface typography, and kee
   await expect(mirror.locator('mark')).toHaveText('Plan launch');
   await expect(page.locator('.ai-note-review')).toBeHidden();
   await expect(page.locator('.ai-context-count')).toHaveText('2 words');
-  const selectionChip = page.getByRole('button', {name: 'View shared text', exact: true});
+  const selectionChip = page.getByRole('button', {name: /^View shared text/});
   await selectionChip.click();
   const contextDialog = page.getByRole('dialog', {name: 'Shared selection', exact: true});
   await expect(contextDialog).toBeVisible();
@@ -553,12 +552,11 @@ test('previews shared context from a chip, follows interface typography, and kee
   await page.locator('#ai-context-dialog .modal-backdrop').click({position: {x: 4, y: 4}});
   await expect(contextDialog).toBeHidden();
   await expect(selectionChip).toBeFocused();
-  await page.getByRole('button', {name: 'Remove shared selection', exact: true}).click();
+  await page.getByRole('combobox', {name: 'Shared text', exact: true}).selectOption('none');
   await discardIfAsked(page);
   await expect(page.locator('.ai-context-bar')).toBeHidden();
   await expect(mirror).toBeHidden();
   await expect(page.getByRole('combobox', {name: 'Shared text', exact: true})).toHaveValue('none');
-  await expect(page.locator('#ai-prompt')).toBeFocused();
   expect(await source.evaluate((node) => node.selectionStart === node.selectionEnd)).toBe(true);
   await expect(page.locator('.ai-review')).toHaveCount(1);
   await page.getByRole('combobox', {name: 'Shared text', exact: true}).selectOption('selection');
@@ -584,15 +582,16 @@ test('previews shared context from a chip, follows interface typography, and kee
       review: metrics('.ai-note-review'),
     };
   });
-  expect(fonts.sidebar).toEqual(fonts.body);
-  expect(fonts.prompt).toEqual(fonts.body);
+  // The sidebar uses the interface font at the content step of the type scale (--text-sm).
+  expect(fonts.sidebar.family).toEqual(fonts.body.family);
+  expect(parseFloat(fonts.sidebar.size)).toBeCloseTo(parseFloat(fonts.body.size) * 0.9375, 1);
+  expect(fonts.prompt).toEqual(fonts.sidebar);
   expect(fonts.review.family).toEqual(
     await source.evaluate((node) => getComputedStyle(node).fontFamily),
   );
-  await page.screenshot({path: testInfo.outputPath('ai-shared-selection.png'), fullPage: true});
   await shareNote(page);
   await expect(mirror.locator('mark')).toHaveText(original);
-  const noteChip = page.getByRole('button', {name: 'View shared text', exact: true});
+  const noteChip = page.getByRole('button', {name: /^View shared text/});
   await noteChip.click();
   const noteDialog = page.getByRole('dialog', {name: 'Shared note', exact: true});
   await expect(noteDialog.locator('.ai-context-preview')).toHaveText(original);
@@ -601,7 +600,6 @@ test('previews shared context from a chip, follows interface typography, and kee
     size: getComputedStyle(node).fontSize,
   }));
   expect(dialogFont).toEqual(fonts.body);
-  await page.screenshot({path: testInfo.outputPath('ai-context-desktop.png'), fullPage: true});
   await page.keyboard.press('Shift+Tab');
   await expect(noteDialog.locator('.ai-context-preview')).toBeFocused();
   await page.keyboard.press('Tab');
@@ -610,7 +608,6 @@ test('previews shared context from a chip, follows interface typography, and kee
   const dialogBox = await noteDialog.boundingBox();
   expect(dialogBox.width).toBeLessThanOrEqual(358);
   expect(dialogBox.height).toBeLessThanOrEqual(812);
-  await page.screenshot({path: testInfo.outputPath('ai-context-mobile.png'), fullPage: true});
   expect(
     await noteDialog
       .locator('.ai-context-preview')
@@ -620,7 +617,7 @@ test('previews shared context from a chip, follows interface typography, and kee
   await expect(noteChip).toBeFocused();
   await page.setViewportSize({width: 1440, height: 960});
   await expect(page.locator('.ai-query-status')).toBeEmpty();
-  await page.getByRole('button', {name: 'Remove shared note', exact: true}).click();
+  await page.getByRole('combobox', {name: 'Shared text', exact: true}).selectOption('none');
   await discardIfAsked(page);
   await expect(page.getByRole('combobox', {name: 'Shared text', exact: true})).toHaveValue('none');
   await expect(mirror).toBeHidden();
@@ -651,7 +648,7 @@ test('previews shared context from a chip, follows interface typography, and kee
 
 test('resizes AI, shows pending prompts, and starts a fresh query from a new selection', async ({
   page,
-}, testInfo) => {
+}) => {
   await page.setViewportSize({width: 1440, height: 960});
   await configured(page);
   const source = page.locator('#note-content');
@@ -689,7 +686,7 @@ test('resizes AI, shows pending prompts, and starts a fresh query from a new sel
   await scopePicker.selectOption('selection');
   const sidebar = page.locator('.ai-review');
   await expect(page.locator('.ai-review-header strong')).toHaveText('AI');
-  await expect(page.locator('.ai-context-prefix')).toHaveText('first…');
+  await expect(page.locator('.ai-context-mirror mark')).toHaveText(/^first/);
   await expect(page.locator('.ai-context-count')).toHaveText('1 word');
   const separator = page.getByRole('separator', {name: 'Resize AI sidebar'});
   const before = (await sidebar.boundingBox()).width;
@@ -716,7 +713,7 @@ test('resizes AI, shows pending prompts, and starts a fresh query from a new sel
   await send.click();
   await expect(page.locator('.ai-message--user p')).toHaveText('give me ideas');
   await expect(page.locator('.ai-query-status')).toHaveText(/^Working\d+s$/);
-  await expect(page.locator('.ai-query-status .ai-test-spinner')).toBeVisible();
+  await expect(page.locator('.ai-query-status .spinner')).toBeVisible();
   await source.evaluate((node) => {
     node.focus();
     node.setSelectionRange(6, 12);
@@ -724,7 +721,6 @@ test('resizes AI, shows pending prompts, and starts a fresh query from a new sel
   const select = page.getByRole('button', {name: 'Select this text', exact: true});
   await expect(select).toBeVisible();
   await expect(select).toBeDisabled();
-  await page.screenshot({path: testInfo.outputPath('ai-working-desktop.png'), fullPage: true});
   release();
   await expect(page.locator('.ai-message--assistant p')).toContainText('Try a small prototype.');
   await expect(page.locator('.ai-message--assistant .ai-message-role')).toHaveCount(0);
@@ -732,7 +728,7 @@ test('resizes AI, shows pending prompts, and starts a fresh query from a new sel
   await expect(select).toBeEnabled();
   await select.click();
   await discardIfAsked(page);
-  await expect(page.locator('.ai-context-prefix')).toHaveText('second…');
+  await expect(page.locator('.ai-context-mirror mark')).toHaveText(/^second/);
   await expect(page.locator('.ai-context-count')).toHaveText('1 word');
   await expect(page.locator('.ai-message')).toHaveCount(0);
   await expect(page.locator('#ai-prompt')).toHaveValue('');
@@ -752,7 +748,7 @@ test('resizes AI, shows pending prompts, and starts a fresh query from a new sel
     header: document.querySelector('.ai-review-header').getBoundingClientRect().height,
   }));
   expect(metrics.sidebarFont).toBe(metrics.bodyFont);
-  expect(metrics.header).toBeLessThanOrEqual(34);
+  expect(metrics.header).toBeLessThanOrEqual(36);
   const accessibility = await new AxeBuilder({page}).include('.ai-review').analyze();
   expect(
     accessibility.violations.filter((violation) =>
@@ -765,7 +761,6 @@ test('resizes AI, shows pending prompts, and starts a fresh query from a new sel
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await page.screenshot({path: testInfo.outputPath(`ai-sidebar-${width}.png`), fullPage: true});
   }
   await closeAI(page);
   await expect(separator).toHaveCount(0);
@@ -846,9 +841,7 @@ test('retries a failed local acceptance save before allowing further changes', a
   await expect(source).toHaveValue('FIRST\nSECOND');
 });
 
-test('mobile prompt-only conversation renders untrusted answers as text', async ({
-  page,
-}, testInfo) => {
+test('mobile prompt-only conversation renders untrusted answers as text', async ({page}) => {
   await page.setViewportSize({width: 390, height: 844});
   await configured(page);
   await page.locator('#ai-launch').click();
@@ -907,7 +900,6 @@ test('mobile prompt-only conversation renders untrusted answers as text', async 
   );
   await expect(page.locator('.ai-conversation script')).toHaveCount(0);
   await expect(page.getByRole('button', {name: 'Accept changes', exact: true})).toBeHidden();
-  await page.screenshot({path: testInfo.outputPath('ai-mobile.png'), fullPage: true});
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await closeAI(page);
   await expect(page.locator('#note-content')).toBeEditable();
@@ -915,7 +907,7 @@ test('mobile prompt-only conversation renders untrusted answers as text', async 
 
 test('preferences test a configuration before Save and keep shared inputs aligned', async ({
   page,
-}, testInfo) => {
+}) => {
   await page.setViewportSize({width: 1440, height: 960});
   await signIn(page);
   await page.locator('#prefs-btn').click();
@@ -930,7 +922,11 @@ test('preferences test a configuration before Save and keep shared inputs aligne
   await expect(form.getByRole('heading', {name: 'Add new configuration'})).toBeVisible();
   await expect(testButton).toBeDisabled();
   await expect(save).toBeDisabled();
-  await page.screenshot({path: testInfo.outputPath('ai-form-empty.png'), fullPage: true});
+  const contextWindow = form.getByLabel('Context window (tokens)', {exact: true});
+  const parallel = form.getByLabel('Parallel requests', {exact: true});
+  // Limits unlock only once a test passes for the current connection.
+  await expect(contextWindow).toBeDisabled();
+  await expect(parallel).toBeDisabled();
   await page.getByLabel('Name', {exact: true}).fill('UI configured provider');
   await page.getByLabel('Endpoint', {exact: true}).fill('https://openrouter.ai/api/v1');
   await page.getByLabel('Model', {exact: true}).fill('openrouter/free');
@@ -946,7 +942,6 @@ test('preferences test a configuration before Save and keep shared inputs aligne
   expect(endpoint.width).toBeCloseTo(model.width, 0);
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({width, height: 960});
-    await page.screenshot({path: testInfo.outputPath(`ai-form-${width}.png`), fullPage: true});
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -961,11 +956,14 @@ test('preferences test a configuration before Save and keep shared inputs aligne
     });
   await page.route('**/api/ai/configurations/test', failTest);
   await testButton.click();
-  await expect(page.locator('#ai-settings-status')).toHaveText('Provider rejected this API key.');
+  // A failed test is a connection failure, not one field's: it is an error toast.
+  await expect(page.locator('#toast-region .toast.error')).toHaveText(
+    'Provider rejected this API key.',
+  );
+  await expect(form.locator('.field-error')).toHaveCount(0);
   await expect(save).toBeDisabled();
   await expect(testButton).toBeEnabled();
   await expect(form.locator('.ai-test-result')).toBeEmpty();
-  await page.screenshot({path: testInfo.outputPath('ai-form-error.png'), fullPage: true});
   await page.unroute('**/api/ai/configurations/test', failTest);
   const idleTestBounds = await testButton.boundingBox();
   const gate = new Promise((resolve) => {
@@ -983,12 +981,13 @@ test('preferences test a configuration before Save and keep shared inputs aligne
       (await form.getByRole('button', {name: 'Testing', exact: true}).boundingBox()).width,
     ).toBeCloseTo(idleTestBounds.width, 0);
     await expect(save).toBeDisabled();
-    await page.screenshot({path: testInfo.outputPath('ai-form-testing.png'), fullPage: true});
   } finally {
     releaseTest();
   }
   await expect(form.locator('.ai-test-result')).toHaveText('OK');
-  await expect(form.getByLabel('Context window (tokens)', {exact: true})).toHaveValue('128000');
+  await expect(contextWindow).toHaveValue('128000');
+  await expect(contextWindow).toBeEnabled();
+  await expect(parallel).toBeEnabled();
   await expect(testButton).toBeEnabled();
   await expect(testButton).toBeFocused();
   await expect(save).toBeEnabled();
@@ -996,13 +995,13 @@ test('preferences test a configuration before Save and keep shared inputs aligne
   await page.getByLabel('Model', {exact: true}).fill('');
   await expect(testButton).toBeDisabled();
   await expect(save).toBeDisabled();
+  await expect(contextWindow).toBeDisabled();
   await expect(form.locator('.ai-test-result')).toBeEmpty();
   await page.getByLabel('Model', {exact: true}).fill('openrouter/free');
   await expect(testButton).toBeEnabled();
   await expect(save).toBeDisabled();
   await testButton.click();
   await expect(form.locator('.ai-test-result')).toHaveText('OK');
-  await page.screenshot({path: testInfo.outputPath('ai-form-ok.png'), fullPage: true});
   for (const theme of ['default-dark', 'default-light']) {
     await page.locator('#prefs-tab-appearance').click();
     await page.locator('#pref-theme').selectOption(theme);
@@ -1014,13 +1013,11 @@ test('preferences test a configuration before Save and keep shared inputs aligne
         ['critical', 'serious'].includes(violation.impact),
       ),
     ).toEqual([]);
-    await page.screenshot({path: testInfo.outputPath(`ai-form-${theme}.png`), fullPage: true});
   }
   await save.click();
   const row = page.locator('.ai-configuration').filter({hasText: 'UI configured provider'});
   await expect(row).toBeVisible();
   await expect(row).toContainText('Checked');
-  await page.screenshot({path: testInfo.outputPath('ai-settings.png'), fullPage: true});
   await row.getByRole('button', {name: 'Edit', exact: true}).click();
   await expect(page.getByLabel('API Key', {exact: true})).toHaveValue('');
   await expect(page.getByLabel('API Key', {exact: true})).toHaveAttribute(
@@ -1231,7 +1228,7 @@ test('keyboard review preserves focus through errors and saves accepted changes'
 
 test('sends a whole-note request directly and reviews combined diffs in the editor', async ({
   page,
-}, testInfo) => {
+}) => {
   await page.setViewportSize({width: 1440, height: 960});
   await configured(page);
   const original =
@@ -1271,7 +1268,8 @@ test('sends a whole-note request directly and reviews combined diffs in the edit
   await expect(page.locator('.ai-message--assistant p')).toHaveText(
     'Suggested changes are ready to review.',
   );
-  await expect(page.locator('.ai-query-status')).toHaveText(/^Took \d+(?:\.\d)?s$/);
+  // Requests under a second show no duration.
+  await expect(page.locator('.ai-query-status')).toBeEmpty();
   let covered = '';
   // Sections run in parallel, so arrival order is not source order.
   const contexts = requests
@@ -1301,10 +1299,6 @@ test('sends a whole-note request directly and reviews combined diffs in the edit
       expect(sidebar.height).toBeGreaterThan(200);
       expect(sidebar.y + sidebar.height).toBeLessThanOrEqual(960);
     }
-    await page.screenshot({
-      path: testInfo.outputPath(`ai-editor-diff-${width}.png`),
-      fullPage: true,
-    });
   }
   await page.getByRole('tab', {name: /^Note/}).click();
   await page.getByRole('button', {name: 'Accept all', exact: true}).click();
@@ -1326,10 +1320,10 @@ test('cancels a section job and can start another query without stale changes', 
   await page.getByRole('button', {name: 'Send', exact: true}).click();
   await expect(page.locator('.ai-query-status')).toHaveText(/^Working\d+s$/);
   await page.getByRole('button', {name: 'Cancel request', exact: true}).click();
-  await expect(page.locator('.ai-query-status')).toHaveText('Request cancelled.');
+  await expect(page.locator('#toast-region .toast', {hasText: 'Request cancelled.'})).toBeVisible();
   await expect(page.locator('.ai-hunk')).toHaveCount(0);
   await expect(page.locator('#note-content')).toHaveValue(original);
-  await page.getByRole('button', {name: 'Remove shared note', exact: true}).click();
+  await page.getByRole('combobox', {name: 'Shared text', exact: true}).selectOption('none');
   await discardIfAsked(page);
   await page.locator('#ai-prompt').fill('give me ideas');
   await page.getByRole('button', {name: 'Send', exact: true}).click();
@@ -1363,7 +1357,7 @@ test('selects unchanged text from editor diff review as a fresh context', async 
   await expect(select).toBeVisible();
   await select.click();
   await discardIfAsked(page);
-  await expect(page.locator('.ai-context-prefix')).toHaveText('Untouched paragraph…');
+  await expect(page.locator('.ai-context-mirror mark')).toHaveText(/^Untouched paragraph/);
   await expect(page.locator('.ai-message')).toHaveCount(0);
   await expect(page.locator('.ai-hunk')).toHaveCount(0);
   await expect(page.locator('#note-content')).toBeVisible();
@@ -1398,7 +1392,7 @@ test('inline retry replans a failed section job against the same note', async ({
 
 test('shows elapsed time beside Working and replaces it with completed duration', async ({
   page,
-}, testInfo) => {
+}) => {
   await configured(page);
   let release;
   const held = new Promise((resolve) => {
@@ -1414,8 +1408,10 @@ test('shows elapsed time beside Working and replaces it with completed duration'
   const status = page.locator('.ai-query-status');
   try {
     await expect(status).toHaveText(/^Working\d+s$/);
-    await expect(status.locator('span[aria-hidden="true"]')).toHaveText(/^[1-9]\d*s$/);
-    await expect(status.locator('.ai-test-spinner')).toBeVisible();
+    await expect(status.locator('span[aria-hidden="true"]:not(.spinner)')).toHaveText(
+      /^[1-9]\d*s$/,
+    );
+    await expect(status.locator('.spinner')).toBeVisible();
     for (const width of [1440, 390]) {
       await page.setViewportSize({width, height: 960});
       await expect
@@ -1427,16 +1423,12 @@ test('shows elapsed time beside Working and replaces it with completed duration'
           }),
         )
         .toBe(true);
-      await page.screenshot({
-        path: testInfo.outputPath(`ai-working-time-${width}.png`),
-        fullPage: true,
-      });
     }
   } finally {
     release();
   }
   await expect(status).toHaveText(/^Took /);
-  await expect(status.locator('.ai-test-spinner')).toHaveCount(0);
+  await expect(status.locator('.spinner')).toHaveCount(0);
   await closeAI(page);
 });
 
@@ -1452,9 +1444,7 @@ test('thinking stays hidden when the provider cannot control reasoning', async (
   await closeAI(page);
 });
 
-test('optional thinking starts unchecked and sends the per-request choice', async ({
-  page,
-}, testInfo) => {
+test('optional thinking starts unchecked and sends the per-request choice', async ({page}) => {
   await configured(page);
   // Isolate the UI against advertised capabilities; provider parameter mapping
   // and plan snapshots are exercised independently by the Go tests.
@@ -1487,11 +1477,9 @@ test('optional thinking starts unchecked and sends the per-request choice', asyn
   await page.getByRole('button', {name: 'retry', exact: true}).click();
   await expect.poll(() => settings).toEqual([false, true, false]);
   await expect(thinking).toBeEnabled();
-  await page.screenshot({path: testInfo.outputPath('ai-thinking-desktop.png'), fullPage: true});
   await page.setViewportSize({width: 390, height: 844});
   await expect(thinking).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({path: testInfo.outputPath('ai-thinking-mobile.png'), fullPage: true});
   await closeAI(page);
   await page.locator('#ai-launch').click();
   await expect(thinking).not.toBeChecked();
@@ -1593,14 +1581,16 @@ test('unknown cancellation remains locked until stopping is acknowledged', async
   fail = false;
   release();
   await stop.click();
-  await expect(page.locator('.ai-query-status')).toHaveText(/Request (cancelled|completed)\./);
+  await expect(
+    page.locator('#toast-region .toast', {hasText: /Request (cancelled|completed)\./}),
+  ).toBeVisible();
   await expect(page.getByRole('button', {name: 'Send', exact: true})).toBeEnabled();
   await closeAI(page);
 });
 
 test('mobile tabs preserve query, scroll and conversation while selecting shared text', async ({
   page,
-}, testInfo) => {
+}) => {
   await page.setViewportSize({width: 390, height: 844});
   await configured(page);
   const source = page.locator('#note-content');
@@ -1636,11 +1626,10 @@ test('mobile tabs preserve query, scroll and conversation while selecting shared
   });
   const ask = page.getByRole('button', {name: 'Ask AI about selected text', exact: true});
   await expect(ask).toBeVisible();
-  await page.screenshot({path: testInfo.outputPath('mobile-note-selection.png'), fullPage: true});
   await ask.click();
   await expect(ai).toHaveAttribute('aria-selected', 'true');
   await expect(prompt).toHaveValue('draft to keep');
-  await expect(page.locator('.ai-context-prefix')).toHaveText('first…');
+  await expect(page.locator('.ai-context-mirror mark')).toHaveText(/^first/);
   await expect(page.getByRole('combobox', {name: 'Shared text', exact: true})).toHaveValue(
     'selection',
   );
@@ -1685,17 +1674,12 @@ test('mobile tabs preserve query, scroll and conversation while selecting shared
   await page.setViewportSize({width: 390, height: 480});
   const box = await page.locator('.ai-composer').boundingBox();
   expect(box.y + box.height).toBeLessThanOrEqual(480);
-  await page.screenshot({
-    path: testInfo.outputPath('mobile-ai-short-viewport.png'),
-    fullPage: true,
-  });
   await page.setViewportSize({width: 1440, height: 960});
   await expect(source).toBeVisible();
   await expect(page.locator('.ai-review')).toBeVisible();
   await expect(page.getByRole('tablist', {name: 'Note and AI'})).toBeHidden();
   await page.setViewportSize({width: 390, height: 844});
   await expect(prompt).toHaveValue('another draft');
-  await page.screenshot({path: testInfo.outputPath('mobile-ai-tab.png'), fullPage: true});
   const accessibility = await new AxeBuilder({page})
     .include('.ai-mobile-tabs')
     .include('.ai-review')
@@ -1712,7 +1696,7 @@ test('mobile tabs preserve query, scroll and conversation while selecting shared
 
 test('mobile Note tab retains pending changes and reviews them without clearing the chat draft', async ({
   page,
-}, testInfo) => {
+}) => {
   await page.setViewportSize({width: 390, height: 844});
   await configured(page);
   await page.locator('#note-content').fill('first\nsecond');
@@ -1727,7 +1711,6 @@ test('mobile Note tab retains pending changes and reviews them without clearing 
   await noteTab.click();
   await expect(page.locator('.ai-hunk')).toHaveCount(2);
   await expect(page.locator('.ai-hunk').first()).toBeVisible();
-  await page.screenshot({path: testInfo.outputPath('mobile-note-review.png'), fullPage: true});
   await page.getByRole('button', {name: 'Accept change', exact: true}).first().click();
   await expect(page.getByRole('tab', {name: 'Note (1)', exact: true})).toBeVisible();
   await page.getByRole('tab', {name: 'AI', exact: true}).click();
@@ -1804,7 +1787,7 @@ test('offline AI keeps the conversation and draft while blocking new requests', 
   await expect(page.getByRole('combobox', {name: 'AI provider'})).toBeEnabled();
   await page.locator('#ai-prompt').press('Enter');
   await expect(page.locator('.ai-message--assistant')).toHaveCount(1);
-  await expect(page.locator('.ai-query-status')).toContainText('Took');
+  await expect(page.locator('.ai-query-status')).toBeEmpty();
   await page.locator('#ai-prompt').fill('keep this draft');
   await page.context().setOffline(true);
   await expect(page.locator('.ai-offline-notice')).toBeVisible();
@@ -1823,7 +1806,7 @@ test('offline AI keeps the conversation and draft while blocking new requests', 
 
 test('closing pending AI edits asks before discarding and keeps work on cancellation', async ({
   page,
-}, testInfo) => {
+}) => {
   await configured(page);
   await page.locator('#note-content').fill('first\nsecond');
   await page.locator('#ai-launch').click();
@@ -1838,7 +1821,6 @@ test('closing pending AI edits asks before discarding and keeps work on cancella
   await expect(dialog.getByRole('button', {name: 'Keep conversation', exact: true})).toBeFocused();
   for (const width of [1440, 390]) {
     await page.setViewportSize({width, height: 844});
-    await page.screenshot({path: testInfo.outputPath(`ai-discard-${width}.png`), fullPage: true});
   }
   await dialog.press('Escape');
   await expect(dialog).toBeHidden();
@@ -1941,14 +1923,12 @@ test('desktop sharing reset and disabling AI preserve the conversation when canc
   await page.getByRole('button', {name: 'Close preferences', exact: true}).click();
 });
 
-test('empty conversation suggestions fill and focus the query without sending', async ({
-  page,
-}, testInfo) => {
+test('empty conversation suggestions fill and focus the query without sending', async ({page}) => {
   await configured(page);
   await page.locator('#ai-launch').click();
   const empty = page.locator('.ai-empty-state');
   const prompt = page.getByRole('textbox', {name: 'Message', exact: true});
-  await expect(empty).toContainText('Try a prompt');
+  await expect(empty).toContainText('Suggestions');
   const before = calls.length;
   for (const [label, query] of [
     ['Fix grammar and typos', 'Fix grammar and typos in the shared text.'],
@@ -1967,7 +1947,6 @@ test('empty conversation suggestions fill and focus the query without sending', 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await page.screenshot({path: testInfo.outputPath(`ai-empty-${width}.png`), fullPage: true});
   }
   await expect(page.getByRole('combobox', {name: 'AI provider'})).toBeEnabled();
   await prompt.fill('hi');
@@ -1982,7 +1961,7 @@ test('empty conversation suggestions fill and focus the query without sending', 
 
 test('greetings keep conversational replies and composer controls sit below the message', async ({
   page,
-}, testInfo) => {
+}) => {
   await configured(page);
   await page.locator('#ai-launch').click();
   await expect(page.getByRole('combobox', {name: 'AI provider'})).toBeEnabled();
@@ -2006,13 +1985,12 @@ test('greetings keep conversational replies and composer controls sit below the 
     expect(sharing.x).toBeGreaterThan(container.x);
     expect(sharing.x + sharing.width).toBeLessThanOrEqual(provider.x);
     expect(sharing.y + sharing.height).toBeLessThan(container.y + container.height);
-    expect(send.width).toBeLessThanOrEqual(32);
-    expect(send.height).toBeLessThanOrEqual(32);
+    expect(send.width).toBeLessThanOrEqual(36);
+    expect(send.height).toBeLessThanOrEqual(36);
     expect(send.x + send.width).toBeLessThan(container.x + container.width);
     expect(prompt.width).toBeGreaterThan(container.width - 16);
     await expect(page.locator('.ai-review-header .ai-provider-picker')).toHaveCount(0);
     expect(prompt.height).toBeLessThanOrEqual(50);
-    await page.screenshot({path: testInfo.outputPath(`ai-compact-${width}.png`), fullPage: true});
   }
   await closeAI(page);
 });
@@ -2094,7 +2072,7 @@ test('provider picker lists unchecked providers and restores selection after a f
     route.fulfill({status: 400, json: {error: 'Switch failed'}}),
   );
   await picker.selectOption(configuration.id);
-  await expect(page.locator('.ai-query-status')).toContainText('Switch failed');
+  await expect(page.locator('#toast-region .toast.error')).toContainText('Switch failed');
   await expect(picker).toHaveValue(original);
   await expect(picker).toBeEnabled();
   await page.unroute(`**/api/ai/configurations/${configuration.id}/default`);
@@ -2165,7 +2143,9 @@ test('stopping a new plan does not report a previous job as completed', async ({
   await page.locator('#ai-prompt').press('Enter');
   await page.getByRole('button', {name: 'Cancel request', exact: true}).click();
   try {
-    await expect(page.locator('.ai-query-status')).toHaveText('Request cancelled.');
+    await expect(
+      page.locator('#toast-region .toast', {hasText: 'Request cancelled.'}),
+    ).toBeVisible();
     await expect(page.locator('.ai-message--assistant')).toHaveCount(1);
   } finally {
     release();

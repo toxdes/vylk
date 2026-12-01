@@ -46,10 +46,24 @@ To choose the view that opens with each note, open **Preferences**, select **Edi
 
 1. Select **Preferences**.
 2. Select **Appearance** to change the theme, the accent color, the interface font, and the content width.
-3. Select **Editor** to change the editor and preview fonts, the toolbar, and the save controls.
+3. Select **Editor** to change the editor and preview fonts, the toolbar, and how this device syncs.
 4. Select **Zen mode** to change the Zen mode font, the page width, and the word count.
 
-vylk saves each change at once and applies it to all your devices. To undo all changes, select **Account**, select **Restore default settings**, and then select **Restore settings**. Your notes do not change.
+vylk saves each change at once and applies it to all your devices. The **Sync** setting applies only to the device where you change it. To undo all changes, select **Account**, select **Restore default settings**, and then select **Restore settings**. Your notes do not change.
+
+### Sync manually on one device
+
+Manual sync keeps your changes on this device until you sync them. The device still receives changes from your other devices.
+
+1. Select **Preferences**, and then select **Editor**.
+2. In **Sync**, select **Manual**.
+3. Select **Turn off sync**. vylk asks for this confirmation once on each device.
+
+The header shows how many notes have pending changes, for example **2 pending**. To see those notes, select that button. To sync them, select **Sync now** or press `Ctrl+S`.
+
+To return to automatic sync, select **Automatic** in **Sync**. vylk sends the pending changes immediately.
+
+Do not clear your browser data while changes are pending. Clearing it deletes them.
 
 ### Use keyboard shortcuts
 
@@ -57,7 +71,7 @@ Some shortcuts are a key combination. Others are a sequence: press the prefix `C
 
 | Action                                    | Shortcut           |
 | ----------------------------------------- | ------------------ |
-| Save the note now                         | `Ctrl+S`           |
+| Sync your changes now                     | `Ctrl+S`           |
 | Bold                                      | `Ctrl+B`           |
 | Italic                                    | `Ctrl+I`           |
 | Create a note                             | `Ctrl+E`, then `N` |
@@ -102,7 +116,7 @@ Other services that support the OpenAI API format also work, including a model t
 2. Select **Open AI**, or press `Ctrl+E`, then `A`. To ask about part of the note, select the text first and then select **Ask AI**.
 3. Choose what the AI can read: **No note text**, **Selected text**, or **Entire note**.
 4. Type your request and press `Enter`.
-5. Review each suggested change. Select **Accept change** or **Reject change**, or select **Accept all**. vylk saves each accepted change to the note.
+5. Review each suggested change. To accept a change, select its check mark. To reject it, select its cross. To decide on every change, select **Accept all** or **Reject all**. vylk saves each accepted change to the note.
 
 The AI does not see the title, the tags, or text that you did not share. vylk sends the shared text and your messages through your vylk server to the AI service. This includes encrypted notes: vylk decrypts the shared text on your device before it sends it. The server keeps API keys in its database, so keep your backups private.
 

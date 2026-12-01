@@ -18,6 +18,17 @@ const dashboardControllerSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'ui', 'dashboard-controller.js'),
   'utf8',
 );
+const deviceStateSource = fs.readFileSync(
+  path.join(staticDirectory, 'js', 'ui', 'device-state.js'),
+  'utf8',
+);
+const tagColorsSource = fs.readFileSync(
+  path.join(staticDirectory, 'js', 'ui', 'tag-colors.js'),
+  'utf8',
+);
+const tagSources = ['tags.js', 'tag-input.js', 'tag-manager.js'].map((file) =>
+  fs.readFileSync(path.join(staticDirectory, 'js', 'ui', file), 'utf8'),
+);
 const authSource = fs.readFileSync(path.join(staticDirectory, 'js', 'ui', 'auth.js'), 'utf8');
 const motionSource = fs.readFileSync(path.join(staticDirectory, 'js', 'core', 'motion.js'), 'utf8');
 const datasetSwitchSource = fs.readFileSync(
@@ -50,6 +61,7 @@ const appearanceSource = fs.readFileSync(
   'utf8',
 );
 const modalSource = fs.readFileSync(path.join(staticDirectory, 'js', 'ui', 'modal.js'), 'utf8');
+const errorsSource = fs.readFileSync(path.join(staticDirectory, 'js', 'ui', 'errors.js'), 'utf8');
 const conflictResolverSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'ui', 'conflict-resolver.js'),
   'utf8',
@@ -76,6 +88,10 @@ const apiClientSource = fs.readFileSync(
 const routesSource = fs.readFileSync(path.join(staticDirectory, 'js', 'core', 'routes.js'), 'utf8');
 const indexedDBSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'core', 'indexeddb.js'),
+  'utf8',
+);
+const noteSummarySource = fs.readFileSync(
+  path.join(staticDirectory, 'js', 'core', 'note-summary.js'),
   'utf8',
 );
 const offlineStoreSource = fs.readFileSync(
@@ -239,7 +255,7 @@ globalThis.__vylkTestHooks = {
   quarantineQueueOperation,
   saveLocalNoteAndQueue,
   toggleNotePin,
-  getLocalNotes,
+  getNoteSummaries,
   pendingOperations,
   pendingOperationsForNote,
   markOperationAttempted: id => window.__vylkTestFixtures.markOperationAttempted(offlineStore, id),
@@ -292,7 +308,7 @@ globalThis.__vylkTestHooks = {
     isDirty = state.dirty ?? false;
     savedSnapshot = {...(state.savedSnapshot || {title: '', tags: '', content: ''})};
     $('#note-title').value = state.title ?? savedSnapshot.title ?? '';
-    $('#note-tags').value = state.tags ?? savedSnapshot.tags ?? '';
+    tagInput.setValue(state.tags ?? savedSnapshot.tags ?? '');
     setEditorSourceValue(state.content ?? savedSnapshot.content ?? '');
   },
   markDirty,
@@ -429,6 +445,7 @@ export async function createApp({
   window.eval(apiClientSource);
   window.eval(routesSource);
   window.eval(indexedDBSource);
+  window.eval(noteSummarySource);
   window.eval(offlineStoreSource);
   window.eval(vaultCryptoSource);
   window.eval(vaultLocalSource);
@@ -479,6 +496,9 @@ export async function createApp({
   window.eval(caretControllerSource);
   window.eval(dashboardSource);
   window.eval(dashboardControllerSource);
+  window.eval(deviceStateSource);
+  window.eval(tagColorsSource);
+  tagSources.forEach((source) => window.eval(source));
   window.eval(recoveryEntrySource);
   window.eval(authSource);
   window.eval(devicesSource);
@@ -513,6 +533,7 @@ export async function createApp({
     };
   }
   window.eval(modalSource);
+  window.eval(errorsSource);
   window.eval(conflictResolverSource);
   window.eval(feedbackSource);
   window.eval(panelControllerSource);

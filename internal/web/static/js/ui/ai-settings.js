@@ -1,6 +1,8 @@
 export function create({
   document,
   api,
+  errors,
+  showToast,
   enabled,
   setEnabled,
   onChanged,
@@ -20,7 +22,7 @@ export function create({
     parent.append(node);
     return node;
   }
-  function button(label, parent, run, className = 'btn-text') {
+  function button(label, parent, run, className = 'btn-secondary') {
     const node = text('button', label, parent);
     node.type = 'button';
     node.className = className;
@@ -62,8 +64,8 @@ export function create({
       await refresh();
       await onChanged();
     } catch (error) {
-      if (!controller.signal.aborted)
-        status.textContent = error.message || 'Could not update AI settings.';
+      if (!controller.signal.aborted) status.textContent = '';
+      errors.alert(error.message || 'Could not update AI settings.');
     } finally {
       if (request === controller) request = null;
       buttons.forEach((node) => (node.disabled = false));
@@ -105,45 +107,25 @@ export function create({
     field('name', 'Name', 'text', 120, 'e.g. free-openrouter');
     const connection = text('div', '', form);
     connection.className = 'ai-config-connection';
-    field('url', 'Endpoint', 'url', 2048, 'e.g. https://openrouter.ai/api/v1', connection);
+    const endpointField = field(
+      'url',
+      'Endpoint',
+      'url',
+      2048,
+      'e.g. https://openrouter.ai/api/v1',
+      connection,
+    );
     const model = field('model', 'Model', 'text', 256, 'e.g. openrouter/free', connection);
     const help = text('small', 'Check out ', model);
     link('models.dev', 'https://models.dev/', help);
-    const profileLabel = text('label', '', form);
-    profileLabel.className = 'checkbox-label';
+    const profileLabel = text('label', '', endpointField);
+    profileLabel.className = 'ai-config-option';
     const profile = document.createElement('input');
     profile.type = 'checkbox';
     profile.checked = configuration?.output_profile === 'json_schema';
-    profileLabel.append(profile, document.createTextNode(' Use native JSON schema'));
-    const profileHelp = text(
-      'small',
-      'For compatible servers that support strict JSON schema output. Test this setting before saving; unsupported requests fail without a fallback.',
-      form,
-    );
-    profileHelp.className = 'ai-profile-help';
+    profileLabel.append(profile, document.createTextNode('Use native JSON schema'));
     profile.addEventListener('change', invalidate, {signal: lifetime.signal});
-    const limits = text('div', '', form);
-    limits.className = 'ai-config-limits';
-    field('context_tokens', 'Context window (tokens)', 'number', 8, 'Filled in by Test', limits);
-    field('concurrency', 'Parallel requests', 'number', 1, 'Server default', limits);
-    Object.assign(inputs.context_tokens, {min: 2048, max: 16777216, step: 1});
-    Object.assign(inputs.concurrency, {min: 1, max: 8, step: 1});
-    const contextHelp = text(
-      'small',
-      'Test fills this in from the provider when it reports one. Edit it if your model supports a different window.',
-      form,
-    );
-    contextHelp.className = 'ai-profile-help';
-    let contextEdited = Boolean(configuration?.context_tokens);
-    inputs.context_tokens.addEventListener(
-      'input',
-      () => {
-        contextEdited = true;
-        update();
-      },
-      {signal: lifetime.signal},
-    );
-    inputs.concurrency.addEventListener('input', update, {signal: lifetime.signal});
+    // Key and Test come before the limits: a passing test unlocks and prefills them.
     const keyRow = text('div', '', form);
     keyRow.className = 'ai-config-key-row';
     field(
@@ -170,6 +152,22 @@ export function create({
       clearKey.type = 'checkbox';
       label.append(clearKey, document.createTextNode(' Remove saved API key'));
     }
+    const limits = text('div', '', form);
+    limits.className = 'ai-config-limits';
+    field('context_tokens', 'Context window (tokens)', 'number', 8, 'Filled in by Test', limits);
+    field('concurrency', 'Parallel requests', 'number', 1, 'Server default', limits);
+    Object.assign(inputs.context_tokens, {min: 2048, max: 16777216, step: 1});
+    Object.assign(inputs.concurrency, {min: 1, max: 8, step: 1});
+    let contextEdited = Boolean(configuration?.context_tokens);
+    inputs.context_tokens.addEventListener(
+      'input',
+      () => {
+        contextEdited = true;
+        update();
+      },
+      {signal: lifetime.signal},
+    );
+    inputs.concurrency.addEventListener('input', update, {signal: lifetime.signal});
     const actions = text('div', '', form);
     actions.className = 'ai-config-actions';
     const cancel = button('Cancel', actions, async () => {
@@ -243,8 +241,10 @@ export function create({
       test.setAttribute('aria-busy', String(isTesting));
       test.replaceChildren();
       if (isTesting) {
-        const spinner = icon('loader', test);
-        spinner.classList.add('ai-test-spinner');
+        const spinner = document.createElement('span');
+        spinner.className = 'spinner';
+        spinner.setAttribute('aria-hidden', 'true');
+        test.append(spinner);
       }
       test.append(document.createTextNode(isTesting ? 'Testing' : 'Test'));
       save.disabled =
@@ -256,6 +256,8 @@ export function create({
         !inputs.name.value.trim() ||
         !valid(inputs.name.value, 120);
       cancel.disabled = isSaving;
+      // Limits stay locked until a test passes for the current connection.
+      inputs.context_tokens.disabled = inputs.concurrency.disabled = isSaving || !testToken;
       result.replaceChildren();
       if (testToken) {
         icon('check', result);
@@ -268,6 +270,7 @@ export function create({
       testToken = null;
       isTesting = false;
       status.textContent = '';
+      errors.clear(form);
       update();
     }
     function payload() {
@@ -294,6 +297,7 @@ export function create({
       isTesting = true;
       testToken = null;
       status.textContent = '';
+      errors.clear(form);
       update();
       try {
         const data = payload();
@@ -308,17 +312,16 @@ export function create({
           testToken = response.test_token;
           const reported = Number(response.reported_context_tokens) || 0;
           const fallback = Number(response.default_context_tokens) || 0;
-          if (!contextEdited && (reported || fallback)) {
+          if (!contextEdited && (reported || fallback))
             inputs.context_tokens.value = String(reported || fallback);
-            contextHelp.textContent = reported
-              ? 'Reported by the provider. Edit it if your model supports a different window.'
-              : `The provider didn't report a window, so this uses a ${fallback.toLocaleString()}-token default. Raise it if your model supports more.`;
-          }
         }
       } catch (error) {
         if (!controller.signal.aborted && activeForm === form)
-          status.textContent =
-            error.message || 'Test failed. Check the endpoint, API key, and model.';
+          // A failed test is the connection's fault, not one field's, so it is a toast.
+          showToast(
+            error.message || 'Test failed. Check the endpoint, API key, and model.',
+            'error',
+          );
       } finally {
         if (request === controller) {
           request = null;
@@ -356,7 +359,7 @@ export function create({
       } catch (error) {
         if (!controller.signal.aborted && activeForm === form) {
           testToken = null;
-          status.textContent = error.message || 'Could not save. Test the configuration again.';
+          errors.alert(error.message || 'Could not save. Test the configuration again.');
         }
       } finally {
         if (request === controller) request = null;
@@ -409,16 +412,22 @@ export function create({
             api(`/api/ai/configurations/${configuration.id}/default`, {method: 'POST', signal}),
           ),
         );
-      button('Delete', actions, () =>
-        action(async (signal) => {
-          if (!(await beforeMutation(configuration.id))) return false;
-          return api(`/api/ai/configurations/${configuration.id}`, {method: 'DELETE', signal});
-        }),
+      button(
+        'Delete',
+        actions,
+        () =>
+          action(async (signal) => {
+            if (!(await beforeMutation(configuration.id))) return false;
+            return api(`/api/ai/configurations/${configuration.id}`, {method: 'DELETE', signal});
+          }),
+        'btn-secondary danger',
       );
     }
     const add = text('div', '');
     add.className = 'ai-add-configuration';
-    button('Add configuration', add, () => form(), 'btn-primary');
+    // Primary "create" actions lead with a plus, like New note.
+    const addButton = button('Add configuration', add, () => form(), 'btn-primary');
+    addButton.prepend(icon('plus', addButton));
   }
   toggle.addEventListener(
     'change',
@@ -427,9 +436,7 @@ export function create({
       request?.abort();
       void setEnabled(toggle.checked)
         .then(refresh)
-        .catch((error) => {
-          status.textContent = error.message;
-        })
+        .catch((error) => errors.alert(error.message))
         .finally(() => {
           toggle.disabled = false;
         });
@@ -441,9 +448,7 @@ export function create({
     syncEnabled() {
       if (toggle.checked !== enabled()) {
         toggle.checked = enabled();
-        void refresh().catch((error) => {
-          status.textContent = error.message;
-        });
+        void refresh().catch((error) => errors.alert(error.message));
       }
     },
     dispose() {

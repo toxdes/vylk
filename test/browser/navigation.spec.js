@@ -1,5 +1,5 @@
 import {expect, test} from './server-fixture.js';
-import {useEditorFixture} from './editor-fixture.js';
+import {useEditorFixture, renameNote} from './editor-fixture.js';
 
 const password = 'browser-test-password';
 
@@ -35,7 +35,7 @@ test('direct view shortcuts follow the editor button order', async ({page}) => {
 });
 
 for (const width of [1440, 390]) {
-  test(`view changes focus the visible writing pane at ${width}px`, async ({page}, testInfo) => {
+  test(`view changes focus the visible writing pane at ${width}px`, async ({page}) => {
     await page.setViewportSize({width, height: 900});
     await signIn(page);
     await page.locator('#new-note-btn').click();
@@ -51,14 +51,14 @@ for (const width of [1440, 390]) {
       ['4', 'zen', zen],
       ['1', 'editor', source],
     ]) {
-      await page.locator(`.view-control[data-panel="${panel}"]`).click();
-      await expect(target).toBeFocused();
+      // Phones hide the Split button; its shortcut still applies.
+      if (panel !== 'both' || width > 640) {
+        await page.locator(`.view-control[data-panel="${panel}"]`).click();
+        await expect(target).toBeFocused();
+      }
       await page.keyboard.press(`Control+${key}`);
       await expect(target).toBeFocused();
       await expect(target).toHaveCSS('outline-style', 'none');
-      if (panel === 'preview') {
-        await page.screenshot({path: testInfo.outputPath('preview-focused.png')});
-      }
       const bounds = await target.boundingBox();
       await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
       const scrollTop = await target.evaluate((element) => element.scrollTop);
@@ -84,9 +84,9 @@ for (const width of [1440, 390]) {
 test('note deletion uses the shared confirmation dialog', async ({page}) => {
   await signIn(page);
   await page.locator('#new-note-btn').click();
-  await page.locator('#note-title').fill('Note to delete');
+  await renameNote(page, 'Note to delete');
   await page.locator('#note-content').fill('Delete only after confirmation');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteID = new URL(page.url()).pathname.slice(1);
   const noteStatus = async () => (await page.request.get(`/api/notes/${noteID}`)).status();
@@ -108,9 +108,9 @@ test('note deletion uses the shared confirmation dialog', async ({page}) => {
 test('in-app Back does not leave a stale note in browser history', async ({page}) => {
   await signIn(page);
   await page.locator('#new-note-btn').click();
-  await page.locator('#note-title').fill('History test note');
+  await renameNote(page, 'History test note');
   await page.locator('#note-content').fill('History test content');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteID = new URL(page.url()).pathname.slice(1);
   await page.locator('#back-btn').click();
@@ -136,9 +136,9 @@ test('in-app Back does not leave a stale note in browser history', async ({page}
 test('browser Back saves the current note before returning to the dashboard', async ({page}) => {
   await signIn(page);
   await page.locator('#new-note-btn').click();
-  await page.locator('#note-title').fill('Browser Back save test');
+  await renameNote(page, 'Browser Back save test');
   await page.locator('#note-content').fill('Saved before browser navigation');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteURL = page.url();
 
@@ -159,9 +159,9 @@ test('browser Back saves the current note before returning to the dashboard', as
 test('direct note URLs get one dashboard history parent', async ({page}) => {
   await signIn(page);
   await page.locator('#new-note-btn').click();
-  await page.locator('#note-title').fill('Deep link history test');
+  await renameNote(page, 'Deep link history test');
   await page.locator('#note-content').fill('Deep link content');
-  await page.locator('#save-btn').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteURL = page.url();
   await page.locator('#back-btn').click();
@@ -174,16 +174,17 @@ test('direct note URLs get one dashboard history parent', async ({page}) => {
   await expect(page.locator('#dashboard')).toBeVisible();
 });
 
-test('editor preferences are available after Save', async ({page}) => {
+test('editor preferences are available after syncing', async ({page}) => {
   await signIn(page);
   await page.locator('#new-note-btn').click();
-  await page.locator('#note-title').fill('Editor preferences test');
-  await page.locator('#save-btn').click();
+  await renameNote(page, 'Editor preferences test');
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
 
-  const editorActions = page.locator('#editor header .header-right button');
+  const editorActions = page.locator('#editor header .header-right button:visible');
   await expect(editorActions).toHaveCount(1);
-  await expect(page.locator('#panel-save-slot #save-btn')).toBeVisible();
+  // With automatic sync (the default) there is no Sync button.
+  await expect(page.locator('#save-btn')).toBeHidden();
   await expect(page.locator('#editor-prefs-btn')).toBeVisible();
   await page.locator('#editor-prefs-btn').click();
   await expect(page.locator('#prefs-modal')).toBeVisible();
@@ -192,8 +193,8 @@ test('editor preferences are available after Save', async ({page}) => {
 test('browser Back closes Preferences and restores the note', async ({page}) => {
   await signIn(page);
   await page.locator('#new-note-btn').click();
-  await page.locator('#note-title').fill('Preferences history test');
-  await page.locator('#save-btn').click();
+  await renameNote(page, 'Preferences history test');
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
   const noteURL = page.url();
 
@@ -214,8 +215,8 @@ test('browser Back closes Preferences and restores the note', async ({page}) => 
 test('closing note Preferences leaves one Back step to the dashboard', async ({page}) => {
   await signIn(page);
   await page.locator('#new-note-btn').click();
-  await page.locator('#note-title').fill('Preferences close history test');
-  await page.locator('#save-btn').click();
+  await renameNote(page, 'Preferences close history test');
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
 
   await page.locator('#editor-prefs-btn').click();
@@ -296,11 +297,11 @@ test('a note opened from the cached dashboard survives the startup server check'
   await page.reload();
   await expect(page.locator('#dashboard')).toBeVisible();
   await page.locator('#new-note-btn').click();
-  await expect(page.locator('#note-title')).toBeVisible();
+  await expect(page.locator('#rename-btn')).toBeVisible();
   const events = page.waitForRequest((request) => request.url().endsWith('/api/events'));
   release();
   await events;
-  await expect(page.locator('#note-title')).toBeVisible();
-  await page.locator('#note-title').fill('Kept');
+  await expect(page.locator('#rename-btn')).toBeVisible();
+  await renameNote(page, 'Kept');
   await expect(page.locator('#note-title')).toHaveValue('Kept');
 });

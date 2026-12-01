@@ -3,6 +3,7 @@ import {indexedDB} from 'fake-indexeddb';
 import {markOperationAttempted} from './offline-store-fixture.js';
 
 await import('../internal/web/static/js/core/indexeddb.js');
+await import('../internal/web/static/js/core/note-summary.js');
 await import('../internal/web/static/js/core/offline-store.js');
 
 describe('offline store', () => {
@@ -43,7 +44,68 @@ describe('offline store', () => {
     });
     await store.putLocalNote({id: 'deleted', deleted: true, updated_at: '2027-01-01T00:00:00Z'});
 
-    expect((await store.getLocalNotes()).map((note) => note.id)).toEqual(['pinned', 'new', 'old']);
+    expect((await store.getNoteSummaries()).map((note) => note.id)).toEqual([
+      'pinned',
+      'new',
+      'old',
+    ]);
+  });
+
+  test('lists notes as summaries without bodies, kept in step with every write', async () => {
+    await store.putLocalNote({
+      id: 'a',
+      title: 'Groceries',
+      tags: 'home',
+      content: '# Groceries\n\n- [ ] **oat** milk',
+      updated_at: '2026-01-01T00:00:00Z',
+    });
+    const [summary] = await store.getNoteSummaries();
+    expect(summary).toMatchObject({id: 'a', title: 'Groceries', tags: 'home', snippet: 'oat milk'});
+    expect(summary).not.toHaveProperty('content');
+
+    await store.putLocalNote({id: 'a', title: 'Shopping', content: 'bread'});
+    expect((await store.getNoteSummaries()).map((note) => note.title)).toEqual(['Shopping']);
+    await store.removeLocalNote('a');
+    expect(await store.getNoteSummaries()).toEqual([]);
+  });
+
+  test('builds summaries for notes stored before summaries existed', async () => {
+    await new Promise((resolve, reject) => {
+      const request = indexedDB.open(databaseName, 5);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        db.createObjectStore('notes', {keyPath: 'id'}).put({
+          id: 'old',
+          title: 'Kept',
+          content: 'body',
+        });
+        db.createObjectStore('queue', {keyPath: 'id', autoIncrement: true});
+        db.createObjectStore('state', {keyPath: 'key'});
+        db.createObjectStore('keys', {keyPath: 'id'});
+      };
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
+      request.onerror = () => reject(request.error);
+    });
+    expect(await store.getNoteSummaries()).toEqual([
+      expect.objectContaining({id: 'old', title: 'Kept', snippet: 'body'}),
+    ]);
+  });
+
+  test('searches bodies a batch at a time, narrows to earlier matches, and stops on abort', async () => {
+    for (let index = 0; index < 450; index++)
+      await store.putLocalNote({id: `n${index}`, title: `Note ${index}`, content: `body ${index}`});
+    await store.putLocalNote({id: 'gone', content: 'needle', deleted: true});
+    await store.putLocalNote({id: 'hit', title: 'Plain', tags: 'work', content: 'a Needle here'});
+
+    const found = await store.searchNotes(['needle']);
+    expect([...found]).toEqual(['hit']);
+    // Terms may split across title, tags, and body.
+    expect([...(await store.searchNotes(['plain', 'work', 'needle']))]).toEqual(['hit']);
+    expect([...(await store.searchNotes(['needle', 'here'], {within: found}))]).toEqual(['hit']);
+    expect(await store.searchNotes(['body'], {signal: AbortSignal.abort()})).toBeNull();
   });
 
   test('keeps unresolved and rejected edits bound to the original database', async () => {

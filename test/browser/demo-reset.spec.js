@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {promisify} from 'node:util';
 import {BROWSER_BINARY, expect, test} from './server-fixture.js';
+import {renameNote} from './editor-fixture.js';
 
 // These tests share one demo server port and binary, so they run in order.
 test.describe.configure({mode: 'default'});
@@ -82,12 +83,13 @@ async function createDemo({disableVaultChanges = true, sourceDirectory = process
   async function build(cwd) {
     // The current tree was already built once for the whole suite.
     if (path.resolve(cwd) === suiteSource) return cp(BROWSER_BINARY, binary);
-    // Upgrade fixtures can build a copied source tree without Git metadata.
-    await promisify(execFile)('go', ['build', '-buildvcs=false', '-o', binary, './cmd/vylk'], {
-      cwd,
-      env,
-      timeout: 60000,
-    });
+    // Upgrade fixtures can build a copied source tree without Git metadata. The flags match
+    // build.py's, so this reuses the packages global setup already compiled into GOCACHE.
+    await promisify(execFile)(
+      'go',
+      ['build', '-trimpath', '-buildvcs=false', '-o', binary, './cmd/vylk'],
+      {cwd, env: {...env, CGO_ENABLED: '0'}, timeout: 180000},
+    );
   }
 }
 
@@ -105,8 +107,9 @@ async function signInCurrentPage(page) {
 
 async function createNote(page, title, offline = false) {
   await page.locator('#new-note-btn').click();
-  await page.locator('#note-title').fill(title);
-  await page.locator('#note-tags').fill('demo, reset, markdown');
+  await renameNote(page, title);
+  await page.locator('#note-tags-entry').fill('demo, reset, markdown');
+  await page.keyboard.press('Enter');
   await page
     .locator('#note-content')
     .fill('# Markdown\n\n**Bold** café ✓\n\n- [ ] task\n\n```go\nfmt.Println("hello")\n```');
@@ -193,7 +196,9 @@ test('demo resets stop stale sync and preserve pending edits until the original 
     await expect(page.locator('#dataset-switch-modal')).toBeVisible();
     await expect(page.locator('#dataset-switch-keep')).toBeFocused();
     await page.locator('#dataset-switch-keep').click();
-    await expect(page.locator('#login-error')).toContainText('Notes database changed');
+    await expect(page.locator('#toast-region .toast.error')).toContainText(
+      'Notes database changed',
+    );
     expect((await page.request.get('/api/notes')).status()).toBe(401);
     await page.reload();
     await expect(page.locator('#dataset-switch-modal')).toBeVisible();
@@ -222,7 +227,7 @@ for (const {motion, pending} of [{motion: 'never', pending: true}]) {
   test(`Switch installs an updated app with saved ${motion} motion preferences${pending ? ' and pending edits' : ''}`, async ({
     browser,
   }) => {
-    test.setTimeout(120000);
+    test.setTimeout(240000);
     const demo = await createDemo({
       sourceDirectory: process.env.VYLK_BROWSER_UPGRADE_SOURCE || process.cwd(),
     });
@@ -379,7 +384,7 @@ test('switches from an encrypted server to a fresh database without losing data 
     // both tabs would hide interference from stale cross-tab callbacks.
     if (previousSource === process.cwd())
       await expect(other.locator('#dataset-switch-modal')).toBeVisible();
-    await expect(page.locator('#login-error')).not.toContainText('Could not start');
+    await expect(page.locator('#alert-message')).not.toContainText('Could not start');
     await page.locator('#dataset-switch-keep').click();
     const inspectStorage = () =>
       page.evaluate(async () => {

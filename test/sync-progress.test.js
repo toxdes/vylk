@@ -404,3 +404,31 @@ test.each([0, -1, 'invalid'])(
     expect(requests).toBe(1);
   },
 );
+
+test('manual sync downloads in the background and uploads only when asked', async () => {
+  let queued = [{op_id: 'a', client_sequence: 1, note_id: 'n'}];
+  const flush = vi.fn(async () => {
+    const sent = queued.length > 0;
+    queued = [];
+    return sent;
+  });
+  const pull = vi.fn(async () => {});
+  const {coordinator, dependencies} = createCoordinator({
+    canUpload: () => false,
+    flush,
+    pull,
+    getPendingOperations: async () => queued,
+    serverWorkRemains: () => false,
+  });
+  // A background sync pulls, leaves the held change queued, and reports it as unsynced.
+  await expect(coordinator.now()).resolves.toBe(true);
+  expect(pull).toHaveBeenCalled();
+  expect(flush).not.toHaveBeenCalled();
+  expect(queued).toHaveLength(1);
+  expect(dependencies.finishStatus).toHaveBeenLastCalledWith('unsynced');
+  // The reader's Sync uploads it.
+  await expect(coordinator.now({upload: true})).resolves.toBe(true);
+  expect(flush).toHaveBeenCalledTimes(1);
+  expect(queued).toHaveLength(0);
+  expect(dependencies.finishStatus).toHaveBeenLastCalledWith('online');
+});

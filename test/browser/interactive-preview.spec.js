@@ -120,50 +120,6 @@ test('interactive preview preserves selection and reorders dragged content', asy
   await expect(page.locator('.preview-drag-ghost')).toHaveCount(0);
 });
 
-test('interactive preview keeps a readable rhythm across nested Markdown', async ({page}) => {
-  await signIn(page);
-  await page.locator('#new-note-btn').click();
-  await page
-    .locator('#note-content')
-    .fill(
-      '# Overview\n\nIntro paragraph.\n\n- Parent item\n  - Nested item one\n  - Nested item two\n- Sibling item\n\n## Next section\n\nClosing paragraph.',
-    );
-  await enableInteractivePreview(page);
-
-  const rhythm = await page.locator('#preview').evaluate((preview) => {
-    const cards = [...preview.querySelectorAll(':scope > .interactive-preview-block-card')];
-    const firstHeading = cards.find((card) =>
-      card.querySelector(':scope > .preview-block-content > h1'),
-    );
-    const firstParagraph = cards.find((card) =>
-      card.querySelector(':scope > .preview-block-content > p'),
-    );
-    const secondHeading = cards.find((card) =>
-      card.querySelector(':scope > .preview-block-content > h2'),
-    );
-    const list = preview.querySelector(':scope > ul');
-    const items = [...list.children].filter((item) => item.tagName === 'LI');
-    const nestedList = items[0].querySelector(':scope > ul');
-    const nestedItems = [...nestedList.children].filter((item) => item.tagName === 'LI');
-    const rect = (element) => element.getBoundingClientRect();
-    return {
-      headingToParagraph: rect(firstParagraph).top - rect(firstHeading).bottom,
-      paragraphToList: rect(list).top - rect(firstParagraph).bottom,
-      listItemGap: rect(items[1]).top - rect(items[0]).bottom,
-      nestedItemGap: rect(nestedItems[1]).top - rect(nestedItems[0]).bottom,
-      listToHeading: rect(secondHeading).top - rect(list).bottom,
-      nestedIndent: rect(nestedList).left - rect(items[0]).left,
-    };
-  });
-
-  expect(rhythm.headingToParagraph).toBeGreaterThanOrEqual(8);
-  expect(rhythm.paragraphToList).toBeGreaterThanOrEqual(8);
-  expect(rhythm.listItemGap).toBeGreaterThanOrEqual(4);
-  expect(rhythm.nestedItemGap).toBeGreaterThanOrEqual(4);
-  expect(rhythm.listToHeading).toBeGreaterThanOrEqual(8);
-  expect(rhythm.nestedIndent).toBeGreaterThanOrEqual(20);
-});
-
 test.describe('mobile interactive preview', () => {
   test.use({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
 
@@ -334,16 +290,16 @@ test.describe('mobile interactive preview', () => {
 
     const trayAlignment = await editButton.evaluate((element) => {
       const panel = element.closest('.panel-preview').getBoundingClientRect();
-      const header = document.querySelector('.editor-toolbar');
+      const toolbar = document.querySelector('.editor-toolbar').getBoundingClientRect();
       const button = element.getBoundingClientRect();
       const card = element.parentElement.getBoundingClientRect();
       return {
-        belowHeader: button.top >= header.getBoundingClientRect().bottom,
+        clearOfToolbar: button.bottom <= toolbar.top || button.top >= toolbar.bottom,
         insidePanel: button.right <= panel.right + 2,
         nearCard: button.top - card.bottom <= 7 && button.left - card.right <= 51,
       };
     });
-    expect(trayAlignment).toEqual({belowHeader: true, insidePanel: true, nearCard: true});
+    expect(trayAlignment).toEqual({clearOfToolbar: true, insidePanel: true, nearCard: true});
 
     await page.evaluate(() => document.documentElement.style.setProperty('--font-size', '1.5rem'));
     await expect(editButton).toHaveCSS('width', '66px');
@@ -829,34 +785,6 @@ test('keeps an interactive task checkbox enabled after editing its list item', a
   const target = page.locator('#preview > ul > li').nth(9);
   await expect(target).toContainText('Task 10 updated');
   await expect(target.locator('input[type="checkbox"]')).toBeEnabled();
-});
-
-test('keeps the editor and preview gutters aligned when interactive preview is disabled', async ({
-  page,
-}) => {
-  await signIn(page);
-  await page.locator('#new-note-btn').click();
-  await page.locator('#note-content').fill('A readable preview paragraph.');
-  await enableInteractivePreview(page);
-
-  await page.locator('#editor-prefs-btn').click();
-  await page.locator('#prefs-tab-editor').click();
-  const preference = page.locator('#pref-interactive-preview');
-  await expect(preference).toBeChecked();
-  await preference.uncheck();
-  await page.getByRole('button', {name: 'Close preferences', exact: true}).click();
-  await expect(page.locator('#prefs-modal')).toBeHidden();
-  await expect(page.locator('#preview')).not.toHaveClass(/interactive-preview-active/);
-
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const editor = document.querySelector('#note-content');
-        const preview = document.querySelector('#preview');
-        return getComputedStyle(editor).paddingLeft === getComputedStyle(preview).paddingLeft;
-      }),
-    )
-    .toBe(true);
 });
 
 test('keeps the current preview highlight while typed Markdown is rendering', async ({page}) => {

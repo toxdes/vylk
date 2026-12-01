@@ -48,6 +48,7 @@
   let aiDefault = null;
   let noteSaver = null;
   let navigationController = null;
+  let deviceState = null;
   let savedSnapshot = {title: '', tags: '', content: ''};
   let editorSessionGeneration = 0;
   const {
@@ -121,10 +122,10 @@
   });
   const {
     closeOfflineDatabaseConnection,
-    getAllLocalNotes,
     getLocalNote,
-    getLocalNotes,
+    getNoteSummaries,
     getOfflineState,
+    searchNotes,
     getUnresolvedConflict,
     hasPendingOperation,
     latestLaterOperation,
@@ -208,12 +209,108 @@
   };
   const cacheAppVersion = feedback.cacheVersion;
   const clearSyncDiagnostic = feedback.clearDiagnostic;
-  const finishSyncStatusPresentation = (state) =>
+  const finishSyncStatusPresentation = (state) => {
     feedback.finishStatusPresentation(isDirty && state !== 'offline' ? 'saving' : state);
+    void refreshUnsynced();
+  };
   const hideOfflineNotice = feedback.hideOfflineNotice;
   const setSyncDiagnostic = feedback.setDiagnostic;
-  const setSyncStatus = (state) =>
+  const setSyncStatus = (state) => {
     feedback.setStatus(isDirty && !['offline', 'unsaved'].includes(state) ? 'saving' : state);
+    void refreshUnsynced();
+  };
+
+  // Manual sync is a per-device choice; devices that never chose fall back to the old
+  // account-wide setting.
+  function manualSync() {
+    const mode = deviceState?.get('syncMode');
+    return mode ? mode === 'manual' : prefs.autoSave === false;
+  }
+
+  async function setManualSync(manual) {
+    // Changes queued under automatic sync go out before the device stops uploading.
+    if (manual) await syncNow({upload: true}).catch(() => false);
+    deviceState.set('syncMode', manual ? 'manual' : 'automatic');
+    applySyncMode();
+    // Back to automatic: send everything held for a manual sync now.
+    if (!manual) scheduleSync({upload: true}, 0);
+  }
+
+  function applySyncMode() {
+    applyEditorPrefs();
+    updateManualSavePreferenceControl();
+    void setIdleSyncStatus();
+  }
+
+  // In manual sync, a header button counts the notes waiting to sync and lists them.
+  let unsyncedGeneration = 0;
+  async function unsyncedNotes() {
+    const ids = new Set(
+      (await pendingOperations())
+        .map((operation) => operation.note_id)
+        .filter((id) => id && id !== '__prefs__'),
+    );
+    if (!ids.size) return [];
+    const summaries = await getNoteSummaries({deleted: true});
+    return [...ids].map(
+      (id) => summaries.find((note) => note.id === id) || {id, title: '', deleted: true},
+    );
+  }
+
+  async function refreshUnsynced() {
+    const generation = ++unsyncedGeneration;
+    let notes = [];
+    try {
+      notes = manualSync() ? await unsyncedNotes() : [];
+    } catch (_) {
+      return;
+    }
+    if (generation !== unsyncedGeneration) return;
+    const label = `${notes.length} pending`;
+    for (const button of document.querySelectorAll('.unsynced-btn')) {
+      button.hidden = notes.length === 0;
+      button.querySelector('.sync-indicator-label').textContent = label;
+      button.title = `${notes.length} ${notes.length === 1 ? 'note' : 'notes'} waiting to sync`;
+    }
+    if (!$('#unsynced-modal').classList.contains('hidden')) renderUnsyncedList(notes);
+  }
+
+  function renderUnsyncedList(notes) {
+    const list = $('#unsynced-list');
+    list.replaceChildren(
+      ...notes.map((note) => {
+        const item = document.createElement('li');
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'unsynced-note';
+        const title = document.createElement('span');
+        title.className = 'unsynced-note-title';
+        title.textContent = note.deleted ? 'Deleted note' : note.title || 'Untitled';
+        open.append(title);
+        // Untitled notes are told apart by their opening text.
+        if (note.snippet) {
+          const snippet = document.createElement('span');
+          snippet.className = 'unsynced-note-snippet';
+          snippet.textContent = note.snippet;
+          open.append(snippet);
+        }
+        open.disabled = Boolean(note.deleted);
+        open.addEventListener('click', () => {
+          closeModal($('#unsynced-modal'));
+          void openNote(note.id);
+        });
+        item.append(open);
+        return item;
+      }),
+    );
+    $('#unsynced-empty').hidden = notes.length > 0;
+    $('#unsynced-sync').disabled = notes.length === 0;
+  }
+
+  async function openUnsynced() {
+    renderUnsyncedList(await unsyncedNotes());
+    openModal($('#unsynced-modal'));
+  }
   const showOfflineNotice = feedback.showOfflineNotice;
   const showSyncCompleteToast = feedback.showSyncComplete;
   const showToast = feedback.showToast;
@@ -257,6 +354,12 @@
   const scheduleZenWordCount = zenOverlays.scheduleWordCount;
   const updateZenOverlays = zenOverlays.update;
   const updateZenTitle = zenOverlays.updateTitle;
+  // The header shows the title; #note-title holds the value the note saves.
+  const updateEditorCrumb = () => {
+    const title = $('#note-title').value.trim() || 'Untitled';
+    $('#editor-crumb-title').textContent = title;
+    $('#editor-crumb-title').title = title;
+  };
   const caretController = window.VylkCaretController.create({
     document,
     getDocumentLength: () => editorDocumentLength,
@@ -537,7 +640,15 @@
       )
         return;
       if (typeof document === 'undefined') return;
-      setSyncStatus(syncCoordinator?.failed() ? 'offline' : operations.length ? 'local' : 'online');
+      setSyncStatus(
+        syncCoordinator?.failed()
+          ? 'offline'
+          : !operations.length
+            ? 'online'
+            : manualSync()
+              ? 'unsynced'
+              : 'local',
+      );
     } catch (error) {
       console.warn('could not determine pending sync status', error);
     }
@@ -545,7 +656,7 @@
 
   const remoteNotes = window.VylkRemoteNotes.create({
     api,
-    getAllLocalNotes,
+    getAllNoteSummaries: () => getNoteSummaries({deleted: true}),
     getCurrentNoteID: () => currentNoteId,
     getOfflineState,
     handleServerIdentity,
@@ -578,8 +689,11 @@
     currentRevision = note.revision || 0;
     currentBaseRevision = note.base_revision ?? null;
     savedSnapshot = {title: note.title || '', tags: note.tags || '', content: note.content || ''};
-    if (titleChanged) $('#note-title').value = savedSnapshot.title;
-    if (tagsChanged) $('#note-tags').value = savedSnapshot.tags;
+    if (titleChanged) {
+      $('#note-title').value = savedSnapshot.title;
+      updateEditorCrumb();
+    }
+    if (tagsChanged) tagInput.setValue(savedSnapshot.tags);
     if (!markdownChanged) return;
     setEditorSourceValue(savedSnapshot.content);
     aiController?.rebase();
@@ -629,8 +743,10 @@
   });
   const openModal = modalController.open;
   const closeModal = modalController.close;
+  const errors = window.VylkErrors.create({document, openModal, closeModal});
   datasetSwitch = window.VylkDatasetSwitch.create({
     document,
+    errors,
     offlineStore,
     openModal,
     closeModal,
@@ -655,13 +771,14 @@
       for (const screen of Object.values(screens)) screen.setAttribute('inert', '');
       const message =
         'Notes database changed. Your local changes are kept. Restore the previous database and notes directory, then reload.';
-      $('#login-error').textContent = message;
+      // The banner keeps the paused state visible in the app; the toast also reaches the
+      // sign-in screen, where the banner is not shown.
       showOfflineNotice(false, message);
+      showToast(message, 'error');
     },
     resume: () => {
       datasetChangePaused = false;
       for (const screen of Object.values(screens)) screen.removeAttribute('inert');
-      $('#login-error').textContent = '';
       hideOfflineNotice();
     },
     broadcast: (message) => {
@@ -670,7 +787,7 @@
       } catch (_) {}
     },
     switched: async () => {
-      for (const key of ['vylk-prefs', 'vylk-panel-ratio', 'theme']) localStorage.removeItem(key);
+      for (const key of ['vylk-prefs', 'vylk-device-state', 'theme']) localStorage.removeItem(key);
       vaultSession.lock();
       setDashboardRoute({replace: true});
       // Keep the revisioned application cache; it contains no account/note data.
@@ -852,6 +969,7 @@
   syncCoordinator = window.VylkSyncCoordinator.create({
     apiClient,
     canSync: () => !credentialChangePaused && !datasetChangePaused && !authenticationRequired,
+    canUpload: () => !manualSync(),
     authenticationRequired: () => authenticationRequired,
     clearDiagnostic: clearSyncDiagnostic,
     connectEvents: () => connectServerEvents(),
@@ -872,7 +990,7 @@
     notifyCompleted: notifySyncCompleted,
     onAuthenticationRequired: () => {
       requireAuthentication();
-      $('#login-error').textContent = 'Your session expired. Sign in again.';
+      showToast('Your session expired. Sign in again.', 'warning');
     },
     onOffline: (firstFailure) => {
       if (dashboardHydrationState === 'loading') {
@@ -909,6 +1027,7 @@
     getPreferenceRevision: () => prefs.revision,
     isSyncInFlight: () => syncCoordinator.inFlight(),
     loadPreferences: loadPrefs,
+    onTagSettingsChanged: () => void tagColors.refresh(),
     onAIChanged: () => {
       if (aiOnline()) void aiController?.refreshProviders();
       void refreshAIUI();
@@ -936,6 +1055,7 @@
   const vaultSetup = window.VylkVaultSetup.bind({
     vaultSession,
     document,
+    errors,
     openModal,
     closeModal,
     showEncryption: async () => {
@@ -993,6 +1113,8 @@
   window.VylkDevices.bind({
     api,
     document,
+    errors,
+    showToast,
     openModal,
     closeModal,
     beforeSignOut: persistBeforeSessionExit,
@@ -1007,6 +1129,8 @@
     },
   });
   window.VylkAuth.bind({
+    errors,
+    showToast,
     onSignedIn: () => localStorage.removeItem('vylk-local-signout'),
     api,
     cacheVersion: cacheAppVersion,
@@ -1049,20 +1173,209 @@
     );
   }
 
+  // Tag settings sync through /api/tag-settings, sealed by the vault when it is encrypted.
+  // The offline copy lives in the encrypted offline store, scoped to one server and vault.
+  function tagSettingsScope() {
+    const config = vaultSession.config() || {};
+    return {
+      instance: config.instance_id || '',
+      encrypted: config.mode === 'encrypted',
+      key: `${config.instance_id || ''}:${config.mode || ''}:${config.vault_id || ''}:${config.epoch || 0}`,
+    };
+  }
+  const tagSettingsRemote = {
+    async list() {
+      const {tags} = await vaultSession.request('/api/tag-settings');
+      if (!vaultSession.encrypted())
+        return tags.map(({id, name, color, revision}) => ({id, name, color, revision}));
+      const rows = [];
+      for (const row of tags) {
+        try {
+          rows.push({
+            id: row.id,
+            revision: row.revision,
+            ...(await vaultSession.openTagSetting(row)),
+          });
+        } catch (error) {
+          // An unreadable row is skipped rather than blocking every tag.
+          console.warn('could not open tag setting', error);
+        }
+      }
+      return rows;
+    },
+    async put(id, setting, revision) {
+      const body = vaultSession.encrypted()
+        ? await vaultSession.sealTagSetting(id, setting)
+        : setting;
+      const saved = await vaultSession.request(`/api/tag-settings/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(body),
+        headers: {
+          'Content-Type': 'application/json',
+          ...(revision ? {'If-Match': String(revision)} : {'If-None-Match': '*'}),
+        },
+      });
+      return {id, name: setting.name, color: setting.color, revision: saved.revision};
+    },
+    async remove(id, revision) {
+      await vaultSession.request(`/api/tag-settings/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: {'If-Match': String(revision)},
+      });
+    },
+  };
+  const tagSettingsCache = {
+    async read() {
+      const saved = await getOfflineState('tagSettings');
+      if (!saved?.state) return null;
+      const scope = tagSettingsScope();
+      if (saved.scope?.key === scope.key) return saved.state;
+      // Same server, now encrypted: the server dropped its plaintext rows, so every tag
+      // uploads again, sealed.
+      if (saved.scope?.instance === scope.instance && !saved.scope.encrypted && scope.encrypted) {
+        const tags = new Map(saved.state.rows.map((row) => [row.id, row]));
+        for (const {id, ...edit} of saved.state.pending)
+          if (edit.type === 'delete') tags.delete(id);
+          else tags.set(id, {id, ...edit});
+        return {
+          rows: [],
+          pending: [...tags.values()].map(({id, name, color}) => ({id, type: 'put', name, color})),
+        };
+      }
+      return null;
+    },
+    write: (state) =>
+      offlineStore.setOfflineState('tagSettings', {scope: tagSettingsScope(), state}),
+  };
+  const tagColors = window.VylkTagColors.create({
+    remote: tagSettingsRemote,
+    cache: tagSettingsCache,
+    onChange: () => {
+      tagInput.refresh();
+      void refreshDashboard();
+    },
+  });
+  deviceState = window.VylkDeviceState.create({
+    api,
+    storage: window.localStorage,
+    onChange: () => {
+      dashboardView.applyLayout();
+      panelController?.reloadRatio();
+      applySyncMode();
+    },
+  });
+  window.addEventListener('online', () => void deviceState.save());
+  const LEGACY_TAG_COLORS = 'vylk.mock.tagColors';
+  async function loadTagSettings() {
+    await tagColors.load();
+    // Colours from the browser-only version move to the server once.
+    try {
+      const legacy = window.localStorage.getItem(LEGACY_TAG_COLORS);
+      if (legacy !== null) {
+        tagColors.adopt(legacy);
+        window.localStorage.removeItem(LEGACY_TAG_COLORS);
+      }
+    } catch {
+      // Storage may be blocked; there is then nothing to adopt.
+    }
+  }
+  window.addEventListener('online', () => void tagColors.flush());
+  const tagInput = window.VylkTagInput.create({
+    document,
+    field: $('#note-tags'),
+    entry: $('#note-tags-entry'),
+    loadNotes: getNoteSummaries,
+    tagColors,
+  });
+
+  // Renames `from` to `to` on every note, or removes it when `to` is null. Each change is
+  // an ordinary queued save; notes with an unresolved conflict are left for the resolver.
+  async function retagNotes(from, to) {
+    if (isDirty || noteSaver.hasPendingSave()) await saveCurrentNote(false);
+    const [summaries, conflicts] = await Promise.all([getNoteSummaries(), unresolvedConflictIDs()]);
+    const now = new Date().toISOString();
+    let changed = 0;
+    let skipped = 0;
+    for (const summary of summaries) {
+      if (!window.VylkTags.split(summary.tags).includes(from)) continue;
+      if (conflicts.has(summary.id)) {
+        skipped++;
+        continue;
+      }
+      // Saving needs the body; read each tagged note only when it changes.
+      const note = await getLocalNote(summary.id);
+      if (!note) continue;
+      const baseRevision = note.pending
+        ? (note.base_revision ?? note.revision ?? 0)
+        : (note.revision ?? 0);
+      const next = {
+        ...note,
+        tags: window.VylkTags.replace(note.tags, from, to),
+        updated_at: now,
+        pending: true,
+        base_revision: baseRevision,
+        base_title: note.pending ? (note.base_title ?? note.title ?? '') : note.title || '',
+        base_tags: note.pending ? (note.base_tags ?? note.tags ?? '') : note.tags || '',
+        base_content: note.pending ? (note.base_content ?? '') : note.content || '',
+      };
+      await saveLocalNoteAndQueue(
+        next,
+        {type: 'note.save', note_id: note.id, base_revision: baseRevision, note: next},
+        note,
+      );
+      if (note.id === currentNoteId) updateOpenNote(next);
+      changed++;
+    }
+    if (changed) scheduleSync();
+    return {changed, skipped};
+  }
+
+  const tagManager = window.VylkTagManager.create({
+    document,
+    errors,
+    showToast,
+    loadNotes: getNoteSummaries,
+    modal: {open: (modal) => openModal(modal), close: (modal) => closeModal(modal)},
+    onChange: () => {
+      tagInput.refresh();
+      void refreshDashboard();
+    },
+    retag: retagNotes,
+    tagColors,
+  });
+  $('#tags-close').addEventListener('click', () => tagManager.close());
+  $('#tags-done').addEventListener('click', () => tagManager.close());
+  $('#tags-modal .modal-backdrop').addEventListener('click', () => tagManager.close());
+
   const dashboardView = window.VylkDashboard.create({
     document,
+    tagColors,
+    // The first-note prompt does exactly what the header's New note button does.
+    onCreate: () => $('#new-note-btn').click(),
+    onManageTags: () => void tagManager.open(),
     emptyState: () => dashboardHydrationState,
     escapeHTML: esc,
     formatDate,
     onOpen: (noteID) => void openNote(noteID),
     onPin: (noteID) => void toggleNotePin(noteID),
+    // The split view's preview uses the editor's Markdown pipeline and preview styles.
+    renderNote: (markdown) => {
+      const template = document.createElement('template');
+      if (window.marked?.parse)
+        template.innerHTML = marked.parse(markdown, markdownRenderOptions());
+      previewContent.sanitize(template.content);
+      return template.content;
+    },
+    deviceState,
+    loadNote: getLocalNote,
+    searchNotes,
   });
 
   const dashboardController = window.VylkDashboardController.create({
     getConflictIDs: unresolvedConflictIDs,
     getCurrentNoteID: () => currentNoteId,
     getLocalNote,
-    getLocalNotes,
+    getNoteSummaries,
     isDashboardVisible: () => !screens.dashboard.classList.contains('hidden'),
     isDirty: () => isDirty,
     isEditorVisible: () => !screens.editor.classList.contains('hidden'),
@@ -1090,12 +1403,7 @@
     $('.meta-toggle').setAttribute('aria-expanded', String(!collapsed));
     $('#editor').classList.toggle('header-hidden', panelController.state() === 'zen');
     document.documentElement.dataset.statusDisplay = prefs.statusDisplay;
-    $('#editor').classList.toggle(
-      'hide-save-button',
-      Boolean(prefs.hideSaveButton && prefs.autoSave),
-    );
     updateZenOverlays();
-    panelController.placeSaveButton();
     if (prefs.hideToolbar) {
       $('.fmt-bar').classList.add('hidden');
     } else {
@@ -1136,7 +1444,8 @@
     isDirty = false;
     savedSnapshot = {title: '', tags: '', content: ''};
     $('#note-title').value = title;
-    $('#note-tags').value = '';
+    updateEditorCrumb();
+    tagInput.setValue('');
     setEditorSourceValue('');
     $('#preview').innerHTML = '';
     previewRenderer?.invalidate();
@@ -1147,7 +1456,7 @@
     scheduleEditorCaretCue();
     if (initialPanelState === 'zen') focusCurrentSourceEditor();
     else if (initialPanelState === 'preview') focusPreview();
-    else $('#note-title').focus();
+    else focusCurrentSourceEditor();
   }
 
   function showNoteInEditor(data) {
@@ -1161,7 +1470,8 @@
     isDirty = false;
     savedSnapshot = {title: data.title || '', tags: data.tags || '', content: data.content || ''};
     $('#note-title').value = data.title || '';
-    $('#note-tags').value = data.tags || '';
+    updateEditorCrumb();
+    tagInput.setValue(data.tags || '');
     setEditorSourceValue(data.content || '');
     $('#preview').replaceChildren();
     previewRenderer?.invalidate({metadata: true});
@@ -1245,7 +1555,7 @@
   }
 
   noteSaver = window.VylkNoteSaver.create({
-    autoSaveEnabled: () => prefs.autoSave,
+    autoSaveEnabled: () => !manualSync(),
     editorVisible: () => !screens.editor.classList.contains('hidden'),
     getConflict: getUnresolvedConflict,
     getLocalNote,
@@ -1308,7 +1618,7 @@
     document,
     getCurrentNoteID: () => currentNoteId,
     getLocalNote,
-    getLocalNotes,
+    getNoteSummaries,
     getUnresolvedConflict,
     hasPendingOperation,
     isDashboardVisible: () => !screens.dashboard.classList.contains('hidden'),
@@ -1333,13 +1643,52 @@
     window,
   });
 
-  $('#save-btn').addEventListener('click', () =>
-    executeShortcutCommand('note.save', {source: 'button'}),
-  );
+  for (const button of document.querySelectorAll('.unsynced-btn'))
+    button.addEventListener('click', () => void openUnsynced());
+  const closeUnsynced = () => closeModal($('#unsynced-modal'));
+  $('#unsynced-close').addEventListener('click', closeUnsynced);
+  $('#unsynced-cancel').addEventListener('click', closeUnsynced);
+  $('#unsynced-modal .modal-backdrop').addEventListener('click', closeUnsynced);
+  $('#unsynced-sync').addEventListener('click', async function () {
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    this.prepend(spinner);
+    this.disabled = true;
+    try {
+      if (isDirty) await saveCurrentNote(false);
+      let synced = await syncNow({upload: true});
+      // A background sync already running answers "not now" rather than failing; wait for
+      // it, then upload.
+      if (!synced && !syncCoordinator.failed()) {
+        await syncCoordinator.waitForIdle();
+        synced = await syncNow({upload: true});
+      }
+      if (synced) {
+        closeUnsynced();
+        showToast('Changes synced.', 'success');
+      } else if (!syncCoordinator.failed())
+        // Offline already has its own banner and toast; this covers the other failures.
+        showToast('Could not sync. Your changes are still on this device. Try again.', 'error');
+    } finally {
+      spinner.remove();
+      this.disabled = false;
+      await refreshUnsynced();
+    }
+  });
   $('#note-title').addEventListener('input', () => {
     markDirty();
     scheduleSave();
     updateZenTitle();
+    updateEditorCrumb();
+  });
+  // Tags are the last field before the note, so Tab skips the toolbar and starts writing.
+  $('#note-tags-entry').addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
+      return;
+    event.preventDefault();
+    if (panelController.state() === 'preview') focusPreview();
+    else focusCurrentSourceEditor();
   });
   $('#note-tags').addEventListener('input', () => {
     markDirty();
@@ -1430,10 +1779,9 @@
     document,
     focusPreview,
     focusSource: focusCurrentSourceEditor,
-    getPreferences: () => prefs,
     getPreviewSource: () => previewRenderer?.source(),
     getSource: editorSourceValue,
-    localStorage,
+    deviceState,
     onExecuteCommand: (commandID) => executeShortcutCommand(commandID, {source: 'button'}),
     onPanelChanged: () => {
       aiController?.close();
@@ -1552,6 +1900,30 @@
     window,
   });
 
+  // --- Rename ---
+  const renameNoteModal = $('#rename-note-modal');
+  const renameInput = $('#rename-note-input');
+  function openRenameNoteModal() {
+    // AI review makes the note read-only.
+    if (!currentNoteId || $('#note-title').readOnly) return;
+    renameInput.value = $('#note-title').value;
+    openModal(renameNoteModal);
+    renameInput.select();
+  }
+  const closeRenameNoteModal = () => closeModal(renameNoteModal);
+  $('#rename-btn').addEventListener('click', openRenameNoteModal);
+  $('#rename-note-close').addEventListener('click', closeRenameNoteModal);
+  $('#rename-note-cancel').addEventListener('click', closeRenameNoteModal);
+  renameNoteModal.querySelector('.modal-backdrop').addEventListener('click', closeRenameNoteModal);
+  $('#rename-note-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const title = renameInput.value.trim();
+    closeRenameNoteModal();
+    if (title === $('#note-title').value) return;
+    $('#note-title').value = title;
+    $('#note-title').dispatchEvent(new Event('input'));
+  });
+
   // --- Delete ---
   const deleteNoteModal = $('#delete-note-modal');
   let noteToDelete = null;
@@ -1600,7 +1972,7 @@
     currentNoteId = null;
     currentRevision = 0;
     currentBaseRevision = null;
-    dashboardView.clearMissingActiveTag(await getLocalNotes());
+    dashboardView.clearMissingActiveTag(await getNoteSummaries());
     setIdleSyncStatus();
     scheduleSync();
     await loadDashboard({sync: false});
@@ -2092,8 +2464,7 @@
       appearance.applyFontSizes();
       applyContentWidth();
       applyEditorPrefs();
-      if (changed.has('autoSave') || changed.has('hideSaveButton'))
-        updateManualSavePreferenceControl();
+      if (changed.has('autoSave')) updateManualSavePreferenceControl();
       if (
         changed.has('shortcutPrefix') ||
         changed.has('keyboardShortcuts') ||
@@ -2126,8 +2497,11 @@
     preferencesDialog?.updateManualSaveControl();
   }
 
+  // Account settings: preferences, plus tag colours, which load alongside them.
   async function loadPrefs() {
     await preferencesStore.load();
+    void loadTagSettings().catch((error) => console.warn('could not load tag settings', error));
+    void deviceState.load();
   }
 
   // --- Commands and keyboard shortcuts ---
@@ -2262,6 +2636,8 @@
     closeModal,
     document,
     getPreferences: () => prefs,
+    isManualSync: manualSync,
+    setManualSync,
     openModal,
     openEncryptionDetail: vaultSetup.openDetail,
     renderShortcuts: renderShortcutPreferences,
@@ -2274,15 +2650,9 @@
     createNote: createNewNoteFromShortcut,
     editTags: () => {
       setDetailsExpanded(true);
-      const tags = $('#note-tags');
-      tags.focus({preventScroll: true});
-      tags.selectionStart = tags.selectionEnd = tags.value.length;
+      tagInput.focus();
     },
-    editTitle: () => {
-      setDetailsExpanded(true);
-      $('#note-title').focus({preventScroll: true});
-      $('#note-title').select();
-    },
+    editTitle: openRenameNoteModal,
     focusSource: focusSourceEditor,
     format: insertFmt,
     openPreferences,
@@ -2418,6 +2788,7 @@
       )
         return;
       aiController = module.create({
+        deviceState,
         document,
         api,
         online: aiOnline(),
@@ -2483,6 +2854,8 @@
           aiSettings = module.create({
             document,
             api,
+            errors,
+            showToast,
             enabled: () => prefs.aiEnabled,
             setEnabled: async (enabled) => {
               if (!enabled && !(await confirmAIExit())) return false;
@@ -2507,7 +2880,7 @@
     void aiSettingsLoading
       .then((settings) => settings.refresh())
       .catch((error) => {
-        $('#ai-settings-status').textContent = error.message;
+        errors.alert(error.message);
       });
   });
 
@@ -2555,8 +2928,7 @@
       if (vaultSession.config()?.mode === 'preparing') {
         showLoginScreen();
         if (!vaultSession.requiresSecureContext())
-          $('#login-error').textContent =
-            'Sign in with your current Vylk password to resume encryption.';
+          showToast('Sign in with your current Vylk password to resume encryption.');
         return;
       }
       if (vaultSession.encrypted()) {
@@ -2603,7 +2975,7 @@
         markServerOffline();
       } else {
         showLoginScreen();
-        $('#login-error').textContent = 'Could not start the app. Please reload.';
+        errors.alert('Could not start the app. Please reload.', 'Could not start Vylk');
       }
     } finally {
       $('#app').classList.remove('booting');
@@ -2615,11 +2987,13 @@
 
   async function refreshInsecureVaultAccess() {
     if (window.isSecureContext !== false || !vaultSession.config()) return;
+    const onLogin = !screens.login.classList.contains('hidden');
     try {
       await vaultSession.bootstrap();
       if (!vaultSession.requiresSecureContext()) return;
-      // The sign-in form may predate encryption; replace it with the HTTPS notice.
-      if (!screens.login.classList.contains('hidden')) {
+      // A session revoked by the switch to encryption may have shown the password form
+      // from the old configuration; this page needs the HTTPS notice instead.
+      if (onLogin) {
         vaultSession.lock();
         showLoginScreen();
         return;

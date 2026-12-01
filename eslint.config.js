@@ -60,6 +60,7 @@ export default [
       'internal/web/static/js/editor/ai-word-diff.js',
       'internal/web/static/js/editor/ai-rebase.js',
       'internal/web/static/js/ui/ai-settings.js',
+      'internal/web/static/js/ui/select-shell.js',
     ],
     languageOptions: {sourceType: 'module'},
   },

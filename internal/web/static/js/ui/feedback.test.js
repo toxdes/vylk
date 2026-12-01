@@ -12,8 +12,8 @@ function setup({
 } = {}) {
   const dom = new JSDOM(
     `
-    <span id="sync-status"><span class="sync-indicator-label"></span></span>
-    <span id="editor-status"><span class="sync-indicator-label"></span></span>
+    <span id="sync-status"><svg class="sync-indicator-icon"><use></use></svg><span class="sync-indicator-label"></span></span>
+    <span id="editor-status"><svg class="sync-indicator-icon"><use></use></svg><span class="sync-indicator-label"></span></span>
     <div class="offline-notice hidden">
       <span class="offline-notice-message"></span>
       <button class="offline-retry">Retry</button>
@@ -48,6 +48,29 @@ function setup({
 }
 
 describe('feedback controller', () => {
+  test('toasts lead with an icon for their kind, and errors interrupt as alerts', () => {
+    const {document, feedback} = setup();
+    feedback.showToast('Saved.', 'success');
+    feedback.showToast('Careful.', 'warning');
+    feedback.showToast('Failed.', 'error');
+    feedback.showToast('Heads up.');
+    const toasts = [...document.querySelectorAll('#toast-region .toast')];
+    expect(
+      toasts.map((toast) => [
+        [...toast.classList].filter((name) => name !== 'toast' && name !== 'visible')[0],
+        toast.querySelector('.toast-icon use').getAttribute('href'),
+        toast.querySelector('.toast-message').textContent,
+        toast.getAttribute('role'),
+      ]),
+    ).toEqual([
+      ['success', '#icon-circle-check', 'Saved.', null],
+      ['warning', '#icon-alert-triangle', 'Careful.', null],
+      ['error', '#icon-alert-circle', 'Failed.', 'alert'],
+      ['info', '#icon-info-circle', 'Heads up.', null],
+    ]);
+    expect(toasts.every((toast) => toast.classList.contains('visible'))).toBe(true);
+  });
+
   test('removes an obsolete update banner when the server matches the loaded shell again', () => {
     const {document, feedback} = setup({shellRevision: 'loaded', revision: 'loaded'});
     feedback.cacheVersion({revision: 'different'});
@@ -111,6 +134,11 @@ describe('feedback controller', () => {
     expect(document.querySelector('#sync-status .sync-indicator-label').textContent).toBe(
       'Not saved',
     );
+    expect(
+      [...document.querySelectorAll('.sync-indicator-icon use')].map((use) =>
+        use.getAttribute('href'),
+      ),
+    ).toEqual(['#icon-alert-circle', '#icon-alert-circle']);
 
     feedback.showOfflineNotice(true);
     expect(document.querySelector('.offline-notice').classList.contains('hidden')).toBe(false);

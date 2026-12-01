@@ -436,16 +436,18 @@ func (m *Manager) Review(id, owner, action, hunkID string, version int) (Session
 		s.Version++
 		return s.view(), nil
 	}
-	if action != "accept" && action != "reject" && action != "accept_all" {
+	if action != "accept" && action != "reject" && action != "accept_all" && action != "reject_all" {
 		return Session{}, errors.New("invalid review action")
 	}
+	rejecting := action == "reject" || action == "reject_all"
+	all := action == "accept_all" || action == "reject_all"
 	indexes := []int{}
 	cost := 0
 	nextSize := len(s.Draft)
 	for i, h := range s.Hunks {
 		// Outdated suggestions can only be dismissed.
-		pending := h.Decision == "" || action == "reject" && h.Decision == DecisionOutdated
-		if pending && (action == "accept_all" || h.ID == hunkID) {
+		pending := h.Decision == "" || rejecting && h.Decision == DecisionOutdated
+		if pending && (all || h.ID == hunkID) {
 			indexes = append(indexes, i)
 			cost += len(h.Before) + len(h.After)
 			nextSize += len(h.After) - len(h.Before)
@@ -454,17 +456,17 @@ func (m *Manager) Review(id, owner, action, hunkID string, version int) (Session
 	if len(indexes) == 0 {
 		return Session{}, errors.New("suggestion is no longer pending")
 	}
-	if action != "reject" && nextSize > MaxSnapshot {
+	if !rejecting && nextSize > MaxSnapshot {
 		return Session{}, errors.New("accepted draft would exceed 1 MiB; review a smaller edit or accept all")
 	}
-	if action != "reject" && (s.undoBytes+cost > 2*MaxSnapshot || len(s.undo) >= 128) {
+	if !rejecting && (s.undoBytes+cost > 2*MaxSnapshot || len(s.undo) >= 128) {
 		return Session{}, errors.New("undo storage limit reached; finish this draft before starting another session")
 	}
 	var inverses []inverse
 	for n := len(indexes) - 1; n >= 0; n-- {
 		i := indexes[n]
 		h := &s.Hunks[i]
-		if action == "reject" {
+		if rejecting {
 			h.Decision = "rejected"
 			continue
 		}

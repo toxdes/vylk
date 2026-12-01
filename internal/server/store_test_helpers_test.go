@@ -14,7 +14,6 @@ var (
 	savePrefs                       = store.SavePrefs
 	listNotes                       = store.ListNotes
 	listNotesPage                   = store.ListNotesPage
-	searchNotes                     = store.SearchNotes
 	listSyncChanges                 = store.ListSyncChanges
 	getNote                         = store.GetNote
 	listTags                        = store.ListTags

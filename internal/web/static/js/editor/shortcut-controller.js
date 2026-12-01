@@ -77,15 +77,13 @@
         const aria = binding ? shortcuts.ariaBinding(binding) : '';
         const suffix = binding ? ` (${shortcuts.displayBinding(binding)})` : '';
         const selector =
-          command.id === 'note.save'
-            ? '#save-btn'
-            : command.id === 'ai.open'
-              ? '#ai-launch'
-              : viewPanels[command.id]
-                ? `.view-control[data-panel="${viewPanels[command.id]}"]`
-                : command.id.startsWith('format.')
-                  ? `.fmt-bar [data-fmt="${command.id.slice('format.'.length)}"]`
-                  : '';
+          command.id === 'ai.open'
+            ? '#ai-launch'
+            : viewPanels[command.id]
+              ? `.view-control[data-panel="${viewPanels[command.id]}"]`
+              : command.id.startsWith('format.')
+                ? `.fmt-bar [data-fmt="${command.id.slice('format.'.length)}"]`
+                : '';
         if (!selector) return;
         selectAll(selector).forEach((button) => {
           button.title = `${command.label}${suffix}`;

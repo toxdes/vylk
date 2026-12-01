@@ -38,8 +38,10 @@ to authenticated responses, not just login. Preserve each cookie header.
 
 VYLK also sends `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: same-origin`, and its app-oriented `Content-Security-Policy`
-on all responses. Its own gzip middleware excludes `/api/` routes; a reverse
-proxy can still compress them or add headers. Do not require transport headers
+on all responses. Note lists, sync, preferences, and AI session responses
+over 1 KiB are gzipped when the request sends `Accept-Encoding: gzip`; vault,
+sign-in, and event-stream routes never are. A reverse proxy can still compress
+other routes or add headers. Do not require transport headers
 to match a hardcoded set. SSE additionally sends `Cache-Control: no-cache` and
 `X-Accel-Buffering: no`. Bootstrap sends `Cache-Control: no-store`; other JSON API
 responses do not set an application cache TTL.
@@ -65,6 +67,23 @@ values), and `base_revision`. A stale patch conflicts when another device change
 one of those fields to a value different from both the base and desired value.
 Preferences are not encrypted and are not in the note change feed; refresh them
 on preference hints and reconnect.
+
+Tag settings (`/api/tag-settings`) hold each tag's colour and tags no note uses
+yet, one row per tag under a random client-chosen ID. Create a row with
+`If-None-Match: *` and change or delete it with its `revision` in `If-Match`; on
+409, read the rows again and retry. In an encrypted vault each row is sealed
+(see below) and the server rejects plaintext fields. When a vault becomes
+encrypted the server drops its plaintext rows, so the converting client uploads
+them again, sealed. Refresh the rows on `tag_settings` change hints and
+reconnect; rows are not in the note change feed.
+
+There is no search route. Clients search their synced copy of the notes, in both
+plaintext and encrypted vaults.
+
+Device layout (`/api/device-state`) holds the note view, sort order, sync mode, and panel
+sizes of the device that sends the request, keyed by its session's device. `PUT`
+replaces it; out-of-range values are dropped. It holds no note content, is not
+encrypted, and is deleted when the device is signed out.
 
 ## Durable synchronization
 
@@ -151,10 +170,13 @@ comma-separated string `tags`; body plaintext is UTF-8 Markdown. AAD is compact
 JSON `["vylk",1,"<vault-id>","<note-id>","summary",<epoch>]` or the same
 array with `"body"`. There must be no whitespace in the encoded AAD,
 and epoch is a JSON integer, not a string.
+Tag settings reuse the summary key. Their plaintext is UTF-8 JSON with string
+`name` and string `color`, and their AAD is
+`["vylk",1,"<vault-id>","tag-setting","<row-id>",<epoch>]`.
 The browser additionally uses `vylk/v1/local` for its encrypted offline cache;
 native clients can use a separately designed protected local storage format.
 
-Send `X-Vylk-Vault-Protocol: 1` on note/search/tag/sync routes in encrypted mode.
+Send `X-Vylk-Vault-Protocol: 1` on note/tag/sync routes in encrypted mode.
 Auth, keys, preferences, migration, and SSE do not require that header.
 Encrypted saves contain `summary`, `body`, and `epoch`, never plaintext fields.
 Search and tag filtering happen locally after decryption. On stale epoch, stop
@@ -438,7 +460,7 @@ The editor highlights changed words within diff lines with bounded, cached
 intraline comparisons; larger changes fall back to a focused highlight.
 
 Send `{action, hunk_id?, version}` to `POST /api/ai/sessions/{id}/review`, with
-action `accept`, `reject`, `accept_all`, `undo`, or `finalize`. Review stages edits
+action `accept`, `reject`, `accept_all`, `reject_all`, `undo`, or `finalize`. Review stages edits
 without writing notes. Follow-ups use the accepted working draft and replace
 pending proposals only when they produce new edits. Answer-only replies preserve
 unreviewed suggestions. Undo reverses the last acceptance (Accept all is one action)

@@ -1,0 +1,279 @@
+/* Preferences settings sit in grouped cards on the page background; a run of adjacent rows
+   forms one card with full-width dividers. */
+
+$row: ':is(.pref-control, .pref-row, .shortcut-row, .shortcut-prefix-row, .vault-option)';
+$group: ':is(.prefs-section, .pref-subsection, .shortcut-group, #devices-list, #vault-inactive, #vault-active)';
+
+.prefs-modal-body {
+  background: var(--bg);
+}
+
+.prefs-sidebar {
+  padding: 0 var(--space-2);
+  border-right-color: var(--border);
+  background: transparent;
+}
+
+/* Same block padding as the section heading, so both titles share a baseline. */
+.prefs-sidebar-title {
+  margin-bottom: var(--space-1);
+  padding-block: var(--space-3);
+  font-weight: var(--weight-semibold);
+}
+
+.prefs-sidebar nav {
+  gap: var(--space-0-5);
+}
+
+.prefs-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  color: color-mix(in srgb, var(--fg) 80%, var(--muted));
+}
+
+.prefs-nav-icon {
+  --icon-size: var(--icon-size-sm);
+
+  flex: none;
+  color: var(--muted);
+}
+
+.prefs-nav-chevron,
+.prefs-back {
+  display: none;
+}
+
+.prefs-nav.active {
+  background: var(--card-bg);
+  box-shadow: var(--shadow-raised);
+  color: var(--fg);
+}
+
+.prefs-nav.active .prefs-nav-icon {
+  color: var(--accent);
+}
+
+.prefs-content-header {
+  padding: var(--space-3) var(--space-6);
+  background: var(--bg);
+}
+
+.prefs-content-header h2 {
+  flex: 1;
+  font-weight: var(--weight-semibold);
+}
+
+.prefs-section.active {
+  padding: var(--space-2) var(--space-6);
+}
+
+.pref-subsection,
+.pref-subsection:first-of-type {
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  border: 0;
+}
+
+/* Group labels: small caps above each card. */
+.prefs-content :is(.pref-subsection h3, .shortcut-group-title) {
+  margin: var(--space-2) 0 var(--space-1-5);
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  line-height: var(--leading-tight);
+  text-transform: uppercase;
+}
+
+#{$group} > #{$row} {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--border);
+  border-block-width: 0;
+  background: var(--card-bg);
+}
+
+/* First row of a run opens the card; later rows draw a full-width divider. */
+#{$group} > #{$row}:not(#{$row} + *) {
+  border-top-width: 0.0625rem;
+  border-start-start-radius: var(--radius-overlay);
+  border-start-end-radius: var(--radius-overlay);
+}
+
+#{$group} > #{$row} + #{$row} {
+  border-top-width: 0.0625rem;
+}
+
+#{$group} > #{$row}:not(:has(+ #{$row})) {
+  margin-bottom: var(--space-5);
+  border-bottom-width: 0.0625rem;
+  border-end-start-radius: var(--radius-overlay);
+  border-end-end-radius: var(--radius-overlay);
+}
+
+.about-list {
+  overflow: hidden;
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+}
+
+.about-row {
+  padding-inline: var(--space-4);
+}
+
+.about-row + .about-row {
+  border-top: 0.0625rem solid var(--border);
+}
+
+.prefs-content #{$row}:is(:hover, :focus-within) > span strong {
+  color: inherit;
+}
+
+@media (max-width: 40em) {
+  .prefs-modal-body {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  #prefs-modal {
+    padding: 0;
+  }
+
+  /* Both screens share the floating app bar. */
+  :is(.prefs-sidebar-heading, .prefs-content-header) {
+    --icon-button-size: var(--control-touch-size);
+
+    display: flex;
+    position: sticky;
+    top: var(--space-2);
+    z-index: 2;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: calc(var(--control-touch-size) + var(--space-2));
+    margin: var(--space-2) var(--page-gutter) var(--space-1);
+    padding: 0 var(--space-3);
+    border: 0.0625rem solid var(--border);
+    border-radius: var(--radius-overlay);
+    background: color-mix(in srgb, var(--card-bg) 85%, transparent);
+    box-shadow: var(--shadow-bar);
+  }
+
+  .prefs-content-header {
+    width: auto;
+  }
+
+  .prefs-sidebar-title,
+  .prefs-content-header h2 {
+    flex: 1;
+    margin: 0;
+    padding: 0;
+    font-size: var(--text-md);
+  }
+
+  .prefs-back {
+    display: grid;
+    place-items: center;
+    color: var(--fg);
+  }
+
+  .prefs-page-body[data-view='list'] .prefs-content,
+  .prefs-page-body:not([data-view='list']) .prefs-sidebar {
+    display: none;
+  }
+
+  .prefs-sidebar {
+    flex: 1;
+    padding: 0;
+    overflow-y: auto;
+    border: 0;
+  }
+
+  .prefs-tabs-scroll {
+    margin: 0;
+    padding: var(--space-2) var(--page-gutter) var(--space-8);
+    overflow: visible;
+  }
+
+  .prefs-sidebar nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    width: auto;
+    padding: 0;
+    overflow: hidden;
+    border: 0.0625rem solid var(--border);
+    border-radius: var(--radius-overlay);
+    background: var(--card-bg);
+    box-shadow: var(--shadow-xs);
+  }
+
+  .prefs-nav,
+  .prefs-nav.active {
+    min-height: var(--row-touch-height);
+    padding: 0 var(--space-3) 0 var(--space-4);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--fg);
+    font-size: var(--text-base);
+    text-align: left;
+  }
+
+  .prefs-nav + .prefs-nav {
+    border-top: 0.0625rem solid var(--border);
+  }
+
+  .prefs-nav:active {
+    background-color: var(--surface-hover);
+  }
+
+  .prefs-nav-icon,
+  .prefs-nav.active .prefs-nav-icon {
+    --icon-size: var(--icon-size-md);
+
+    color: var(--accent);
+  }
+
+  .prefs-nav-chevron {
+    display: block;
+    margin-left: auto;
+    color: var(--muted);
+  }
+
+  .prefs-section.active {
+    padding: var(--space-2) var(--page-gutter);
+  }
+}
+
+/* Each card's bottom margin sets the rhythm between groups. */
+.prefs-content .shortcut-groups {
+  gap: 0;
+  margin: 0;
+}
+
+.prefs-content .vault-overview {
+  margin-bottom: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+}
+
+.prefs-content .shortcut-group + .shortcut-group {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* A picker row tints as a whole; its quiet picker drops its own hover. */
+.prefs-content .pref-control:has(> .select--quiet, > .accent-actions):hover {
+  background-color: var(--surface-hover);
+}
+
+.pref-control .select--quiet > select:hover:not(:disabled) {
+  background: transparent;
+}

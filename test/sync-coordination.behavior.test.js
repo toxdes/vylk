@@ -211,7 +211,7 @@ describe('cross-tab session notifications', () => {
     expect(app.window.document.querySelector('#dashboard').classList.contains('hidden')).toBe(
       false,
     );
-    expect(app.window.document.querySelector('#login-error').textContent).not.toContain(
+    expect(app.window.document.querySelector('#alert-message').textContent).not.toContain(
       'Could not start',
     );
   });

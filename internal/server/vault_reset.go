@@ -117,7 +117,7 @@ func (a *app) handleVaultReset(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, table := range []string{
 		"vault_notes", "vault_staged_notes", "vault_file_operations", "sync_changes",
-		"sync_operations", "sync_device_state",
+		"sync_operations", "sync_device_state", "tag_settings",
 	} {
 		if _, err := tx.Exec("DELETE FROM " + table); err != nil {
 			httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_reset_failed", "could not create the new vault")

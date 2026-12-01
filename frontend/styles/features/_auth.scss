@@ -7,7 +7,7 @@
 }
 
 #login-form {
-  width: min(100%, 24rem);
+  width: min(100%, var(--overlay-width-md));
   padding: var(--space-8);
   background: var(--card-bg);
   border: 0.0625rem solid var(--border);
@@ -18,8 +18,8 @@
 #login-form h1 {
   text-align: center;
   font-size: var(--text-xl);
-  font-weight: var(--weight-bold);
-  letter-spacing: -0.025em;
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-display);
   line-height: var(--leading-tight);
 }
 
@@ -36,6 +36,11 @@
   display: none;
 }
 
+/* The password error hugs its field and keeps the field's gap to the button. */
+#login-error {
+  margin: calc(var(--space-1-5) - var(--space-3)) 0 var(--space-3);
+}
+
 #login-credentials > .btn-primary {
   width: 100%;
 }
@@ -50,40 +55,22 @@
   color: var(--accent);
   font-weight: var(--weight-semibold);
   text-decoration: underline;
-  text-underline-offset: 0.18em;
+  text-underline-offset: var(--underline-offset);
 }
 
 #login-secure-context-notice a:focus-visible {
   outline: var(--focus-outline);
-  outline-offset: 0.125rem;
+  outline-offset: var(--focus-offset);
 }
 
+/* A standard link action, flush with the button's end edge. */
 #login-form .login-forgot-password {
   display: block;
-  width: fit-content;
-  min-height: calc(2.25 * var(--ui-unit));
-  margin: var(--space-1-5) 0 0 auto;
-  padding: var(--space-1) var(--space-0-5);
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font: inherit;
-  font-size: var(--text-xs);
-  cursor: pointer;
+  margin: var(--space-2) 0 0 auto;
 }
 
 #login-form .login-forgot-password[hidden] {
   display: none;
-}
-
-#login-form .login-forgot-password:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-#login-form .login-forgot-password:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: 0.125rem;
 }
 
 body:has(
@@ -114,6 +101,7 @@ body:has(
 }
 
 .login-recovery-count {
+  margin: 0;
   color: var(--muted);
   font-size: var(--text-xs);
 }
@@ -123,7 +111,7 @@ body:has(
   flex-wrap: wrap;
   align-content: flex-start;
   gap: var(--space-1-5);
-  height: calc(10.5 * var(--ui-unit) + 0.125rem);
+  height: calc(4 * var(--control-compact-height) + 5 * var(--space-1-5) + 0.125rem);
   padding: var(--space-1-5);
   overflow-y: auto;
   border: 0.0625rem solid var(--border);
@@ -174,7 +162,7 @@ body:has(
 
 .login-recovery-chip:focus-visible {
   outline: var(--focus-outline);
-  outline-offset: 0.125rem;
+  outline-offset: var(--focus-offset);
 }
 
 .login-recovery-chip-remove {
@@ -216,6 +204,7 @@ body:has(
   display: flex;
   align-items: center;
   flex: none;
+  gap: var(--space-3);
 }
 
 @media (max-width: 40em) {
@@ -227,12 +216,17 @@ body:has(
   }
 }
 
-.error {
-  min-height: calc(1.25 * var(--ui-unit));
-  margin: var(--space-1-5) 0 0;
+/* A field's error sits directly under it; the form's gap spaces it. */
+.field-error {
+  margin: 0;
   color: var(--danger);
   font-size: var(--text-xs);
-  text-align: center;
+  line-height: var(--leading-snug);
+  text-align: start;
+}
+
+.field-error:empty {
+  display: none;
 }
 
 @media (max-width: 40em) {

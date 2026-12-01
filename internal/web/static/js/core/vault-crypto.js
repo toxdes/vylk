@@ -180,6 +180,29 @@
     return {summary, body};
   }
 
+  // Tag settings share the summary key; their context binds the record id, so a sealed tag
+  // cannot be replayed as a note field or under another id.
+  function tagSettingContext(vaultID, id, epoch) {
+    return ['vylk', format, vaultID, 'tag-setting', id, epoch];
+  }
+
+  async function encryptTagSetting(setting, keys, vaultID, id, epoch) {
+    return encrypt(
+      keys.summary,
+      encoder.encode(JSON.stringify({name: setting.name, color: setting.color})),
+      tagSettingContext(vaultID, id, epoch),
+    );
+  }
+
+  async function decryptTagSetting(envelope, keys, vaultID, id, epoch) {
+    const setting = JSON.parse(
+      decoder.decode(await decrypt(keys.summary, envelope, tagSettingContext(vaultID, id, epoch))),
+    );
+    if (typeof setting.name !== 'string' || typeof setting.color !== 'string')
+      throw new Error('invalid encrypted tag setting');
+    return setting;
+  }
+
   async function decryptNote(note, keys, vaultID, epoch) {
     const [summary, content] = await Promise.all([
       decryptSummary(note, keys, vaultID, epoch),
@@ -272,9 +295,11 @@
     decryptNote,
     decryptBody,
     decryptSummary,
+    decryptTagSetting,
     deriveBytes,
     encrypt,
     encryptNote,
+    encryptTagSetting,
     fromBase64,
     importRoot,
     kdf,

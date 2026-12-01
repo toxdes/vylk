@@ -1,54 +1,33 @@
 /* Connectivity and notifications use the same restrained card language as the editor. */
 .sync-indicator {
-  --sync-color: var(--muted);
+  --sync-color: var(--status-syncing);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-1);
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-2);
   border: 0;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--sync-color) 10%, var(--card-bg));
-  color: color-mix(in srgb, var(--sync-color) 80%, var(--fg));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--sync-color) 13%, var(--card-bg));
+  color: color-mix(in srgb, var(--sync-color) 62%, var(--fg));
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   line-height: var(--leading-none);
 }
 
-.sync-indicator-dot {
-  display: block;
+.sync-indicator-icon {
+  --icon-size: var(--icon-size-sm);
   flex: none;
-  width: calc(0.375 * var(--ui-unit));
-  height: calc(0.375 * var(--ui-unit));
-  border-radius: 50%;
-  background: currentcolor;
+  color: var(--sync-color);
 }
 
 .sync-indicator[data-state='online'] {
   --sync-color: var(--status-online);
 }
 
-.sync-indicator[data-state='local'],
-.sync-indicator[data-state='saving'],
-.sync-indicator[data-state='syncing'] {
-  --sync-color: var(--status-syncing);
-}
-
 .sync-indicator[data-state='offline'],
 .sync-indicator[data-state='unsaved'] {
   --sync-color: var(--status-offline);
-}
-
-.sync-indicator[data-state='syncing'] .sync-indicator-dot,
-.sync-indicator[data-state='saving'] .sync-indicator-dot {
-  animation: sync-pulse 1s ease-in-out infinite;
-}
-
-@keyframes sync-pulse {
-  50% {
-    opacity: 0.3;
-    transform: scale(0.72);
-  }
 }
 
 :root[data-status-display='compact'] .sync-indicator {
@@ -60,13 +39,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2-5);
-  width: 100%;
   min-width: 0;
-  padding: var(--space-1-5) var(--space-4);
-  border: 0;
-  background: var(--status-offline);
-  color: var(--on-offline);
-  font-size: var(--text-xs);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border: 0.0625rem solid color-mix(in srgb, var(--status-offline) 30%, var(--border));
+  border-radius: var(--radius-overlay);
+  background: color-mix(in srgb, var(--status-offline) 7%, var(--card-bg));
+  color: var(--fg);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
 }
@@ -78,78 +57,55 @@
 
 .offline-notice .offline-retry {
   flex: none;
-  min-height: var(--control-compact-height);
-  padding: var(--space-1);
-  border-radius: var(--radius-sm);
-  color: inherit;
-  font-size: inherit;
-  font-weight: var(--weight-semibold);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentcolor 75%, transparent);
-  text-underline-offset: 0.15em;
-}
-
-.offline-notice .offline-retry:hover {
-  background: color-mix(in srgb, currentcolor 14%, transparent);
-  color: inherit;
-}
-
-.offline-notice .offline-retry:focus-visible {
-  outline: 0.125rem solid currentcolor;
-  outline-offset: 0.125rem;
 }
 
 #dashboard > .offline-notice,
 #editor:not(.zen-mode) > .offline-notice {
-  padding-inline: max(
-    var(--page-gutter),
-    calc((100% - var(--content-max-width)) / 2 + var(--page-gutter))
-  );
+  margin: var(--space-2)
+    max(var(--page-gutter), calc((100% - var(--content-max-width)) / 2 + var(--page-gutter))) 0;
 }
 
 .offline-snackbar {
   position: fixed;
   z-index: 120;
-  top: calc(4.35 * var(--ui-unit));
+  top: calc(var(--space-12) + var(--space-2));
   left: 50%;
   display: flex;
   align-items: center;
   gap: var(--space-2-5);
-  max-width: min(27rem, calc(100vw - var(--space-6)));
+  max-width: min(var(--overlay-width-md), calc(100vw - 2 * var(--overlay-margin)));
   padding: var(--space-2) var(--space-2-5);
   transform: translateX(-50%);
   border: 0.0625rem solid color-mix(in srgb, var(--status-offline) 30%, var(--border));
-  border-inline-start-color: var(--status-offline);
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--status-offline) 5%, var(--card-bg));
   box-shadow: var(--float-shadow);
   color: var(--fg);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
 }
 
+/* Notice actions are buttons, not links: they act in place rather than navigate. */
 .offline-retry,
 .toast-action {
-  min-height: var(--control-compact-height);
-  padding: var(--space-1) var(--control-padding-inline);
-  border-radius: var(--radius-sm);
+  flex: none;
+}
+
+// An outline button in the toast's tone: it follows the toast's colour without adding a
+// second solid block to an already tinted surface.
+.toast .toast-action {
+  border-color: color-mix(in srgb, var(--toast-tone) 55%, var(--border));
   background: transparent;
-  color: var(--accent);
-  font: inherit;
-  font-weight: var(--weight-semibold);
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
+  color: color-mix(in srgb, var(--toast-tone) 80%, var(--fg));
 
-.offline-retry:hover,
-.toast-action:hover {
-  background: var(--accent-soft);
-}
+  &:hover:not(:disabled) {
+    border-color: var(--toast-tone);
+    background: color-mix(in srgb, var(--toast-tone) 12%, var(--card-bg));
+  }
 
-.offline-retry:disabled,
-.toast-action:disabled {
-  color: var(--muted);
-  text-decoration: none;
+  &:active:not(:disabled) {
+    background: color-mix(in srgb, var(--toast-tone) 18%, var(--card-bg));
+  }
 }
 
 .toast-region {
@@ -160,26 +116,35 @@
   display: flex;
   flex-direction: column;
   gap: var(--field-gap);
-  width: min(calc(100vw - var(--space-8)), 26rem);
+  width: min(calc(100vw - 2 * var(--overlay-margin)), var(--overlay-width-md));
   transform: translateX(-50%);
   pointer-events: none;
 }
 
 .toast {
+  --toast-tone: var(--muted);
+
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
   width: 100%;
-  padding: var(--space-2) var(--space-2-5);
-  border: 0.0625rem solid color-mix(in srgb, var(--accent) 24%, var(--border));
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--accent) 4%, var(--card-bg));
+  padding: var(--space-3);
+  border: 0.0625rem solid color-mix(in srgb, var(--toast-tone) 30%, var(--border));
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--toast-tone) 7%, var(--card-bg));
   box-shadow: var(--float-shadow);
   color: var(--fg);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
   opacity: 0;
-  transform: translateY(var(--space-1-5));
+  transform: translateY(var(--space-2)) scale(0.97);
+  transform-origin: 50% 100%;
+
+  // Entering eases in with a slight overshoot; leaving is quicker and plain.
   transition:
-    opacity var(--control-duration) var(--control-ease),
-    transform var(--control-duration) var(--control-ease);
+    opacity 220ms var(--control-ease),
+    transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
 }
 
 .toast.visible {
@@ -187,38 +152,52 @@
   transform: none;
 }
 
-.toast.warning {
-  border-color: color-mix(in srgb, var(--status-syncing) 28%, var(--border));
-  background: color-mix(in srgb, var(--status-syncing) 5%, var(--card-bg));
+.toast.leaving {
+  opacity: 0;
+  transform: translateY(var(--space-1)) scale(0.98);
+  transition:
+    opacity 160ms var(--control-ease),
+    transform 160ms var(--control-ease);
+}
+
+// A 16px glyph in a box exactly one text line tall: it centres on the first line, and
+// longer messages wrap beside it rather than under it.
+.toast .toast-icon {
+  flex: none;
+  width: var(--icon-size-sm);
+  height: calc(var(--text-sm) * var(--leading-snug));
+  color: var(--toast-tone);
+}
+
+.toast-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast.info {
+  --toast-tone: var(--status-info);
 }
 
 .toast.success {
-  border-color: color-mix(in srgb, var(--status-online) 28%, var(--border));
-  background: color-mix(in srgb, var(--status-online) 5%, var(--card-bg));
+  --toast-tone: var(--status-online);
+}
+
+.toast.warning {
+  --toast-tone: var(--status-syncing);
+}
+
+.toast.error {
+  --toast-tone: var(--status-offline);
 }
 
 .toast:has(.toast-action) {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
   pointer-events: auto;
-}
-
-.toast.update span {
-  min-width: 0;
 }
 
 @media (max-width: 40em) {
   .offline-notice {
-    align-items: center;
     gap: var(--space-1-5);
-    padding: var(--space-1-5) var(--space-2-5);
-  }
-
-  #dashboard > .offline-notice,
-  #editor:not(.zen-mode) > .offline-notice {
-    padding-block: var(--space-1-5);
   }
 
   .offline-notice-message {
@@ -226,7 +205,7 @@
   }
 
   .offline-snackbar {
-    top: calc(3.75 * var(--ui-unit));
+    top: var(--space-12);
   }
 
   .toast-region {
@@ -240,5 +219,89 @@
   .toast-action {
     min-width: var(--control-touch-size);
     min-height: var(--control-touch-size);
+  }
+}
+
+/* Manual sync: a persistent reminder of notes waiting to sync, which opens their list. */
+.unsynced-btn {
+  cursor: pointer;
+  font-family: inherit;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &:hover {
+    background: color-mix(in srgb, var(--sync-color) 22%, var(--card-bg));
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-offset);
+  }
+}
+
+/* The reminder replaces the status while it shows, and stays whatever the status display. */
+.header-right:has(> .unsynced-btn:not([hidden])) > .sync-indicator[role='status'] {
+  display: none;
+}
+
+:root[data-status-display] .unsynced-btn:not([hidden]) {
+  display: inline-flex;
+  padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-2);
+
+  .sync-indicator-label {
+    display: inline;
+  }
+}
+
+.unsynced-list {
+  max-height: calc(16 * var(--font-size));
+  margin: 0 0 var(--space-4);
+  padding: var(--space-1);
+  overflow-y: auto;
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-card);
+  list-style: none;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.unsynced-note {
+  display: grid;
+  gap: var(--space-0-5);
+  width: 100%;
+  min-height: var(--control-compact-height);
+  padding: var(--space-2) var(--space-2-5);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  overflow-wrap: anywhere;
+
+  &:hover:not(:disabled) {
+    background: var(--surface-hover);
+  }
+
+  &:disabled {
+    color: var(--muted);
+  }
+
+  .unsynced-note-snippet {
+    overflow: hidden;
+    color: var(--muted);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-offset-inset);
   }
 }

@@ -1,0 +1,302 @@
+/* Phone layout: floating app bars, full-bleed lists and editor, a floating New note button,
+   and the formatting bar docked at the bottom. Loaded last so it refines every screen. */
+
+@media (max-width: 40em) {
+  /* App bars float as cards, as on desktop, with touch-sized height. */
+  header {
+    padding-block: var(--space-2) var(--space-1);
+  }
+
+  .header-inner {
+    min-height: calc(var(--control-touch-size) + var(--space-2));
+    padding: 0 var(--space-3);
+  }
+
+  .header-right {
+    --icon-button-size: var(--control-touch-size);
+  }
+
+  /* Status shows only its icon; Offline keeps its word. */
+  .sync-indicator {
+    padding: var(--space-1-5);
+  }
+
+  .sync-indicator-label {
+    display: none;
+  }
+
+  /* Back is the chevron alone, so the title gets the bar. */
+  .editor-crumbs {
+    gap: 0;
+  }
+
+  .editor-crumb-sep,
+  .editor-crumb-root-label {
+    display: none;
+  }
+
+  .editor-crumb-root {
+    --icon-size: var(--icon-size-lg);
+
+    width: var(--control-touch-size);
+    min-height: var(--control-touch-size);
+    margin-inline-start: calc(-1 * var(--space-3));
+    padding: 0;
+    color: var(--accent);
+  }
+
+  .editor-crumb-title {
+    font-size: var(--text-md);
+  }
+
+  .editor-rename {
+    --icon-button-size: var(--control-touch-size);
+
+    margin-inline: var(--space-3) var(--space-1);
+  }
+
+  /* Dashboard */
+  .dashboard-rail {
+    gap: var(--space-3);
+    padding: var(--space-2) var(--page-gutter) calc(2.5 * var(--control-touch-size));
+  }
+
+  #note-search {
+    min-height: var(--control-touch-size);
+    font-size: var(--text-base);
+  }
+
+  #new-note-btn {
+    --icon-size: var(--icon-size-lg);
+
+    position: fixed;
+    z-index: 20;
+    right: max(var(--page-gutter), env(safe-area-inset-right));
+    bottom: max(var(--page-gutter), env(safe-area-inset-bottom));
+    width: calc(1.25 * var(--control-touch-size));
+    height: calc(1.25 * var(--control-touch-size));
+    padding: 0;
+    border-radius: var(--radius-pill);
+    box-shadow: var(--shadow-menu);
+  }
+
+  .new-note-label {
+    display: none;
+  }
+
+  /* Filters scroll edge to edge instead of clipping at the gutter. */
+  .dashboard-filters {
+    margin-inline: calc(-1 * var(--page-gutter));
+    padding-inline: var(--page-gutter);
+    scroll-padding-inline: var(--page-gutter);
+  }
+
+  /* A tap leaves hover stuck on touch screens; press feedback comes from :active. */
+  @media (hover: none) {
+    .note-item-row:hover {
+      background-color: transparent;
+    }
+  }
+
+  .note-item-row:active {
+    background-color: var(--surface-hover);
+  }
+
+  /* Title and preview, then tags, then the time on its own line. */
+  .note-item {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'main'
+      'tags'
+      'meta';
+    gap: var(--space-1-5);
+    padding-block: var(--space-3);
+  }
+
+  /* Room for the pin in the top-right corner, plus its tap area. */
+  .note-item .note-main {
+    padding-right: calc(var(--icon-size-md) + var(--space-3));
+  }
+
+  .note-item .note-title {
+    font-size: var(--text-md);
+  }
+
+  .note-snippet {
+    font-size: var(--text-sm);
+  }
+
+  .note-item .note-meta {
+    text-align: left;
+  }
+
+  .note-item .note-tags {
+    overflow: hidden;
+  }
+
+  /* List rows: the title, then one quiet line of time and tag dots. */
+  .note-browser:not([data-view='grid']) {
+    .note-item {
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas:
+        'main main'
+        'meta tags';
+      gap: var(--space-1) var(--space-2);
+    }
+
+    .note-snippet {
+      display: none;
+    }
+
+    .note-item .note-tags {
+      display: flex;
+      align-items: center;
+      gap: var(--space-1);
+    }
+
+    /* Each tag shows as its dot; the name stays for screen readers but is clipped. */
+    .note-item .note-tags .tag {
+      width: var(--dot-size);
+      min-height: 0;
+      gap: 0;
+      padding: 0;
+      overflow: hidden;
+      background: none;
+    }
+  }
+
+  /* Filters fold behind one button in the search field. */
+  .filters-toggle {
+    display: grid;
+    position: absolute;
+    right: var(--space-0-5);
+    width: var(--control-touch-size);
+    height: var(--control-touch-size);
+    padding: 0;
+    place-items: center;
+    background: none;
+    color: var(--muted);
+  }
+
+  .filters-toggle:active {
+    color: var(--accent);
+  }
+
+  .filters-toggle:is([aria-expanded='true'], .is-active) {
+    color: var(--accent);
+  }
+
+  .filters-toggle:is([aria-expanded='true'], .is-active):active {
+    color: var(--accent-active);
+  }
+
+  #note-search {
+    padding-right: var(--control-touch-size);
+  }
+
+  .dashboard-filters:not(.is-open) {
+    display: none;
+  }
+
+  /* Pinned to the corner and centred on the title's line. */
+  .note-item-row > .note-pin {
+    --icon-button-size: var(--control-touch-size);
+
+    position: absolute;
+    top: var(--space-3);
+    right: var(--page-gutter);
+    height: calc(var(--text-md) * var(--leading-snug));
+    margin: 0;
+  }
+
+  /* Grid: two columns of cards inside the gutter, not the full-bleed list. */
+  .note-browser[data-view='grid'] #note-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin-inline: 0;
+  }
+
+  .note-browser[data-view='grid'] .note-item-row {
+    background-image: none;
+  }
+
+  .note-browser[data-view='grid'] .note-item {
+    min-height: calc(4 * var(--control-height));
+    padding: var(--space-3);
+  }
+
+  .note-browser[data-view='grid'] .note-snippet {
+    -webkit-line-clamp: 3;
+  }
+
+  .note-browser[data-view='grid'] .note-item .note-main {
+    padding-right: 0;
+  }
+
+  .note-browser[data-view='grid'] .note-item-row > .note-pin {
+    top: var(--space-3);
+    right: var(--space-3);
+  }
+
+  .note-view [data-view='split'] {
+    display: none;
+  }
+
+  /* Editor: content runs edge to edge; only the details keep the gutter. */
+  #editor:not(.zen-mode) .editor-body {
+    gap: 0;
+    padding: 0;
+  }
+
+  #editor:not(.zen-mode) .meta-pane {
+    padding: var(--space-2) var(--page-gutter) var(--space-3);
+  }
+
+  #editor:not(.zen-mode) .editor-panels {
+    gap: 0;
+    border-top: 0.0625rem solid var(--border);
+  }
+
+  #editor:not(.zen-mode) .panel {
+    border: 0;
+    border-radius: 0;
+  }
+
+  #editor:not(.zen-mode) .panel + .panel {
+    border-top: 0.0625rem solid var(--border);
+  }
+
+  /* The formatting bar docks at the bottom, where the thumb is and the keyboard meets it. */
+  #editor:not(.zen-mode) .editor-toolbar {
+    --icon-button-size: var(--control-touch-size);
+
+    order: 1;
+    flex-direction: row;
+    align-items: center;
+    gap: 0;
+    padding: 0 var(--page-gutter) env(safe-area-inset-bottom);
+    border-top: 0.0625rem solid var(--border);
+    background: var(--card-bg);
+  }
+
+  /* The fade shows the row scrolls. */
+  #editor:not(.zen-mode) .fmt-bar {
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, var(--fg) calc(100% - var(--space-6)), transparent);
+  }
+
+  /* Space, not a rule, sets the actions apart from the scrolling formatting row. */
+  #editor:not(.zen-mode) .editor-toolbar-actions {
+    padding-left: var(--space-2);
+  }
+
+  .editor-body:has(.panel-editor.panel-hidden) .editor-toolbar-actions {
+    padding-left: 0;
+  }
+
+  /* Side by side has no room on a phone; Write and Preview remain. */
+  .view-control[data-panel='both'] {
+    display: none;
+  }
+}

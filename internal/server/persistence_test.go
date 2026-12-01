@@ -185,41 +185,6 @@ func TestRecoverFileOperationsCompletesCommittedDelete(t *testing.T) {
 	}
 }
 
-func TestMetadataSearchTracksNoteUpdatesAndDeletes(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
-	if err := upsertNote(db, "alpha", "Project Aurora", "alpha.md", "work,urgent"); err != nil {
-		t.Fatalf("insert alpha: %v", err)
-	}
-	if err := upsertNote(db, "beta", "Shopping list", "beta.md", "home"); err != nil {
-		t.Fatalf("insert beta: %v", err)
-	}
-	if _, err := db.Exec("UPDATE notes SET pinned = 1, pin_order = 7 WHERE id = ?", "alpha"); err != nil {
-		t.Fatalf("pin alpha: %v", err)
-	}
-	results, err := searchNotes(db, "auro", 50)
-	if err != nil || len(results) != 1 || results[0].ID != "alpha" || !results[0].Pinned || results[0].PinOrder != 7 {
-		t.Fatalf("title search = %#v, %v", results, err)
-	}
-	results, err = searchNotes(db, "urgent", 50)
-	if err != nil || len(results) != 1 || results[0].ID != "alpha" {
-		t.Fatalf("tag search = %#v, %v", results, err)
-	}
-	if err := deleteNote(db, "alpha"); err != nil {
-		t.Fatalf("delete alpha: %v", err)
-	}
-	results, err = searchNotes(db, "aurora", 50)
-	if err != nil || len(results) != 0 {
-		t.Fatalf("search after delete = %#v, %v", results, err)
-	}
-}
-
 func TestListNotesPageUsesStableCursor(t *testing.T) {
 	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
 	if err != nil {

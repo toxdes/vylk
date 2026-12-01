@@ -80,11 +80,11 @@ describe('keyboard shortcuts', () => {
     expect(app.hooks.getShortcutBinding('format.link')).toBeNull();
   });
 
-  test('uses the configurable Mod+E sequence to reveal Details and select the title', async () => {
+  test('uses the configurable Mod+E sequence to open the rename dialog and rename the note', async () => {
     const app = track(await createApp());
+    const document = app.window.document;
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Rename me', tags: 'work', content: 'body'});
-    app.window.document.querySelector('.meta-pane').classList.add('collapsed');
-    app.window.document.dispatchEvent(
+    document.dispatchEvent(
       new app.window.KeyboardEvent('keydown', {
         key: 'e',
         ctrlKey: true,
@@ -92,16 +92,20 @@ describe('keyboard shortcuts', () => {
         cancelable: true,
       }),
     );
-    app.window.document.dispatchEvent(
+    document.dispatchEvent(
       new app.window.KeyboardEvent('keydown', {key: 't', bubbles: true, cancelable: true}),
     );
-    const title = app.window.document.querySelector('#note-title');
-    expect(app.window.document.querySelector('.meta-pane').classList.contains('collapsed')).toBe(
-      false,
-    );
-    expect(app.window.document.activeElement).toBe(title);
-    expect(title.selectionStart).toBe(0);
-    expect(title.selectionEnd).toBe(title.value.length);
+    const input = document.querySelector('#rename-note-input');
+    expect(document.querySelector('#rename-note-modal').classList.contains('hidden')).toBe(false);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('Rename me');
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(input.value.length);
+
+    input.value = 'Renamed';
+    document.querySelector('#rename-note-form').requestSubmit();
+    expect(document.querySelector('#note-title').value).toBe('Renamed');
+    expect(document.querySelector('#editor-crumb-title').textContent).toBe('Renamed');
   });
 
   test('starts global sequences from the dashboard', async () => {
@@ -840,43 +844,62 @@ describe('editor display preferences', () => {
     expect(pending[0].prefs._sync_patch).not.toHaveProperty('revision');
   });
 
+  test('asks before switching to manual sync the first time on a device', async () => {
+    const app = track(await createApp());
+    const document = app.window.document;
+    document.querySelector('#editor-prefs-btn').click();
+    document.querySelector('#prefs-tab-editor').click();
+    const mode = document.querySelector('#pref-sync-mode');
+    const modal = document.querySelector('#manual-sync-modal');
+    // Sync mode belongs to this device, in its device state.
+    const syncMode = () =>
+      JSON.parse(app.window.localStorage.getItem('vylk-device-state') || '{}').state?.syncMode ??
+      'automatic';
+    const choose = (value) => {
+      mode.value = value;
+      mode.dispatchEvent(new app.window.Event('change', {bubbles: true}));
+    };
+    const settle = () => new Promise((resolve) => app.window.setTimeout(resolve, 400));
+
+    choose('manual');
+    expect(modal.classList.contains('hidden')).toBe(false);
+    expect(mode.value).toBe('automatic');
+    document.querySelector('#manual-sync-cancel').click();
+    await settle();
+    expect(mode.value).toBe('automatic');
+    expect(syncMode()).toBe('automatic');
+
+    choose('manual');
+    document.querySelector('#manual-sync-confirm').click();
+    await settle();
+    expect(mode.value).toBe('manual');
+    expect(syncMode()).toBe('manual');
+
+    // Once confirmed on this device, switching to manual again does not ask.
+    choose('automatic');
+    await settle();
+    expect(syncMode()).toBe('automatic');
+    choose('manual');
+    expect(modal.classList.contains('hidden') || modal.classList.contains('is-closing')).toBe(true);
+    await settle();
+    expect(syncMode()).toBe('manual');
+  });
+
   test('applies status display modes and save button visibility', async () => {
     const app = track(await createApp());
     const root = app.window.document.documentElement;
     const statusLabel = app.window.document.querySelector('#editor-status .sync-indicator-label');
     expect(app.window.document.querySelector('#pref-status')).not.toBeNull();
     expect(app.window.document.querySelector('#pref-start-view')).not.toBeNull();
-    expect(app.window.document.querySelector('#pref-hidesave')).not.toBeNull();
-    expect(app.window.document.querySelector('#pref-save-location')).not.toBeNull();
+    expect(app.window.document.querySelector('#pref-sync-mode')).not.toBeNull();
     expect(app.window.document.querySelector('#pref-content-width')).not.toBeNull();
     expect(app.window.document.querySelectorAll('.panel-width')).toHaveLength(0);
-    expect(app.window.document.querySelector('#panel-save-slot #save-btn')).not.toBeNull();
-
-    await app.hooks.savePref('saveButtonLocation', 'header');
-    expect(app.window.document.querySelector('#header-save-slot #save-btn')).not.toBeNull();
-    await app.hooks.savePref('saveButtonLocation', 'panel');
-    expect(app.window.document.querySelector('#panel-save-slot #save-btn')).not.toBeNull();
-
-    app.hooks.setPanelState('preview');
-    const previewSave = app.window.document.querySelector('#panel-save-slot #save-btn');
-    expect(previewSave).not.toBeNull();
-    expect(previewSave.disabled).toBe(true);
-    app.hooks.setPanelState('both');
-    expect(app.window.document.querySelector('#panel-save-slot #save-btn').disabled).toBe(false);
+    // Syncing happens from the Pending pill or Ctrl+S; there is no separate Sync button.
+    expect(app.window.document.querySelector('#save-btn')).toBeNull();
 
     await app.hooks.savePref('statusDisplay', 'compact');
     expect(root.dataset.statusDisplay).toBe('compact');
     expect(statusLabel).not.toBeNull();
-
-    await app.hooks.savePref('hideSaveButton', true);
-    expect(
-      app.window.document.querySelector('#editor').classList.contains('hide-save-button'),
-    ).toBe(true);
-
-    await app.hooks.savePref('autoSave', false);
-    expect(
-      app.window.document.querySelector('#editor').classList.contains('hide-save-button'),
-    ).toBe(false);
 
     await app.hooks.savePref('statusDisplay', 'off');
     expect(root.dataset.statusDisplay).toBe('off');
@@ -901,11 +924,12 @@ describe('editor display preferences', () => {
     ).toEqual(['Writing', 'Controls', 'Saving and sync']);
 
     await app.hooks.savePref('autoSave', false);
-    expect(app.window.document.querySelector('#pref-hidesave').disabled).toBe(true);
-    expect(app.window.document.querySelector('#pref-hidesave').checked).toBe(true);
-    expect(app.window.document.querySelector('#pref-manual-save-copy').textContent).toContain(
-      'stays available',
+    expect(app.window.document.querySelector('#pref-sync-mode').value).toBe('manual');
+    expect(app.window.document.querySelector('#pref-sync-copy').textContent).toContain(
+      'until you sync them',
     );
+    await app.hooks.savePref('autoSave', true);
+    expect(app.window.document.querySelector('#pref-sync-mode').value).toBe('automatic');
 
     await app.hooks.savePref('accentColor', '#123456');
     app.window.history.replaceState({}, '', '/');
@@ -951,7 +975,7 @@ describe('editor display preferences', () => {
     await app.hooks.savePref('contentWidth', 'wide');
     expect(root.dataset.contentWidth).toBe('wide');
     expect(styleSource).toContain(':root[data-content-width="wide"]');
-    for (const shell of ['.dashboard-body', '.editor-body', '.header-inner'])
+    for (const shell of ['.dashboard-rail', '.editor-body', '.header-inner'])
       expect(styleSource).toMatch(
         new RegExp(`${shell.replace('.', '\\.')}\\{[^}]*var\\(--content-max-width\\)`),
       );
