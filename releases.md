@@ -5,6 +5,21 @@ identify PR merges or GitHub Release publication, as labelled.
 
 <!-- prettier-ignore-start -->
 
+## v3.1.4
+
+Merged: 2026-12-01
+Source: [Pull request #48](https://github.com/toxdes/vylk/pull/48)
+
+1. feat(ui): Rebuild the interface on design tokens with larger type, floating labels, outlined text actions, and toast feedback.
+2. feat(tags): Add tag colors and an unused-tag list as synced settings, encrypted with end-to-end encryption.
+3. feat(ui): Remember each device's note view, sort order, and panel sizes.
+4. feat(sync): Add a per-device Automatic/Manual sync choice with a pending-notes pill and Ctrl+S uploads.
+5. perf(notes): Keep note summaries in memory and search note bodies from IndexedDB in batches, removing the server-side search index.
+6. perf(build): Ship minified assets as Brotli and gzip copies, and gzip large JSON responses.
+7. fix(ui): Use system font stacks, correct the checkbox stroke, and keep loading rows valid list items.
+8. fix(vault): Refresh insecure signed-out tabs so a stale vault cannot be shown.
+9. chore: Point website and demo links at vylk.app and update npm and Go dependencies.
+
 ## v3.1.3
 
 Merged: 2026-11-26
