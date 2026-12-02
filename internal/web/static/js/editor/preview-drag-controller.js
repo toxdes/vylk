@@ -66,7 +66,7 @@
       if (didScroll && drag.frame === null) drag.frame = window.requestAnimationFrame(render);
     }
 
-    function cancel({animateReturn = true} = {}) {
+    function cancel({animateReturn = true, restoreSource = true} = {}) {
       const drag = activeDrag;
       if (!drag) return;
       if (drag.holdTimer !== null) window.clearTimeout(drag.holdTimer);
@@ -79,7 +79,8 @@
       if (drag.armed) {
         drag.sourceElement?.classList.remove('preview-dragging');
         drag.visualElement?.classList.remove('preview-dragging');
-        if (drag.sourceElement) drag.sourceElement.style.display = drag.sourceDisplay;
+        if (drag.sourceElement && restoreSource)
+          drag.sourceElement.style.display = drag.sourceDisplay;
       }
       drag.target?.element?.removeAttribute('data-preview-drop');
       drag.placeholder?.remove();
@@ -217,6 +218,28 @@
       if (drag.frame === null) drag.frame = window.requestAnimationFrame(render);
     });
 
+    // The preview re-renders asynchronously and patches blocks in their previous DOM order, so
+    // the dragged element stays hidden in place while a static copy fills the drop slot. The
+    // swap back happens when the render's mutations land, before the next paint.
+    function settleUntilRender(drag) {
+      const standIn = drag.sourceElement.cloneNode(true);
+      standIn.classList.remove('preview-dragging');
+      standIn.style.display = drag.sourceDisplay;
+      standIn.setAttribute('aria-hidden', 'true');
+      drag.placeholder.replaceWith(standIn);
+      drag.placeholder = null;
+      const settle = () => {
+        observer.disconnect();
+        window.clearTimeout(timer);
+        standIn.remove();
+        drag.sourceElement.style.display = drag.sourceDisplay;
+      };
+      const observer = new window.MutationObserver(settle);
+      observer.observe(preview, {childList: true, subtree: true, characterData: true});
+      // Settles anyway if no render follows, such as when the preview is hidden.
+      const timer = window.setTimeout(settle, 1000);
+    }
+
     function finish(event) {
       const drag = activeDrag;
       if (!drag || drag.pointerID !== event.pointerId) return;
@@ -238,7 +261,9 @@
           drag.target.scope,
           drag.target.placement,
         );
-        cancel({animateReturn: false});
+        const settles = Boolean(change && drag.placeholder?.isConnected);
+        if (settles) settleUntilRender(drag);
+        cancel({animateReturn: false, restoreSource: !settles});
         onDrop?.();
         if (preview.hasPointerCapture?.(event.pointerId))
           preview.releasePointerCapture(event.pointerId);

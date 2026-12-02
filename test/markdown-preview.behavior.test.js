@@ -222,16 +222,17 @@ describe('markdown preview policy', () => {
     const preview = app.window.document.querySelector('#preview');
     const listItem = preview.querySelector('li[data-interactive-start]');
     const listCard = listItem.querySelector(':scope > .interactive-preview-card');
-    expect(listCard.children[0].classList.contains('preview-drag-handle')).toBe(true);
-    expect(listCard.children[1].classList.contains('preview-drag-content')).toBe(true);
-    expect(listCard.children[2].classList.contains('preview-edit-button')).toBe(true);
-    expect(listCard.children[2].getAttribute('aria-label')).toBe('Edit this block in source');
-    expect(listCard.children[2].querySelector('use').getAttribute('href')).toBe('#icon-edit');
+    // Controls follow the content in reading order, the drag handle outermost.
+    expect(listCard.children[0].classList.contains('preview-drag-content')).toBe(true);
+    expect(listCard.children[1].classList.contains('preview-edit-button')).toBe(true);
+    expect(listCard.children[1].getAttribute('aria-label')).toBe('Edit this block in source');
+    expect(listCard.children[1].querySelector('use').getAttribute('href')).toBe('#icon-edit');
+    expect(listCard.children[2].classList.contains('preview-drag-handle')).toBe(true);
     expect(listCard.querySelector('.preview-list-marker').textContent).toBe('13.');
     expect(listCard.querySelector('input[type="checkbox"]')).not.toBeNull();
     expect(
-      listCard.children[0].compareDocumentPosition(listCard.querySelector('.preview-list-marker')) &
-        app.window.Node.DOCUMENT_POSITION_FOLLOWING,
+      listCard.children[2].compareDocumentPosition(listCard.querySelector('.preview-list-marker')) &
+        app.window.Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
 
     const blockCard = preview.querySelector(':scope > .interactive-preview-block-card');

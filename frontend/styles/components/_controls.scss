@@ -210,7 +210,9 @@ textarea,
   .zen-controls button,
   .zen-selection-toolbar button,
   .zen-link-popup button,
-  .prefs-back
+  .prefs-back,
+  .preview-drag-handle,
+  .preview-edit-button
 )::after {
   position: absolute;
   top: 50%;
@@ -239,7 +241,9 @@ textarea,
   .zen-controls button,
   .zen-selection-toolbar button,
   .zen-link-popup button,
-  .prefs-back
+  .prefs-back,
+  .preview-drag-handle,
+  .preview-edit-button
 ):focus-visible {
   outline-offset: var(--focus-offset);
 }
@@ -263,7 +267,9 @@ textarea,
       .zen-controls button,
       .zen-selection-toolbar button,
       .zen-link-popup button,
-      .prefs-back
+      .prefs-back,
+      .preview-drag-handle,
+      .preview-edit-button
     ):enabled:hover {
     color: var(--accent);
   }
@@ -298,7 +304,9 @@ textarea,
     .zen-controls button,
     .zen-selection-toolbar button,
     .zen-link-popup button,
-    .prefs-back
+    .prefs-back,
+    .preview-drag-handle,
+    .preview-edit-button
   ):enabled:active {
   color: var(--accent);
 }

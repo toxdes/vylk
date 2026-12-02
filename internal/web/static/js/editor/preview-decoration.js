@@ -20,10 +20,10 @@
       handleElement.setAttribute('aria-label', 'Drag this block');
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.classList.add('icon');
-      svg.setAttribute('viewBox', '0 0 12 18');
+      svg.setAttribute('viewBox', '0 0 24 24');
       svg.setAttribute('aria-hidden', 'true');
       const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-      use.setAttribute('href', '#icon-drag-indicator');
+      use.setAttribute('href', '#icon-grip-vertical');
       svg.append(use);
       handleElement.append(svg);
       return handleElement;
@@ -98,7 +98,7 @@
         content.append(marker);
       }
       content.append(body);
-      card.append(createDragHandle(), content, createEditButton());
+      card.append(content, createEditButton(), createDragHandle());
       item.classList.add('interactive-preview-list-item');
       item.prepend(card);
       nestedLists.forEach((list) => item.append(list));
@@ -122,7 +122,7 @@
       block.removeAttribute('data-interactive-start');
       block.removeAttribute('data-interactive-scope');
       content.append(block);
-      card.append(createDragHandle(), content, createEditButton());
+      card.append(content, createEditButton(), createDragHandle());
       entry.element = card;
       entry.card = card;
       entry.visualElement = card;
