@@ -15,6 +15,7 @@
     interactivePreview: true,
     homeHideContent: false,
     homeDefaultLayout: 'list',
+    showAppVersion: false,
     statusDisplay: 'normal',
     contentWidth: 'standard',
     zenPageWidth: 'standard',
@@ -156,6 +157,7 @@
       merged.shortcutConfirmationSkips,
     );
     merged.homeHideContent = Boolean(merged.homeHideContent);
+    merged.showAppVersion = Boolean(merged.showAppVersion);
     if (!homeLayouts.includes(merged.homeDefaultLayout)) merged.homeDefaultLayout = 'list';
     merged.zenWordCount = Boolean(merged.zenWordCount);
     merged.zenShowTitle = Boolean(merged.zenShowTitle);

@@ -20,7 +20,8 @@
   --space-4: var(--font-size);
   --space-6: calc(1.5 * var(--font-size));
 
-  /* Type scale: 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg section headings; xl page and note titles. */
+  /* Type scale: 3xs incidental metadata (app version); 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg section headings; xl page and note titles. */
+  --text-3xs: calc(0.6875 * var(--font-size));
   --text-2xs: calc(0.75 * var(--font-size));
   --text-xs: calc(0.8125 * var(--font-size));
   --text-sm: calc(0.9375 * var(--font-size));

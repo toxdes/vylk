@@ -20,7 +20,8 @@
   --space-3: calc(0.75 * var(--font-size));
   --space-4: var(--font-size);
   --space-6: calc(1.5 * var(--font-size));
-  /* Type scale: 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg section headings; xl page and note titles. */
+  /* Type scale: 3xs incidental metadata (app version); 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg section headings; xl page and note titles. */
+  --text-3xs: calc(0.6875 * var(--font-size));
   --text-2xs: calc(0.75 * var(--font-size));
   --text-xs: calc(0.8125 * var(--font-size));
   --text-sm: calc(0.9375 * var(--font-size));
@@ -1726,6 +1727,27 @@ header .prefs-btn {
 
 .app-brand span {
   display: block;
+}
+
+/* The version sits on the name's baseline, in the smallest type. */
+.app-brand:has(> .app-brand-version:not([hidden])) {
+  align-items: baseline;
+}
+
+.app-brand img {
+  align-self: center;
+}
+
+.app-brand .app-brand-version {
+  margin-inline-start: calc(-1 * var(--space-1));
+  color: var(--muted);
+  font-size: var(--text-3xs);
+  font-weight: var(--weight-regular);
+  letter-spacing: normal;
+}
+
+.app-brand .app-brand-version[hidden] {
+  display: none;
 }
 
 #dashboard:not(.hidden) .dashboard-body {
@@ -7365,6 +7387,9 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
     padding: var(--space-1-5);
   }
   .sync-indicator-label {
+    display: none;
+  }
+  .app-brand .app-brand-version {
     display: none;
   }
   /* Back is the chevron alone, so the title gets the bar. */

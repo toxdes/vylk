@@ -7607,6 +7607,11 @@
             "default": false,
             "description": "Show only titles in the note list; search results still show the matching line."
           },
+          "showAppVersion": {
+            "type": "boolean",
+            "default": false,
+            "description": "Shows the app version next to the logo."
+          },
           "homeDefaultLayout": {
             "type": "string",
             "enum": ["list", "grid", "split"],

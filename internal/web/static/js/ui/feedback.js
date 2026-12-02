@@ -238,7 +238,7 @@
         registerServiceWorker(response.revision);
       }
       const version = response?.version || localStorage.getItem('vylk-version') || 'dev';
-      select('#app-version').textContent = `v${version}`;
+      for (const label of selectAll('[data-app-version]')) label.textContent = `v${version}`;
     }
 
     function beginStatusCheck() {

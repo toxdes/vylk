@@ -23,6 +23,7 @@ type Preferences struct {
 	HideCursorHighlight       bool                        `json:"hideCursorHighlight"`
 	InteractivePreview        bool                        `json:"interactivePreview"`
 	HomeHideContent           bool                        `json:"homeHideContent"`
+	ShowAppVersion            bool                        `json:"showAppVersion"`
 	HomeDefaultLayout         string                      `json:"homeDefaultLayout,omitempty"`
 	StatusDisplay             string                      `json:"statusDisplay,omitempty"`
 	ContentWidth              string                      `json:"contentWidth,omitempty"`
@@ -94,7 +95,7 @@ var fieldNames = map[string]struct{}{
 	"reduceMotion": {},
 	"autoSave":     {}, "startView": {}, "hideToolbar": {}, "hideSaveButton": {},
 	"saveButtonLocation": {}, "collapseDetails": {}, "hideCursorHighlight": {},
-	"interactivePreview": {}, "homeHideContent": {}, "homeDefaultLayout": {}, "statusDisplay": {}, "contentWidth": {},
+	"interactivePreview": {}, "homeHideContent": {}, "homeDefaultLayout": {}, "showAppVersion": {}, "statusDisplay": {}, "contentWidth": {},
 	"zenPageWidth": {}, "theme": {}, "accentColor": {}, "fontFamily": {},
 	"fontFamilyGoogle": {}, "fontSize": {}, "editorFontFamily": {},
 	"editorFontFamilyGoogle": {}, "editorFontSize": {}, "previewFontFamily": {},

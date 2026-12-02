@@ -25,6 +25,10 @@
     display: none;
   }
 
+  .app-brand .app-brand-version {
+    display: none;
+  }
+
   /* Back is the chevron alone, so the title gets the bar. */
   .editor-crumbs {
     gap: 0;

@@ -80,6 +80,27 @@ header .prefs-btn {
   display: block;
 }
 
+/* The version sits on the name's baseline, in the smallest type. */
+.app-brand:has(> .app-brand-version:not([hidden])) {
+  align-items: baseline;
+}
+
+.app-brand img {
+  align-self: center;
+}
+
+.app-brand .app-brand-version {
+  margin-inline-start: calc(-1 * var(--space-1));
+  color: var(--muted);
+  font-size: var(--text-3xs);
+  font-weight: var(--weight-regular);
+  letter-spacing: normal;
+}
+
+.app-brand .app-brand-version[hidden] {
+  display: none;
+}
+
 #dashboard:not(.hidden) .dashboard-body {
   animation: app-content-in var(--motion-duration) var(--motion-ease) backwards;
 }

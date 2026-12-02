@@ -2428,6 +2428,7 @@
     applyEditorPrefs();
     dashboardView.setTitleOnly(prefs.homeHideContent);
     dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
+    $('#brand-version').hidden = !prefs.showAppVersion;
     void refreshAIUI();
   }
 
@@ -2482,6 +2483,7 @@
       applyEditorPrefs();
       dashboardView.setTitleOnly(prefs.homeHideContent);
       dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
+      $('#brand-version').hidden = !prefs.showAppVersion;
       if (changed.has('autoSave')) updateManualSavePreferenceControl();
       if (
         changed.has('shortcutPrefix') ||

@@ -19,7 +19,7 @@ function setup({
       <button class="offline-retry">Retry</button>
     </div>
     <div id="toast-region"></div>
-    <span id="app-version"></span>
+    <span id="app-version" data-app-version></span>
   `,
     {url: 'http://localhost/'},
   );

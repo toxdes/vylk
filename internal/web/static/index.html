@@ -581,9 +581,8 @@ SOFTWARE.
         <header>
           <div class="header-inner">
             <div class="app-brand">
-              <img src="/icon-192.png" width="28" height="28" alt="" /><span
-                >__VYLK_APP_NAME__</span
-              >
+              <img src="/icon-192.png" width="28" height="28" alt="" /><span>__VYLK_APP_NAME__</span
+              ><span id="brand-version" class="app-brand-version" data-app-version hidden></span>
             </div>
             <div class="header-right">
               <button
@@ -1097,6 +1096,12 @@ SOFTWARE.
                     <small id="pref-font-error" class="font-error" role="alert" hidden></small>
                   </div>
                 </div>
+                <label class="pref-row"
+                  ><span
+                    ><strong>Show app version</strong
+                    ><small>Shows the app version next to the logo.</small></span
+                  ><input type="checkbox" id="pref-show-app-version"
+                /></label>
               </section>
               <section
                 id="prefs-panel-home"
@@ -1566,7 +1571,11 @@ SOFTWARE.
                   </a>
                   <div class="about-row about-row-static">
                     <span><strong>Version</strong></span
-                    ><span id="app-version" class="app-version" aria-label="Application version"
+                    ><span
+                      id="app-version"
+                      class="app-version"
+                      data-app-version
+                      aria-label="Application version"
                       >vdev</span
                     >
                   </div>
