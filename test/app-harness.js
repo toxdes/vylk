@@ -114,6 +114,10 @@ const vaultSetupSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'ui', 'vault-setup.js'),
   'utf8',
 );
+const encryptionStatusSource = fs.readFileSync(
+  path.join(staticDirectory, 'js', 'ui', 'encryption-status.js'),
+  'utf8',
+);
 const syncBatchSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'core', 'sync-batch.js'),
   'utf8',
@@ -504,6 +508,7 @@ export async function createApp({
   window.eval(devicesSource);
   window.eval(labeledInputSource);
   window.eval(vaultSetupSource);
+  window.eval(encryptionStatusSource);
   window.eval(preferencesSource);
   window.eval(preferencesDialogSource);
   window.eval(preferencesStoreSource);

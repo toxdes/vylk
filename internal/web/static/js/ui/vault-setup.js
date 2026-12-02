@@ -106,6 +106,7 @@
     openModal,
     closeModal,
     onDismiss = () => {},
+    onRefresh = () => {},
     beforeMigration = async () => {},
     onComplete,
     beforeCredentialChange = async () => {},
@@ -259,6 +260,7 @@
       document.querySelector('.vault-secure-context-note').hidden = !insecure;
       document.querySelector('#vault-title').textContent =
         mode === 'preparing' ? 'Resume encryption' : 'Set up encryption';
+      onRefresh();
     }
 
     function configureSetupMode() {

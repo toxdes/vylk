@@ -56,6 +56,11 @@ SOFTWARE.
         <path d="M12 3 20 7v5c0 4.5-3 7.5-8 9-5-1.5-8-4.5-8-9V7l8-4Z" />
         <path d="m9 12 2 2 4-4" />
       </symbol>
+      <symbol id="icon-shield-alert" viewBox="0 0 24 24">
+        <path d="M12 3 20 7v5c0 4.5-3 7.5-8 9-5-1.5-8-4.5-8-9V7l8-4Z" />
+        <path d="M12 8v4" />
+        <path d="M12 15.5v.01" />
+      </symbol>
       <symbol id="icon-cloud-upload" viewBox="0 0 24 24">
         <path d="M7 18a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7h-1" />
         <path d="M9 15l3 -3l3 3" />
@@ -592,6 +597,15 @@ SOFTWARE.
                 <svg class="icon sync-indicator-icon" aria-hidden="true">
                   <use href="#icon-cloud-upload"></use></svg
                 ><span class="sync-indicator-label">0 pending</span>
+              </button>
+              <button
+                type="button"
+                class="icon-btn e2e-status"
+                aria-haspopup="dialog"
+                aria-controls="e2e-modal"
+                hidden
+              >
+                <svg class="icon" aria-hidden="true"><use href="#icon-shield-alert"></use></svg>
               </button>
               <span
                 id="sync-status"
@@ -2280,6 +2294,33 @@ SOFTWARE.
           </div>
         </div>
       </div>
+      <div id="e2e-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="e2e-title"
+          aria-describedby="e2e-lead e2e-copy"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="e2e-title">End-to-end encryption is off</h3>
+            <button id="e2e-close" class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <p id="e2e-lead" class="modal-copy"></p>
+          <p id="e2e-copy" class="modal-copy">
+            <span id="e2e-copy-text"></span>
+            <a href="__VYLK_DOCS_URL__" target="_blank" rel="noopener noreferrer">Learn more</a>
+          </p>
+          <div class="modal-actions">
+            <button id="e2e-dismiss" class="btn-secondary" type="button">Not now</button>
+            <button id="e2e-settings" class="btn-primary" type="button">Set up encryption</button>
+          </div>
+        </div>
+      </div>
       <div id="manual-sync-modal" class="modal hidden" aria-hidden="true">
         <div class="modal-backdrop"></div>
         <div
@@ -2644,6 +2685,15 @@ SOFTWARE.
                   <use href="#icon-cloud-upload"></use></svg
                 ><span class="sync-indicator-label">0 pending</span>
               </button>
+              <button
+                type="button"
+                class="icon-btn e2e-status"
+                aria-haspopup="dialog"
+                aria-controls="e2e-modal"
+                hidden
+              >
+                <svg class="icon" aria-hidden="true"><use href="#icon-shield-alert"></use></svg>
+              </button>
               <span
                 id="editor-status"
                 class="sync-indicator"
@@ -2979,6 +3029,7 @@ SOFTWARE.
     <script src="/js/ui/devices.js"></script>
     <script src="/js/ui/labeled-input.js"></script>
     <script src="/js/ui/vault-setup.js"></script>
+    <script src="/js/ui/encryption-status.js"></script>
     <script src="/js/ui/preferences.js"></script>
     <script src="/js/ui/preferences-dialog.js"></script>
     <script src="/js/ui/preferences-store.js"></script>

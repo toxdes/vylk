@@ -5103,6 +5103,24 @@ header .prefs-btn {
   outline-offset: var(--focus-offset-inset);
 }
 
+/* Header shield: whether notes are end-to-end encrypted. */
+.e2e-status {
+  --e2e-color: var(--warning);
+  color: var(--e2e-color);
+}
+
+.e2e-status[hidden] {
+  display: none;
+}
+
+.e2e-status[data-state='on'] {
+  --e2e-color: var(--success);
+}
+
+.e2e-status:hover {
+  color: color-mix(in srgb, var(--e2e-color) 72%, var(--fg));
+}
+
 /* A browser-backed mirror keeps the active visual row aligned with native text
    wrapping while the visible cue remains a single lightweight element. */
 .editor-source-wrap {

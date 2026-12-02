@@ -1052,8 +1052,16 @@
   const isServerEventsHealthy = serverEventClient.healthy;
 
   // --- Auth ---
+  const encryptionStatus = window.VylkEncryptionStatus.create({
+    document,
+    vaultSession,
+    openModal,
+    closeModal,
+    openEncryptionSettings: () => openPreferences({section: 'encryption'}),
+  });
   const vaultSetup = window.VylkVaultSetup.bind({
     vaultSession,
+    onRefresh: encryptionStatus.render,
     document,
     errors,
     openModal,
@@ -2929,6 +2937,8 @@
       } catch (error) {
         if (error?.code === 'server_instance_changed') throw error;
         if (await offlineStore.vaultLocalFormat()) throw error;
+        // Offline: the cached configuration still says whether notes are encrypted.
+        encryptionStatus.render();
       }
       if (localStorage.getItem('vylk-local-signout') === '1') {
         vaultSession.lock();
