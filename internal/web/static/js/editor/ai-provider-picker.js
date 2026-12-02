@@ -21,14 +21,14 @@ export function create({document, parent, api, signal, onChanged, onError}) {
       selected = configurations.find((configuration) => configuration.is_default) || null;
       select.replaceChildren();
       if (!selected)
-        select.add(new document.defaultView.Option('Choose a default in AI settings', ''));
+        select.add(new document.defaultView.Option('Choose a provider in AI settings', ''));
       for (const configuration of configurations) {
         const option = new document.defaultView.Option(configuration.name, configuration.id);
         option.disabled = !configuration.checked;
         select.add(option);
       }
       select.value = selected?.id || '';
-      select.title = selected?.name || 'No default provider';
+      select.title = selected?.name || 'No provider in use';
       update();
       await onChanged(selected);
     } catch (error) {

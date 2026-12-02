@@ -1,3 +1,4 @@
+@charset "UTF-8";
 /* Preserve this order: later layers intentionally refine earlier component rules. */
 *,
 *::before,
@@ -165,6 +166,8 @@
   --card-bg: #1a1b20;
   --surface: var(--bg);
   --shadow: 0 0.0625rem 0.1875rem rgb(0, 0, 0, 0.2);
+  /* A dark ring disappears on dark surfaces; the theme border keeps the menu's edge visible. */
+  --shadow-menu: 0 0.75rem 2rem -0.5rem rgb(0 0 0 / 0.5), 0 0 0 0.0625rem var(--border);
   color-scheme: dark;
 }
 
@@ -1386,6 +1389,92 @@ input[type='checkbox']:disabled {
 /* Alerts open over the dialog that raised them. */
 .alert-modal {
   z-index: 150;
+}
+
+/* Action menus: a ⋯ button opening a short list, styled like the tag picker. */
+.menu-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.menu-trigger {
+  color: var(--muted);
+}
+
+.menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + var(--space-1-5));
+  right: 0;
+  display: grid;
+  min-width: calc(10 * var(--font-size));
+  padding: var(--space-1-5);
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-menu);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-compact-height);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.menu-item:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.menu-item:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--surface-hover);
+  outline: none;
+}
+
+.menu-item.danger {
+  color: var(--danger);
+}
+
+/* Status pills: a tinted label for a state, such as Default or Ready. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--pill-color) 12%, var(--card-bg));
+  color: var(--pill-color);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+}
+
+.pill[hidden] {
+  display: none;
+}
+
+.pill--accent {
+  --pill-color: var(--accent);
+}
+
+.pill--success {
+  --pill-color: var(--success);
+}
+
+.pill--warning {
+  --pill-color: var(--warning);
+}
+
+.pill--danger {
+  --pill-color: var(--danger);
 }
 
 /* Displayed and entered recovery words are tokens on the compact control scale, like the buttons beside them. */
@@ -7174,10 +7263,73 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   padding-block: var(--space-5);
 }
 
+/* Configurations share one card; each row is name and model, then its actions. */
+.ai-configurations {
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+}
+
+.ai-configurations:empty {
+  display: none;
+}
+
 .ai-configuration {
-  padding-block: var(--space-4);
-  border-bottom: 0.0625rem solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.ai-configuration + .ai-configuration {
+  border-top: 0.0625rem solid var(--border);
+}
+
+.ai-configuration-info {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.ai-configuration-info strong {
+  font-weight: var(--weight-regular);
+}
+
+.ai-configuration-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.ai-configuration-model {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+}
+
+.ai-configuration-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  /* Glyphs sit one hit area apart, so neighbouring hit areas touch but do not overlap. */
+  gap: calc(var(--icon-button-size) - var(--icon-size-md));
+  color: var(--muted);
+}
+
+.ai-configuration-actions .icon-btn {
+  color: var(--muted);
+}
+
+/* Accent text keeps its contrast on dark cards. */
+.ai-in-use-mark {
+  --pill-color: var(--ai-accent-text);
+}
+
+.ai-in-use-mark[aria-hidden='true'] {
+  visibility: hidden;
 }
 
 .ai-mobile-tabs,
@@ -7395,7 +7547,8 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
     min-height: calc(var(--control-touch-size) + var(--space-2));
     padding: 0 var(--space-3);
   }
-  .header-right {
+  .header-right,
+  .ai-configuration-actions {
     --icon-button-size: var(--control-touch-size);
   }
   /* Status shows only its icon; Offline keeps its word. */

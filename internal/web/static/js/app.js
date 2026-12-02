@@ -2710,7 +2710,7 @@
       ? 'AI is unavailable offline'
       : aiDefault
         ? `Open AI · ${aiDefault.name}`
-        : 'Check a default configuration in Preferences → AI';
+        : 'Choose a provider to use in Preferences → AI';
     scheduleAISelectionLaunch();
   }
   function scheduleAISelectionLaunch() {

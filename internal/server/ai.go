@@ -167,7 +167,7 @@ func (a *app) handleAIConfigurationAction(w http.ResponseWriter, r *http.Request
 		err := store.DefaultAIConfiguration(a.db, id)
 		a.aiMu.Unlock()
 		if err != nil {
-			aiError(w, errors.New("check this configuration before choosing it as default"))
+			aiError(w, errors.New("check this configuration before using it"))
 			return
 		}
 		a.publishChange("ai")
@@ -317,7 +317,7 @@ func (a *app) handleAISessionCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	aiError(w, errors.New("check a configuration and set it as default in AI preferences"))
+	aiError(w, errors.New("check a configuration and choose one to use in AI preferences"))
 }
 func (a *app) handleAISession(w http.ResponseWriter, r *http.Request) {
 	m, err := a.aiManager()

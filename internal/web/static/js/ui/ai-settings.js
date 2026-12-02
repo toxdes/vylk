@@ -1,3 +1,5 @@
+import {createMenu} from './menu.js';
+
 export function create({
   document,
   api,
@@ -39,6 +41,17 @@ export function create({
     parent.append(svg);
     return svg;
   }
+  function iconButton(name, label, parent, run) {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.className = 'icon-btn';
+    node.title = label;
+    node.setAttribute('aria-label', label);
+    icon(name, node);
+    node.addEventListener('click', () => void run());
+    parent.append(node);
+    return node;
+  }
   function link(label, href, parent) {
     const node = text('a', label, parent);
     node.href = href;
@@ -51,8 +64,8 @@ export function create({
     const controller = new AbortController();
     request = controller;
     const buttons = [...root.querySelectorAll('button')];
+    const wasDisabled = buttons.map((node) => node.disabled);
     buttons.forEach((node) => (node.disabled = true));
-    status.textContent = 'Working…';
     try {
       const changed = await run(controller.signal);
       if (changed === false) {
@@ -68,7 +81,7 @@ export function create({
       errors.alert(error.message || 'Could not update AI settings.');
     } finally {
       if (request === controller) request = null;
-      buttons.forEach((node) => (node.disabled = false));
+      buttons.forEach((node, index) => (node.disabled = wasDisabled[index]));
     }
   }
   function form(configuration = null) {
@@ -380,47 +393,102 @@ export function create({
       activeForm = null;
       status.textContent = '';
     }
-    root.replaceChildren();
-    if (!enabled()) return;
+    if (!enabled()) {
+      root.replaceChildren();
+      return;
+    }
+    // The current list stays until the new one is ready, so refreshing does not flash.
     const configurations = await api('/api/ai/configurations', {signal: lifetime.signal});
     if (current !== generation || !enabled() || activeForm) return;
+    root.replaceChildren();
+    const list = text('div', '');
+    list.className = 'ai-configurations';
     for (const configuration of configurations) {
-      const row = text('div', '');
+      const row = text('div', '', list);
       row.className = 'ai-configuration';
-      text('strong', configuration.name, row);
-      text(
-        'p',
-        `${configuration.model} · ${configuration.checked ? 'Checked' : 'Not checked'}${configuration.is_default ? ' · Default' : ''}`,
-        row,
-      );
+      const info = text('div', '', row);
+      info.className = 'ai-configuration-info';
+      text('strong', configuration.name, info);
+      const meta = text('div', '', info);
+      meta.className = 'ai-configuration-meta';
+      text('span', configuration.model, meta).className = 'ai-configuration-model';
+      // Ready comes from the server; Testing and Failed last until the list next refreshes.
+      const state = text('span', '', meta);
+      const states = {
+        ready: ['Ready', 'pill--success'],
+        testing: ['Testing…', 'pill--warning'],
+        failed: ['Failed', 'pill--danger'],
+      };
+      const showState = (name, detail = '') => {
+        state.hidden = !name;
+        if (!name) return;
+        const [label, tone] = states[name];
+        state.className = `pill ${tone}`;
+        state.textContent = label;
+        state.title = detail;
+      };
+      showState(configuration.checked ? 'ready' : null);
       const actions = text('div', '', row);
-      actions.className = 'ai-actions';
-      button('Edit', actions, () => form(configuration));
-      button('Check', actions, () =>
+      actions.className = 'ai-configuration-actions';
+      // Every row keeps the slot so the action columns line up; only the provider in use shows it.
+      const mark = text('span', 'In use', actions);
+      mark.className = 'pill pill--accent ai-in-use-mark';
+      if (!configuration.is_default) mark.setAttribute('aria-hidden', 'true');
+      const check = iconButton('refresh', 'Check configuration', actions, () =>
         action(async (signal) => {
           if (!(await beforeMutation(configuration.id))) return false;
-          return api(`/api/ai/configurations/${configuration.id}/check`, {
-            method: 'POST',
-            timeoutMs: 610000,
-            signal,
-          });
+          showState('testing');
+          try {
+            return await api(`/api/ai/configurations/${configuration.id}/check`, {
+              method: 'POST',
+              timeoutMs: 610000,
+              signal,
+            });
+          } catch (error) {
+            if (signal.aborted) showState(configuration.checked ? 'ready' : null);
+            else showState('failed', error.message);
+            throw error;
+          }
         }),
       );
-      if (configuration.checked && !configuration.is_default)
-        button('Set default', actions, () =>
-          action((signal) =>
-            api(`/api/ai/configurations/${configuration.id}/default`, {method: 'POST', signal}),
-          ),
-        );
-      button(
-        'Delete',
-        actions,
-        () =>
-          action(async (signal) => {
-            if (!(await beforeMutation(configuration.id))) return false;
-            return api(`/api/ai/configurations/${configuration.id}`, {method: 'DELETE', signal});
-          }),
-        'btn-secondary danger',
+      check.classList.add('ai-check');
+      actions.append(
+        createMenu({
+          document,
+          label: `More actions for ${configuration.name}`,
+          items: [
+            // Only a configuration that passed its check can be put in use.
+            ...(configuration.is_default
+              ? []
+              : [
+                  {
+                    label: 'Use this provider',
+                    disabled: !configuration.checked,
+                    title: configuration.checked ? '' : 'Check this configuration first',
+                    run: () =>
+                      action((signal) =>
+                        api(`/api/ai/configurations/${configuration.id}/default`, {
+                          method: 'POST',
+                          signal,
+                        }),
+                      ),
+                  },
+                ]),
+            {label: 'Edit', run: () => form(configuration)},
+            {
+              label: 'Delete',
+              danger: true,
+              run: () =>
+                action(async (signal) => {
+                  if (!(await beforeMutation(configuration.id))) return false;
+                  return api(`/api/ai/configurations/${configuration.id}`, {
+                    method: 'DELETE',
+                    signal,
+                  });
+                }),
+            },
+          ],
+        }),
       );
     }
     const add = text('div', '');

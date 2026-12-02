@@ -108,7 +108,7 @@ You need an API key from an AI service. A chat subscription, such as ChatGPT Plu
 
 To try AI Assist at no cost, use OpenRouter with the model `openrouter/free`. Free models have usage limits.
 
-Other services that support the OpenAI API format also work, including a model that runs on your own computer. The first configuration that you save after a successful test becomes the default. To use another configuration, select **Set default** next to it.
+Other services that support the OpenAI API format also work, including a model that runs on your own computer. The first configuration that you save after a successful test is put in use, marked **In use**. To switch, open the **More actions** menu (⋯) next to another configuration and select **Use this provider**, or choose it from the provider list in the AI panel.
 
 ### Ask the AI about a note
 

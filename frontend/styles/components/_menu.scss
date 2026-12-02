@@ -1,0 +1,85 @@
+/* Action menus: a ⋯ button opening a short list, styled like the tag picker. */
+.menu-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.menu-trigger {
+  color: var(--muted);
+}
+
+.menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + var(--space-1-5));
+  right: 0;
+  display: grid;
+  min-width: calc(10 * var(--font-size));
+  padding: var(--space-1-5);
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-menu);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-compact-height);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.menu-item:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.menu-item:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--surface-hover);
+  outline: none;
+}
+
+.menu-item.danger {
+  color: var(--danger);
+}
+
+/* Status pills: a tinted label for a state, such as Default or Ready. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--pill-color) 12%, var(--card-bg));
+  color: var(--pill-color);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+}
+
+.pill[hidden] {
+  display: none;
+}
+
+.pill--accent {
+  --pill-color: var(--accent);
+}
+
+.pill--success {
+  --pill-color: var(--success);
+}
+
+.pill--warning {
+  --pill-color: var(--warning);
+}
+
+.pill--danger {
+  --pill-color: var(--danger);
+}

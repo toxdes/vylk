@@ -5370,7 +5370,7 @@
                     "summary": "The ID is invalid or unknown, the configuration is not checked (`default`), or the provider failed or timed out (`check`). `error` names the problem.",
                     "value": {
                       "code": "ai_request_failed",
-                      "error": "check this configuration before choosing it as default"
+                      "error": "check this configuration before using it"
                     }
                   }
                 }
@@ -5545,7 +5545,7 @@
                     "summary": "`note_id` or `scope` is invalid, `text` is larger than 1 MiB, there is no checked default configuration, or four sessions are open. `error` names the problem.",
                     "value": {
                       "code": "ai_request_failed",
-                      "error": "check a configuration and set it as default in AI preferences"
+                      "error": "check a configuration and choose one to use in AI preferences"
                     }
                   }
                 }

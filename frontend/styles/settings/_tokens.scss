@@ -179,6 +179,9 @@
   --card-bg: #1a1b20;
   --surface: var(--bg);
   --shadow: 0 0.0625rem 0.1875rem rgb(0, 0, 0, 0.2);
+
+  /* A dark ring disappears on dark surfaces; the theme border keeps the menu's edge visible. */
+  --shadow-menu: 0 0.75rem 2rem -0.5rem rgb(0 0 0 / 0.5), 0 0 0 0.0625rem var(--border);
   color-scheme: dark;
 }
 
