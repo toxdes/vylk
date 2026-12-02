@@ -1115,7 +1115,7 @@ input[type='checkbox']:disabled {
 /* Name reads as text until hovered or focused, then shows its field edge. */
 .tag-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: var(--space-2);
   padding-block: var(--space-0-5);
@@ -1166,6 +1166,51 @@ input[type='checkbox']:disabled {
 
 .tag-row-delete:hover {
   color: var(--danger);
+}
+
+.tag-row-handle {
+  --icon-size: var(--icon-size-sm);
+  margin-inline: var(--space-1);
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.tags-list.is-sorting,
+.tags-list.is-sorting .tag-row-handle {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.tag-row.is-dragging {
+  border-radius: var(--radius-control);
+  background: var(--surface-hover);
+}
+
+.tag-row.is-dragging + .tag-row,
+.tags-group + .tag-row {
+  border-top-color: transparent;
+}
+
+/* Group labels: the tag bar's tags, in order, then the hidden rest. */
+.tags-group {
+  padding: var(--space-3) 0 var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.tags-group-shown {
+  padding-top: 0;
+}
+
+.tags-bar-empty {
+  padding: var(--space-2);
+  border: 0.0625rem dashed var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
 }
 
 .tags-list .tag-palette {
@@ -1779,7 +1824,7 @@ header .prefs-btn {
 /* Filter row: scope, tag chips, then sort at the far end. */
 .dashboard-filters {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-1-5);
   min-width: 0;
 }
@@ -1821,22 +1866,25 @@ header .prefs-btn {
   flex: none;
   width: 0.0625rem;
   height: var(--space-5);
-  margin-inline: var(--space-1-5);
+  margin: calc((var(--control-compact-height) - var(--space-5)) / 2 + var(--space-0-5))
+    var(--space-1-5);
   background: var(--border-strong);
 }
 
+/* Every tag arranged into the bar shows, wrapping onto more lines; the other filters stay
+   level with its first line. Its block padding matches the segmented controls'. */
 #tag-bar {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1-5);
   min-width: 0;
+  padding-block: var(--space-0-5);
 }
 
 .tag-chips {
-  display: flex;
-  gap: var(--space-1-5);
-  min-width: 0;
+  display: contents;
 }
 
 .tag-chip,
@@ -1986,6 +2034,7 @@ header .prefs-btn {
   position: relative;
   flex: none;
   align-items: center;
+  margin-block: var(--space-0-5);
   margin-left: auto;
   color: var(--muted);
 }
@@ -2226,14 +2275,16 @@ header .prefs-btn {
   .dashboard-search .kbd {
     display: none;
   }
-  /* One scrolling row keeps filters from wrapping; its groups keep their natural width. */
+  /* The controls share one row; the tag bar takes the full width below them. */
   .dashboard-filters {
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-wrap: wrap;
   }
-  #tag-bar,
-  .tag-chips {
-    flex: none;
+  .filters-sep {
+    display: none;
+  }
+  #tag-bar {
+    flex-basis: 100%;
+    order: 1;
   }
   .tag-menu {
     position: fixed;

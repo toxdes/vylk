@@ -189,7 +189,9 @@
   async function encryptTagSetting(setting, keys, vaultID, id, epoch) {
     return encrypt(
       keys.summary,
-      encoder.encode(JSON.stringify({name: setting.name, color: setting.color})),
+      encoder.encode(
+        JSON.stringify({name: setting.name, color: setting.color, bar: setting.bar ?? undefined}),
+      ),
       tagSettingContext(vaultID, id, epoch),
     );
   }
@@ -198,7 +200,11 @@
     const setting = JSON.parse(
       decoder.decode(await decrypt(keys.summary, envelope, tagSettingContext(vaultID, id, epoch))),
     );
-    if (typeof setting.name !== 'string' || typeof setting.color !== 'string')
+    if (
+      typeof setting.name !== 'string' ||
+      typeof setting.color !== 'string' ||
+      (setting.bar !== undefined && !(Number.isFinite(setting.bar) && setting.bar >= 0))
+    )
       throw new Error('invalid encrypted tag setting');
     return setting;
   }

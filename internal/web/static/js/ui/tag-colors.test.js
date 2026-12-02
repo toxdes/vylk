@@ -181,6 +181,38 @@ test('a rename moves the colour; a merge keeps the target colour', () => {
   expect([colors.get('new'), colors.get('kept')]).toEqual([null, 'blue']);
 });
 
+test('the tag bar stays automatic until arranged, then keeps its order everywhere', async () => {
+  const server = fakeServer();
+  const first = globalThis.VylkTagColors.create({remote: server.remote});
+  for (const tag of ['a', 'b', 'c']) first.set(tag, 'blue');
+  expect(first.bar()).toBeNull();
+  first.arrange(['c', 'a']);
+  expect(first.bar()).toEqual(['c', 'a']);
+  // A colour change or rename keeps the tag's place.
+  first.set('c', 'red');
+  first.rename('a', 'z');
+  expect(first.bar()).toEqual(['c', 'z']);
+  await first.flush();
+  const second = globalThis.VylkTagColors.create({remote: server.remote});
+  await second.load();
+  expect(second.bar()).toEqual(['c', 'z']);
+  // Hiding every tag still counts as arranged: the bar is empty, not automatic again.
+  second.arrange([]);
+  expect(second.bar()).toEqual([]);
+});
+
+test('a new device keeps saved settings for tags it shows before they load', async () => {
+  const server = fakeServer();
+  server.rows.set('saved', {id: 'saved', name: 'work', color: 'teal', bar: 1, revision: 4});
+  const colors = globalThis.VylkTagColors.create({remote: server.remote});
+  // The dashboard renders before the server answers.
+  expect(colors.assign(['work'])).toBe(false);
+  await colors.load();
+  await colors.flush();
+  expect([colors.get('work'), colors.bar()]).toEqual(['teal', ['work']]);
+  expect(server.calls).toEqual([]);
+});
+
 test('an empty flush never blocks later edits from being sent', async () => {
   const server = fakeServer();
   const colors = globalThis.VylkTagColors.create({remote: server.remote});

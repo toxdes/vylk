@@ -56,5 +56,21 @@
     return counts;
   }
 
-  root.VylkTags = {add, count, join, parseName, replace, same, split};
+  // Most used first, then by name.
+  function rank(notes) {
+    return [...count(notes)].sort(
+      ([left, leftCount], [right, rightCount]) =>
+        rightCount - leftCount || left.localeCompare(right),
+    );
+  }
+
+  // Until the tag bar is arranged, it shows the most used tags.
+  const DEFAULT_BAR = 5;
+
+  // The tag bar's tags in order: `arranged` (from tag settings) or the most used of `ranked`.
+  function bar(ranked, arranged) {
+    return arranged || ranked.slice(0, DEFAULT_BAR).map(([tag]) => tag);
+  }
+
+  root.VylkTags = {add, bar, count, join, parseName, rank, replace, same, split};
 })(typeof window !== 'undefined' ? window : globalThis);

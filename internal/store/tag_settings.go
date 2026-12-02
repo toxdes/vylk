@@ -13,13 +13,17 @@ const MaxTagSettings = 1000
 // ErrTooManyTagSettings reports that a new row would exceed MaxTagSettings.
 var ErrTooManyTagSettings = errors.New("too many tag settings")
 
-// TagSetting is one tag's display settings. Plaintext vaults store the name and colour;
-// encrypted vaults store only an envelope the server cannot read.
+// TagSetting is one tag's display settings. Plaintext vaults store the name, colour and
+// bar position; encrypted vaults store only an envelope the server cannot read.
+//
+// Bar is the tag's place in the dashboard tag bar: nil until the bar is arranged, 0 when
+// hidden, and ascending from 1 when shown.
 type TagSetting struct {
 	ID        string          `json:"id"`
 	Revision  int64           `json:"revision"`
 	Name      string          `json:"name,omitempty"`
 	Color     string          `json:"color,omitempty"`
+	Bar       *float64        `json:"bar,omitempty"`
 	Epoch     int64           `json:"epoch,omitempty"`
 	Envelope  json.RawMessage `json:"envelope,omitempty"`
 	UpdatedAt string          `json:"updated_at"`
@@ -46,8 +50,13 @@ func migrateRetirePurpleTagColor(tx *sql.Tx) error {
 	return err
 }
 
+func migrateTagBarPosition(tx *sql.Tx) error {
+	_, err := tx.Exec(`ALTER TABLE tag_settings ADD COLUMN bar REAL`)
+	return err
+}
+
 func TagSettings(db *sql.DB) ([]TagSetting, error) {
-	rows, err := db.Query(`SELECT id, name, color, epoch, envelope, revision, updated_at
+	rows, err := db.Query(`SELECT id, name, color, bar, epoch, envelope, revision, updated_at
 		FROM tag_settings ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -57,9 +66,13 @@ func TagSettings(db *sql.DB) ([]TagSetting, error) {
 	for rows.Next() {
 		var setting TagSetting
 		var envelope string
-		if err := rows.Scan(&setting.ID, &setting.Name, &setting.Color, &setting.Epoch, &envelope,
+		var bar sql.NullFloat64
+		if err := rows.Scan(&setting.ID, &setting.Name, &setting.Color, &bar, &setting.Epoch, &envelope,
 			&setting.Revision, &setting.UpdatedAt); err != nil {
 			return nil, err
+		}
+		if bar.Valid {
+			setting.Bar = &bar.Float64
 		}
 		if envelope != "" {
 			setting.Envelope = json.RawMessage(envelope)
@@ -96,11 +109,12 @@ func PutTagSetting(db *sql.DB, setting TagSetting, expectedRevision *int64) (Tag
 	}
 	setting.Revision = current + 1
 	setting.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
-	if _, err := tx.Exec(`INSERT INTO tag_settings (id, name, color, epoch, envelope, revision, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color, epoch = excluded.epoch,
+	if _, err := tx.Exec(`INSERT INTO tag_settings (id, name, color, bar, epoch, envelope, revision, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color, bar = excluded.bar,
+			epoch = excluded.epoch,
 			envelope = excluded.envelope, revision = excluded.revision, updated_at = excluded.updated_at`,
-		setting.ID, setting.Name, setting.Color, setting.Epoch, string(setting.Envelope),
+		setting.ID, setting.Name, setting.Color, setting.Bar, setting.Epoch, string(setting.Envelope),
 		setting.Revision, setting.UpdatedAt); err != nil {
 		return TagSetting{}, err
 	}

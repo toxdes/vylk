@@ -1187,7 +1187,7 @@
     async list() {
       const {tags} = await vaultSession.request('/api/tag-settings');
       if (!vaultSession.encrypted())
-        return tags.map(({id, name, color, revision}) => ({id, name, color, revision}));
+        return tags.map(({id, name, color, bar, revision}) => ({id, name, color, bar, revision}));
       const rows = [];
       for (const row of tags) {
         try {
@@ -1215,7 +1215,7 @@
           ...(revision ? {'If-Match': String(revision)} : {'If-None-Match': '*'}),
         },
       });
-      return {id, name: setting.name, color: setting.color, revision: saved.revision};
+      return {id, ...setting, revision: saved.revision};
     },
     async remove(id, revision) {
       await vaultSession.request(`/api/tag-settings/${encodeURIComponent(id)}`, {
@@ -1239,7 +1239,13 @@
           else tags.set(id, {id, ...edit});
         return {
           rows: [],
-          pending: [...tags.values()].map(({id, name, color}) => ({id, type: 'put', name, color})),
+          pending: [...tags.values()].map(({id, name, color, bar}) => ({
+            id,
+            type: 'put',
+            name,
+            color,
+            bar,
+          })),
         };
       }
       return null;

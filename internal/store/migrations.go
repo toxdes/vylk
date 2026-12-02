@@ -66,6 +66,7 @@ var Migrations = []Migration{
 	{Version: 25, Up: migrateDeviceUIState},
 	{Version: 26, Up: migrateDropMetadataSearch},
 	{Version: 27, Up: migrateRetirePurpleTagColor},
+	{Version: 28, Up: migrateTagBarPosition},
 }
 
 func migrateSessionDevices(tx *sql.Tx) error {

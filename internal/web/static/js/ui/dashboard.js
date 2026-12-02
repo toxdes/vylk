@@ -1,8 +1,6 @@
 (function (root) {
   'use strict';
 
-  // Tags shown as chips; the rest stay one search away in the tag menu.
-  const TOP_TAGS = 5;
   const VIEWS = ['list', 'grid', 'split'];
   // Below this width the preview has no room, so split shows the plain list.
   const NARROW_QUERY = '(max-width: 40em)';
@@ -414,16 +412,6 @@
       if (moreRows.isConnected) moreObserver.observe(moreRows);
     }
 
-    function tagCounts(notes) {
-      const counts = new Map();
-      for (const note of notes)
-        for (const tag of noteTags(note.tags)) counts.set(tag, (counts.get(tag) || 0) + 1);
-      return [...counts].sort(
-        ([left, leftCount], [right, rightCount]) =>
-          rightCount - leftCount || left.localeCompare(right),
-      );
-    }
-
     function renderMenu(ranked) {
       const query = menuSearch.value.trim().toLocaleLowerCase();
       menuList.innerHTML = ranked
@@ -438,11 +426,13 @@
     }
 
     function renderTags(notes) {
-      const ranked = tagCounts(notes);
+      const ranked = root.VylkTags.rank(notes);
       tagColors?.assign(ranked.map(([tag]) => tag));
       if (activeTag && !ranked.some(([tag]) => tag === activeTag)) activeTag = null;
-      const shown = ranked.slice(0, TOP_TAGS).map(([tag]) => tag);
-      if (activeTag && !shown.includes(activeTag)) shown.splice(TOP_TAGS - 1, 1, activeTag);
+      const used = new Set(ranked.map(([tag]) => tag));
+      // The bar shows its arranged tags; the rest stay one search away in the tag menu.
+      const shown = root.VylkTags.bar(ranked, tagColors?.bar()).filter((tag) => used.has(tag));
+      if (activeTag && !shown.includes(activeTag)) shown.push(activeTag);
       chips.innerHTML = shown
         .map((tag) => {
           const color = colorOf(tag);
@@ -484,7 +474,7 @@
       more.setAttribute('aria-expanded', String(open));
       if (!open) return;
       menuSearch.value = '';
-      renderMenu(tagCounts(currentNotes));
+      renderMenu(root.VylkTags.rank(currentNotes));
       menuSearch.focus();
     }
 
@@ -608,7 +598,7 @@
       refresh();
     });
     more.addEventListener('click', () => setMenuOpen(menu.hidden));
-    menuSearch.addEventListener('input', () => renderMenu(tagCounts(currentNotes)));
+    menuSearch.addEventListener('input', () => renderMenu(root.VylkTags.rank(currentNotes)));
     menu.addEventListener('click', (event) => {
       const pick = event.target.closest('.tag-option-pick');
       if (!pick) return;

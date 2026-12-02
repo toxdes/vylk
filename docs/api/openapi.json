@@ -8258,7 +8258,7 @@
         "title": "TagSetting",
         "type": "object",
         "required": ["id", "revision", "updated_at"],
-        "description": "One tag's display settings. A plaintext vault returns `name` and `color`; an encrypted vault returns only `epoch` and `envelope`, which seals `{name, color}` on the client.",
+        "description": "One tag's display settings. A plaintext vault returns `name`, `color` and `bar`; an encrypted vault returns only `epoch` and `envelope`, which seals `{name, color, bar}` on the client.",
         "properties": {
           "id": {
             "type": "string",
@@ -8296,6 +8296,11 @@
             ],
             "description": "Palette colour. Plaintext vault only."
           },
+          "bar": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Place in the dashboard tag bar: absent until the bar is arranged, `0` when hidden, ascending from `1` when shown. Plaintext vault only."
+          },
           "epoch": {
             "type": "integer",
             "description": "Vault key epoch that sealed `envelope`. Encrypted vault only."
@@ -8313,7 +8318,7 @@
       "TagSettingRequest": {
         "title": "TagSettingRequest",
         "type": "object",
-        "description": "A plaintext vault takes `name` and `color`. An encrypted vault takes `epoch` and `envelope` only and rejects plaintext fields.",
+        "description": "A plaintext vault takes `name`, `color` and an optional `bar`. An encrypted vault takes `epoch` and `envelope` only and rejects plaintext fields.",
         "properties": {
           "name": {
             "type": "string",
@@ -8340,6 +8345,11 @@
               "gray"
             ],
             "description": "Palette colour. Plaintext vault only."
+          },
+          "bar": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Place in the dashboard tag bar: absent until the bar is arranged, `0` when hidden, ascending from `1` when shown. Plaintext vault only."
           },
           "epoch": {
             "type": "integer",

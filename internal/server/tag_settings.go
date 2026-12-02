@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"strings"
 	"unicode"
@@ -36,6 +37,7 @@ var retiredTagColors = map[string]string{"purple": "violet"}
 type tagSettingRequest struct {
 	Name     string          `json:"name"`
 	Color    string          `json:"color"`
+	Bar      *float64        `json:"bar"`
 	Epoch    int64           `json:"epoch"`
 	Envelope json.RawMessage `json:"envelope"`
 }
@@ -51,6 +53,10 @@ func validTagName(name string) bool {
 		}
 	}
 	return true
+}
+
+func validBarPosition(bar float64) bool {
+	return bar >= 0 && !math.IsInf(bar, 1)
 }
 
 // validEnvelope checks the shape of an AES-GCM envelope without reading its contents.
@@ -90,10 +96,11 @@ func (a *app) handlePutPlainTagSetting(w http.ResponseWriter, r *http.Request) {
 		if successor, ok := retiredTagColors[request.Color]; ok {
 			request.Color = successor
 		}
-		if len(request.Envelope) > 0 || !validTagName(request.Name) || !tagColors[request.Color] {
+		if len(request.Envelope) > 0 || !validTagName(request.Name) || !tagColors[request.Color] ||
+			(request.Bar != nil && !validBarPosition(*request.Bar)) {
 			return store.TagSetting{}, false
 		}
-		return store.TagSetting{Name: request.Name, Color: request.Color}, true
+		return store.TagSetting{Name: request.Name, Color: request.Color, Bar: request.Bar}, true
 	})
 }
 
@@ -105,7 +112,7 @@ func (a *app) handlePutVaultTagSetting(w http.ResponseWriter, r *http.Request) {
 	}
 	a.putTagSetting(w, r, func(request tagSettingRequest) (store.TagSetting, bool) {
 		// Plaintext names or colours must never reach an encrypted vault.
-		if request.Name != "" || request.Color != "" || request.Epoch != config.Epoch || !validEnvelope(request.Envelope) {
+		if request.Name != "" || request.Color != "" || request.Bar != nil || request.Epoch != config.Epoch || !validEnvelope(request.Envelope) {
 			return store.TagSetting{}, false
 		}
 		return store.TagSetting{Epoch: request.Epoch, Envelope: request.Envelope}, true
