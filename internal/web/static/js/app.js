@@ -314,6 +314,14 @@
   const showOfflineNotice = feedback.showOfflineNotice;
   const showSyncCompleteToast = feedback.showSyncComplete;
   const showToast = feedback.showToast;
+  $('#copy-app-version').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('#app-version').textContent);
+      showToast('Version copied.', 'success');
+    } catch {
+      showToast('Could not copy the version.');
+    }
+  });
   async function checkLoginVersion() {
     if (screens.login.classList.contains('hidden') || document.hidden) return;
     try {

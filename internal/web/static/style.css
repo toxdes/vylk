@@ -4931,6 +4931,52 @@ header .prefs-btn {
   grid-column: 1/-1;
 }
 
+/* About opens with the app's icon, name, and tagline above the links. */
+.about-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.about-header img {
+  width: calc(3 * var(--font-size));
+  height: calc(3 * var(--font-size));
+  border-radius: var(--radius-overlay);
+  flex: none;
+}
+
+.about-header > span {
+  display: grid;
+  gap: var(--space-0-5);
+}
+
+.about-header strong {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.about-header small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.about-row-icon {
+  --icon-size: var(--icon-size-sm);
+  color: var(--muted);
+}
+
+.about-version {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+}
+
+.about-version .icon-btn {
+  color: var(--muted);
+}
+
 /* Connectivity and notifications use the same restrained card language as the editor. */
 .sync-indicator {
   --sync-color: var(--status-syncing);
@@ -7548,7 +7594,8 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
     padding: 0 var(--space-3);
   }
   .header-right,
-  .ai-configuration-actions {
+  .ai-configuration-actions,
+  .about-version {
     --icon-button-size: var(--control-touch-size);
   }
   /* Status shows only its icon; Offline keeps its word. */
