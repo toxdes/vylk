@@ -19,8 +19,8 @@ func TestRenderAppShellUsesSiteDocumentationURL(t *testing.T) {
 	if bytes.Contains(shell, []byte(DocsURLPlaceholder)) {
 		t.Fatal("documentation URL placeholder was not replaced")
 	}
-	if count := bytes.Count(shell, []byte(`href="`+DocsURL+`"`)); count != 2 {
-		t.Fatalf("documentation link count = %d, want 2", count)
+	if count := bytes.Count(shell, []byte(`href="`+DocsURL+`"`)); count != 3 {
+		t.Fatalf("documentation link count = %d, want 3", count)
 	}
 }
 

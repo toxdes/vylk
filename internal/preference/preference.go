@@ -23,7 +23,7 @@ type Preferences struct {
 	HideCursorHighlight       bool                        `json:"hideCursorHighlight"`
 	InteractivePreview        bool                        `json:"interactivePreview"`
 	HomeHideContent           bool                        `json:"homeHideContent"`
-	HomeDefaultLayout           string                      `json:"homeDefaultLayout,omitempty"`
+	HomeDefaultLayout         string                      `json:"homeDefaultLayout,omitempty"`
 	StatusDisplay             string                      `json:"statusDisplay,omitempty"`
 	ContentWidth              string                      `json:"contentWidth,omitempty"`
 	ZenPageWidth              string                      `json:"zenPageWidth,omitempty"`
@@ -70,7 +70,7 @@ func Defaults() *Preferences {
 		StartView:                 "editor",
 		HideSaveButton:            true,
 		InteractivePreview:        true,
-		HomeDefaultLayout:           "list",
+		HomeDefaultLayout:         "list",
 		SaveButtonLocation:        "panel",
 		ContentWidth:              "standard",
 		ZenPageWidth:              "standard",
