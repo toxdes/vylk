@@ -415,6 +415,22 @@ textarea:focus-visible {
   overflow: hidden;
 }
 
+/* Text links in interface copy. Zero specificity, so component and Markdown rules win. */
+:where(a[href]:not([class])) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: var(--underline-offset);
+}
+
+:where(a[href]:not([class])):hover {
+  color: var(--accent-hover);
+}
+
+:where(a[href]:not([class])):focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
 /* Icon geometry is owned here; component rules may only choose a size role. */
 .icon {
   display: block;
@@ -3851,18 +3867,6 @@ header .prefs-btn {
   line-height: var(--leading-normal);
 }
 
-.vault-secure-context-note a {
-  color: var(--accent);
-  font-weight: var(--weight-semibold);
-  text-decoration: underline;
-  text-underline-offset: var(--underline-offset);
-}
-
-.vault-secure-context-note a:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-offset);
-}
-
 .vault-info summary {
   display: flex;
   align-items: center;
@@ -4722,17 +4726,6 @@ header .prefs-btn {
   font-size: var(--text-xs);
   line-height: var(--leading-snug);
   cursor: default;
-}
-
-.font-fetch-toggle a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: var(--underline-offset);
-}
-
-.font-fetch-toggle a:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-offset);
 }
 
 .font-error {

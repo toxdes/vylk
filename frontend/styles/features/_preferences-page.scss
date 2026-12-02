@@ -324,17 +324,6 @@
   cursor: default;
 }
 
-.font-fetch-toggle a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: var(--underline-offset);
-}
-
-.font-fetch-toggle a:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-offset);
-}
-
 .font-error {
   margin: 0;
   color: var(--danger);

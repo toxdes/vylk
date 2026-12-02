@@ -201,3 +201,19 @@ textarea:focus-visible {
   height: 0;
   overflow: hidden;
 }
+
+/* Text links in interface copy. Zero specificity, so component and Markdown rules win. */
+:where(a[href]:not([class])) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: var(--underline-offset);
+}
+
+:where(a[href]:not([class])):hover {
+  color: var(--accent-hover);
+}
+
+:where(a[href]:not([class])):focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}

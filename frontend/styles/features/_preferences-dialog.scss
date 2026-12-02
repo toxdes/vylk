@@ -142,18 +142,6 @@
   line-height: var(--leading-normal);
 }
 
-.vault-secure-context-note a {
-  color: var(--accent);
-  font-weight: var(--weight-semibold);
-  text-decoration: underline;
-  text-underline-offset: var(--underline-offset);
-}
-
-.vault-secure-context-note a:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-offset);
-}
-
 .vault-info summary {
   display: flex;
   align-items: center;
