@@ -4,40 +4,13 @@
   --tag-color: var(--muted);
 }
 
-[data-color='red'] {
-  --tag-color: var(--tag-red);
-}
-
-[data-color='orange'] {
-  --tag-color: var(--tag-orange);
-}
-
-[data-color='amber'] {
-  --tag-color: var(--tag-amber);
-}
-
-[data-color='green'] {
-  --tag-color: var(--tag-green);
-}
-
-[data-color='teal'] {
-  --tag-color: var(--tag-teal);
-}
-
-[data-color='blue'] {
-  --tag-color: var(--tag-blue);
-}
-
-[data-color='purple'] {
-  --tag-color: var(--tag-purple);
-}
-
-[data-color='pink'] {
-  --tag-color: var(--tag-pink);
-}
-
-[data-color='gray'] {
-  --tag-color: var(--tag-gray);
+// Mirrors PALETTE in internal/web/static/js/ui/tag-colors.js.
+@each $color in red, orange, brown, amber, yellow, lime, green, teal, cyan, blue, indigo, violet,
+  plum, pink, crimson, gray
+{
+  [data-color='#{$color}'] {
+    --tag-color: var(--tag-#{$color});
+  }
 }
 
 .tag-dot {
@@ -70,10 +43,10 @@
   height: var(--dot-size);
 }
 
-/* Colour picker: one swatch per palette hue, the current one ringed in ink. */
+/* Colour picker: one swatch per palette hue, the current one ringed in ink, in two even rows. */
 .tag-palette {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(8, var(--icon-button-size));
   gap: var(--space-1);
 }
 

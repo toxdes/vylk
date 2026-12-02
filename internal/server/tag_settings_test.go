@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -110,6 +113,44 @@ func TestTagSettingsRoundTripInPlainVaults(t *testing.T) {
 	}
 	if len(client.list()) != 0 {
 		t.Fatal("deleted tag setting is still listed")
+	}
+}
+
+func TestTagSettingsStoreRetiredColoursAsTheirSuccessor(t *testing.T) {
+	client := newTagSettingsClient(t, false)
+	// Clients running older code may still send purple.
+	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", `{"name":"work","color":"purple"}`, "new"); response.Code != http.StatusOK {
+		t.Fatalf("purple = %d: %s", response.Code, response.Body.String())
+	}
+	if response := client.do(http.MethodPut, "/api/tag-settings/tag-2", `{"name":"home","color":"crimson"}`, "new"); response.Code != http.StatusOK {
+		t.Fatalf("crimson = %d: %s", response.Code, response.Body.String())
+	}
+	colours := map[any]any{}
+	for _, tag := range client.list() {
+		colours[tag["name"]] = tag["color"]
+	}
+	if colours["work"] != "violet" || colours["home"] != "crimson" {
+		t.Fatalf("colours = %v", colours)
+	}
+}
+
+// The server allow-list mirrors the client palette; a colour missing on either side
+// would be rejected on save or dropped on read.
+func TestTagColoursMatchClientPalette(t *testing.T) {
+	source, err := os.ReadFile(filepath.Join("..", "web", "static", "js", "ui", "tag-colors.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := regexp.MustCompile(`(?s)const PALETTE = \[(.*?)\];`).FindSubmatch(source)
+	if block == nil {
+		t.Fatal("PALETTE not found in tag-colors.js")
+	}
+	client := map[string]bool{}
+	for _, match := range regexp.MustCompile(`id: '([a-z]+)'`).FindAllSubmatch(block[1], -1) {
+		client[string(match[1])] = true
+	}
+	if !reflect.DeepEqual(client, tagColors) {
+		t.Fatalf("client palette %v, server allow-list %v", client, tagColors)
 	}
 }
 

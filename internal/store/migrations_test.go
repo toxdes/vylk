@@ -94,3 +94,36 @@ func TestInitDBRejectsIncompatiblePreMergeVaultSchema(t *testing.T) {
 		t.Fatalf("incompatible schema migration error = %v", err)
 	}
 }
+
+func TestMigrationRetiresPurpleTagColor(t *testing.T) {
+	db, err := OpenDB(filepath.Join(t.TempDir(), "vylk.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := InitDB(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO tag_settings (id, name, color, revision, updated_at) VALUES
+		('a', 'old', 'purple', 4, '2026-01-01'), ('b', 'kept', 'teal', 2, '2026-01-01');
+		DELETE FROM schema_migrations WHERE version = 27`); err != nil {
+		t.Fatal(err)
+	}
+	if err := InitDB(db); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := TagSettings(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	revisions := map[string]int64{}
+	for _, setting := range settings {
+		got[setting.ID] = setting.Color
+		revisions[setting.ID] = setting.Revision
+	}
+	// The revision moves so clients holding the old row see it changed.
+	if got["a"] != "violet" || revisions["a"] != 5 || got["b"] != "teal" || revisions["b"] != 2 {
+		t.Fatalf("colours = %v, revisions = %v", got, revisions)
+	}
+}

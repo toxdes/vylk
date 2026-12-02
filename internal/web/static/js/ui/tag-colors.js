@@ -8,15 +8,33 @@
   const PALETTE = [
     {id: 'red', label: 'Red'},
     {id: 'orange', label: 'Orange'},
+    {id: 'brown', label: 'Brown'},
     {id: 'amber', label: 'Amber'},
+    {id: 'yellow', label: 'Yellow'},
+    {id: 'lime', label: 'Lime'},
     {id: 'green', label: 'Green'},
     {id: 'teal', label: 'Teal'},
+    {id: 'cyan', label: 'Cyan'},
     {id: 'blue', label: 'Blue'},
-    {id: 'purple', label: 'Purple'},
+    {id: 'indigo', label: 'Indigo'},
+    {id: 'violet', label: 'Violet'},
+    {id: 'plum', label: 'Plum'},
     {id: 'pink', label: 'Pink'},
+    {id: 'crimson', label: 'Crimson'},
     {id: 'gray', label: 'Gray'},
   ];
   const IDS = new Set(PALETTE.map((color) => color.id));
+  // Retired colours read as their nearest successor. Encrypted vaults keep colours sealed,
+  // so the server cannot migrate them; every read goes through here instead.
+  const RETIRED = {purple: 'violet'};
+
+  function canonical(color) {
+    return RETIRED[color] || color;
+  }
+
+  function canonicalRow(row) {
+    return row.color in RETIRED ? {...row, color: canonical(row.color)} : row;
+  }
   // New tags draw from the hues; gray stays a deliberate, neutral choice.
   const AUTO = PALETTE.map((color) => color.id).filter((id) => id !== 'gray');
 
@@ -26,7 +44,9 @@
       const value = JSON.parse(raw || '{}');
       if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
       return Object.fromEntries(
-        Object.entries(value).filter(([tag, color]) => tag && IDS.has(color)),
+        Object.entries(value)
+          .map(([tag, color]) => [tag, canonical(color)])
+          .filter(([tag, color]) => tag && IDS.has(color)),
       );
     } catch {
       return {};
@@ -152,8 +172,13 @@
     }
 
     function apply(state) {
-      rows = new Map((state?.rows || []).map((row) => [row.id, row]));
-      pending = new Map((state?.pending || []).map(({id, ...edit}) => [id, edit]));
+      rows = new Map((state?.rows || []).map((row) => [row.id, canonicalRow(row)]));
+      pending = new Map(
+        (state?.pending || []).map(({id, ...edit}) => [
+          id,
+          edit.type === 'put' ? canonicalRow(edit) : edit,
+        ]),
+      );
     }
 
     // Offline copy first so tags colour instantly, then the server.
@@ -179,7 +204,7 @@
         return;
       }
       const before = signature();
-      rows = new Map(listed.map((row) => [row.id, row]));
+      rows = new Map(listed.map((row) => [row.id, canonicalRow(row)]));
       dedupe();
       save();
       if (signature() !== before) onChange();
@@ -194,14 +219,17 @@
             if (revision) await remote.remove(id, revision);
             rows.delete(id);
           } else {
-            rows.set(id, await remote.put(id, {name: edit.name, color: edit.color}, revision));
+            rows.set(
+              id,
+              canonicalRow(await remote.put(id, {name: edit.name, color: edit.color}, revision)),
+            );
           }
           return true;
         } catch (error) {
           if (error?.responseStatus !== 409 || attempt) throw error;
           // Changed on another device: take its current revision; this edit then wins.
           const current = (await remote.list()).find((row) => row.id === id);
-          if (current) rows.set(id, current);
+          if (current) rows.set(id, canonicalRow(current));
           else rows.delete(id);
         }
       }

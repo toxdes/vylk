@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {beforeAll, expect, test} from 'bun:test';
 
 beforeAll(async () => {
@@ -159,14 +160,15 @@ test('assigns new tags the least used hues, never gray, and keeps chosen ones', 
   expect(colors.assign(['blog', 'a', 'b', 'a'])).toBe(true);
   expect(colors.get('blog')).toBe('red');
   expect(colors.get('a')).toBe('orange');
-  expect(colors.get('b')).toBe('amber');
+  expect(colors.get('b')).toBe('brown');
   expect(colors.assign(['a'])).toBe(false);
+  const hues = globalThis.VylkTagColors.PALETTE.length - 1;
   const many = globalThis.VylkTagColors.create();
-  many.assign(Array.from({length: 16}, (_, index) => `t${index}`));
+  many.assign(Array.from({length: 2 * hues}, (_, index) => `t${index}`));
   const uses = new Map();
   for (const name of many.names()) uses.set(many.get(name), (uses.get(many.get(name)) || 0) + 1);
   expect(uses.has('gray')).toBe(false);
-  expect([...uses.values()]).toEqual(Array(8).fill(2));
+  expect([...uses.values()]).toEqual(Array(hues).fill(2));
 });
 
 test('a rename moves the colour; a merge keeps the target colour', () => {
@@ -186,4 +188,31 @@ test('an empty flush never blocks later edits from being sent', async () => {
   colors.set('later', 'blue');
   await colors.flush();
   expect([...server.rows.values()].map(({name}) => name)).toEqual(['later']);
+});
+
+test('reads the retired purple as violet from every source', async () => {
+  const {PALETTE, create, parse} = globalThis.VylkTagColors;
+  expect(PALETTE.some((color) => color.id === 'purple')).toBe(false);
+  expect(parse('{"blog":"purple"}')).toEqual({blog: 'violet'});
+
+  // Encrypted vaults keep colours sealed, so old rows still arrive as purple.
+  const server = fakeServer();
+  server.rows.set('a', {id: 'a', name: 'synced', color: 'purple', revision: 1});
+  const cache = memoryCache();
+  await cache.write({
+    rows: [{id: 'b', name: 'cached', color: 'purple', revision: 1}],
+    pending: [{id: 'c', type: 'put', name: 'queued', color: 'purple'}],
+  });
+  const colors = create({remote: server.remote, cache});
+  await colors.load();
+  expect(colors.get('synced')).toBe('violet');
+  expect(colors.get('queued')).toBe('violet');
+});
+
+test('every palette colour has a token and a data-color rule', () => {
+  const css = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+  for (const {id} of globalThis.VylkTagColors.PALETTE) {
+    expect(css).toContain(`--tag-${id}:`);
+    expect(css).toContain(`[data-color='${id}']`);
+  }
 });

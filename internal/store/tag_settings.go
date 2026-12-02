@@ -38,6 +38,14 @@ func migrateTagSettings(tx *sql.Tx) error {
 	return err
 }
 
+// migrateRetirePurpleTagColor moves plaintext rows off the retired purple colour. Encrypted
+// rows are sealed, so clients map purple to violet when they read them.
+func migrateRetirePurpleTagColor(tx *sql.Tx) error {
+	_, err := tx.Exec(`UPDATE tag_settings SET color = 'violet', revision = revision + 1, updated_at = ?
+		WHERE color = 'purple'`, time.Now().UTC().Format(time.RFC3339Nano))
+	return err
+}
+
 func TagSettings(db *sql.DB) ([]TagSetting, error) {
 	rows, err := db.Query(`SELECT id, name, color, epoch, envelope, revision, updated_at
 		FROM tag_settings ORDER BY id`)

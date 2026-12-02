@@ -24,9 +24,14 @@ const (
 
 // tagColors mirrors the client palette (internal/web/static/js/ui/tag-colors.js).
 var tagColors = map[string]bool{
-	"red": true, "orange": true, "amber": true, "green": true, "teal": true,
-	"blue": true, "purple": true, "pink": true, "gray": true,
+	"red": true, "orange": true, "brown": true, "amber": true, "yellow": true, "lime": true,
+	"green": true, "teal": true, "cyan": true, "blue": true, "indigo": true, "violet": true,
+	"plum": true, "pink": true, "crimson": true, "gray": true,
 }
+
+// retiredTagColors maps palette colours that were removed to their successor. Clients
+// running older code may still send them; migration 27 rewrote the stored ones.
+var retiredTagColors = map[string]string{"purple": "violet"}
 
 type tagSettingRequest struct {
 	Name     string          `json:"name"`
@@ -82,6 +87,9 @@ func (a *app) handleListTagSettings(w http.ResponseWriter, _ *http.Request) {
 
 func (a *app) handlePutPlainTagSetting(w http.ResponseWriter, r *http.Request) {
 	a.putTagSetting(w, r, func(request tagSettingRequest) (store.TagSetting, bool) {
+		if successor, ok := retiredTagColors[request.Color]; ok {
+			request.Color = successor
+		}
 		if len(request.Envelope) > 0 || !validTagName(request.Name) || !tagColors[request.Color] {
 			return store.TagSetting{}, false
 		}
