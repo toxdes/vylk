@@ -15,6 +15,14 @@ func migrateDeviceUIState(tx *sql.Tx) error {
 	return err
 }
 
+// The noteView key became noteLayout.
+func migrateRenameNoteView(tx *sql.Tx) error {
+	_, err := tx.Exec(`UPDATE device_ui_state
+		SET state = json_remove(json_set(state, '$.noteLayout', json_extract(state, '$.noteView')), '$.noteView')
+		WHERE json_extract(state, '$.noteView') IS NOT NULL`)
+	return err
+}
+
 // DeviceUIState returns one device's layout state as JSON, or "{}" when it has none.
 func DeviceUIState(db *sql.DB, deviceID string) (string, error) {
 	var state string

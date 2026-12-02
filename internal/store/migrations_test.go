@@ -127,3 +127,27 @@ func TestMigrationRetiresPurpleTagColor(t *testing.T) {
 		t.Fatalf("colours = %v, revisions = %v", got, revisions)
 	}
 }
+
+func TestMigrationRenamesNoteView(t *testing.T) {
+	db, err := OpenDB(filepath.Join(t.TempDir(), "vylk.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := InitDB(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO device_ui_state (device_id, state, updated_at) VALUES
+		('a', '{"noteView":"grid","noteSort":"title"}', '2026-01-01'), ('b', '{"noteSort":"title"}', '2026-01-01');
+		DELETE FROM schema_migrations WHERE version = 29`); err != nil {
+		t.Fatal(err)
+	}
+	if err := InitDB(db); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"a": `{"noteSort":"title","noteLayout":"grid"}`, "b": `{"noteSort":"title"}`} {
+		if got, err := DeviceUIState(db, id); err != nil || got != want {
+			t.Fatalf("%s = %s, %v; want %s", id, got, err, want)
+		}
+	}
+}

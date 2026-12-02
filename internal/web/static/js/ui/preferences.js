@@ -13,6 +13,8 @@
     collapseDetails: false,
     hideCursorHighlight: false,
     interactivePreview: true,
+    homeHideContent: false,
+    homeDefaultLayout: 'list',
     statusDisplay: 'normal',
     contentWidth: 'standard',
     zenPageWidth: 'standard',
@@ -39,6 +41,7 @@
     shortcutConfirmationSkips: {},
   };
   const contentWidths = ['compact', 'standard', 'wide', 'full'];
+  const homeLayouts = ['list', 'grid', 'split'];
   const fontSizeOptions = [
     {value: '0.8rem', label: 'Small (80%)'},
     {value: '0.9rem', label: 'Smaller (90%)'},
@@ -152,6 +155,8 @@
     merged.shortcutConfirmationSkips = normalizeShortcutConfirmationSkips(
       merged.shortcutConfirmationSkips,
     );
+    merged.homeHideContent = Boolean(merged.homeHideContent);
+    if (!homeLayouts.includes(merged.homeDefaultLayout)) merged.homeDefaultLayout = 'list';
     merged.zenWordCount = Boolean(merged.zenWordCount);
     merged.zenShowTitle = Boolean(merged.zenShowTitle);
     merged.zenShowControls = Boolean(merged.zenShowControls);

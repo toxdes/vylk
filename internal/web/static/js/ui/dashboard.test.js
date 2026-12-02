@@ -19,7 +19,7 @@ function createDashboard(overrides = {}) {
      <div class="note-scope"><button data-scope="all"></button><button data-scope="pinned"></button></div>
      <div id="tag-bar"></div>
      <select id="note-sort"><option value="updated">Last edited</option><option value="title">Title</option></select>
-     <div class="note-view"><button data-view="list"></button><button data-view="grid"></button><button data-view="split"></button></div>
+     <div class="note-layout"><button data-layout="list"></button><button data-layout="grid"></button><button data-layout="split"></button></div>
      <div id="note-browser">
        <ul id="note-list"></ul>
        <article id="note-reader" hidden>
@@ -247,7 +247,7 @@ describe('dashboard view', () => {
   });
 });
 
-describe('views', () => {
+describe('layouts', () => {
   const notes = [
     {id: 'a', title: 'Roadmap', tags: 'work', content: '# Roadmap\n\nShip sync', updated_at: '2'},
     {id: 'b', title: 'Groceries', tags: '', content: 'Coffee', updated_at: '1'},
@@ -272,17 +272,28 @@ describe('views', () => {
     return view;
   }
 
-  test('remembers the chosen view on this device', () => {
+  test('remembers the chosen layout on this device', () => {
     const deviceState = memoryDeviceState();
     const first = splitDashboard(deviceState);
-    first.document.querySelector('[data-view="grid"]').click();
-    expect(first.document.querySelector('#note-browser').dataset.view).toBe('grid');
-    expect(first.document.querySelector('[data-view="grid"]').getAttribute('aria-pressed')).toBe(
+    first.document.querySelector('[data-layout="grid"]').click();
+    expect(first.document.querySelector('#note-browser').dataset.layout).toBe('grid');
+    expect(first.document.querySelector('[data-layout="grid"]').getAttribute('aria-pressed')).toBe(
       'true',
     );
 
     const second = splitDashboard(deviceState);
-    expect(second.document.querySelector('#note-browser').dataset.view).toBe('grid');
+    expect(second.document.querySelector('#note-browser').dataset.layout).toBe('grid');
+  });
+
+  test('follows the default layout until this device picks one', () => {
+    const view = splitDashboard();
+    const shown = () => view.document.querySelector('#note-browser').dataset.layout;
+    view.dashboard.setDefaultLayout('grid');
+    expect(shown()).toBe('grid');
+    view.document.querySelector('[data-layout="list"]').click();
+    // The device's pick wins over a later default.
+    view.dashboard.setDefaultLayout('split');
+    expect(shown()).toBe('list');
   });
 
   test('remembers the sort order and applies a layout saved on the server', () => {
@@ -295,10 +306,10 @@ describe('views', () => {
     expect(deviceState.get('noteSort')).toBe('title');
     expect(splitDashboard(deviceState).document.querySelector('#note-sort').value).toBe('title');
 
-    deviceState.set('noteView', 'grid');
+    deviceState.set('noteLayout', 'grid');
     deviceState.set('noteSort', 'updated');
-    view.dashboard.applyLayout();
-    expect(view.document.querySelector('#note-browser').dataset.view).toBe('grid');
+    view.dashboard.applyDeviceState();
+    expect(view.document.querySelector('#note-browser').dataset.layout).toBe('grid');
     expect(sort.value).toBe('updated');
   });
 
@@ -306,7 +317,7 @@ describe('views', () => {
     const view = splitDashboard();
     const {document} = view;
     view.dashboard.render(notes, new Set());
-    document.querySelector('[data-view="split"]').click();
+    document.querySelector('[data-layout="split"]').click();
     const reader = document.querySelector('#note-reader');
     expect(reader.hidden).toBe(false);
     expect(reader.querySelector('.note-reader-title').textContent).toBe('Roadmap');
@@ -397,7 +408,7 @@ describe('stored bodies', () => {
     search(view, 'oat');
     expect(list.textContent).toBe('Searching…');
     expect(list.getAttribute('aria-busy')).toBe('true');
-    scans[0].resolve(new Set(['b']));
+    scans[0].resolve(new Map([['b', '']]));
     await scans[0].promise;
     await Promise.resolve();
     expect(ids(view)).toEqual(['b']);
@@ -405,7 +416,7 @@ describe('stored bodies', () => {
 
     // A longer query re-checks only the earlier matches.
     search(view, 'oat milk');
-    expect(scans[1].options.within).toEqual(new Set(['b']));
+    expect(scans[1].options.within).toEqual(new Map([['b', '']]));
     // A title match shows before its scan finishes; a newer query aborts the older scan.
     search(view, 'road');
     expect(ids(view)).toEqual(['a']);
@@ -418,8 +429,26 @@ describe('stored bodies', () => {
     expect(ids(view)).toEqual(['a', 'b']);
   });
 
+  test('title only hides previews, except the line a search matched', async () => {
+    const view = createDashboard({
+      partialDelay: 50,
+      searchNotes: async () => new Map([['b', 'Coffee and oat milk']]),
+    });
+    view.dashboard.render(summaries, new Set());
+    const previews = () =>
+      [...view.document.querySelectorAll('.note-snippet')].map((node) => node.textContent);
+    expect(previews()).toEqual(['Ship sync', 'Coffee']);
+    view.dashboard.setTitleOnly(true);
+    expect(previews()).toEqual(['', '']);
+    search(view, 'oat');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(previews()).toEqual(['Coffee and oat milk']);
+    search(view, '');
+    expect(previews()).toEqual(['', '']);
+  });
+
   test('a fast scan shows its results without a "Searching…" flash', async () => {
-    const view = createDashboard({partialDelay: 50, searchNotes: async () => new Set(['b'])});
+    const view = createDashboard({partialDelay: 50, searchNotes: async () => new Map([['b', '']])});
     view.dashboard.render(summaries, new Set());
     search(view, 'oat');
     // The previous list stays until the results are ready.
@@ -446,7 +475,7 @@ describe('stored bodies', () => {
     const view = createDashboard({
       searchNotes: async () => {
         if (fail) throw new Error('locked');
-        return new Set();
+        return new Map();
       },
     });
     view.dashboard.render(summaries, new Set());

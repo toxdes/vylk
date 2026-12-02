@@ -151,7 +151,7 @@ describe('encrypted offline store', () => {
       'Second secret',
       'Secret title',
     ]);
-    expect([...(await store.searchNotes(['second', 'body']))]).toEqual(['note-2']);
+    expect([...(await store.searchNotes(['second', 'body'])).keys()]).toEqual(['note-2']);
     await store.queueOperation({
       type: 'note.save',
       note_id: 'note-2',

@@ -1265,7 +1265,7 @@
     api,
     storage: window.localStorage,
     onChange: () => {
-      dashboardView.applyLayout();
+      dashboardView.applyDeviceState();
       panelController?.reloadRatio();
       applySyncMode();
     },
@@ -2418,6 +2418,8 @@
     appearance.renderOptions();
     applyContentWidth();
     applyEditorPrefs();
+    dashboardView.setTitleOnly(prefs.homeHideContent);
+    dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
     void refreshAIUI();
   }
 
@@ -2470,6 +2472,8 @@
       appearance.applyFontSizes();
       applyContentWidth();
       applyEditorPrefs();
+      dashboardView.setTitleOnly(prefs.homeHideContent);
+      dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
       if (changed.has('autoSave')) updateManualSavePreferenceControl();
       if (
         changed.has('shortcutPrefix') ||

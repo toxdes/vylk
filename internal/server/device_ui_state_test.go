@@ -53,13 +53,17 @@ func TestDeviceStateIsKeptPerDevice(t *testing.T) {
 	}
 	// Out-of-range values are dropped; valid ones are kept.
 	saved := call(desktop, http.MethodPut, "/api/device-state",
-		`{"noteView":"grid","noteSort":"title","panelRatio":0.95,"aiPanelWidth":320,"syncMode":"manual"}`)
-	want := `{"noteView":"grid","noteSort":"title","aiPanelWidth":320,"syncMode":"manual"}`
+		`{"noteLayout":"grid","noteSort":"title","panelRatio":0.95,"aiPanelWidth":320,"syncMode":"manual"}`)
+	want := `{"noteLayout":"grid","noteSort":"title","aiPanelWidth":320,"syncMode":"manual"}`
 	if saved != want || call(desktop, http.MethodGet, "/api/device-state", "") != want {
 		t.Fatalf("saved = %s", saved)
 	}
 	if got := call(phone, http.MethodGet, "/api/device-state", ""); got != "{}" {
 		t.Fatalf("other device sees %s", got)
+	}
+	// Clients from before the rename send noteView.
+	if got := call(desktop, http.MethodPut, "/api/device-state", `{"noteView":"split"}`); got != `{"noteLayout":"split"}` {
+		t.Fatalf("legacy save = %s", got)
 	}
 
 	desktopID, _ := sessions.DeviceID(desktop)

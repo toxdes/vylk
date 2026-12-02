@@ -44,9 +44,9 @@ test('preferences use a modal with a nested encryption dialog', async ({page}) =
 
   await page.locator('#prefs-tab-appearance').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.locator('#prefs-tab-editor')).toBeFocused();
-  await expect(page.locator('#prefs-tab-editor')).toHaveAttribute('aria-selected', 'true');
-  await expect(page).toHaveURL(/\/preferences\/editor$/);
+  await expect(page.locator('#prefs-tab-home')).toBeFocused();
+  await expect(page.locator('#prefs-tab-home')).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/\/preferences\/home$/);
 
   await page.locator('#prefs-tab-encryption').click();
   await page.locator('#vault-open-setup').click();

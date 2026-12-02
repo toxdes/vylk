@@ -1,13 +1,13 @@
 (function (root) {
   'use strict';
 
-  // Layout that belongs to this device, not the account: note view, sort, and panel
+  // Layout that belongs to this device, not the account: note layout, sort, and panel
   // sizes. The server keeps one copy per device (/api/device-state) so it survives
   // cleared browser data; a local copy makes reads synchronous and works offline.
   const CACHE_KEY = 'vylk-device-state';
   // Browser-only keys from before the server copy; adopted once, then removed.
   const LEGACY = {
-    noteView: 'vylk-note-view',
+    noteLayout: 'vylk-note-view',
     panelRatio: 'vylk-panel-ratio',
     aiPanelWidth: 'vylk-ai-panel-width',
   };
@@ -27,7 +27,14 @@
     function readCache() {
       try {
         const cached = JSON.parse(storage.getItem(CACHE_KEY) || 'null');
-        if (cached && typeof cached.state === 'object') return cached;
+        if (cached && typeof cached.state === 'object') {
+          // Cached before noteView was renamed to noteLayout.
+          if ('noteView' in cached.state) {
+            cached.state.noteLayout ??= cached.state.noteView;
+            delete cached.state.noteView;
+          }
+          return cached;
+        }
       } catch {
         // Unreadable copy: rebuild it from the legacy keys or the server.
       }
@@ -36,7 +43,7 @@
         try {
           const raw = storage.getItem(legacy);
           if (raw === null) continue;
-          adopted[key] = key === 'noteView' ? raw : Number(raw);
+          adopted[key] = key === 'noteLayout' ? raw : Number(raw);
           storage.removeItem(legacy);
         } catch {
           // Storage refused; nothing to adopt.

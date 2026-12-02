@@ -135,7 +135,7 @@
   }
 
   /* List rows: the title, then one quiet line of time and tag dots. */
-  .note-browser:not([data-view='grid']) {
+  .note-browser:not([data-layout='grid']) {
     .note-item {
       grid-template-columns: auto minmax(0, 1fr);
       grid-template-areas:
@@ -210,35 +210,35 @@
   }
 
   /* Grid: two columns of cards inside the gutter, not the full-bleed list. */
-  .note-browser[data-view='grid'] #note-list {
+  .note-browser[data-layout='grid'] #note-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-2);
     margin-inline: 0;
   }
 
-  .note-browser[data-view='grid'] .note-item-row {
+  .note-browser[data-layout='grid'] .note-item-row {
     background-image: none;
   }
 
-  .note-browser[data-view='grid'] .note-item {
+  .note-browser[data-layout='grid'] .note-item {
     min-height: calc(4 * var(--control-height));
     padding: var(--space-3);
   }
 
-  .note-browser[data-view='grid'] .note-snippet {
+  .note-browser[data-layout='grid'] .note-snippet {
     -webkit-line-clamp: 3;
   }
 
-  .note-browser[data-view='grid'] .note-item .note-main {
+  .note-browser[data-layout='grid'] .note-item .note-main {
     padding-right: 0;
   }
 
-  .note-browser[data-view='grid'] .note-item-row > .note-pin {
+  .note-browser[data-layout='grid'] .note-item-row > .note-pin {
     top: var(--space-3);
     right: var(--space-3);
   }
 
-  .note-view [data-view='split'] {
+  .note-layout [data-layout='split'] {
     display: none;
   }
 

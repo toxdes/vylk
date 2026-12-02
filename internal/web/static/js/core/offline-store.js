@@ -21,7 +21,7 @@
     let expectedInstanceID = null;
     let boundDatasetIdentity;
     const databaseAPI = () => configuredIndexedDB || root.indexedDB;
-    const {matches, summarize} = root.VylkNoteSummary;
+    const {excerpt, matches, summarize} = root.VylkNoteSummary;
     // Bodies read per transaction while searching; small enough to keep memory flat.
     const SEARCH_BATCH = 200;
     let summariesReady = null;
@@ -593,16 +593,17 @@
       return (deleted ? summaries : summaries.filter((note) => !note.deleted)).sort(compareNotes);
     }
 
-    // IDs of notes whose title, tags, or body contain every term. Bodies are read a batch
+    // Notes whose title, tags, or body contain every term, by id, each with its body's
+    // first matching line ('' when only the title or tags match). Bodies are read a batch
     // at a time and dropped, so memory stays flat; `within` narrows the scan to earlier
     // matches, and an aborted `signal` stops it between batches, returning null.
     async function searchNotes(terms, {within = null, signal = null} = {}) {
       const ids = within
-        ? [...within]
+        ? [...within.keys()]
         : await withOfflineStore(['notes'], 'readonly', (stores) =>
             requestValue(stores.notes.getAllKeys()),
           );
-      const found = new Set();
+      const found = new Map();
       for (let index = 0; index < ids.length; index += SEARCH_BATCH) {
         if (signal?.aborted) return null;
         const batch = ids.slice(index, index + SEARCH_BATCH);
@@ -610,7 +611,8 @@
           Promise.all(batch.map((id) => requestValue(stores.notes.get(id)))),
         );
         for (const note of notes)
-          if (note && !note.deleted && matches(note, terms, note.content)) found.add(note.id);
+          if (note && !note.deleted && matches(note, terms, note.content))
+            found.set(note.id, excerpt(note.content, terms));
         // Yield so typing and rendering stay responsive between batches.
         await new Promise((resolve) => setTimeout(resolve, 0));
       }

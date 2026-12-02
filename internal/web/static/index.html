@@ -270,6 +270,11 @@ SOFTWARE.
         <path d="M4 4m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z" />
         <path d="M9 4l0 16" />
       </symbol>
+      <symbol id="icon-home" viewBox="0 0 24 24">
+        <path d="M5 12l-2 0l9 -9l9 9l-2 0" />
+        <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7" />
+        <path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6" />
+      </symbol>
       <symbol id="icon-list" viewBox="0 0 24 24">
         <path d="M9 6l11 0" />
         <path d="M9 12l11 0" />
@@ -694,10 +699,10 @@ SOFTWARE.
                     <use href="#icon-selector"></use></svg
                 ></span>
               </label>
-              <div class="note-view" role="group" aria-label="View">
+              <div class="note-layout" role="group" aria-label="Layout">
                 <button
                   type="button"
-                  data-view="list"
+                  data-layout="list"
                   aria-pressed="true"
                   aria-label="List"
                   title="List"
@@ -706,7 +711,7 @@ SOFTWARE.
                 </button>
                 <button
                   type="button"
-                  data-view="grid"
+                  data-layout="grid"
                   aria-pressed="false"
                   aria-label="Grid"
                   title="Grid"
@@ -715,7 +720,7 @@ SOFTWARE.
                 </button>
                 <button
                   type="button"
-                  data-view="split"
+                  data-layout="split"
                   aria-pressed="false"
                   aria-label="List and preview"
                   title="List and preview"
@@ -724,7 +729,7 @@ SOFTWARE.
                 </button>
               </div>
             </div>
-            <div id="note-browser" class="note-browser" data-view="list">
+            <div id="note-browser" class="note-browser" data-layout="list">
               <ul id="note-list" aria-label="Notes"></ul>
               <article id="note-reader" class="note-reader" aria-label="Note preview" hidden>
                 <div class="note-reader-head">
@@ -790,6 +795,23 @@ SOFTWARE.
                     <svg class="icon prefs-nav-icon" aria-hidden="true">
                       <use href="#icon-palette"></use></svg
                     ><span class="prefs-nav-label">Appearance</span
+                    ><svg class="icon prefs-nav-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-right"></use>
+                    </svg>
+                  </button>
+                  <button
+                    id="prefs-tab-home"
+                    class="prefs-nav"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="prefs-panel-home"
+                    tabindex="-1"
+                    type="button"
+                    data-pref-section="home"
+                  >
+                    <svg class="icon prefs-nav-icon" aria-hidden="true">
+                      <use href="#icon-home"></use></svg
+                    ><span class="prefs-nav-label">Home</span
                     ><svg class="icon prefs-nav-chevron" aria-hidden="true">
                       <use href="#icon-chevron-right"></use>
                     </svg>
@@ -1060,6 +1082,34 @@ SOFTWARE.
                     </div>
                     <small id="pref-font-error" class="font-error" role="alert" hidden></small>
                   </div>
+                </div>
+              </section>
+              <section
+                id="prefs-panel-home"
+                class="prefs-section"
+                role="tabpanel"
+                aria-labelledby="prefs-tab-home"
+                data-pref-panel="home"
+                hidden
+              >
+                <label class="pref-row"
+                  ><span
+                    ><strong>Hide notes content</strong
+                    ><small>Search results still show the matching line.</small></span
+                  ><input type="checkbox" id="pref-home-hide-content"
+                /></label>
+                <div class="pref-control">
+                  <span
+                    ><label for="pref-home-default-layout"><strong>Default layout</strong></label
+                    ><small>Applies until a device picks its own layout.</small></span
+                  ><span class="select select--quiet"
+                    ><select id="pref-home-default-layout">
+                      <option value="list">List</option>
+                      <option value="grid">Grid</option>
+                      <option value="split">List and preview</option></select
+                    ><svg class="icon select-chevron" aria-hidden="true">
+                      <use href="#icon-selector"></use></svg
+                  ></span>
                 </div>
               </section>
               <section

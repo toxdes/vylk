@@ -80,7 +80,7 @@ reconnect; rows are not in the note change feed.
 There is no search route. Clients search their synced copy of the notes, in both
 plaintext and encrypted vaults.
 
-Device layout (`/api/device-state`) holds the note view, sort order, sync mode, and panel
+Device layout (`/api/device-state`) holds the note layout, sort order, sync mode, and panel
 sizes of the device that sends the request, keyed by its session's device. `PUT`
 replaces it; out-of-range values are dropped. It holds no note content, is not
 encrypted, and is deleted when the device is signed out.

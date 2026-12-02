@@ -386,7 +386,7 @@
         "operationId": "getDeviceState",
         "tags": ["Devices"],
         "summary": "Get device layout",
-        "description": "Returns the layout state of the device that sent the request: note view, sort order, panel sizes, and sync mode. A device with no saved state gets `{}`.",
+        "description": "Returns the layout state of the device that sent the request: note layout, sort order, panel sizes, and sync mode. A device with no saved state gets `{}`.",
         "responses": {
           "200": {
             "description": "This device's layout state.",
@@ -396,7 +396,7 @@
                   "$ref": "#/components/schemas/DeviceUIState"
                 },
                 "example": {
-                  "noteView": "grid",
+                  "noteLayout": "grid",
                   "noteSort": "title",
                   "panelRatio": 0.55,
                   "aiPanelWidth": 360,
@@ -439,7 +439,7 @@
                 "$ref": "#/components/schemas/DeviceUIState"
               },
               "example": {
-                "noteView": "grid",
+                "noteLayout": "grid",
                 "noteSort": "title",
                 "panelRatio": 0.55,
                 "aiPanelWidth": 360,
@@ -457,7 +457,7 @@
                   "$ref": "#/components/schemas/DeviceUIState"
                 },
                 "example": {
-                  "noteView": "grid",
+                  "noteLayout": "grid",
                   "noteSort": "title",
                   "panelRatio": 0.55,
                   "aiPanelWidth": 360,
@@ -6953,7 +6953,7 @@
         "title": "Device layout",
         "type": "object",
         "properties": {
-          "noteView": {
+          "noteLayout": {
             "type": "string",
             "enum": ["list", "grid", "split"],
             "description": "Note browser layout."
@@ -7601,6 +7601,17 @@
             "type": "boolean",
             "default": true,
             "description": "Allow toggling tasks and moving blocks in Split and Preview views."
+          },
+          "homeHideContent": {
+            "type": "boolean",
+            "default": false,
+            "description": "Show only titles in the note list; search results still show the matching line."
+          },
+          "homeDefaultLayout": {
+            "type": "string",
+            "enum": ["list", "grid", "split"],
+            "default": "list",
+            "description": "Note list layout on devices where no layout was picked."
           },
           "statusDisplay": {
             "type": "string",

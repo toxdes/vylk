@@ -7,7 +7,7 @@ import {useEditorFixture} from './editor-fixture.js';
 const DOCUMENT = '.preview, #note-content, .zen-source-editor, .zen-page';
 // Controls that are not bare icon buttons by design: segmented toggles and in-field affixes.
 const ICON_EXEMPT =
-  '.note-view button, .label-input__toggle, .label-input__action, .filters-toggle';
+  '.note-layout button, .label-input__toggle, .label-input__action, .filters-toggle';
 // Navigation and list rows: the row itself is the affordance.
 const ROW_BUTTONS = '.btn-text, .meta-toggle, .note-item, .prefs-nav, .note-scope button';
 const SECTIONS = [
