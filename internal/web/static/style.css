@@ -50,6 +50,8 @@
   --panel-padding: var(--space-4);
   --field-gap: var(--space-2);
   --group-gap: var(--space-4);
+  /* How far a floated field label rises above its field: half its line box. */
+  --floating-label-overhang: calc(0.5 * var(--text-sm) * var(--leading-tight));
   --radius-card: calc(0.5 * var(--font-size));
   --control-touch-size: max(2.75rem, calc(2.75 * var(--font-size)));
   --control-height: calc(2.25 * var(--font-size));
@@ -4736,7 +4738,7 @@ header .prefs-btn {
 
 .font-input-wrap {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--field-gap);
   width: 100%;
 }
 
@@ -6422,6 +6424,18 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   border-end-end-radius: var(--radius-overlay);
 }
 
+:is(
+    .prefs-section,
+    .pref-subsection,
+    .shortcut-group,
+    #devices-list,
+    #vault-inactive,
+    #vault-active
+  )
+  > .font-control {
+  padding-block: calc(var(--space-3) + var(--floating-label-overhang)) var(--space-3);
+}
+
 .about-list {
   overflow: hidden;
   border: 0.0625rem solid var(--border);
@@ -7058,8 +7072,9 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   gap: var(--field-gap);
 }
 
+/* Rows are spaced from the top of their floated labels; the label-less actions row gives the overhang back. */
 .ai-config-form {
-  gap: var(--group-gap);
+  gap: calc(var(--group-gap) + var(--floating-label-overhang)) var(--group-gap);
   margin-top: var(--space-4);
   padding: var(--panel-padding);
   border: 0.0625rem solid var(--border);
@@ -7067,7 +7082,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   background: var(--card-bg);
 }
 .ai-config-form h3 {
-  margin: 0 0 var(--space-1);
+  margin: 0;
   font-size: var(--text-md);
 }
 .ai-config-form .label-input__label {
@@ -7148,6 +7163,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
 
 .ai-config-actions {
   display: flex;
+  margin-top: calc(-1 * var(--floating-label-overhang));
   justify-content: flex-end;
   gap: var(--space-1-5);
 }

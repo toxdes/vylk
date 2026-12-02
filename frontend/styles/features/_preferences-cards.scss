@@ -112,6 +112,10 @@ $group: ':is(.prefs-section, .pref-subsection, .shortcut-group, #devices-list, #
   border-end-end-radius: var(--radius-overlay);
 }
 
+#{$group} > .font-control {
+  padding-block: calc(var(--space-3) + var(--floating-label-overhang)) var(--space-3);
+}
+
 .about-list {
   overflow: hidden;
   border: 0.0625rem solid var(--border);

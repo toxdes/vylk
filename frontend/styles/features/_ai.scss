@@ -461,8 +461,9 @@
   gap: var(--field-gap);
 }
 
+/* Rows are spaced from the top of their floated labels; the label-less actions row gives the overhang back. */
 .ai-config-form {
-  gap: var(--group-gap);
+  gap: calc(var(--group-gap) + var(--floating-label-overhang)) var(--group-gap);
   margin-top: var(--space-4);
   padding: var(--panel-padding);
   border: 0.0625rem solid var(--border);
@@ -470,7 +471,7 @@
   background: var(--card-bg);
 
   h3 {
-    margin: 0 0 var(--space-1);
+    margin: 0;
     font-size: var(--text-md);
   }
 
@@ -560,6 +561,7 @@
 
 .ai-config-actions {
   display: flex;
+  margin-top: calc(-1 * var(--floating-label-overhang));
   justify-content: flex-end;
   gap: var(--space-1-5);
 }

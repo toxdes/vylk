@@ -52,6 +52,9 @@
   --panel-padding: var(--space-4);
   --field-gap: var(--space-2);
   --group-gap: var(--space-4);
+
+  /* How far a floated field label rises above its field: half its line box. */
+  --floating-label-overhang: calc(0.5 * var(--text-sm) * var(--leading-tight));
   --radius-card: calc(0.5 * var(--font-size));
   --control-touch-size: max(2.75rem, calc(2.75 * var(--font-size)));
   --control-height: calc(2.25 * var(--font-size));
