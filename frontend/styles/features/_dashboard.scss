@@ -549,11 +549,12 @@ header .prefs-btn {
   pointer-events: none;
 }
 
-/* The glyph centres on the title's first line, whatever the row's height. */
+/* The glyph centres on the title's first line, whatever the row's height; the box hugs the glyph. */
 .note-item-row > .note-pin {
   align-self: flex-start;
-  height: calc(var(--text-sm) * var(--leading-snug));
-  margin-block-start: var(--space-3);
+  margin-block-start: calc(
+    var(--space-3) + (var(--text-sm) * var(--leading-snug) - var(--icon-size)) / 2
+  );
 }
 
 .note-pin .unpin-icon {
@@ -803,9 +804,8 @@ header .prefs-btn {
 
 .note-browser[data-layout='grid'] .note-item-row > .note-pin {
   position: absolute;
-  top: var(--space-3);
+  top: calc(var(--space-3) + (var(--text-md) * var(--leading-snug) - var(--icon-size)) / 2);
   right: var(--space-3);
-  height: calc(var(--text-md) * var(--leading-snug));
   margin: 0;
 }
 

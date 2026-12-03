@@ -2286,11 +2286,12 @@ header .prefs-btn {
   pointer-events: none;
 }
 
-/* The glyph centres on the title's first line, whatever the row's height. */
+/* The glyph centres on the title's first line, whatever the row's height; the box hugs the glyph. */
 .note-item-row > .note-pin {
   align-self: flex-start;
-  height: calc(var(--text-sm) * var(--leading-snug));
-  margin-block-start: var(--space-3);
+  margin-block-start: calc(
+    var(--space-3) + (var(--text-sm) * var(--leading-snug) - var(--icon-size)) / 2
+  );
 }
 
 .note-pin .unpin-icon {
@@ -2523,9 +2524,8 @@ header .prefs-btn {
 
 .note-browser[data-layout='grid'] .note-item-row > .note-pin {
   position: absolute;
-  top: var(--space-3);
+  top: calc(var(--space-3) + (var(--text-md) * var(--leading-snug) - var(--icon-size)) / 2);
   right: var(--space-3);
-  height: calc(var(--text-md) * var(--leading-snug));
   margin: 0;
 }
 
@@ -7753,9 +7753,8 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   .note-item-row > .note-pin {
     --icon-button-size: var(--control-touch-size);
     position: absolute;
-    top: var(--space-3);
+    top: calc(var(--space-3) + (var(--text-md) * var(--leading-snug) - var(--icon-size)) / 2);
     right: var(--page-gutter);
-    height: calc(var(--text-md) * var(--leading-snug));
     margin: 0;
   }
   /* Grid: two columns of cards inside the gutter, not the full-bleed list. */
@@ -7778,7 +7777,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
     padding-right: 0;
   }
   .note-browser[data-layout='grid'] .note-item-row > .note-pin {
-    top: var(--space-3);
+    top: calc(var(--space-3) + (var(--text-md) * var(--leading-snug) - var(--icon-size)) / 2);
     right: var(--space-3);
   }
   .note-layout [data-layout='split'] {

@@ -113,6 +113,10 @@ for (const [device, width] of [
       await page.locator(`#prefs-tab-${section}`).click();
       failures.push(...(await audit(page, `preferences ${section}`, touch)));
     }
+    // Home with a note, so its row controls are always audited, not only when an earlier test left a note behind.
+    await page.goto('/');
+    await expect(page.locator('.note-pin').first()).toBeAttached();
+    failures.push(...(await audit(page, 'dashboard with notes', touch)));
     expect([...new Set(failures)]).toEqual([]);
   });
 }

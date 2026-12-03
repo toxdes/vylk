@@ -209,9 +209,8 @@
     --icon-button-size: var(--control-touch-size);
 
     position: absolute;
-    top: var(--space-3);
+    top: calc(var(--space-3) + (var(--text-md) * var(--leading-snug) - var(--icon-size)) / 2);
     right: var(--page-gutter);
-    height: calc(var(--text-md) * var(--leading-snug));
     margin: 0;
   }
 
@@ -240,7 +239,7 @@
   }
 
   .note-browser[data-layout='grid'] .note-item-row > .note-pin {
-    top: var(--space-3);
+    top: calc(var(--space-3) + (var(--text-md) * var(--leading-snug) - var(--icon-size)) / 2);
     right: var(--space-3);
   }
 
