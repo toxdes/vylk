@@ -120,7 +120,6 @@
   display: block;
   padding: 1em;
   overflow-x: auto;
-  scrollbar-gutter: stable both-edges;
   background: transparent;
   font-size: 0.8125em;
   line-height: 1.6;
@@ -163,9 +162,7 @@
   display: block;
   width: 100%;
   margin: 0 0 1em;
-  padding-bottom: 0.5em;
   overflow-x: auto;
-  scrollbar-gutter: stable both-edges;
   border-collapse: collapse;
   font-size: 0.875em;
   line-height: 1.45;
@@ -190,38 +187,63 @@
 }
 
 .interactive-preview-active {
-  --preview-action-size: var(--control-height);
-  --preview-action-gap: var(--space-0-5);
-  --preview-action-inset: var(--space-1-5);
-  --preview-controls-width: calc(var(--preview-action-size) + var(--preview-action-size));
-  --preview-controls-space: calc(var(--preview-action-gap) + var(--preview-action-inset));
-  --preview-action-lane: calc(var(--preview-controls-width) + var(--preview-controls-space));
+  // Icon-button geometry (DESIGN.md): glyph-sized boxes, spaced so their --icon-button-size
+  // hit areas meet without overlapping, with half that spacing at the edges.
+  --preview-action-size: var(--icon-size-sm);
+  --preview-action-gap: calc(var(--icon-button-size) - var(--icon-size-sm));
+  --preview-action-edge: calc(var(--preview-action-gap) / 2);
+  --preview-action-lane: calc(
+    2 * var(--preview-action-edge) + 2 * var(--preview-action-size) + var(--preview-action-gap)
+  );
+
+  // The frame is a positioned overlay (::before), so no layout box moves to make room for it.
+  // It sits the control edge inset left of the content and reaches past the card vertically.
+  --preview-frame-x: var(--preview-action-edge);
+  --preview-frame-y: var(--space-1);
 }
 
+// Controls centre on the first line of text. Each card names that line's offset and height
+// in em of the preview font (from the block styles above); the buttons resolve them.
 .interactive-preview-card {
+  --preview-line-offset: 0em;
+  --preview-line: 1.65em;
+  --preview-line-centre: calc(var(--preview-line-offset) + var(--preview-line) / 2);
+  --preview-action-top: calc(
+    var(--space-0-5) + var(--preview-line-centre) - var(--preview-action-size) / 2
+  );
+
   position: relative;
   width: fit-content;
   max-width: 100%;
   min-width: 0;
   margin: 0;
   padding: 0 var(--preview-action-lane) 0 0;
-  border-radius: var(--radius-control);
-  outline: 0.0625rem solid transparent;
-  outline-offset: -0.0625rem;
-  transition:
-    background-color var(--control-duration) var(--control-ease),
-    outline-color var(--control-duration) var(--control-ease);
+  isolation: isolate;
 }
 
-.interactive-preview-card:hover {
-  outline-color: var(--border);
+// The frame takes pointer hits, so the whole visible block keeps its controls on hover.
+.interactive-preview-card::before {
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * var(--preview-frame-y)) 0 calc(-1 * var(--preview-frame-y))
+    calc(-1 * var(--preview-frame-x));
+  border: 0.0625rem solid transparent;
+  border-radius: var(--radius-control);
+  content: '';
+  transition:
+    background-color var(--control-duration) var(--control-ease),
+    border-color var(--control-duration) var(--control-ease);
+}
+
+.interactive-preview-card:hover::before {
+  border-color: var(--border);
 }
 
 .preview-drag-handle {
   position: absolute;
   z-index: 1;
-  top: 0;
-  right: calc(var(--preview-action-inset) + var(--preview-action-size) + var(--preview-action-gap));
+  top: var(--preview-action-top);
+  right: var(--preview-action-edge);
   display: grid;
   width: var(--preview-action-size);
   height: var(--preview-action-size);
@@ -244,13 +266,12 @@
 
 .interactive-preview-card:is(:hover, :focus-within) > .preview-drag-handle,
 .preview-drag-ghost .preview-drag-handle {
-  color: var(--fg);
-  opacity: 0.9;
+  opacity: 1;
 }
 
-.interactive-preview-card.is-drag-pending {
+.interactive-preview-card.is-drag-pending::before {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
   background: color-mix(in srgb, var(--accent) 9%, transparent);
-  outline-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 }
 
 .interactive-preview-card.is-drag-pending > .preview-drag-handle {
@@ -258,20 +279,11 @@
   opacity: 1;
 }
 
-.preview-drag-handle:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-offset);
-}
-
-.preview-drag-handle .icon {
-  fill: currentcolor;
-}
-
 .preview-edit-button {
   position: absolute;
   z-index: 1;
-  top: 0;
-  right: var(--preview-action-inset);
+  top: var(--preview-action-top);
+  right: calc(var(--preview-action-edge) + var(--preview-action-size) + var(--preview-action-gap));
   display: grid;
   width: var(--preview-action-size);
   height: var(--preview-action-size);
@@ -283,21 +295,8 @@
   opacity: 0;
   pointer-events: none;
   transition:
-    background-color var(--control-duration) var(--control-ease),
     color var(--control-duration) var(--control-ease),
     opacity var(--control-duration) var(--control-ease);
-}
-
-.preview-edit-button:hover {
-  background: transparent;
-  color: var(--accent);
-}
-
-.preview-edit-button:focus-visible {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--fg);
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-offset);
 }
 
 .interactive-preview-card:is(:hover, :focus-within, .is-selected) > .preview-edit-button {
@@ -349,6 +348,43 @@
   margin-top: 0.5em;
 }
 
+// Heading line box: font-size × 1.2 line-height.
+.interactive-preview-block-card:has(> .preview-block-content > h1) {
+  --preview-line: 2.4em;
+}
+
+.interactive-preview-block-card:has(> .preview-block-content > h2) {
+  --preview-line: 1.95em;
+}
+
+.interactive-preview-block-card:has(> .preview-block-content > h3) {
+  --preview-line: 1.575em;
+}
+
+.interactive-preview-block-card:has(> .preview-block-content > h4) {
+  --preview-line: 1.35em;
+}
+
+.interactive-preview-block-card:has(> .preview-block-content > h5) {
+  --preview-line: 1.2em;
+}
+
+.interactive-preview-block-card:has(> .preview-block-content > h6) {
+  --preview-line: 1.05em;
+}
+
+// Code: border + 1em padding at 0.8125em; 1.6 line-height at 0.8125em.
+.interactive-preview-block-card:has(> .preview-block-content > pre) {
+  --preview-line-offset: calc(0.0625rem + 0.8125em);
+  --preview-line: 1.3em;
+}
+
+// Table header: border + 0.5em padding at 0.875em; 1.45 line-height at 0.875em.
+.interactive-preview-block-card:has(> .preview-block-content > table) {
+  --preview-line-offset: calc(0.0625rem + 0.4375em);
+  --preview-line: 1.2688em;
+}
+
 .interactive-preview-rule-card {
   width: 100%;
 }
@@ -390,6 +426,9 @@
 }
 
 .interactive-preview-list-card {
+  // Half the item gap, so neighbouring items' frames meet without overlapping.
+  --preview-frame-y: 0.1875em;
+
   padding-block: var(--space-0-5);
 }
 
@@ -441,13 +480,13 @@
   margin: 0;
 }
 
-.interactive-preview-block-card[data-preview-drop='before'],
-.interactive-preview-list-item[data-preview-drop='before'] > .interactive-preview-card {
+.interactive-preview-block-card[data-preview-drop='before']::before,
+.interactive-preview-list-item[data-preview-drop='before'] > .interactive-preview-card::before {
   box-shadow: inset 0 0.125rem 0 var(--accent);
 }
 
-.interactive-preview-block-card[data-preview-drop='after'],
-.interactive-preview-list-item[data-preview-drop='after'] > .interactive-preview-card {
+.interactive-preview-block-card[data-preview-drop='after']::before,
+.interactive-preview-list-item[data-preview-drop='after'] > .interactive-preview-card::before {
   box-shadow: inset 0 -0.125rem 0 var(--accent);
 }
 
@@ -490,9 +529,18 @@
   will-change: transform;
   contain: layout paint style;
   background: var(--card-bg);
-  outline-color: color-mix(in srgb, var(--accent) 55%, var(--border));
   box-shadow: var(--float-shadow);
   opacity: 0.96;
+}
+
+// The ghost clips its overflow, so its frame stays inside the box.
+.preview-drag-ghost::before,
+.preview-drag-ghost .interactive-preview-card::before {
+  inset: 0;
+}
+
+.preview-drag-ghost.interactive-preview-card::before {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 }
 
 .preview-drag-active,
@@ -512,7 +560,6 @@
 
   .interactive-preview-active {
     --preview-action-size: var(--control-touch-size);
-    --preview-action-inset: 0rem;
     --preview-action-tray-left: 0rem;
     --preview-action-tray-top: 0rem;
   }
@@ -531,9 +578,9 @@
     margin-left: 1.25em;
   }
 
-  .interactive-preview-card.is-selected {
+  .interactive-preview-card.is-selected::before {
+    border-color: var(--border);
     background: color-mix(in srgb, var(--accent) 5%, transparent);
-    outline-color: var(--border);
   }
 
   .interactive-preview-card > .preview-drag-handle,

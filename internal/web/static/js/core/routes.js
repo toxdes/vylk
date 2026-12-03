@@ -5,6 +5,7 @@
   const preferencesPath = '/preferences';
   const preferenceSections = new Set([
     'appearance',
+    'home',
     'editor',
     'zen',
     'shortcuts',

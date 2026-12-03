@@ -57,7 +57,7 @@ async function setup(initial) {
   return {document, fieldErrors, notes: () => notes, row, rows, key, settle, tagColors, toasts};
 }
 
-test('lists note tags and tags with no notes, alphabetically', async () => {
+test('lists the most used tags as the bar, then the rest alphabetically', async () => {
   const view = await setup([{tags: 'work, Blog'}, {tags: 'work'}]);
   view.tagColors.assign(['zero']);
   view.document.querySelector('#tags-new-name').value = 'Ideas';
@@ -65,7 +65,7 @@ test('lists note tags and tags with no notes, alphabetically', async () => {
     .querySelector('#tags-new-form')
     .dispatchEvent(new view.document.defaultView.Event('submit'));
   await view.settle();
-  expect(view.rows()).toEqual(['Blog:1 note', 'Ideas:0 notes', 'work:2 notes', 'zero:0 notes']);
+  expect(view.rows()).toEqual(['work:2 notes', 'Blog:1 note', 'Ideas:0 notes', 'zero:0 notes']);
   expect(view.tagColors.get('Ideas')).toBeTruthy();
 });
 
@@ -153,4 +153,27 @@ test('confirms a change with a success toast instead of a status line', async ()
   await view.settle();
   expect(view.toasts).toEqual([['Added “ideas”.', 'success']]);
   expect(view.fieldErrors).toEqual([]);
+});
+
+test('arrow keys on a handle move a tag through the bar and out of it', async () => {
+  const view = await setup([{tags: 'a, b'}, {tags: 'a'}, {tags: 'c'}]);
+  view.document.querySelector('#tags-new-name').value = 'd';
+  view.document
+    .querySelector('#tags-new-form')
+    .dispatchEvent(new view.document.defaultView.Event('submit'));
+  await view.settle();
+  const handle = (tag) => view.row(tag).querySelector('.tag-row-handle');
+  const groups = () =>
+    [...view.document.querySelectorAll('.tag-row, .tags-group-hidden')].map((node) =>
+      node.classList.contains('tag-row') ? node.dataset.tag : '|',
+    );
+  expect(groups()).toEqual(['a', 'b', 'c', '|', 'd']);
+  view.key(handle('a'), 'ArrowDown');
+  expect(groups()).toEqual(['b', 'a', 'c', '|', 'd']);
+  expect(view.tagColors.bar()).toEqual(['b', 'a', 'c']);
+  view.key(handle('c'), 'ArrowDown');
+  expect(groups()).toEqual(['b', 'a', '|', 'c', 'd']);
+  view.key(handle('d'), 'ArrowUp');
+  expect(groups()).toEqual(['b', 'a', 'd', '|', 'c']);
+  expect(view.document.activeElement).toBe(handle('d'));
 });

@@ -100,11 +100,14 @@ describe('offline store', () => {
     await store.putLocalNote({id: 'gone', content: 'needle', deleted: true});
     await store.putLocalNote({id: 'hit', title: 'Plain', tags: 'work', content: 'a Needle here'});
 
+    // Each match carries the body line that matched.
     const found = await store.searchNotes(['needle']);
-    expect([...found]).toEqual(['hit']);
+    expect([...found]).toEqual([['hit', 'a Needle here']]);
     // Terms may split across title, tags, and body.
-    expect([...(await store.searchNotes(['plain', 'work', 'needle']))]).toEqual(['hit']);
-    expect([...(await store.searchNotes(['needle', 'here'], {within: found}))]).toEqual(['hit']);
+    expect([...(await store.searchNotes(['plain', 'work', 'needle'])).keys()]).toEqual(['hit']);
+    expect([...(await store.searchNotes(['needle', 'here'], {within: found})).keys()]).toEqual([
+      'hit',
+    ]);
     expect(await store.searchNotes(['body'], {signal: AbortSignal.abort()})).toBeNull();
   });
 

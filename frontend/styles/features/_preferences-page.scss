@@ -310,7 +310,7 @@
 
 .font-input-wrap {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--field-gap);
   width: 100%;
 }
 
@@ -322,17 +322,6 @@
   font-size: var(--text-xs);
   line-height: var(--leading-snug);
   cursor: default;
-}
-
-.font-fetch-toggle a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: var(--underline-offset);
-}
-
-.font-fetch-toggle a:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-offset);
 }
 
 .font-error {
@@ -426,4 +415,51 @@
 
 .font-input-wrap > .font-error {
   grid-column: 1 / -1;
+}
+
+/* About opens with the app's icon, name, and tagline above the links. */
+.about-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.about-header img {
+  width: calc(3 * var(--font-size));
+  height: calc(3 * var(--font-size));
+  border-radius: var(--radius-overlay);
+  flex: none;
+}
+
+.about-header > span {
+  display: grid;
+  gap: var(--space-0-5);
+}
+
+.about-header strong {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.about-header small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.about-row-icon {
+  --icon-size: var(--icon-size-sm);
+
+  color: var(--muted);
+}
+
+.about-version {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+}
+
+.about-version .icon-btn {
+  color: var(--muted);
 }

@@ -461,8 +461,9 @@
   gap: var(--field-gap);
 }
 
+/* Rows are spaced from the top of their floated labels; the label-less actions row gives the overhang back. */
 .ai-config-form {
-  gap: var(--group-gap);
+  gap: calc(var(--group-gap) + var(--floating-label-overhang)) var(--group-gap);
   margin-top: var(--space-4);
   padding: var(--panel-padding);
   border: 0.0625rem solid var(--border);
@@ -470,7 +471,7 @@
   background: var(--card-bg);
 
   h3 {
-    margin: 0 0 var(--space-1);
+    margin: 0;
     font-size: var(--text-md);
   }
 
@@ -560,6 +561,7 @@
 
 .ai-config-actions {
   display: flex;
+  margin-top: calc(-1 * var(--floating-label-overhang));
   justify-content: flex-end;
   gap: var(--space-1-5);
 }
@@ -570,10 +572,74 @@
   padding-block: var(--space-5);
 }
 
+/* Configurations share one card; each row is name and model, then its actions. */
+.ai-configurations {
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+}
+
+.ai-configurations:empty {
+  display: none;
+}
+
 .ai-configuration {
-  padding-block: var(--space-4);
-  border-bottom: 0.0625rem solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.ai-configuration + .ai-configuration {
+  border-top: 0.0625rem solid var(--border);
+}
+
+.ai-configuration-info {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.ai-configuration-info strong {
+  font-weight: var(--weight-regular);
+}
+
+.ai-configuration-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.ai-configuration-model {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+}
+
+.ai-configuration-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+
+  /* Glyphs sit one hit area apart, so neighbouring hit areas touch but do not overlap. */
+  gap: calc(var(--icon-button-size) - var(--icon-size-md));
+  color: var(--muted);
+}
+
+.ai-configuration-actions .icon-btn {
+  color: var(--muted);
+}
+
+/* Accent text keeps its contrast on dark cards. */
+.ai-in-use-mark {
+  --pill-color: var(--ai-accent-text);
+}
+
+.ai-in-use-mark[aria-hidden='true'] {
+  visibility: hidden;
 }
 
 .ai-mobile-tabs,

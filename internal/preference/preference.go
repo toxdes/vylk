@@ -22,6 +22,9 @@ type Preferences struct {
 	CollapseDetails           bool                        `json:"collapseDetails"`
 	HideCursorHighlight       bool                        `json:"hideCursorHighlight"`
 	InteractivePreview        bool                        `json:"interactivePreview"`
+	HomeHideContent           bool                        `json:"homeHideContent"`
+	ShowAppVersion            bool                        `json:"showAppVersion"`
+	HomeDefaultLayout         string                      `json:"homeDefaultLayout,omitempty"`
 	StatusDisplay             string                      `json:"statusDisplay,omitempty"`
 	ContentWidth              string                      `json:"contentWidth,omitempty"`
 	ZenPageWidth              string                      `json:"zenPageWidth,omitempty"`
@@ -68,6 +71,7 @@ func Defaults() *Preferences {
 		StartView:                 "editor",
 		HideSaveButton:            true,
 		InteractivePreview:        true,
+		HomeDefaultLayout:         "list",
 		SaveButtonLocation:        "panel",
 		ContentWidth:              "standard",
 		ZenPageWidth:              "standard",
@@ -91,7 +95,7 @@ var fieldNames = map[string]struct{}{
 	"reduceMotion": {},
 	"autoSave":     {}, "startView": {}, "hideToolbar": {}, "hideSaveButton": {},
 	"saveButtonLocation": {}, "collapseDetails": {}, "hideCursorHighlight": {},
-	"interactivePreview": {}, "statusDisplay": {}, "contentWidth": {},
+	"interactivePreview": {}, "homeHideContent": {}, "homeDefaultLayout": {}, "showAppVersion": {}, "statusDisplay": {}, "contentWidth": {},
 	"zenPageWidth": {}, "theme": {}, "accentColor": {}, "fontFamily": {},
 	"fontFamilyGoogle": {}, "fontSize": {}, "editorFontFamily": {},
 	"editorFontFamilyGoogle": {}, "editorFontSize": {}, "previewFontFamily": {},
@@ -124,6 +128,10 @@ func validStartView(value string) bool {
 	default:
 		return false
 	}
+}
+
+func validHomeLayout(value string) bool {
+	return value == "list" || value == "grid" || value == "split"
 }
 
 func validSaveButtonLocation(value string) bool {
@@ -207,6 +215,11 @@ func ValidateField(key string, value json.RawMessage) error {
 		if err := json.Unmarshal(value, &v); err != nil || !validContentWidth(v) {
 			return fmt.Errorf("invalid preference value for %q", key)
 		}
+	case "homeDefaultLayout":
+		var v string
+		if err := json.Unmarshal(value, &v); err != nil || !validHomeLayout(v) {
+			return fmt.Errorf("invalid preference value for %q", key)
+		}
 	case "saveButtonLocation":
 		var v string
 		if err := json.Unmarshal(value, &v); err != nil || !validSaveButtonLocation(v) {
@@ -263,6 +276,9 @@ func Validate(p *Preferences) error {
 	}
 	if !validStartView(p.StartView) {
 		return fmt.Errorf("invalid preference value for %q", "startView")
+	}
+	if p.HomeDefaultLayout != "" && !validHomeLayout(p.HomeDefaultLayout) {
+		return fmt.Errorf("invalid preference value for %q", "homeDefaultLayout")
 	}
 	if p.SaveButtonLocation != "" && !validSaveButtonLocation(p.SaveButtonLocation) {
 		return fmt.Errorf("invalid preference value for %q", "saveButtonLocation")

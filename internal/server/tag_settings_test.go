@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -113,6 +116,65 @@ func TestTagSettingsRoundTripInPlainVaults(t *testing.T) {
 	}
 }
 
+func TestTagSettingsKeepTheTagBarPosition(t *testing.T) {
+	client := newTagSettingsClient(t, false)
+	for _, put := range []struct{ id, body string }{
+		{"tag-1", `{"name":"never","color":"blue"}`},
+		{"tag-2", `{"name":"hidden","color":"blue","bar":0}`},
+		{"tag-3", `{"name":"shown","color":"blue","bar":2}`},
+	} {
+		if response := client.do(http.MethodPut, "/api/tag-settings/"+put.id, put.body, "new"); response.Code != http.StatusOK {
+			t.Fatalf("PUT %s = %d: %s", put.body, response.Code, response.Body.String())
+		}
+	}
+	bars := map[string]any{}
+	for _, tag := range client.list() {
+		bars[tag["name"].(string)] = tag["bar"]
+	}
+	// Unarranged, hidden and shown stay distinct: absent, 0 and the position.
+	if want := map[string]any{"never": nil, "hidden": 0.0, "shown": 2.0}; !reflect.DeepEqual(bars, want) {
+		t.Fatalf("bars = %#v, want %#v", bars, want)
+	}
+}
+
+func TestTagSettingsStoreRetiredColoursAsTheirSuccessor(t *testing.T) {
+	client := newTagSettingsClient(t, false)
+	// Clients running older code may still send purple.
+	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", `{"name":"work","color":"purple"}`, "new"); response.Code != http.StatusOK {
+		t.Fatalf("purple = %d: %s", response.Code, response.Body.String())
+	}
+	if response := client.do(http.MethodPut, "/api/tag-settings/tag-2", `{"name":"home","color":"crimson"}`, "new"); response.Code != http.StatusOK {
+		t.Fatalf("crimson = %d: %s", response.Code, response.Body.String())
+	}
+	colours := map[any]any{}
+	for _, tag := range client.list() {
+		colours[tag["name"]] = tag["color"]
+	}
+	if colours["work"] != "violet" || colours["home"] != "crimson" {
+		t.Fatalf("colours = %v", colours)
+	}
+}
+
+// The server allow-list mirrors the client palette; a colour missing on either side
+// would be rejected on save or dropped on read.
+func TestTagColoursMatchClientPalette(t *testing.T) {
+	source, err := os.ReadFile(filepath.Join("..", "web", "static", "js", "ui", "tag-colors.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := regexp.MustCompile(`(?s)const PALETTE = \[(.*?)\];`).FindSubmatch(source)
+	if block == nil {
+		t.Fatal("PALETTE not found in tag-colors.js")
+	}
+	client := map[string]bool{}
+	for _, match := range regexp.MustCompile(`id: '([a-z]+)'`).FindAllSubmatch(block[1], -1) {
+		client[string(match[1])] = true
+	}
+	if !reflect.DeepEqual(client, tagColors) {
+		t.Fatalf("client palette %v, server allow-list %v", client, tagColors)
+	}
+}
+
 func TestTagSettingsRejectInvalidInput(t *testing.T) {
 	client := newTagSettingsClient(t, false)
 	for _, test := range []struct{ path, body string }{
@@ -120,6 +182,7 @@ func TestTagSettingsRejectInvalidInput(t *testing.T) {
 		{"/api/tag-settings/tag-1", `{"name":"a,b","color":"red"}`},
 		{"/api/tag-settings/tag-1", `{"name":" padded","color":"red"}`},
 		{"/api/tag-settings/tag-1", `{"name":"","color":"red"}`},
+		{"/api/tag-settings/tag-1", `{"name":"work","color":"red","bar":-1}`},
 		{"/api/tag-settings/tag-1", `{"name":"work","color":"red","envelope":{"v":1,"nonce":"n","ciphertext":"c"}}`},
 		{"/api/tag-settings/bad%20id", `{"name":"work","color":"red"}`},
 	} {
@@ -133,6 +196,9 @@ func TestEncryptedVaultsStoreOnlySealedTagSettings(t *testing.T) {
 	client := newTagSettingsClient(t, true)
 	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", `{"name":"work","color":"blue"}`, ""); response.Code != http.StatusBadRequest {
 		t.Fatalf("plaintext in encrypted vault = %d", response.Code)
+	}
+	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", `{"epoch":3,"bar":1,"envelope":{"v":1,"nonce":"bm9uY2U=","ciphertext":"c2VhbGVk"}}`, ""); response.Code != http.StatusBadRequest {
+		t.Fatalf("plaintext bar in encrypted vault = %d", response.Code)
 	}
 	sealed := `{"epoch":3,"envelope":{"v":1,"nonce":"bm9uY2U=","ciphertext":"c2VhbGVk"}}`
 	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", strings.Replace(sealed, `"epoch":3`, `"epoch":2`, 1), ""); response.Code != http.StatusBadRequest {

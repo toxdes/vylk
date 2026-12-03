@@ -20,6 +20,7 @@ const ASSETS = [
   '/js/ui/devices.js',
   '/js/ui/labeled-input.js',
   '/js/ui/vault-setup.js',
+  '/js/ui/encryption-status.js',
   '/js/ui/preferences.js',
   '/js/ui/preferences-dialog.js',
   '/js/ui/preferences-store.js',

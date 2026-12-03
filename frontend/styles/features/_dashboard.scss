@@ -80,6 +80,27 @@ header .prefs-btn {
   display: block;
 }
 
+/* The version sits on the name's baseline, in the smallest type. */
+.app-brand:has(> .app-brand-version:not([hidden])) {
+  align-items: baseline;
+}
+
+.app-brand img {
+  align-self: center;
+}
+
+.app-brand .app-brand-version {
+  margin-inline-start: calc(-1 * var(--space-1));
+  color: var(--muted);
+  font-size: var(--text-3xs);
+  font-weight: var(--weight-regular);
+  letter-spacing: normal;
+}
+
+.app-brand .app-brand-version[hidden] {
+  display: none;
+}
+
 #dashboard:not(.hidden) .dashboard-body {
   animation: app-content-in var(--motion-duration) var(--motion-ease) backwards;
 }
@@ -192,14 +213,14 @@ header .prefs-btn {
 /* Filter row: scope, tag chips, then sort at the far end. */
 .dashboard-filters {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-1-5);
   min-width: 0;
 }
 
-/* Segmented controls: scope and view. */
+/* Segmented controls: scope and layout. */
 .note-scope,
-.note-view {
+.note-layout {
   display: inline-flex;
   flex: none;
   padding: var(--space-0-5);
@@ -208,7 +229,7 @@ header .prefs-btn {
 }
 
 .note-scope button,
-.note-view button {
+.note-layout button {
   min-height: var(--control-compact-height);
   padding: 0 var(--space-3);
   border-radius: var(--radius-control);
@@ -218,14 +239,14 @@ header .prefs-btn {
   font-weight: var(--weight-medium);
 }
 
-.note-view button {
+.note-layout button {
   --icon-size: var(--icon-size-sm);
 
   padding: 0 var(--space-2);
 }
 
 .note-scope button[aria-pressed='true'],
-.note-view button[aria-pressed='true'] {
+.note-layout button[aria-pressed='true'] {
   background: var(--card-bg);
   box-shadow: var(--shadow-raised);
   color: var(--fg);
@@ -235,22 +256,25 @@ header .prefs-btn {
   flex: none;
   width: 0.0625rem;
   height: var(--space-5);
-  margin-inline: var(--space-1-5);
+  margin: calc((var(--control-compact-height) - var(--space-5)) / 2 + var(--space-0-5))
+    var(--space-1-5);
   background: var(--border-strong);
 }
 
+/* Every tag arranged into the bar shows, wrapping onto more lines; the other filters stay
+   level with its first line. Its block padding matches the segmented controls'. */
 #tag-bar {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1-5);
   min-width: 0;
+  padding-block: var(--space-0-5);
 }
 
 .tag-chips {
-  display: flex;
-  gap: var(--space-1-5);
-  min-width: 0;
+  display: contents;
 }
 
 .tag-chip,
@@ -402,6 +426,7 @@ header .prefs-btn {
   position: relative;
   flex: none;
   align-items: center;
+  margin-block: var(--space-0-5);
   margin-left: auto;
   color: var(--muted);
 }
@@ -524,11 +549,12 @@ header .prefs-btn {
   pointer-events: none;
 }
 
-/* The glyph centres on the title's first line, whatever the row's height. */
+/* The glyph centres on the title's first line, whatever the row's height; the box hugs the glyph. */
 .note-item-row > .note-pin {
   align-self: flex-start;
-  height: calc(var(--text-sm) * var(--leading-snug));
-  margin-block-start: var(--space-3);
+  margin-block-start: calc(
+    var(--space-3) + (var(--text-sm) * var(--leading-snug) - var(--icon-size)) / 2
+  );
 }
 
 .note-pin .unpin-icon {
@@ -646,15 +672,18 @@ header .prefs-btn {
     display: none;
   }
 
-  /* One scrolling row keeps filters from wrapping; its groups keep their natural width. */
+  /* The controls share one row; the tag bar takes the full width below them. */
   .dashboard-filters {
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-wrap: wrap;
   }
 
-  #tag-bar,
-  .tag-chips {
-    flex: none;
+  .filters-sep {
+    display: none;
+  }
+
+  #tag-bar {
+    flex-basis: 100%;
+    order: 1;
   }
 
   .tag-menu {
@@ -698,8 +727,8 @@ header .prefs-btn {
   }
 }
 
-/* Views. Grid: cards with a longer preview, the pin in the corner. */
-.note-browser[data-view='grid'] #note-list {
+/* Layouts. Grid: cards with a longer preview, the pin in the corner. */
+.note-browser[data-layout='grid'] #note-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
   gap: var(--space-3);
@@ -709,7 +738,7 @@ header .prefs-btn {
   box-shadow: none;
 }
 
-.note-browser[data-view='grid'] .note-item-row {
+.note-browser[data-layout='grid'] .note-item-row {
   align-items: stretch;
   padding: 0;
   border: 0.0625rem solid var(--border);
@@ -718,11 +747,11 @@ header .prefs-btn {
   box-shadow: var(--shadow-xs);
 }
 
-.note-browser[data-view='grid'] .note-item-row:hover {
+.note-browser[data-layout='grid'] .note-item-row:hover {
   border-color: var(--border-strong);
 }
 
-.note-browser[data-view='grid'] .note-item {
+.note-browser[data-layout='grid'] .note-item {
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -731,53 +760,57 @@ header .prefs-btn {
   padding: var(--space-3);
 }
 
-.note-browser[data-view='grid'] .note-main {
+/* Title-only cards hold only their title, tags and time. */
+.note-browser[data-layout='grid'][data-title-only] .note-item {
+  min-height: 0;
+}
+
+.note-browser[data-layout='grid'] .note-main {
   gap: var(--space-1-5);
 }
 
 /* Only the title's lines run beside the corner pin. */
-.note-browser[data-view='grid'] .note-item .note-title {
+.note-browser[data-layout='grid'] .note-item .note-title {
   padding-right: calc(var(--icon-size-sm) + var(--space-2));
 }
 
-.note-browser[data-view='grid'] .note-item .note-title,
-.note-browser[data-view='grid'] .note-snippet {
+.note-browser[data-layout='grid'] .note-item .note-title,
+.note-browser[data-layout='grid'] .note-snippet {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   white-space: normal;
 }
 
-.note-browser[data-view='grid'] .note-item .note-title {
+.note-browser[data-layout='grid'] .note-item .note-title {
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
 }
 
-.note-browser[data-view='grid'] .note-snippet {
+.note-browser[data-layout='grid'] .note-snippet {
   -webkit-line-clamp: 4;
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
 }
 
-.note-browser[data-view='grid'] .note-item .note-tags {
+.note-browser[data-layout='grid'] .note-item .note-tags {
   flex-wrap: wrap;
   margin-top: auto;
 }
 
-.note-browser[data-view='grid'] .note-item .note-meta {
+.note-browser[data-layout='grid'] .note-item .note-meta {
   text-align: left;
 }
 
-.note-browser[data-view='grid'] .note-item-row > .note-pin {
+.note-browser[data-layout='grid'] .note-item-row > .note-pin {
   position: absolute;
-  top: var(--space-3);
+  top: calc(var(--space-3) + (var(--text-md) * var(--leading-snug) - var(--icon-size)) / 2);
   right: var(--space-3);
-  height: calc(var(--text-md) * var(--leading-snug));
   margin: 0;
 }
 
 /* Split: a narrow list beside a preview of the selected note. */
-.note-browser[data-view='split'] {
+.note-browser[data-layout='split'] {
   display: grid;
   grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
   align-items: start;
@@ -785,11 +818,11 @@ header .prefs-btn {
 }
 
 /* With nothing to preview, the list (and its empty state) takes the full width. */
-.note-browser[data-view='split']:has(> .note-reader[hidden]) {
+.note-browser[data-layout='split']:has(> .note-reader[hidden]) {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.note-browser[data-view='split'] .note-item {
+.note-browser[data-layout='split'] .note-item {
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     'main meta'
@@ -797,20 +830,20 @@ header .prefs-btn {
   gap: var(--space-1-5) var(--space-3);
 }
 
-.note-browser[data-view='split'] .note-main {
+.note-browser[data-layout='split'] .note-main {
   grid-area: main;
 }
 
-.note-browser[data-view='split'] .note-item .note-meta {
+.note-browser[data-layout='split'] .note-item .note-meta {
   grid-area: meta;
   align-self: start;
 }
 
-.note-browser[data-view='split'] .note-item .note-tags {
+.note-browser[data-layout='split'] .note-item .note-tags {
   grid-area: tags;
 }
 
-.note-browser[data-view='split'] .note-item .note-tags:empty {
+.note-browser[data-layout='split'] .note-item .note-tags:empty {
   display: none;
 }
 

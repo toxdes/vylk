@@ -56,6 +56,29 @@ SOFTWARE.
         <path d="M12 3 20 7v5c0 4.5-3 7.5-8 9-5-1.5-8-4.5-8-9V7l8-4Z" />
         <path d="m9 12 2 2 4-4" />
       </symbol>
+      <symbol id="icon-refresh" viewBox="0 0 24 24">
+        <path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4" />
+        <path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4" />
+      </symbol>
+      <symbol id="icon-dots" viewBox="0 0 24 24">
+        <path d="M5 12h.01" />
+        <path d="M12 12h.01" />
+        <path d="M19 12h.01" />
+      </symbol>
+      <symbol id="icon-external-link" viewBox="0 0 24 24">
+        <path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6" />
+        <path d="M11 13l9 -9" />
+        <path d="M15 4h5v5" />
+      </symbol>
+      <symbol id="icon-copy" viewBox="0 0 24 24">
+        <path d="M8 10a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z" />
+        <path d="M16 8v-2a2 2 0 0 0 -2 -2h-8a2 2 0 0 0 -2 2v8a2 2 0 0 0 2 2h2" />
+      </symbol>
+      <symbol id="icon-shield-alert" viewBox="0 0 24 24">
+        <path d="M12 3 20 7v5c0 4.5-3 7.5-8 9-5-1.5-8-4.5-8-9V7l8-4Z" />
+        <path d="M12 8v4" />
+        <path d="M12 15.5v.01" />
+      </symbol>
       <symbol id="icon-cloud-upload" viewBox="0 0 24 24">
         <path d="M7 18a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7h-1" />
         <path d="M9 15l3 -3l3 3" />
@@ -69,13 +92,13 @@ SOFTWARE.
         />
       </symbol>
       <symbol id="icon-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
-      <symbol id="icon-drag-indicator" viewBox="0 0 12 18">
-        <circle cx="3" cy="3" r="1.35" />
-        <circle cx="9" cy="3" r="1.35" />
-        <circle cx="3" cy="9" r="1.35" />
-        <circle cx="9" cy="9" r="1.35" />
-        <circle cx="3" cy="15" r="1.35" />
-        <circle cx="9" cy="15" r="1.35" />
+      <symbol id="icon-grip-vertical" viewBox="0 0 24 24">
+        <path d="M8 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+        <path d="M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+        <path d="M8 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+        <path d="M14 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+        <path d="M14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+        <path d="M14 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
       </symbol>
       <symbol id="icon-edit" viewBox="0 0 24 24">
         <path d="M4 20h4l10.5-10.5a2.83 2.83 0 0 0-4-4L4 16v4Z" />
@@ -270,6 +293,11 @@ SOFTWARE.
         <path d="M4 4m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z" />
         <path d="M9 4l0 16" />
       </symbol>
+      <symbol id="icon-home" viewBox="0 0 24 24">
+        <path d="M5 12l-2 0l9 -9l9 9l-2 0" />
+        <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7" />
+        <path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6" />
+      </symbol>
       <symbol id="icon-list" viewBox="0 0 24 24">
         <path d="M9 6l11 0" />
         <path d="M9 12l11 0" />
@@ -422,7 +450,7 @@ SOFTWARE.
           <p id="login-secure-context-notice" role="alert" hidden>
             This Vylk vault uses end-to-end encryption. Open it over HTTPS to sign in on this
             device.
-            <a href="__VYLK_DOCS_URL__" target="_blank" rel="noopener noreferrer">Learn More</a>
+            <a href="__VYLK_DOCS_URL__" target="_blank" rel="noopener noreferrer">Learn more</a>
           </p>
         </form>
       </div>
@@ -571,9 +599,8 @@ SOFTWARE.
         <header>
           <div class="header-inner">
             <div class="app-brand">
-              <img src="/icon-192.png" width="28" height="28" alt="" /><span
-                >__VYLK_APP_NAME__</span
-              >
+              <img src="/icon-192.png" width="28" height="28" alt="" /><span>__VYLK_APP_NAME__</span
+              ><span id="brand-version" class="app-brand-version" data-app-version hidden></span>
             </div>
             <div class="header-right">
               <button
@@ -587,6 +614,15 @@ SOFTWARE.
                 <svg class="icon sync-indicator-icon" aria-hidden="true">
                   <use href="#icon-cloud-upload"></use></svg
                 ><span class="sync-indicator-label">0 pending</span>
+              </button>
+              <button
+                type="button"
+                class="icon-btn e2e-status"
+                aria-haspopup="dialog"
+                aria-controls="e2e-modal"
+                hidden
+              >
+                <svg class="icon" aria-hidden="true"><use href="#icon-shield-alert"></use></svg>
               </button>
               <span
                 id="sync-status"
@@ -694,10 +730,10 @@ SOFTWARE.
                     <use href="#icon-selector"></use></svg
                 ></span>
               </label>
-              <div class="note-view" role="group" aria-label="View">
+              <div class="note-layout" role="group" aria-label="Layout">
                 <button
                   type="button"
-                  data-view="list"
+                  data-layout="list"
                   aria-pressed="true"
                   aria-label="List"
                   title="List"
@@ -706,7 +742,7 @@ SOFTWARE.
                 </button>
                 <button
                   type="button"
-                  data-view="grid"
+                  data-layout="grid"
                   aria-pressed="false"
                   aria-label="Grid"
                   title="Grid"
@@ -715,7 +751,7 @@ SOFTWARE.
                 </button>
                 <button
                   type="button"
-                  data-view="split"
+                  data-layout="split"
                   aria-pressed="false"
                   aria-label="List and preview"
                   title="List and preview"
@@ -724,7 +760,7 @@ SOFTWARE.
                 </button>
               </div>
             </div>
-            <div id="note-browser" class="note-browser" data-view="list">
+            <div id="note-browser" class="note-browser" data-layout="list">
               <ul id="note-list" aria-label="Notes"></ul>
               <article id="note-reader" class="note-reader" aria-label="Note preview" hidden>
                 <div class="note-reader-head">
@@ -790,6 +826,23 @@ SOFTWARE.
                     <svg class="icon prefs-nav-icon" aria-hidden="true">
                       <use href="#icon-palette"></use></svg
                     ><span class="prefs-nav-label">Appearance</span
+                    ><svg class="icon prefs-nav-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-right"></use>
+                    </svg>
+                  </button>
+                  <button
+                    id="prefs-tab-home"
+                    class="prefs-nav"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="prefs-panel-home"
+                    tabindex="-1"
+                    type="button"
+                    data-pref-section="home"
+                  >
+                    <svg class="icon prefs-nav-icon" aria-hidden="true">
+                      <use href="#icon-home"></use></svg
+                    ><span class="prefs-nav-label">Home</span
                     ><svg class="icon prefs-nav-chevron" aria-hidden="true">
                       <use href="#icon-chevron-right"></use>
                     </svg>
@@ -1060,6 +1113,40 @@ SOFTWARE.
                     </div>
                     <small id="pref-font-error" class="font-error" role="alert" hidden></small>
                   </div>
+                </div>
+                <label class="pref-row"
+                  ><span
+                    ><strong>Show app version</strong
+                    ><small>Shows the app version next to the logo.</small></span
+                  ><input type="checkbox" id="pref-show-app-version"
+                /></label>
+              </section>
+              <section
+                id="prefs-panel-home"
+                class="prefs-section"
+                role="tabpanel"
+                aria-labelledby="prefs-tab-home"
+                data-pref-panel="home"
+                hidden
+              >
+                <label class="pref-row"
+                  ><span
+                    ><strong>Hide notes content</strong
+                    ><small>Search results still show the matching line.</small></span
+                  ><input type="checkbox" id="pref-home-hide-content"
+                /></label>
+                <div class="pref-control">
+                  <span
+                    ><label for="pref-home-default-layout"><strong>Default layout</strong></label
+                    ><small>Applies until a device picks its own layout.</small></span
+                  ><span class="select select--quiet"
+                    ><select id="pref-home-default-layout">
+                      <option value="list">List</option>
+                      <option value="grid">Grid</option>
+                      <option value="split">List and preview</option></select
+                    ><svg class="icon select-chevron" aria-hidden="true">
+                      <use href="#icon-selector"></use></svg
+                  ></span>
                 </div>
               </section>
               <section
@@ -1434,7 +1521,7 @@ SOFTWARE.
                     >Open Vylk over HTTPS to set up end-to-end encryption.</span
                   >
                   <a href="__VYLK_DOCS_URL__" target="_blank" rel="noopener noreferrer"
-                    >Learn More</a
+                    >Learn more</a
                   >
                 </p>
                 <div id="vault-encryption-home">
@@ -1483,29 +1570,71 @@ SOFTWARE.
                 data-pref-panel="about"
                 hidden
               >
+                <div class="about-header">
+                  <img src="/icon-192.png" width="48" height="48" alt="" />
+                  <span
+                    ><strong>__VYLK_APP_NAME__</strong
+                    ><small>A lightweight, self-hosted Markdown notes app.</small></span
+                  >
+                </div>
                 <div class="about-list">
+                  <div class="about-row about-row-static">
+                    <span><strong>Version</strong></span
+                    ><span class="about-version"
+                      ><span
+                        id="app-version"
+                        class="app-version"
+                        data-app-version
+                        aria-label="Application version"
+                      ></span
+                      ><button
+                        id="copy-app-version"
+                        class="icon-btn"
+                        type="button"
+                        title="Copy version"
+                        aria-label="Copy version"
+                      >
+                        <svg class="icon" aria-hidden="true">
+                          <use href="#icon-copy"></use>
+                        </svg></button
+                    ></span>
+                  </div>
+                  <a
+                    class="about-row"
+                    href="https://vylk.app/docs/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    ><span><strong>Documentation</strong><small>vylk.app/docs</small></span
+                    ><svg class="icon about-row-icon" aria-hidden="true">
+                      <use href="#icon-external-link"></use></svg
+                  ></a>
                   <a
                     class="about-row"
                     href="https://github.com/toxdes/vylk"
                     target="_blank"
                     rel="noopener noreferrer"
-                  >
-                    <span><strong>Source code</strong></span>
-                  </a>
+                    ><span><strong>Source code</strong><small>github.com/toxdes/vylk</small></span
+                    ><svg class="icon about-row-icon" aria-hidden="true">
+                      <use href="#icon-external-link"></use></svg
+                  ></a>
+                  <a
+                    class="about-row"
+                    href="https://github.com/toxdes/vylk/issues"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    ><span><strong>Report an issue</strong><small>GitHub Issues</small></span
+                    ><svg class="icon about-row-icon" aria-hidden="true">
+                      <use href="#icon-external-link"></use></svg
+                  ></a>
                   <a
                     class="about-row"
                     href="https://github.com/toxdes/vylk/blob/main/LICENSE"
                     target="_blank"
                     rel="noopener noreferrer"
-                  >
-                    <span><strong>License</strong><small>MIT License</small></span>
-                  </a>
-                  <div class="about-row about-row-static">
-                    <span><strong>Version</strong></span
-                    ><span id="app-version" class="app-version" aria-label="Application version"
-                      >vdev</span
-                    >
-                  </div>
+                    ><span><strong>License</strong><small>MIT License</small></span
+                    ><svg class="icon about-row-icon" aria-hidden="true">
+                      <use href="#icon-external-link"></use></svg
+                  ></a>
                 </div>
               </section>
             </main>
@@ -2130,6 +2259,9 @@ SOFTWARE.
             </button>
           </form>
           <ul id="tags-list" class="tags-list" aria-label="Tags"></ul>
+          <p id="tags-move-hint" class="sr-only">
+            Arrow keys move the tag within the tag bar, or in and out of it.
+          </p>
           <div class="modal-actions">
             <button id="tags-done" class="btn-primary" type="button">Done</button>
           </div>
@@ -2224,6 +2356,33 @@ SOFTWARE.
           <div class="modal-actions">
             <button id="unsynced-cancel" class="btn-secondary" type="button">Close</button>
             <button id="unsynced-sync" class="btn-primary" type="button" autofocus>Sync now</button>
+          </div>
+        </div>
+      </div>
+      <div id="e2e-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="e2e-title"
+          aria-describedby="e2e-lead e2e-copy"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="e2e-title">End-to-end encryption is off</h3>
+            <button id="e2e-close" class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <p id="e2e-lead" class="modal-copy"></p>
+          <p id="e2e-copy" class="modal-copy">
+            <span id="e2e-copy-text"></span>
+            <a href="__VYLK_DOCS_URL__" target="_blank" rel="noopener noreferrer">Learn more</a>
+          </p>
+          <div class="modal-actions">
+            <button id="e2e-dismiss" class="btn-secondary" type="button">Not now</button>
+            <button id="e2e-settings" class="btn-primary" type="button">Set up encryption</button>
           </div>
         </div>
       </div>
@@ -2591,6 +2750,15 @@ SOFTWARE.
                   <use href="#icon-cloud-upload"></use></svg
                 ><span class="sync-indicator-label">0 pending</span>
               </button>
+              <button
+                type="button"
+                class="icon-btn e2e-status"
+                aria-haspopup="dialog"
+                aria-controls="e2e-modal"
+                hidden
+              >
+                <svg class="icon" aria-hidden="true"><use href="#icon-shield-alert"></use></svg>
+              </button>
               <span
                 id="editor-status"
                 class="sync-indicator"
@@ -2926,6 +3094,7 @@ SOFTWARE.
     <script src="/js/ui/devices.js"></script>
     <script src="/js/ui/labeled-input.js"></script>
     <script src="/js/ui/vault-setup.js"></script>
+    <script src="/js/ui/encryption-status.js"></script>
     <script src="/js/ui/preferences.js"></script>
     <script src="/js/ui/preferences-dialog.js"></script>
     <script src="/js/ui/preferences-store.js"></script>

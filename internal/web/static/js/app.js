@@ -314,6 +314,14 @@
   const showOfflineNotice = feedback.showOfflineNotice;
   const showSyncCompleteToast = feedback.showSyncComplete;
   const showToast = feedback.showToast;
+  $('#copy-app-version').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('#app-version').textContent);
+      showToast('Version copied.', 'success');
+    } catch {
+      showToast('Could not copy the version.');
+    }
+  });
   async function checkLoginVersion() {
     if (screens.login.classList.contains('hidden') || document.hidden) return;
     try {
@@ -1052,8 +1060,16 @@
   const isServerEventsHealthy = serverEventClient.healthy;
 
   // --- Auth ---
+  const encryptionStatus = window.VylkEncryptionStatus.create({
+    document,
+    vaultSession,
+    openModal,
+    closeModal,
+    openEncryptionSettings: () => openPreferences({section: 'encryption'}),
+  });
   const vaultSetup = window.VylkVaultSetup.bind({
     vaultSession,
+    onRefresh: encryptionStatus.render,
     document,
     errors,
     openModal,
@@ -1187,7 +1203,7 @@
     async list() {
       const {tags} = await vaultSession.request('/api/tag-settings');
       if (!vaultSession.encrypted())
-        return tags.map(({id, name, color, revision}) => ({id, name, color, revision}));
+        return tags.map(({id, name, color, bar, revision}) => ({id, name, color, bar, revision}));
       const rows = [];
       for (const row of tags) {
         try {
@@ -1215,7 +1231,7 @@
           ...(revision ? {'If-Match': String(revision)} : {'If-None-Match': '*'}),
         },
       });
-      return {id, name: setting.name, color: setting.color, revision: saved.revision};
+      return {id, ...setting, revision: saved.revision};
     },
     async remove(id, revision) {
       await vaultSession.request(`/api/tag-settings/${encodeURIComponent(id)}`, {
@@ -1239,7 +1255,13 @@
           else tags.set(id, {id, ...edit});
         return {
           rows: [],
-          pending: [...tags.values()].map(({id, name, color}) => ({id, type: 'put', name, color})),
+          pending: [...tags.values()].map(({id, name, color, bar}) => ({
+            id,
+            type: 'put',
+            name,
+            color,
+            bar,
+          })),
         };
       }
       return null;
@@ -1259,7 +1281,7 @@
     api,
     storage: window.localStorage,
     onChange: () => {
-      dashboardView.applyLayout();
+      dashboardView.applyDeviceState();
       panelController?.reloadRatio();
       applySyncMode();
     },
@@ -2412,6 +2434,9 @@
     appearance.renderOptions();
     applyContentWidth();
     applyEditorPrefs();
+    dashboardView.setTitleOnly(prefs.homeHideContent);
+    dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
+    $('#brand-version').hidden = !prefs.showAppVersion;
     void refreshAIUI();
   }
 
@@ -2464,6 +2489,9 @@
       appearance.applyFontSizes();
       applyContentWidth();
       applyEditorPrefs();
+      dashboardView.setTitleOnly(prefs.homeHideContent);
+      dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
+      $('#brand-version').hidden = !prefs.showAppVersion;
       if (changed.has('autoSave')) updateManualSavePreferenceControl();
       if (
         changed.has('shortcutPrefix') ||
@@ -2690,7 +2718,7 @@
       ? 'AI is unavailable offline'
       : aiDefault
         ? `Open AI · ${aiDefault.name}`
-        : 'Check a default configuration in Preferences → AI';
+        : 'Choose a provider to use in Preferences → AI';
     scheduleAISelectionLaunch();
   }
   function scheduleAISelectionLaunch() {
@@ -2919,6 +2947,8 @@
       } catch (error) {
         if (error?.code === 'server_instance_changed') throw error;
         if (await offlineStore.vaultLocalFormat()) throw error;
+        // Offline: the cached configuration still says whether notes are encrypted.
+        encryptionStatus.render();
       }
       if (localStorage.getItem('vylk-local-signout') === '1') {
         vaultSession.lock();

@@ -12,10 +12,12 @@ import (
 // and a desktop want different panel sizes. It holds no note content, so it stays
 // plaintext in encrypted vaults.
 type deviceUIState struct {
-	NoteView     string  `json:"noteView,omitempty"`
-	NoteSort     string  `json:"noteSort,omitempty"`
-	PanelRatio   float64 `json:"panelRatio,omitempty"`
-	AIPanelWidth float64 `json:"aiPanelWidth,omitempty"`
+	NoteLayout string `json:"noteLayout,omitempty"`
+	// Clients from before the rename to noteLayout still send noteView.
+	LegacyNoteView string  `json:"noteView,omitempty"`
+	NoteSort       string  `json:"noteSort,omitempty"`
+	PanelRatio     float64 `json:"panelRatio,omitempty"`
+	AIPanelWidth   float64 `json:"aiPanelWidth,omitempty"`
 	// Manual sync keeps this device's edits local until the reader syncs them.
 	SyncMode string `json:"syncMode,omitempty"`
 }
@@ -23,8 +25,12 @@ type deviceUIState struct {
 // Out-of-range values are dropped rather than rejected, so an older client's state
 // never blocks a save.
 func (s *deviceUIState) clean() {
-	if s.NoteView != "list" && s.NoteView != "grid" && s.NoteView != "split" {
-		s.NoteView = ""
+	if s.NoteLayout == "" {
+		s.NoteLayout = s.LegacyNoteView
+	}
+	s.LegacyNoteView = ""
+	if s.NoteLayout != "list" && s.NoteLayout != "grid" && s.NoteLayout != "split" {
+		s.NoteLayout = ""
 	}
 	if s.NoteSort != "updated" && s.NoteSort != "title" {
 		s.NoteSort = ""

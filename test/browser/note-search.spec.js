@@ -35,7 +35,7 @@ test('search finds words in note bodies, and the split reader shows the body', a
   await expect(titles.filter({hasText: word})).toHaveCount(2);
 
   await search.fill(`${word} oat`);
-  await page.locator('.note-view [data-view="split"]').click();
+  await page.locator('.note-layout [data-layout="split"]').click();
   await expect(page.locator('.note-reader-title')).toHaveText(`Groceries ${word}`);
   await expect(page.locator('.note-reader-body')).toContainText('Oat milk and coffee');
 });

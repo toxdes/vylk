@@ -1,9 +1,7 @@
 (function (root) {
   'use strict';
 
-  // Tags shown as chips; the rest stay one search away in the tag menu.
-  const TOP_TAGS = 5;
-  const VIEWS = ['list', 'grid', 'split'];
+  const LAYOUTS = ['list', 'grid', 'split'];
   // Below this width the preview has no room, so split shows the plain list.
   const NARROW_QUERY = '(max-width: 40em)';
 
@@ -32,11 +30,12 @@
     return date.toLocaleDateString(undefined, options);
   }
 
-  const {matches, searchTerms, snippet} = root.VylkNoteSummary;
+  const {excerpt, matches, searchTerms, snippet} = root.VylkNoteSummary;
 
   /**
    * Notes arrive as summaries (no body). Bodies are read on demand:
-   * loadNote(id) for the split reader, searchNotes(terms, {within, signal}) for search.
+   * loadNote(id) for the split reader, searchNotes(terms, {within, signal}) for search,
+   * which resolves to a Map of matching ids to the body line that matched.
    * Both default to the bodies of the notes passed to render(), when they carry them.
    */
   function create({
@@ -67,12 +66,14 @@
     const scopeGroup = document.querySelector('.note-scope');
     const count = document.querySelector('#note-count');
     const browser = document.querySelector('#note-browser');
-    const viewGroup = document.querySelector('.note-view');
+    const layoutGroup = document.querySelector('.note-layout');
     const reader = document.querySelector('#note-reader');
     const filters = document.querySelector('#dashboard-filters');
     const filtersToggle = document.querySelector('#filters-toggle');
     const narrow = document.defaultView?.matchMedia?.(NARROW_QUERY);
-    let view = readView();
+    // The Home preference's layout, for devices where none was picked.
+    let defaultLayout = 'list';
+    let layout = readLayout();
     sort.value = readSort();
     let selectedID = null;
     let shownNotes = [];
@@ -84,6 +85,8 @@
     // Search: title and tag matches show at once; body matches arrive when the scan of
     // stored bodies finishes. `lastScan` lets a longer query re-check only earlier matches.
     let bodyMatches = null;
+    // Title only: rows drop the body preview, except a search match's line.
+    let titleOnly = false;
     let scan = null;
     let lastScan = null;
     let partialTimer = null;
@@ -181,7 +184,8 @@
     }
 
     function previewOf(note) {
-      return note.snippet ?? snippet(note.content, note.title);
+      if (!titleOnly) return note.snippet ?? snippet(note.content, note.title);
+      return (terms.length && bodyMatches?.get(note.id)) || '';
     }
 
     function updateRow(row, note) {
@@ -239,35 +243,36 @@
       return row;
     }
 
-    function readView() {
-      const saved = deviceState?.get('noteView');
-      return VIEWS.includes(saved) ? saved : 'list';
+    // The layout last picked on this device, else the Home preference's default.
+    function readLayout() {
+      const saved = deviceState?.get('noteLayout');
+      return LAYOUTS.includes(saved) ? saved : defaultLayout;
     }
 
     function readSort() {
       return deviceState?.get('noteSort') === 'title' ? 'title' : 'updated';
     }
 
-    function activeView() {
-      return view === 'split' && narrow?.matches ? 'list' : view;
+    function activeLayout() {
+      return layout === 'split' && narrow?.matches ? 'list' : layout;
     }
 
-    function applyView() {
-      browser?.setAttribute('data-view', activeView());
-      for (const option of viewGroup?.querySelectorAll('[data-view]') || [])
-        option.setAttribute('aria-pressed', String(option.dataset.view === view));
+    function applyLayout() {
+      browser?.setAttribute('data-layout', activeLayout());
+      for (const option of layoutGroup?.querySelectorAll('[data-layout]') || [])
+        option.setAttribute('aria-pressed', String(option.dataset.layout === layout));
       renderReader();
     }
 
-    function setView(next) {
-      view = next;
-      deviceState?.set('noteView', next);
-      applyView();
+    function setLayout(next) {
+      layout = next;
+      deviceState?.set('noteLayout', next);
+      applyLayout();
     }
 
     function renderReader() {
       if (!reader) return;
-      const splitting = activeView() === 'split' && shownNotes.length > 0;
+      const splitting = activeLayout() === 'split' && shownNotes.length > 0;
       reader.hidden = !splitting;
       for (const button of list.querySelectorAll(':scope > .note-item-row > .note-item')) {
         if (splitting && button.dataset.id === selectedID)
@@ -414,16 +419,6 @@
       if (moreRows.isConnected) moreObserver.observe(moreRows);
     }
 
-    function tagCounts(notes) {
-      const counts = new Map();
-      for (const note of notes)
-        for (const tag of noteTags(note.tags)) counts.set(tag, (counts.get(tag) || 0) + 1);
-      return [...counts].sort(
-        ([left, leftCount], [right, rightCount]) =>
-          rightCount - leftCount || left.localeCompare(right),
-      );
-    }
-
     function renderMenu(ranked) {
       const query = menuSearch.value.trim().toLocaleLowerCase();
       menuList.innerHTML = ranked
@@ -438,11 +433,13 @@
     }
 
     function renderTags(notes) {
-      const ranked = tagCounts(notes);
+      const ranked = root.VylkTags.rank(notes);
       tagColors?.assign(ranked.map(([tag]) => tag));
       if (activeTag && !ranked.some(([tag]) => tag === activeTag)) activeTag = null;
-      const shown = ranked.slice(0, TOP_TAGS).map(([tag]) => tag);
-      if (activeTag && !shown.includes(activeTag)) shown.splice(TOP_TAGS - 1, 1, activeTag);
+      const used = new Set(ranked.map(([tag]) => tag));
+      // The bar shows its arranged tags; the rest stay one search away in the tag menu.
+      const shown = root.VylkTags.bar(ranked, tagColors?.bar()).filter((tag) => used.has(tag));
+      if (activeTag && !shown.includes(activeTag)) shown.push(activeTag);
       chips.innerHTML = shown
         .map((tag) => {
           const color = colorOf(tag);
@@ -484,7 +481,7 @@
       more.setAttribute('aria-expanded', String(open));
       if (!open) return;
       menuSearch.value = '';
-      renderMenu(tagCounts(currentNotes));
+      renderMenu(root.VylkTags.rank(currentNotes));
       menuSearch.focus();
     }
 
@@ -515,8 +512,10 @@
     }
 
     function fallbackSearch(query) {
-      return new Set(
-        currentNotes.filter((note) => matches(note, query, note.content)).map((note) => note.id),
+      return new Map(
+        currentNotes
+          .filter((note) => matches(note, query, note.content))
+          .map((note) => [note.id, excerpt(note.content, query)]),
       );
     }
 
@@ -584,11 +583,11 @@
       reconcileNotes(visibleNotes(currentNotes), {resetPage: true});
     });
 
-    // Re-reads view and sort after this device's saved layout arrives from the server.
-    function applyLayout() {
+    // Re-reads layout and sort after this device's saved state arrives from the server.
+    function applyDeviceState() {
       const nextSort = readSort();
-      view = readView();
-      applyView();
+      layout = readLayout();
+      applyLayout();
       if (sort.value === nextSort) return;
       sort.value = nextSort;
       reconcileNotes(visibleNotes(currentNotes), {resetPage: true});
@@ -608,7 +607,7 @@
       refresh();
     });
     more.addEventListener('click', () => setMenuOpen(menu.hidden));
-    menuSearch.addEventListener('input', () => renderMenu(tagCounts(currentNotes)));
+    menuSearch.addEventListener('input', () => renderMenu(root.VylkTags.rank(currentNotes)));
     menu.addEventListener('click', (event) => {
       const pick = event.target.closest('.tag-option-pick');
       if (!pick) return;
@@ -649,10 +648,10 @@
       }
       const note = event.target.closest('.note-item-row')?.querySelector('.note-item');
       if (!note) return;
-      // In split view a click previews. A double click, Enter on the previewed note, or the
+      // In the split layout a click previews. A double click, Enter on the previewed note, or the
       // preview's Edit button opens it.
       const reopen = event.detail === 0 && note.dataset.id === selectedID;
-      if (activeView() !== 'split' || event.detail > 1 || reopen) onOpen(note.dataset.id);
+      if (activeLayout() !== 'split' || event.detail > 1 || reopen) onOpen(note.dataset.id);
       else {
         selectedID = note.dataset.id;
         renderReader();
@@ -661,14 +660,33 @@
     reader
       ?.querySelector('.note-reader-open')
       .addEventListener('click', () => selectedID && onOpen(selectedID));
-    viewGroup?.addEventListener('click', (event) => {
-      const option = event.target.closest('[data-view]');
-      if (option) setView(option.dataset.view);
+    layoutGroup?.addEventListener('click', (event) => {
+      const option = event.target.closest('[data-layout]');
+      if (option) setLayout(option.dataset.layout);
     });
-    narrow?.addEventListener?.('change', applyView);
-    applyView();
+    narrow?.addEventListener?.('change', applyLayout);
+    applyLayout();
 
-    return {applyLayout, clearMissingActiveTag, render};
+    function setDefaultLayout(value) {
+      defaultLayout = LAYOUTS.includes(value) ? value : 'list';
+      layout = readLayout();
+      applyLayout();
+    }
+
+    function setTitleOnly(value) {
+      if (titleOnly === value) return;
+      titleOnly = value;
+      browser.toggleAttribute('data-title-only', value);
+      reconcileNotes(visibleNotes(currentNotes));
+    }
+
+    return {
+      applyDeviceState,
+      clearMissingActiveTag,
+      render,
+      setDefaultLayout,
+      setTitleOnly,
+    };
   }
 
   root.VylkDashboard = {create, noteHasTag, relativeTime, snippet};

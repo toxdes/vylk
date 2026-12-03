@@ -1044,3 +1044,77 @@ test('interactive rules span the row and ordered markers never wrap', async ({pa
   }));
   expect(markerMetrics.height).toBeLessThanOrEqual(Math.ceil(markerMetrics.lineHeight));
 });
+
+test('block controls stay visible anywhere inside the block frame', async ({page}) => {
+  await signIn(page);
+  await page.locator('#new-note-btn').click();
+  await page.locator('#note-content').fill('# Heading\n\nParagraph\n\n```\ncode\n```');
+  await enableInteractivePreview(page);
+
+  const cards = page.locator('#preview .interactive-preview-block-card');
+  for (let index = 0; index < (await cards.count()); index++) {
+    const card = cards.nth(index);
+    // The visible frame is the card's ::before, which reaches past the card box.
+    const frame = await card.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const style = getComputedStyle(element, '::before');
+      return {
+        left: box.left + parseFloat(style.left),
+        top: box.top + parseFloat(style.top),
+        right: box.right - parseFloat(style.right),
+        bottom: box.bottom - parseFloat(style.bottom),
+      };
+    });
+    const handle = await card.locator('.preview-drag-handle').boundingBox();
+    const edit = card.getByRole('button', {name: 'Edit this block in source'});
+    for (const [x, y] of [
+      [handle.x + handle.width / 2, frame.top + 1],
+      [handle.x + handle.width / 2, frame.bottom - 1],
+      [frame.right - 1, (frame.top + frame.bottom) / 2],
+      [frame.left + 1, (frame.top + frame.bottom) / 2],
+    ]) {
+      await page.mouse.move(x, y);
+      await expect(edit).toHaveCSS('opacity', '1');
+    }
+  }
+});
+
+test('dropping a block never paints the previous order', async ({page}) => {
+  await signIn(page);
+  await page.locator('#new-note-btn').click();
+  await page.locator('#note-content').fill('Alpha\n\nBravo\n\nCharlie\n\nDelta');
+  await enableInteractivePreview(page);
+
+  const handles = page.locator('#preview .preview-drag-handle');
+  await page.locator('#preview .interactive-preview-card').first().hover();
+  const source = await handles.nth(0).boundingBox();
+  const target = await handles.nth(2).boundingBox();
+  await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(source.x + 30, source.y + 14, {steps: 3});
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height, {steps: 6});
+  await expect(page.locator('.preview-drag-placeholder')).toHaveCount(1);
+  // Records the visible block order on every frame from the drop until the preview settles.
+  await page.evaluate(() => {
+    window.previewOrders = [];
+    const started = performance.now();
+    const sample = () => {
+      const order = [...document.querySelectorAll('#preview p')]
+        .filter((paragraph) => paragraph.getClientRects().length)
+        .map((paragraph) => paragraph.textContent.trim()[0])
+        .join('');
+      if (window.previewOrders.at(-1) !== order) window.previewOrders.push(order);
+      if (performance.now() - started < 600) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await page.mouse.up();
+
+  await expect(page.locator('#note-content')).toHaveValue('Bravo\n\nCharlie\n\nAlpha\n\nDelta');
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => window.previewOrders)).toEqual(['BCD', 'BCAD']);
+  await expect(page.locator('#preview p')).toHaveText(['Bravo', 'Charlie', 'Alpha', 'Delta']);
+  await expect(page.locator('#preview [aria-hidden="true"].interactive-preview-card')).toHaveCount(
+    0,
+  );
+});

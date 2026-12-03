@@ -261,7 +261,7 @@ test('encrypts an existing note and syncs ciphertext between independent devices
   await expect(insecureLegacyPage.locator('.vault-secure-context-note')).toContainText(
     'Open Vylk over HTTPS to set up end-to-end encryption.',
   );
-  await expect(insecureLegacyPage.locator('.vault-secure-context-note a')).toHaveText('Learn More');
+  await expect(insecureLegacyPage.locator('.vault-secure-context-note a')).toHaveText('Learn more');
   await expect(insecureLegacyPage.locator('.vault-secure-context-note a')).toHaveAttribute(
     'href',
     'https://vylk.app/docs/encryption.html',
@@ -447,7 +447,7 @@ test('encrypts an existing note and syncs ciphertext between independent devices
   await insecurePage.goto('/');
   await expect(insecurePage.locator('#login-secure-context-notice')).toBeVisible();
   await expect(insecurePage.locator('#login-credentials')).toBeHidden();
-  await expect(insecurePage.locator('#login-secure-context-notice a')).toHaveText('Learn More');
+  await expect(insecurePage.locator('#login-secure-context-notice a')).toHaveText('Learn more');
   await expect(insecurePage.locator('#login-secure-context-notice a')).toHaveAttribute(
     'href',
     'https://vylk.app/docs/encryption.html',

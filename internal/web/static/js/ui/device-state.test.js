@@ -39,11 +39,11 @@ test('reads synchronously from the local copy and saves edits to the server', as
   const server = fakeServer();
   const storage = memoryStorage();
   const state = create({api: server.api, storage});
-  state.set('noteView', 'grid');
-  expect(state.get('noteView')).toBe('grid');
+  state.set('noteLayout', 'grid');
+  expect(state.get('noteLayout')).toBe('grid');
   await state.save();
-  expect(server.saved).toEqual({noteView: 'grid'});
-  expect(create({api: server.api, storage}).get('noteView')).toBe('grid');
+  expect(server.saved).toEqual({noteLayout: 'grid'});
+  expect(create({api: server.api, storage}).get('noteLayout')).toBe('grid');
 });
 
 test('the server copy replaces the local one and reports the change', async () => {
@@ -78,14 +78,22 @@ test('adopts the browser-only keys once and removes them', async () => {
     'vylk-ai-panel-width': '300',
   });
   const state = create({api: server.api, storage});
-  expect([state.get('noteView'), state.get('panelRatio'), state.get('aiPanelWidth')]).toEqual([
+  expect([state.get('noteLayout'), state.get('panelRatio'), state.get('aiPanelWidth')]).toEqual([
     'split',
     0.4,
     300,
   ]);
   expect(storage.values.has('vylk-panel-ratio')).toBe(false);
   await state.load();
-  expect(server.saved).toEqual({noteView: 'split', panelRatio: 0.4, aiPanelWidth: 300});
+  expect(server.saved).toEqual({noteLayout: 'split', panelRatio: 0.4, aiPanelWidth: 300});
+});
+
+test('renames noteView in a cache saved before the rename', () => {
+  const storage = memoryStorage({
+    'vylk-device-state': JSON.stringify({state: {noteView: 'grid'}, dirty: false}),
+  });
+  const state = create({api: fakeServer().api, storage});
+  expect([state.get('noteLayout'), state.get('noteView')]).toEqual(['grid', undefined]);
 });
 
 test('rapid edits, such as dragging a divider, send one request', async () => {

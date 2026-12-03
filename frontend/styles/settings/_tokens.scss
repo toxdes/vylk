@@ -20,7 +20,8 @@
   --space-4: var(--font-size);
   --space-6: calc(1.5 * var(--font-size));
 
-  /* Type scale: 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg section headings; xl page and note titles. */
+  /* Type scale: 3xs incidental metadata (app version); 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg section headings; xl page and note titles. */
+  --text-3xs: calc(0.6875 * var(--font-size));
   --text-2xs: calc(0.75 * var(--font-size));
   --text-xs: calc(0.8125 * var(--font-size));
   --text-sm: calc(0.9375 * var(--font-size));
@@ -51,6 +52,9 @@
   --panel-padding: var(--space-4);
   --field-gap: var(--space-2);
   --group-gap: var(--space-4);
+
+  /* How far a floated field label rises above its field: half its line box. */
+  --floating-label-overhang: calc(0.5 * var(--text-sm) * var(--leading-tight));
   --radius-card: calc(0.5 * var(--font-size));
   --control-touch-size: max(2.75rem, calc(2.75 * var(--font-size)));
   --control-height: calc(2.25 * var(--font-size));
@@ -101,12 +105,19 @@
   /* Tag palette hues; chips mix them with each theme's surface and ink. */
   --tag-red: #e5484d;
   --tag-orange: #f76b15;
+  --tag-brown: #ad7f58;
   --tag-amber: #e2a336;
+  --tag-yellow: #d4b106;
+  --tag-lime: #7cb342;
   --tag-green: #30a46c;
   --tag-teal: #12a594;
+  --tag-cyan: #00a2c7;
   --tag-blue: #0090ff;
-  --tag-purple: #8e4ec6;
+  --tag-indigo: #3e63dd;
+  --tag-violet: #6e56cf;
+  --tag-plum: #ab4aba;
   --tag-pink: #d6409f;
+  --tag-crimson: #e93d82;
   --tag-gray: #8b8d98;
   --bg: #f8f8f9;
   --fg: #1d2027;
@@ -168,6 +179,9 @@
   --card-bg: #1a1b20;
   --surface: var(--bg);
   --shadow: 0 0.0625rem 0.1875rem rgb(0, 0, 0, 0.2);
+
+  /* A dark ring disappears on dark surfaces; the theme border keeps the menu's edge visible. */
+  --shadow-menu: 0 0.75rem 2rem -0.5rem rgb(0 0 0 / 0.5), 0 0 0 0.0625rem var(--border);
   color-scheme: dark;
 }
 

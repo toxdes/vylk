@@ -1017,8 +1017,9 @@ test('preferences test a configuration before Save and keep shared inputs aligne
   await save.click();
   const row = page.locator('.ai-configuration').filter({hasText: 'UI configured provider'});
   await expect(row).toBeVisible();
-  await expect(row).toContainText('Checked');
-  await row.getByRole('button', {name: 'Edit', exact: true}).click();
+  await expect(row).toContainText('Ready');
+  await row.getByRole('button', {name: 'More actions for UI configured provider'}).click();
+  await row.getByRole('menuitem', {name: 'Edit'}).click();
   await expect(page.getByLabel('API Key', {exact: true})).toHaveValue('');
   await expect(page.getByLabel('API Key', {exact: true})).toHaveAttribute(
     'placeholder',

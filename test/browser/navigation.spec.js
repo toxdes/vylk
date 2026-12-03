@@ -182,8 +182,9 @@ test('editor preferences are available after syncing', async ({page}) => {
   await expect(page).toHaveURL(/\/[A-Za-z0-9_-]+$/);
 
   const editorActions = page.locator('#editor header .header-right button:visible');
-  await expect(editorActions).toHaveCount(1);
-  // With automatic sync (the default) there is no Sync button.
+  // Encryption status and Preferences; with automatic sync (the default) there is no Sync button.
+  await expect(editorActions).toHaveCount(2);
+  await expect(page.locator('#editor header .e2e-status')).toBeVisible();
   await expect(page.locator('#save-btn')).toBeHidden();
   await expect(page.locator('#editor-prefs-btn')).toBeVisible();
   await page.locator('#editor-prefs-btn').click();

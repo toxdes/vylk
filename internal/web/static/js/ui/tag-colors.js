@@ -1,22 +1,41 @@
 (function (root) {
   'use strict';
 
-  // Tag settings: each tag's colour, and tags no note uses yet. The server keeps one row
+  // Tag settings: each tag's colour and place in the dashboard tag bar, and tags no note
+  // uses yet. The server keeps one row
   // per tag (/api/tag-settings), sealed in encrypted vaults. Reads stay synchronous: edits
   // apply in memory at once, wait in a queue, and flush in the background; a refresh from
   // the server re-applies queued edits on top, so offline changes survive.
   const PALETTE = [
     {id: 'red', label: 'Red'},
     {id: 'orange', label: 'Orange'},
+    {id: 'brown', label: 'Brown'},
     {id: 'amber', label: 'Amber'},
+    {id: 'yellow', label: 'Yellow'},
+    {id: 'lime', label: 'Lime'},
     {id: 'green', label: 'Green'},
     {id: 'teal', label: 'Teal'},
+    {id: 'cyan', label: 'Cyan'},
     {id: 'blue', label: 'Blue'},
-    {id: 'purple', label: 'Purple'},
+    {id: 'indigo', label: 'Indigo'},
+    {id: 'violet', label: 'Violet'},
+    {id: 'plum', label: 'Plum'},
     {id: 'pink', label: 'Pink'},
+    {id: 'crimson', label: 'Crimson'},
     {id: 'gray', label: 'Gray'},
   ];
   const IDS = new Set(PALETTE.map((color) => color.id));
+  // Retired colours read as their nearest successor. Encrypted vaults keep colours sealed,
+  // so the server cannot migrate them; every read goes through here instead.
+  const RETIRED = {purple: 'violet'};
+
+  function canonical(color) {
+    return RETIRED[color] || color;
+  }
+
+  function canonicalRow(row) {
+    return row.color in RETIRED ? {...row, color: canonical(row.color)} : row;
+  }
   // New tags draw from the hues; gray stays a deliberate, neutral choice.
   const AUTO = PALETTE.map((color) => color.id).filter((id) => id !== 'gray');
 
@@ -26,7 +45,9 @@
       const value = JSON.parse(raw || '{}');
       if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
       return Object.fromEntries(
-        Object.entries(value).filter(([tag, color]) => tag && IDS.has(color)),
+        Object.entries(value)
+          .map(([tag, color]) => [tag, canonical(color)])
+          .filter(([tag, color]) => tag && IDS.has(color)),
       );
     } catch {
       return {};
@@ -41,18 +62,22 @@
   }
 
   /**
-   * remote: {list(), put(id, {name, color}, revision), remove(id, revision)}; revision 0
+   * remote: {list(), put(id, {name, color, bar}, revision), remove(id, revision)}; revision 0
    *   creates. Errors carry `responseStatus` (409 = changed elsewhere).
    * cache: {read(), write(state)} for the offline copy; both may be async.
    * onChange: called after a load or refresh changes what is shown.
    */
   function create({random = Math.random, remote = null, cache = null, onChange = () => {}} = {}) {
-    // Confirmed rows by id: {id, name, color, revision}.
+    // Confirmed rows by id: {id, name, color, bar, revision}. `bar` is the tag's place in the
+    // tag bar: undefined until the bar is arranged, 0 when hidden, ascending from 1 when shown.
     let rows = new Map();
-    // Queued edits by id: {type: 'put', name, color} or {type: 'delete'}.
+    // Queued edits by id: {type: 'put', name, color, bar} or {type: 'delete'}.
     let pending = new Map();
     let flushing = null;
     let flushAgain = false;
+    // With a server, nothing is assigned until the saved rows are known; a colour given
+    // earlier would duplicate the tag's row and could replace its saved settings.
+    let ready = !remote;
 
     function view() {
       const shown = new Map(rows);
@@ -63,6 +88,7 @@
             id,
             name: edit.name,
             color: edit.color,
+            bar: edit.bar,
             revision: rows.get(id)?.revision || 0,
           });
       }
@@ -109,11 +135,33 @@
         if (row) queue(row.id, {type: 'delete'});
         return;
       }
-      queue(row ? row.id : newID(), {type: 'put', name: tag, color});
+      queue(row ? row.id : newID(), {type: 'put', name: tag, color, bar: row?.bar});
+    }
+
+    // Tags shown in the bar, in order; null until the bar is first arranged.
+    function bar() {
+      const placed = [...view().values()].filter((row) => typeof row.bar === 'number');
+      if (!placed.length) return null;
+      return placed
+        .filter((row) => row.bar > 0)
+        .sort((left, right) => left.bar - right.bar || left.name.localeCompare(right.name))
+        .map((row) => row.name);
+    }
+
+    // Shows exactly `shown` in the bar, in that order, and hides every other tag.
+    function arrange(shown) {
+      assign(shown);
+      const places = new Map(shown.map((name, index) => [name, index + 1]));
+      for (const row of view().values()) {
+        const place = places.get(row.name) || 0;
+        if (row.bar !== place)
+          queue(row.id, {type: 'put', name: row.name, color: row.color, bar: place});
+      }
     }
 
     // Gives each uncoloured tag a random hue among the least used, so neighbours differ.
     function assign(tags) {
+      if (!ready) return false;
       const missing = [...new Set(tags)].filter((tag) => tag && !byName(tag));
       if (!missing.length) return false;
       for (const tag of missing) {
@@ -133,7 +181,7 @@
       const source = byName(from);
       if (!source) return;
       if (byName(to)) queue(source.id, {type: 'delete'});
-      else queue(source.id, {type: 'put', name: to, color: source.color});
+      else queue(source.id, {type: 'put', name: to, color: source.color, bar: source.bar});
     }
 
     // Rows sharing a name (two devices created one tag at once) collapse onto the lowest id.
@@ -148,12 +196,19 @@
     }
 
     function signature() {
-      return JSON.stringify([...view().values()].map((row) => [row.name, row.color]).sort());
+      return JSON.stringify(
+        [...view().values()].map((row) => [row.name, row.color, row.bar ?? null]).sort(),
+      );
     }
 
     function apply(state) {
-      rows = new Map((state?.rows || []).map((row) => [row.id, row]));
-      pending = new Map((state?.pending || []).map(({id, ...edit}) => [id, edit]));
+      rows = new Map((state?.rows || []).map((row) => [row.id, canonicalRow(row)]));
+      pending = new Map(
+        (state?.pending || []).map(({id, ...edit}) => [
+          id,
+          edit.type === 'put' ? canonicalRow(edit) : edit,
+        ]),
+      );
     }
 
     // Offline copy first so tags colour instantly, then the server.
@@ -161,7 +216,9 @@
       if (cache) {
         try {
           const before = signature();
-          apply(await cache.read());
+          const saved = await cache.read();
+          apply(saved);
+          if (saved) ready = true;
           if (signature() !== before) onChange();
         } catch {
           // No offline copy yet; the server refresh fills it.
@@ -173,16 +230,21 @@
     async function refresh() {
       if (!remote) return;
       let listed;
+      const waiting = !ready;
       try {
         listed = await remote.list();
       } catch {
+        // Offline with no saved copy: colour tags locally rather than not at all.
+        ready = true;
+        if (waiting) onChange();
         return;
       }
+      ready = true;
       const before = signature();
-      rows = new Map(listed.map((row) => [row.id, row]));
+      rows = new Map(listed.map((row) => [row.id, canonicalRow(row)]));
       dedupe();
       save();
-      if (signature() !== before) onChange();
+      if (waiting || signature() !== before) onChange();
       void flush();
     }
 
@@ -194,14 +256,19 @@
             if (revision) await remote.remove(id, revision);
             rows.delete(id);
           } else {
-            rows.set(id, await remote.put(id, {name: edit.name, color: edit.color}, revision));
+            rows.set(
+              id,
+              canonicalRow(
+                await remote.put(id, {name: edit.name, color: edit.color, bar: edit.bar}, revision),
+              ),
+            );
           }
           return true;
         } catch (error) {
           if (error?.responseStatus !== 409 || attempt) throw error;
           // Changed on another device: take its current revision; this edit then wins.
           const current = (await remote.list()).find((row) => row.id === id);
-          if (current) rows.set(id, current);
+          if (current) rows.set(id, canonicalRow(current));
           else rows.delete(id);
         }
       }
@@ -241,7 +308,7 @@
     // the server dropped its plaintext copies.
     function reupload() {
       for (const row of view().values())
-        pending.set(row.id, {type: 'put', name: row.name, color: row.color});
+        pending.set(row.id, {type: 'put', name: row.name, color: row.color, bar: row.bar});
       rows = new Map();
       save();
       return flush();
@@ -252,7 +319,7 @@
       for (const [tag, color] of Object.entries(parse(legacy))) if (!byName(tag)) set(tag, color);
     }
 
-    return {adopt, assign, flush, get, load, names, refresh, rename, reupload, set};
+    return {adopt, arrange, assign, bar, flush, get, load, names, refresh, rename, reupload, set};
   }
 
   root.VylkTagColors = {PALETTE, create, parse};

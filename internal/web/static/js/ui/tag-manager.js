@@ -1,13 +1,21 @@
 (function (root) {
   'use strict';
 
-  // Every tag a note uses or the registry holds, alphabetical so rows stay put while editing.
-  function listTags(notes, registered) {
+  // Every tag a note uses or the registry holds: the tag bar's tags in bar order, then the
+  // rest alphabetically so rows stay put while editing.
+  function listTags(notes, registered, arranged = null) {
     const counts = root.VylkTags.count(notes);
     for (const name of registered) if (!counts.has(name)) counts.set(name, 0);
-    return [...counts]
-      .map(([name, count]) => ({name, count}))
-      .sort((left, right) => left.name.localeCompare(right.name, undefined, {sensitivity: 'base'}));
+    const bar = root.VylkTags.bar(root.VylkTags.rank(notes), arranged).filter((name) =>
+      counts.has(name),
+    );
+    const hidden = [...counts.keys()]
+      .filter((name) => !bar.includes(name))
+      .sort((left, right) => left.localeCompare(right, undefined, {sensitivity: 'base'}));
+    return [
+      ...bar.map((name) => ({name, count: counts.get(name), shown: true})),
+      ...hidden.map((name) => ({name, count: counts.get(name), shown: false})),
+    ];
   }
 
   function findTag(tags, name, except) {
@@ -147,6 +155,23 @@
           },
           [icon('trash')],
         ),
+        element(
+          'button',
+          {
+            type: 'button',
+            className: 'icon-btn tag-row-handle',
+            title: 'Drag to reorder',
+            'aria-label': `Move ${name}`,
+            'aria-describedby': 'tags-move-hint',
+          },
+          [icon('grip-vertical')],
+        ),
+      ]);
+    }
+
+    function groupLabel(text, className) {
+      return element('li', {className: `tags-group ${className}`}, [
+        element('span', {textContent: text}),
       ]);
     }
 
@@ -155,13 +180,33 @@
       summary.textContent = tags.length
         ? `${tags.length} ${tags.length === 1 ? 'tag' : 'tags'}. Changes apply to every note with the tag.`
         : 'No tags yet. Add one here or type it into a note.';
+      const rowsFor = (tag) => {
+        const rows = [row(tag)];
+        if (paletteFor === tag.name) rows.push(paletteRow(tag.name));
+        if (confirming?.tag === tag.name) rows.push(confirmRow());
+        return rows;
+      };
+      const shown = tags.filter((tag) => tag.shown);
+      const hidden = tags.filter((tag) => !tag.shown);
       list.replaceChildren(
-        ...tags.flatMap((tag) => {
-          const rows = [row(tag)];
-          if (paletteFor === tag.name) rows.push(paletteRow(tag.name));
-          if (confirming?.tag === tag.name) rows.push(confirmRow());
-          return rows;
-        }),
+        ...(tags.length
+          ? [
+              groupLabel(
+                tagColors.bar() ? 'Shown in bar' : 'Shown in bar · most used',
+                'tags-group-shown',
+              ),
+              ...(shown.length
+                ? shown.flatMap(rowsFor)
+                : [
+                    element('li', {
+                      className: 'tags-bar-empty',
+                      textContent: 'Drag tags here to show them in the bar.',
+                    }),
+                  ]),
+              groupLabel('Hidden from bar', 'tags-group-hidden'),
+              ...hidden.flatMap(rowsFor),
+            ]
+          : []),
       );
       list.setAttribute('aria-busy', String(busy));
       if (!focus) return;
@@ -173,6 +218,7 @@
         color: () => target?.querySelector('.tag-row-color'),
         confirm: () => after?.querySelector('[data-action="cancel"]'),
         delete: () => target?.querySelector('.tag-row-delete'),
+        handle: () => target?.querySelector('.tag-row-handle'),
         name: () => target?.querySelector('.tag-row-name'),
         swatch: () => after?.querySelector('.tag-swatch[aria-pressed="true"], .tag-swatch'),
       }[focus.part]?.();
@@ -180,7 +226,7 @@
     }
 
     async function reload(focus) {
-      tags = listTags(await loadNotes(), tagColors.names());
+      tags = listTags(await loadNotes(), tagColors.names(), tagColors.bar());
       if (paletteFor && !tags.some((tag) => tag.name === paletteFor)) paletteFor = null;
       render(focus);
     }
@@ -317,6 +363,12 @@
     });
 
     list.addEventListener('keydown', (event) => {
+      const handle = event.target.closest('.tag-row-handle');
+      if (handle && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && !busy) {
+        event.preventDefault();
+        step(handle.closest('.tag-row').dataset.tag, event.key === 'ArrowUp' ? -1 : 1);
+        return;
+      }
       const input = event.target.closest('.tag-row-name');
       if (
         event.key === 'Escape' &&
@@ -343,11 +395,109 @@
       if (input && !busy) commitName(input);
     });
 
+    // Saves `shown` as the bar, in order; every other tag is hidden from it.
+    function arrange(shown, focus) {
+      tagColors.arrange(shown);
+      const byName = new Map(tags.map((tag) => [tag.name, tag]));
+      tags = [
+        ...shown.map((name) => ({...byName.get(name), shown: true})),
+        ...tags
+          .filter((tag) => !shown.includes(tag.name))
+          .sort((left, right) =>
+            left.name.localeCompare(right.name, undefined, {sensitivity: 'base'}),
+          )
+          .map((tag) => ({...tag, shown: false})),
+      ];
+      render(focus);
+      onChange();
+    }
+
+    // Arrow keys on a handle move the tag one place; past the last shown tag it leaves the
+    // bar, and from the hidden group it joins the end of the bar.
+    function step(name, direction) {
+      const shown = tags.filter((tag) => tag.shown).map((tag) => tag.name);
+      const index = shown.indexOf(name);
+      const focus = {tag: name, part: 'handle'};
+      if (index === -1) {
+        if (direction < 0) arrange([...shown, name], focus);
+        return;
+      }
+      const other = index + direction;
+      if (other < 0) return;
+      if (other === shown.length) shown.splice(index, 1);
+      else [shown[index], shown[other]] = [shown[other], shown[index]];
+      arrange(shown, focus);
+    }
+
+    // Dragging a handle moves its row live; dropping saves the rows above the divider as the bar.
+    let drag = null;
+
+    function shownRows() {
+      const divider = list.querySelector('.tags-group-hidden');
+      return [...list.querySelectorAll('.tag-row')].filter(
+        (node) =>
+          node.compareDocumentPosition(divider) &
+          document.defaultView.Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    }
+
+    list.addEventListener('pointerdown', (event) => {
+      const handle = event.target.closest('.tag-row-handle');
+      if (!handle || busy || event.button !== 0) return;
+      event.preventDefault();
+      paletteFor = null;
+      confirming = null;
+      for (const node of list.querySelectorAll('.tag-palette, .tag-row-confirm')) node.remove();
+      try {
+        handle.setPointerCapture(event.pointerId);
+      } catch {
+        // Synthetic pointers cannot be captured; the drag still follows bubbling moves.
+      }
+      const row = handle.closest('.tag-row');
+      row.classList.add('is-dragging');
+      list.classList.add('is-sorting');
+      drag = {row, pointerId: event.pointerId};
+    });
+
+    list.addEventListener('pointermove', (event) => {
+      if (event.pointerId !== drag?.pointerId) return;
+      const bounds = list.getBoundingClientRect();
+      const edge = Math.min(32, bounds.height / 4);
+      if (event.clientY < bounds.top + edge) list.scrollTop -= 8;
+      else if (event.clientY > bounds.bottom - edge) list.scrollTop += 8;
+      const before = [...list.querySelectorAll('.tag-row, .tags-group-hidden')].find((node) => {
+        if (node === drag.row) return false;
+        const rect = node.getBoundingClientRect();
+        return event.clientY < rect.top + rect.height / 2;
+      });
+      if (!before) list.append(drag.row);
+      else if (drag.row.nextElementSibling !== before) list.insertBefore(drag.row, before);
+      const empty = list.querySelector('.tags-bar-empty');
+      if (empty) empty.hidden = shownRows().length > 0;
+    });
+
+    function drop(event) {
+      if (event.pointerId !== drag?.pointerId) return;
+      const {row} = drag;
+      drag = null;
+      list.classList.remove('is-sorting');
+      row.classList.remove('is-dragging');
+      const shown = shownRows().map((node) => node.dataset.tag);
+      const before = tags.filter((tag) => tag.shown).map((tag) => tag.name);
+      const focus = {tag: row.dataset.tag, part: 'handle'};
+      if (event.type === 'pointerup' && shown.join('\n') !== before.join('\n'))
+        arrange(shown, focus);
+      else render(focus);
+    }
+
+    list.addEventListener('pointerup', drop);
+    list.addEventListener('pointercancel', drop);
+
     async function open() {
       paletteFor = null;
       confirming = null;
       newName.value = '';
-      tags = listTags(await loadNotes(), tagColors.names());
+      tags = listTags(await loadNotes(), tagColors.names(), tagColors.bar());
       render();
       modal.open(dialog);
     }
