@@ -5,6 +5,18 @@ identify PR merges or GitHub Release publication, as labelled.
 
 <!-- prettier-ignore-start -->
 
+## v3.1.5
+
+Merged: 2026-12-04
+Source: [Pull request #52](https://github.com/toxdes/vylk/pull/52)
+
+1. feat(tags): Expand the tag palette to 16 colours, replace `purple` with `violet`, and let Manage tags order the dashboard tag bar and hide tags from it.
+2. feat(ui): Add a Home section to Preferences with "Show titles only" and a default layout for devices without their own choice.
+3. feat(ui): Show whether end-to-end encryption is on with a shield beside the sync status and a dialog that explains the state.
+4. feat(ui): Refine the preview block controls, the AI provider cards and About, and optionally show the app version beside the logo.
+5. fix(ui): Derive borders from each theme's text colour so they carry the same weight on every surface.
+6. fix(ui): Hide note content in the split preview when titles only is on, and refresh the preview as soon as the preference changes.
+
 ## v3.1.4
 
 Merged: 2026-12-01
