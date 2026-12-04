@@ -2632,6 +2632,16 @@ header .prefs-btn {
   scrollbar-gutter: stable;
 }
 
+.note-reader-notice {
+  text-align: center;
+}
+.note-reader-notice[hidden] {
+  display: none;
+}
+.note-reader-notice .btn-primary {
+  margin-top: var(--space-3);
+}
+
 /* Editor chrome */
 .note-pin[aria-pressed='true'] {
   opacity: 1;

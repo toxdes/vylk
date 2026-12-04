@@ -911,3 +911,15 @@ header .prefs-btn {
   padding: var(--space-5) var(--space-6) var(--space-8);
   scrollbar-gutter: stable;
 }
+
+.note-reader-notice {
+  text-align: center;
+
+  &[hidden] {
+    display: none;
+  }
+
+  .btn-primary {
+    margin-top: var(--space-3);
+  }
+}
