@@ -46,6 +46,7 @@
     onCreate,
     onManageTags,
     onOpen,
+    onOpenPreferences,
     onPin,
     renderNote,
     deviceState,
@@ -68,6 +69,7 @@
     const browser = document.querySelector('#note-browser');
     const layoutGroup = document.querySelector('.note-layout');
     const reader = document.querySelector('#note-reader');
+    const notice = reader?.querySelector('.note-reader-notice');
     const filters = document.querySelector('#dashboard-filters');
     const filtersToggle = document.querySelector('#filters-toggle');
     const narrow = document.defaultView?.matchMedia?.(NARROW_QUERY);
@@ -286,10 +288,15 @@
         renderReader();
         return;
       }
-      const key = JSON.stringify([note.id, note.updated_at, note.title, note.tags]);
+      const key = JSON.stringify([note.id, note.updated_at, note.title, note.tags, titleOnly]);
       if (reader.dataset.key === key) return;
       reader.dataset.key = key;
       const load = ++readerLoad;
+      // Title only: the reader keeps the heading and never reads the body.
+      if (titleOnly) {
+        fillReader(note);
+        return;
+      }
       // Summaries carry no body: read it, then swap title and body together so the
       // reader never shows one note's title over another's text.
       if (note.content !== undefined) {
@@ -314,6 +321,12 @@
       const time = reader.querySelector('.note-reader-time');
       time.textContent = `Edited ${relativeTime(note.updated_at, now()).toLocaleLowerCase()}`;
       time.title = formatDate(note.updated_at);
+      body.hidden = titleOnly;
+      if (notice) notice.hidden = !titleOnly;
+      if (titleOnly) {
+        body.replaceChildren();
+        return;
+      }
       body.replaceChildren(renderNote ? renderNote(note.content || '') : '');
       const lead = body.firstElementChild;
       const title = (note.title || '').trim().toLocaleLowerCase();
@@ -660,6 +673,9 @@
     reader
       ?.querySelector('.note-reader-open')
       .addEventListener('click', () => selectedID && onOpen(selectedID));
+    notice
+      ?.querySelector('.note-reader-notice-action')
+      .addEventListener('click', () => onOpenPreferences?.());
     layoutGroup?.addEventListener('click', (event) => {
       const option = event.target.closest('[data-layout]');
       if (option) setLayout(option.dataset.layout);
@@ -678,6 +694,7 @@
       titleOnly = value;
       browser.toggleAttribute('data-title-only', value);
       reconcileNotes(visibleNotes(currentNotes));
+      renderReader();
     }
 
     return {

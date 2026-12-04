@@ -1379,6 +1379,7 @@
     escapeHTML: esc,
     formatDate,
     onOpen: (noteID) => void openNote(noteID),
+    onOpenPreferences: () => openPreferences({section: 'home'}),
     onPin: (noteID) => void toggleNotePin(noteID),
     // The split view's preview uses the editor's Markdown pipeline and preview styles.
     renderNote: (markdown) => {

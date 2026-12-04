@@ -776,6 +776,18 @@ SOFTWARE.
                   </button>
                 </div>
                 <div class="note-reader-body preview"></div>
+                <div class="note-start note-reader-notice" hidden>
+                  <span class="note-start-icon" aria-hidden="true"
+                    ><svg class="icon"><use href="#icon-eye-off"></use></svg
+                  ></span>
+                  <h3 class="note-start-title">Note content is hidden</h3>
+                  <p class="note-start-text">
+                    Home preferences are set to show titles only. Open the note to read it.
+                  </p>
+                  <button type="button" class="btn-primary note-reader-notice-action">
+                    Home preferences
+                  </button>
+                </div>
               </article>
             </div>
           </div>
@@ -1131,8 +1143,11 @@ SOFTWARE.
               >
                 <label class="pref-row"
                   ><span
-                    ><strong>Hide notes content</strong
-                    ><small>Search results still show the matching line.</small></span
+                    ><strong>Show titles only</strong
+                    ><small
+                      >Hides note text in the list, grid and preview. Search still shows the line
+                      that matched.</small
+                    ></span
                   ><input type="checkbox" id="pref-home-hide-content"
                 /></label>
                 <div class="pref-control">
