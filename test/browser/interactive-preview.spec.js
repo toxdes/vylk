@@ -230,8 +230,15 @@ test.describe('mobile interactive preview', () => {
     await expect(page.locator('.preview-drag-ghost')).toHaveCount(0);
     await expect(page.locator('#preview .interactive-preview-card.is-selected')).toHaveCount(0);
 
+    // The source reorders first; wait for the preview's re-render before selecting from it.
+    await expect(page.locator('#preview .interactive-preview-list-card')).toHaveText([
+      'Bravo',
+      'Charlie',
+      'Alpha',
+    ]);
     const nextCard = page.locator('#preview .interactive-preview-list-card').first();
     await nextCard.locator('.preview-list-item-body').click();
+    await expect(nextCard).toHaveClass(/is-selected/);
     const nextHandle = await nextCard.locator('.preview-drag-handle').boundingBox();
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
