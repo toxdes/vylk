@@ -140,11 +140,14 @@ test('icon buttons only recolour on hover, and an accent glyph darkens', async (
 
 test('a focused field turns its floating label to the accent', async ({page}) => {
   await page.goto('/');
+  const field = page.locator('#login-password');
   const label = page.locator('label[for="login-password"]');
-  // The field is autofocused on load.
-  await page.locator('#login-password').blur();
+  // The field takes focus once the startup session check settles; blurring
+  // earlier loses the race and the late focus turns the label back to accent.
+  await expect(field).toBeFocused();
+  await field.blur();
   await expect(label).not.toHaveCSS('color', await accent(page));
-  await page.locator('#login-password').focus();
+  await field.focus();
   await expect(label).toHaveCSS('color', await accent(page));
 });
 
