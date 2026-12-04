@@ -332,11 +332,16 @@ async function signIn(page) {
   await expect(page.locator('#dashboard')).toBeVisible();
 }
 async function preferences(page, values) {
-  const current = await (await page.request.get('/api/prefs')).json();
-  const result = await page.request.patch('/api/prefs', {
-    headers: {'If-Match': String(current.revision)},
-    data: {...current, ...values},
-  });
+  // The open app may save between the read and the write; a stale revision is a 409, so reread.
+  let result;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await (await page.request.get('/api/prefs')).json();
+    result = await page.request.patch('/api/prefs', {
+      headers: {'If-Match': String(current.revision)},
+      data: {...current, ...values},
+    });
+    if (result.status() !== 409) break;
+  }
   expect(result.ok()).toBe(true);
 }
 async function configured(page, model = 'openrouter/free') {

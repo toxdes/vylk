@@ -122,7 +122,10 @@
   --bg: #f8f8f9;
   --fg: #1d2027;
   --muted: #676d78;
-  --border: #e4e5e9;
+
+  /* Borders tint the surface below them, so every theme and surface gets the same weight. */
+  --border-mix: 8%;
+  --border: color-mix(in srgb, var(--fg) var(--border-mix), transparent);
   --accent: #ae2448;
   --accent-hover: color-mix(in srgb, var(--accent) 82%, #000);
   --danger: #dc2626;
@@ -134,7 +137,7 @@
   --font: ui-sans-serif, system-ui, -apple-system, blinkmacsystemfont, 'Segoe UI', sans-serif;
   --mono: ui-monospace, sfmono-regular, menlo, 'Cascadia Mono', consolas, monospace;
   --shadow: 0 0.0625rem 0.1875rem rgb(0, 0, 0, 0.06);
-  --border-strong: color-mix(in srgb, var(--border) 72%, var(--fg));
+  --border-strong: color-mix(in srgb, var(--fg) 20%, transparent);
   --surface-hover: color-mix(in srgb, var(--fg) 5%, var(--surface));
   --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--card-bg));
   --focus-ring: color-mix(in srgb, var(--accent) 24%, transparent);
@@ -171,7 +174,7 @@
   --bg: #121317;
   --fg: #e3e4e8;
   --muted: #9a9ca6;
-  --border: #2a2c33;
+  --border-mix: 9%;
   --accent: #f13c66;
   --accent-hover: color-mix(in srgb, var(--accent) 82%, #000);
   --danger: #ef4444;
