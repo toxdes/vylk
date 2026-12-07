@@ -24,13 +24,21 @@
         const incoming = await apiClient.request('/api/vault/bootstrap', {cache: 'no-store'});
         await onBootstrap(incoming);
         config = incoming;
-        if (config.mode !== 'legacy') await offlineStore.cacheVaultBootstrap(config);
+        await offlineStore.cacheVaultBootstrap(config);
       } catch (error) {
         if (!['network', 'timeout'].includes(error.kind)) throw error;
         config = await offlineStore.cachedVaultBootstrap();
         if (!config) throw error;
       }
       return config;
+    }
+
+    // Launch renders from the saved configuration while bootstrap() is in flight; a
+    // response that has already arrived wins.
+    async function restoreCached() {
+      const cached = await offlineStore.cachedVaultBootstrap();
+      config ||= cached;
+      return cached;
     }
 
     async function setRoot(key, remember = false) {
@@ -525,6 +533,7 @@
       openTagSetting,
       request,
       requiresSecureContext,
+      restoreCached,
       resumeRemembered,
       reset,
       sealTagSetting,

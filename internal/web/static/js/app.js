@@ -2936,16 +2936,33 @@
     let localStartupReady = false;
     try {
       initializeHistoryRoute();
-      try {
-        await vaultSession.bootstrap();
-        vaultSetup.refresh();
-        cacheAppVersion(vaultSession.config());
-      } catch (error) {
-        if (error?.code === 'server_instance_changed') throw error;
-        if (await offlineStore.vaultLocalFormat()) throw error;
-        // Offline: the cached configuration still says whether notes are encrypted.
-        encryptionStatus.render();
-      }
+      const bootstrapped = (async () => {
+        try {
+          await vaultSession.bootstrap();
+          vaultSetup.refresh();
+          cacheAppVersion(vaultSession.config());
+        } catch (error) {
+          if (error?.code === 'server_instance_changed') throw error;
+          if (await offlineStore.vaultLocalFormat()) throw error;
+          // Offline: the cached configuration still says whether notes are encrypted.
+          encryptionStatus.render();
+        }
+      })();
+      bootstrapped.catch(() => {});
+      // A settled vault renders from its saved configuration while the server answers;
+      // the server rejects requests made under a stale mode.
+      const cached = await vaultSession.restoreCached().catch(() => null);
+      const early = ['legacy', 'encrypted'].includes(cached?.mode);
+      if (early) vaultSetup.refresh();
+      else await bootstrapped;
+      // A launch that rendered early reloads when the server's vault has since changed.
+      const reloadIfStale = () => {
+        const current = vaultSession.config();
+        const stale =
+          early && ['mode', 'vault_id', 'epoch'].some((field) => current?.[field] !== cached[field]);
+        if (stale) window.location.reload();
+        return stale;
+      };
       if (localStorage.getItem('vylk-local-signout') === '1') {
         vaultSession.lock();
         showLoginScreen();
@@ -2957,8 +2974,13 @@
           showToast('Sign in with your current Vylk password to resume encryption.');
         return;
       }
+      let resumed = null;
       if (vaultSession.encrypted()) {
-        const resumed = await vaultSession.resumeRemembered();
+        // A rejected session forgets the remembered key, and a replaced database rejects
+        // every session, so the dataset check comes first.
+        await bootstrapped;
+        if (reloadIfStale()) return;
+        resumed = await vaultSession.resumeRemembered();
         if (!resumed) {
           showLoginScreen();
           $('#app').classList.remove('booting');
@@ -2970,7 +2992,11 @@
       localStartupReady = true;
       $('#app').classList.remove('booting');
 
-      const res = await api('/api/check');
+      await bootstrapped;
+      if (reloadIfStale()) return;
+      // Resuming a remembered vault has just checked the session.
+      if (resumed && !resumed.offline) assertActiveDataset();
+      const res = resumed && !resumed.offline ? resumed : await api('/api/check');
       if (res) {
         cacheAppVersion(res);
         await handleServerIdentity(res.instance_id);
