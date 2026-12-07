@@ -69,7 +69,7 @@ export async function startServer(env = {}) {
 // One device: a fetch that keeps its own cookies, as a browser profile would.
 export function device(server) {
   const cookies = new Map();
-  return async (input, options = {}) => {
+  const fetchDevice = async (input, options = {}) => {
     const target = new URL(String(input), server.url);
     const headers = new Headers(options.headers);
     if (cookies.size)
@@ -95,4 +95,6 @@ export function device(server) {
     }
     return response;
   };
+  fetchDevice.cookies = cookies;
+  return fetchDevice;
 }

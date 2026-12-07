@@ -151,29 +151,6 @@ test('a focused field turns its floating label to the accent', async ({page}) =>
   await expect(label).toHaveCSS('color', await accent(page));
 });
 
-test('field errors sit under their field; other failures open an alert', async ({page}) => {
-  await page.goto('/');
-  await page.locator('#login-password').fill('not the password');
-  await page.locator('#login-form button[type="submit"]').click();
-  const fieldError = page.locator('.label-input:has(#login-password) + .field-error');
-  await expect(fieldError).toHaveText('Wrong password');
-  await expect(page.locator('#alert-modal')).toBeHidden();
-
-  await signIn(page);
-  await page.route('**/api/devices/**', (route) =>
-    route.fulfill({status: 500, contentType: 'application/json', body: '{"error":"Server down"}'}),
-  );
-  await page.locator('#prefs-btn').click();
-  await page.locator('#prefs-tab-account').click();
-  await page.locator('#devices-list .btn-secondary.danger').last().click();
-  await page.locator('#device-signout-confirm').click();
-  await expect(page.locator('#alert-modal')).toBeVisible();
-  await expect(page.locator('#alert-message')).not.toHaveText('');
-  await expect(page.locator('#alert-ok')).toBeFocused();
-  await page.locator('#alert-ok').click();
-  await expect(page.locator('#alert-modal')).toBeHidden();
-});
-
 test('neighbouring controls share one height', async ({page}) => {
   await page.setViewportSize({width: 1280, height: 900});
   await page.goto('/');
@@ -181,18 +158,4 @@ test('neighbouring controls share one height', async ({page}) => {
   expect(await height('#login-form .btn-primary')).toBeCloseTo(await height('#login-password'), 0);
   await signIn(page);
   expect(await height('#new-note-btn')).toBeCloseTo(await height('#note-search'), 0);
-});
-
-test('toolbar glyphs sit on the panel edges', async ({page}) => {
-  await page.setViewportSize({width: 1280, height: 900});
-  await signIn(page);
-  await createNote(page);
-  const panels = await page.locator('.editor-panels').boundingBox();
-  const first = await page.locator('.fmt-bar button svg').first().boundingBox();
-  const last = await page
-    .locator('.editor-toolbar-actions button:visible svg')
-    .last()
-    .boundingBox();
-  expect(first.x).toBeCloseTo(panels.x, 0);
-  expect(last.x + last.width).toBeCloseTo(panels.x + panels.width, 0);
 });

@@ -73,8 +73,8 @@ export async function click(target) {
   const find = typeof target === 'function' ? target : () => target;
   const element = await until(() => {
     const element = find();
-    if (!visible(element)) throw new Error('not visible');
-    if (disabled(element)) throw new Error('disabled');
+    if (!visible(element)) throw new Error(`not visible: ${element?.id || element?.className}`);
+    if (disabled(element)) throw new Error(`disabled: ${element?.id || element?.className}`);
     return element;
   });
   // A pointer click focuses the control before it activates.

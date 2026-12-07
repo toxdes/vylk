@@ -34,13 +34,29 @@ export async function preferences(fetchImpl, values) {
 // `send()` and replace what comes back. `startupSync: false` suits launches that cannot sync.
 export async function open(
   server,
-  {url, intercept, media, startupSync = true, preferences: prefs} = {},
+  {
+    url,
+    intercept,
+    media,
+    secureContext,
+    signIn = true,
+    startupSync = true,
+    preferences: prefs,
+    setupWindow,
+  } = {},
 ) {
   const signedIn = device(server);
-  await json(signedIn, '/api/login', {method: 'POST', body: {password: PASSWORD}});
-  if (prefs) await preferences(signedIn, prefs);
+  if (signIn) {
+    await json(signedIn, '/api/login', {method: 'POST', body: {password: PASSWORD}});
+    if (prefs) await preferences(signedIn, prefs);
+  }
   const requests = [];
-  const session = {fetchImpl: signedIn, requests, indexedDB: new IDBFactory()};
+  const session = {
+    cookies: signedIn.cookies,
+    fetchImpl: signedIn,
+    requests,
+    indexedDB: new IDBFactory(),
+  };
   const fetchImpl = async (input, options) => {
     const path = String(input);
     requests.push(path);
@@ -67,6 +83,8 @@ export async function open(
         idbFactory: session.indexedDB,
         media,
         preferences: {},
+        secureContext,
+        setupWindow,
         url,
       }),
     );

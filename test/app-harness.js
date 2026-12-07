@@ -481,6 +481,10 @@ export async function createApp({
   serviceWorker = null,
   realMarked = false,
   realMerge = false,
+  // A page on plain HTTP: the vault refuses to set up or unlock without HTTPS.
+  secureContext = true,
+  // jsdom lacks platform APIs (Web Crypto, workers); a test may install them here.
+  setupWindow = null,
   preferences = {
     startView: 'split',
     hideSaveButton: false,
@@ -497,6 +501,7 @@ export async function createApp({
     runScripts: 'outside-only',
   });
   const {window} = dom;
+  if (setupWindow) await setupWindow(window);
   // jsdom's selector engine walks the whole tree for '#id'; its getElementById is indexed.
   // Plain id lookups dominate app startup, so route them through the index.
   const plainID = /^#[A-Za-z][\w-]*$/;
@@ -510,7 +515,7 @@ export async function createApp({
   // first-run policy. Pass preferences: {} to exercise production defaults.
   window.localStorage.setItem('vylk-prefs', JSON.stringify(preferences));
   // JSDOM omits this browser property; its localhost test origin is trustworthy.
-  Object.defineProperty(window, 'isSecureContext', {configurable: true, value: true});
+  Object.defineProperty(window, 'isSecureContext', {configurable: true, value: secureContext});
   const preferenceTasks = new Set();
   window.__vylkTestFixtures = {
     markOperationAttempted,
