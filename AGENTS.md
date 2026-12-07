@@ -25,6 +25,8 @@
 ## Verification
 
 - Add focused unit tests for isolated policy and characterization tests for cross-module behavior.
+- When a behavior changes on purpose, change or delete its tests in the same commit. A test that fails after an intended change is outdated, not a reason to keep the old behavior.
+- Write UI tests as jsdom tests in `test/*.behavior.test.js`, against the real server when they cross the API (`test/app-session.js`). Assert what a person observes; before asserting that something did not happen, wait until it would have.
 - Before handoff, run formatting, linting, generated-CSS verification, Go tests/vet/Staticcheck, frontend tests, and relevant browser tests.
 
 ## Documentation
