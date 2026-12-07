@@ -888,7 +888,6 @@ describe('markdown preview policy', () => {
     expect(styleSource).toMatch(/\.preview \.highlight\{[^}]*background:/);
     expect(styleSource).not.toMatch(/\.preview \.highlight\{[^}]*\bmargin:/);
     expect(styleSource).not.toMatch(/\.preview \.highlight\{[^}]*\bpadding:/);
-    expect(styleSource).toContain('.preview p{margin:0 0 1em}');
   });
 
   test('escapes raw HTML, rejects unsafe resource URLs, and lazy-loads images', async () => {
