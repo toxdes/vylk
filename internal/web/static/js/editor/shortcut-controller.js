@@ -347,11 +347,25 @@
           void execute(command.id);
           return;
         }
-        if (event.key === 'Escape' && onUnhandledEscape()) {
+        // The slash menu owns Escape while it is open; Zen must not exit.
+        const slashOpen = Boolean(document.querySelector('.zen-slash-menu:not([hidden])'));
+        if (event.key === 'Escape' && !slashOpen && onUnhandledEscape()) {
           event.preventDefault();
           return;
         }
         if (event.defaultPrevented || event.repeat || hasOpenModal()) return;
+        // Zen owns formatting keys that Markdown cannot express through the
+        // shared command stack. Ctrl+E only formats when it has a selection;
+        // otherwise it stays the shortcut-sequence leader.
+        const zenKey = event.target?.closest?.('#zen-source-editor');
+        if (zenKey && (event.ctrlKey || event.metaKey) && !event.altKey) {
+          const key = event.key.toLowerCase();
+          const direct = !event.shiftKey && (key === 'u' || key === '`');
+          const shifted = event.shiftKey && (key === 'e' || key === 'x');
+          const codeWithSelection =
+            key === 'e' && !event.shiftKey && !root.getSelection?.()?.isCollapsed;
+          if (direct || shifted || codeWithSelection) return;
+        }
         const first = shortcuts.bindingFromEvent(event);
         if (!first) return;
         if (shortcuts.isLeader(first, prefixBinding().steps[0])) {

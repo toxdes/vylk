@@ -7,7 +7,6 @@
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius-card);
   background: var(--card-bg);
-  box-shadow: var(--float-shadow);
   color: var(--fg);
   font-family: var(--font);
   font-size: var(--text-sm);
@@ -20,11 +19,14 @@
   flex-wrap: wrap;
   gap: calc(var(--icon-button-size) - var(--icon-size-sm));
   padding: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2 + var(--space-1));
+  box-shadow: var(--shadow-selection);
 }
 
 .zen-selection-toolbar[hidden],
 .zen-link-popup[hidden],
-.zen-link-popup [hidden] {
+.zen-link-popup [hidden],
+.zen-slash-backdrop[hidden],
+.zen-slash-menu[hidden] {
   display: none;
 }
 
@@ -54,14 +56,13 @@
 .zen-link-popup {
   width: var(--overlay-width-sm);
   overflow-y: auto;
+  box-shadow: var(--shadow-bar);
 }
 
-/* Glyph hit areas meet; the end padding keeps the last one inside the popup. */
 .zen-link-fields {
   display: flex;
   align-items: center;
-  gap: calc(var(--icon-button-size) - var(--icon-size-sm));
-  padding-inline-end: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2);
+  gap: var(--space-1-5);
 }
 
 .zen-link-popup input {
@@ -93,8 +94,73 @@
   }
 }
 
-.zen-source-editor .zen-md-inline-syntax {
-  display: none;
+/* Slash menu: a fixed panel below the caret over a transparent full-viewport
+   backdrop. It appears instantly and follows the tag menu's look. */
+.zen-slash-backdrop {
+  position: fixed;
+  z-index: 400;
+  inset: 0;
+  background: transparent;
+}
+
+.zen-slash-menu {
+  --icon-size: var(--icon-size-sm);
+
+  position: fixed;
+  z-index: 500;
+  top: 0;
+  left: 0;
+  width: calc(16 * var(--font-size));
+  max-height: calc(31 * var(--font-size));
+  padding: var(--space-1-5);
+  overflow: hidden auto;
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-menu);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.zen-slash-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--control-compact-height);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.zen-slash-row.is-selected {
+  background: var(--surface-hover);
+}
+
+.zen-slash-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zen-slash-shortcut {
+  display: flex;
+  flex: none;
+  gap: var(--space-0-5);
+}
+
+.zen-slash-group-gap {
+  height: var(--space-1-5);
+}
+
+.zen-slash-empty {
+  display: grid;
+  min-height: var(--control-compact-height);
+  padding: 0 var(--space-2);
+  align-items: center;
+  color: var(--muted);
 }
 
 .zen-source-editor .zen-md-link {
@@ -103,4 +169,9 @@
   text-decoration-thickness: 0.0625rem;
   text-underline-offset: var(--underline-offset);
   cursor: text;
+}
+
+.zen-slash-row.is-disabled {
+  color: var(--muted);
+  cursor: default;
 }

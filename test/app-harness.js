@@ -5,6 +5,7 @@ import {JSDOM} from 'jsdom';
 import {indexedDB, IDBKeyRange} from 'fake-indexeddb';
 import {vi} from 'vitest';
 import {markOperationAttempted} from './offline-store-fixture.js';
+import {zenScripts} from './zen-scripts.js';
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const staticDirectory = path.join(testDirectory, '..', 'internal', 'web', 'static');
@@ -232,10 +233,6 @@ const shortcutControllerSource = fs.readFileSync(
 );
 const defaultCommandsSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'editor', 'default-commands.js'),
-  'utf8',
-);
-const zenEditorSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'zen-editor.js'),
   'utf8',
 );
 const editorSourceAdapterSource = fs.readFileSync(
@@ -485,16 +482,10 @@ export async function createApp({
   window.eval(shortcutControllerSource);
   window.eval(defaultCommandsSource);
   window.eval(
-    fs.readFileSync(path.join(staticDirectory, 'js', 'editor', 'zen-selection.js'), 'utf8'),
-  );
-  window.eval(fs.readFileSync(path.join(staticDirectory, 'js', 'editor', 'zen-inline.js'), 'utf8'));
-  window.eval(zenEditorSource);
-  window.eval(
     fs.readFileSync(path.join(staticDirectory, 'js', 'editor', 'markdown-links.js'), 'utf8'),
   );
-  window.eval(
-    fs.readFileSync(path.join(staticDirectory, 'js', 'editor', 'zen-toolbar.js'), 'utf8'),
-  );
+  for (const script of zenScripts)
+    window.eval(fs.readFileSync(path.join(staticDirectory, script), 'utf8'));
   window.eval(editorSourceAdapterSource);
   window.eval(zenOverlaysSource);
   window.eval(caretControllerSource);

@@ -189,7 +189,7 @@
   line-height: 1.65;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
-  scroll-padding-block: 0 max(var(--space-6), 50dvh);
+  scroll-padding-block: 0 var(--space-10);
   scrollbar-width: none;
   tab-size: 2;
   white-space: pre-wrap;
@@ -218,25 +218,17 @@
 
 #editor.zen-mode .zen-editor-line {
   min-height: 1.65em;
+  margin: 0;
 }
 
-#editor.zen-mode .zen-md-blank {
-  min-height: 1em;
-  line-height: 1;
+// Off-screen blocks skip layout and paint, so an edit lays out only what is
+// near the viewport. A skipped block keeps its last rendered height.
+#editor.zen-mode .zen-source-editor > * {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 1.65em;
 }
 
-/* The placeholder shares the empty note's only line, so it keeps the writing line height. */
-#editor.zen-mode .zen-source-editor.is-empty .zen-md-blank {
-  min-height: 1.65em;
-  line-height: inherit;
-}
-
-#editor.zen-mode .zen-md-marker {
-  color: color-mix(in srgb, var(--muted) 72%, transparent);
-}
-
-#editor.zen-mode .zen-md-heading {
-  min-height: 1.2em;
+#editor.zen-mode .zen-editor-line.zen-block-heading {
   margin-block: 0.75em 0.25em;
   color: var(--fg);
   font-weight: 700;
@@ -244,7 +236,7 @@
   line-height: 1.2;
 }
 
-#editor.zen-mode .zen-md-heading:first-child {
+#editor.zen-mode .zen-editor-line.zen-block-heading:first-child {
   margin-top: 0;
 }
 
@@ -274,29 +266,106 @@
   text-transform: uppercase;
 }
 
-#editor.zen-mode .zen-md-quote {
+#editor.zen-mode .zen-quote-group,
+#editor.zen-mode .zen-editor-line.zen-block-quote {
   padding-inline-start: 0.8em;
   border-inline-start: 0.0625rem solid var(--accent);
   color: var(--muted);
 }
 
-#editor.zen-mode .zen-md-list {
-  display: flex;
-  align-items: baseline;
+#editor.zen-mode .zen-quote-group {
+  margin: 0;
 }
 
-#editor.zen-mode .zen-md-list-marker {
-  flex: 0 0 auto;
+#editor.zen-mode .zen-quote-group .zen-editor-line {
+  border-inline-start: 0;
+  padding-inline-start: 0;
+}
+
+#editor.zen-mode .zen-code-group {
+  margin: 0;
+  padding: 0.35em 0.75em;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  font-family: var(--mono);
+  font-size: 0.875em;
+  line-height: var(--leading-normal);
   white-space: pre;
 }
 
-#editor.zen-mode .zen-md-list-content {
-  flex: 1;
-  min-width: 0;
+#editor.zen-mode .zen-list {
+  margin: 0;
+  padding-inline-start: 1.5em;
+  list-style-position: outside;
 }
 
-#editor.zen-mode .zen-md-list + .zen-md-list {
-  margin-top: 0.25em;
+#editor.zen-mode .zen-list-todo {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+#editor.zen-mode .zen-todo-checkbox {
+  inline-size: 1em;
+  block-size: 1em;
+  margin-inline-end: 0.5em;
+  accent-color: var(--accent);
+  vertical-align: -0.1em;
+  cursor: pointer;
+}
+
+#editor.zen-mode .zen-editor-line.zen-block-code {
+  min-height: calc(var(--leading-normal) * 1em);
+}
+
+/* The closing fence is syntax; the group's end already shows it. */
+#editor.zen-mode .zen-editor-line.zen-code-last {
+  display: none;
+}
+
+#editor.zen-mode .zen-editor-line.zen-code-first {
+  counter-reset: zen-code-line;
+}
+
+#editor.zen-mode .zen-editor-line.zen-code-line::before {
+  display: inline-block;
+  width: 2em;
+  color: var(--muted);
+  counter-increment: zen-code-line;
+  content: counter(zen-code-line);
+  user-select: none;
+}
+
+#editor.zen-mode .zen-editor-line.zen-code-first::before {
+  width: auto;
+  margin-inline-end: 1em;
+  counter-increment: none;
+  content: attr(data-language);
+  font-size: 0.75em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+#editor.zen-mode .zen-editor-line.zen-block-divider {
+  margin-block: 0.5em;
+}
+
+#editor.zen-mode .zen-editor-line.zen-block-divider hr {
+  border: 0;
+  border-top: 0.0625rem solid var(--border);
+}
+
+#editor.zen-mode .zen-editor-line.zen-block-blank.is-active {
+  position: relative;
+}
+
+/* Only a non-empty document shows the / hint; an empty one shows its own placeholder. */
+#editor.zen-mode
+  .zen-source-editor:not(.is-empty)
+  .zen-editor-line.zen-block-blank.is-active::before {
+  position: absolute;
+  color: var(--muted);
+  content: 'Type / for commands…';
+  pointer-events: none;
 }
 
 #editor.zen-mode .zen-md-strong {
@@ -307,9 +376,17 @@
   font-style: italic;
 }
 
+#editor.zen-mode .zen-md-strike,
+#editor.zen-mode .zen-md-underline {
+  text-decoration-thickness: 0.0625rem;
+}
+
 #editor.zen-mode .zen-md-strike {
   text-decoration: line-through;
-  text-decoration-thickness: 0.0625rem;
+}
+
+#editor.zen-mode .zen-md-underline {
+  text-decoration: underline;
 }
 
 #editor.zen-mode .zen-md-code {

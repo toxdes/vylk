@@ -42,6 +42,42 @@ In Split view, drag the bar between the two panes to change their widths. In the
 
 To choose the view that opens with each note, open **Preferences**, select **Editor**, and change **Open notes in**.
 
+### Write in Zen mode
+
+Zen mode shows formatted text while the note stays Markdown. Type a prefix at the start of a line and press Space to change the line into a block. The prefix is not shown in the formatted text.
+
+| Type                | Block                 |
+| ------------------- | --------------------- |
+| `# `, `## `, `### ` | Heading 1, 2, or 3    |
+| `- ` or `* `        | Bulleted list         |
+| `1. `               | Numbered list         |
+| `[] ` or `- [ ] `   | To-do with a checkbox |
+| `> `                | Quote                 |
+| `---`               | Horizontal rule       |
+| Three backticks     | Code block            |
+
+- Press Enter to continue a list, quote, or code block. On an empty list item or quote line, Enter leaves the block. On the last, empty line of a code block, Enter leaves the code block.
+- In a list item or quote, press `Shift+Enter` to start a new line in the same item.
+- Press Backspace at the start of a block to turn it back into a paragraph. Backspace otherwise removes the character you can see, not the Markdown syntax.
+- In a list, press Tab and `Shift+Tab` to indent and outdent an item. Elsewhere, Tab types a tab character.
+- Type `/` at the start of a line or after a space to open the block menu. Type to filter it, use the arrow keys to choose an item, and press Enter to insert it. Press Escape to keep the typed text, or Tab to remove it. Menu items that vylk cannot represent as Markdown are shown but disabled.
+- Select text to open the formatting toolbar. It offers bold, italic, strikethrough, underline, links, quotes, inline code, code blocks, lists, to-dos, and dividers.
+- An empty line shows **Type / for commands…**. An empty note shows **Start writing…**.
+
+You can also change the current line with a shortcut:
+
+| Block              | Shortcut                  |
+| ------------------ | ------------------------- |
+| Heading 1, 2, or 3 | `Ctrl+Alt+1`, `2`, or `3` |
+| To-do              | `Ctrl+Shift+7`            |
+| Bulleted list      | `Ctrl+Shift+8`            |
+| Numbered list      | `Ctrl+Shift+9`            |
+| Code block         | `Ctrl+Shift+\`            |
+| Horizontal rule    | `Ctrl+Shift+-`            |
+| Quote              | `Alt+Shift+.`             |
+
+The caret moves through visible characters only. Undo restores earlier Markdown, including the syntax used to create formatting. To edit Markdown syntax directly, use **Write view**.
+
 ### Change how vylk looks
 
 1. Select **Preferences**.
@@ -69,18 +105,22 @@ Do not clear your browser data while changes are pending. Clearing it deletes th
 
 Some shortcuts are a key combination. Others are a sequence: press the prefix `Ctrl+E`, release it, and then press one more key.
 
-| Action                                    | Shortcut           |
-| ----------------------------------------- | ------------------ |
-| Sync your changes now                     | `Ctrl+S`           |
-| Bold                                      | `Ctrl+B`           |
-| Italic                                    | `Ctrl+I`           |
-| Create a note                             | `Ctrl+E`, then `N` |
-| Open preferences                          | `Ctrl+E`, then `P` |
-| Edit the title                            | `Ctrl+E`, then `T` |
-| Edit the tags                             | `Ctrl+E`, then `G` |
-| Return to the editor                      | `Ctrl+E`, then `E` |
-| Switch between the editor and the preview | `Ctrl+E`, then `4` |
-| Open AI Assist, when it is on             | `Ctrl+E`, then `A` |
+| Action                                    | Shortcut                      |
+| ----------------------------------------- | ----------------------------- |
+| Sync your changes now                     | `Ctrl+S`                      |
+| Bold                                      | `Ctrl+B`                      |
+| Italic                                    | `Ctrl+I`                      |
+| Underline in Zen mode                     | `Ctrl+U`                      |
+| Inline code in Zen mode, with a selection | `Ctrl+E`                      |
+| Inline code in Zen mode                   | `Ctrl+Shift+E` or ``Ctrl+` `` |
+| Strikethrough in Zen mode                 | `Ctrl+Shift+X`                |
+| Create a note                             | `Ctrl+E`, then `N`            |
+| Open preferences                          | `Ctrl+E`, then `P`            |
+| Edit the title                            | `Ctrl+E`, then `T`            |
+| Edit the tags                             | `Ctrl+E`, then `G`            |
+| Return to the editor                      | `Ctrl+E`, then `E`            |
+| Switch between the editor and the preview | `Ctrl+E`, then `4`            |
+| Open AI Assist, when it is on             | `Ctrl+E`, then `A`            |
 
 On macOS, use `Command` in place of `Ctrl`.
 

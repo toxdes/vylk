@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {expect, test} from '@playwright/test';
+import {zenScripts} from '../zen-scripts.js';
 
 const asset = (path) => new URL(`../../internal/web/static/${path}`, import.meta.url).pathname;
 const shell = readFileSync(asset('index.html'), 'utf8')
@@ -9,12 +10,7 @@ const shell = readFileSync(asset('index.html'), 'utf8')
 async function fixture(page, value) {
   await page.setContent(shell);
   await page.addStyleTag({path: asset('style.css')});
-  for (const path of [
-    'vendor/marked.min.js',
-    'js/editor/markdown-links.js',
-    'js/editor/zen-inline.js',
-    'js/editor/zen-editor.js',
-  ])
+  for (const path of ['vendor/marked.min.js', 'js/editor/markdown-links.js', ...zenScripts])
     await page.addScriptTag({path: asset(path)});
   await page.evaluate((source) => {
     document.querySelector('#app').classList.remove('booting');
@@ -31,87 +27,88 @@ async function fixture(page, value) {
   }, value);
 }
 
-const state = (page) =>
+// The caret's line, as its visible text and the caret's visible offset.
+const caret = (page) =>
   page.evaluate(() => {
     const editor = window.__zen;
-    const {start, end} = editor.selection();
-    const location = editor.offsets.locate(start);
-    const element = editor.lines[location.line].element;
-    // Syntax the writer cannot see must never touch a collapsed caret.
-    const hiddenAtCaret = window.VylkZenInline.spans(element).filter(
-      (span) => !span.shown && span.start <= location.offset && location.offset <= span.end,
-    );
+    const location = editor.visibleLocation(editor.selection().start);
     return {
       value: editor.value,
-      start,
-      end,
-      lineStart: start - location.offset,
-      lineLength: editor.lines[location.line].text.length,
-      hiddenAtCaret: hiddenAtCaret.length,
+      visible: location.visible,
+      text: window.VylkZenInline.visibleText(editor.lines[location.line].element),
     };
   });
 
-// Every offset on the caret's line is one arrow press from its neighbours.
-// Left and Right are the editor's own keydown handling, so the sweep runs in
-// the page instead of paying a browser round trip per press.
+// Each visible position on the caret's line is one arrow press from its
+// neighbours. Arrows are native, so the sweep uses real key presses.
 async function expectLineReachable(page, log) {
-  const visited = await page.evaluate(() => {
+  const {start, line, length} = await page.evaluate(() => {
     const editor = window.__zen;
-    const caret = editor.selection().start;
-    const location = editor.offsets.locate(caret);
-    const lineStart = caret - location.offset;
-    const length = editor.lines[location.line].text.length;
-    const press = (key) =>
-      editor.element.dispatchEvent(new KeyboardEvent('keydown', {key, cancelable: true}));
-    const offsets = [];
-    editor.setSelection(lineStart);
-    for (let step = 0; step <= length; step++) {
-      offsets.push(editor.selection().start - lineStart);
-      if (step < length) press('ArrowRight');
-    }
-    for (let step = 0; step < length; step++) {
-      press('ArrowLeft');
-      offsets.push(editor.selection().start - lineStart);
-    }
-    editor.setSelection(caret);
-    return {offsets, length};
+    const start = editor.selection().start;
+    const {line} = editor.visibleLocation(start);
+    const length = window.VylkZenInline.visibleLength(editor.lines[line].element);
+    editor.setSelection(editor.sourceForVisible(line, 0));
+    return {start, line, length};
   });
-  const expected = [
-    ...Array.from({length: visited.length + 1}, (_, index) => index),
-    ...Array.from({length: visited.length}, (_, index) => visited.length - 1 - index),
-  ];
-  expect(visited.offsets, log()).toEqual(expected);
+  const at = () =>
+    page.evaluate(() => window.__zen.visibleLocation(window.__zen.selection().start));
+  const offsets = [];
+  for (let step = 0; step <= length; step++) {
+    const location = await at();
+    offsets.push(location.line === line ? location.visible : -1);
+    if (step < length) await page.keyboard.press('ArrowRight');
+  }
+  for (let step = 0; step < length; step++) {
+    await page.keyboard.press('ArrowLeft');
+    const location = await at();
+    offsets.push(location.line === line ? location.visible : -1);
+  }
+  await page.evaluate((offset) => window.__zen.setSelection(offset), start);
+  expect(offsets, log()).toEqual([
+    ...Array.from({length: length + 1}, (_, index) => index),
+    ...Array.from({length}, (_, index) => length - 1 - index),
+  ]);
 }
 
-test('the caret steps out of a link completed inside its parentheses', async ({page}) => {
+// Whether the editor shows exactly what a fresh load of its Markdown shows.
+const rendersLikeFreshLoad = (page) =>
+  page.evaluate(() => {
+    const canon = (node) =>
+      node.nodeType !== 1
+        ? JSON.stringify(node.data)
+        : `<${node.localName} ${node
+            .getAttributeNames()
+            .sort()
+            .map((name) => {
+              const value = node.getAttribute(name);
+              return `${name}=${name === 'class' ? value.replace(/ ?is-active/, '') : value}`;
+            })
+            .join(' ')}>${[...node.childNodes].map(canon).join('')}</${node.localName}>`;
+    const html = (root) => [...root.childNodes].map(canon).join('');
+    const fresh = document.createElement('div');
+    new window.VylkZenEditor(fresh).setValue(window.__zen.value);
+    return html(window.__zen.element) === html(fresh);
+  });
+
+test('a link completed inside its parentheses hides its destination', async ({page}) => {
   await fixture(page, '');
   await page.keyboard.type('[lol]()');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.type('s');
-  expect(await state(page)).toMatchObject({value: '[lol](s)', start: 7});
-  await expect(page.locator('.zen-md-shown-syntax')).toHaveCount(2);
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.type(' after');
-  expect((await state(page)).value).toBe('[lol](s) after');
   await expect(page.locator('.zen-md-link')).toHaveText('lol');
-  await expect(page.locator('.zen-md-inline-syntax').first()).toBeHidden();
+  await page.keyboard.type(' after');
+  expect((await caret(page)).value).toBe('[lol](s) after');
+  await expect(page.locator('#zen-source-editor')).toHaveText('lol after', {useInnerText: true});
 });
 
-test('arrowing across formatting reveals its syntax only while the caret touches it', async ({
-  page,
-}) => {
+test('arrows step over visible characters and never reveal syntax', async ({page}) => {
   await fixture(page, 'a **b** c');
   await page.evaluate(() => window.__zen.setSelection(0));
-  await expect(page.locator('.zen-md-shown-syntax')).toHaveCount(0);
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('.zen-md-shown-syntax')).toHaveCount(2);
-  for (let press = 0; press < 5; press++) await page.keyboard.press('ArrowRight');
-  expect((await state(page)).start).toBe(7);
-  await expect(page.locator('.zen-md-shown-syntax')).toHaveCount(2);
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('.zen-md-shown-syntax')).toHaveCount(0);
-  await expect(page.locator('#zen-source-editor')).toHaveText('a b c', {useInnerText: true});
+  for (let press = 1; press <= 5; press++) {
+    await page.keyboard.press('ArrowRight');
+    expect((await caret(page)).visible).toBe(press);
+    await expect(page.locator('#zen-source-editor')).toHaveText('a b c', {useInnerText: true});
+  }
 });
 
 // Random key sequences over Markdown punctuation. Reproduce a failure with
@@ -143,7 +140,9 @@ function random(state) {
   };
 }
 
-test('random editing keeps every offset reachable and edits at the caret', async ({page}) => {
+test('random editing renders like a fresh load and keeps every position reachable', async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   for (let run = 0; run < runs; run++) {
     const runSeed = seed + run;
@@ -152,21 +151,12 @@ test('random editing keeps every offset reachable and edits at the caret', async
     const log = () => `ZEN_CARET_SEED=${runSeed} keys: ${JSON.stringify(pressed)}`;
     if (run) await page.evaluate(() => window.__zen.setValue(''));
     else await fixture(page, '');
-    let before = await state(page);
     for (let step = 0; step < 30; step++) {
       const key = keys[Math.floor(next() * keys.length)];
       pressed.push(key);
       await page.keyboard.press(key);
-      const after = await state(page);
-      expect(after.hiddenAtCaret, log()).toBe(0);
-      if (key.length === 1) {
-        expect(after.value, log()).toBe(
-          before.value.slice(0, before.start) + key + before.value.slice(before.start),
-        );
-        expect(after.start, log()).toBe(before.start + 1);
-      }
+      expect(await rendersLikeFreshLoad(page), log()).toBe(true);
       if (step % 10 === 9) await expectLineReachable(page, log);
-      before = after;
     }
     await expectLineReachable(page, log);
   }

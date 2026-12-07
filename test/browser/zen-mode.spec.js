@@ -3,28 +3,6 @@ import {useEditorFixture, renameNote} from './editor-fixture.js';
 
 const password = 'browser-test-password';
 
-test('caret animation releases its frame when native scroll positions are rounded', async ({
-  page,
-}) => {
-  await signIn(page);
-  await page.evaluate(() => {
-    const element = document.createElement('div');
-    element.style.cssText = 'height:100px;width:300px;overflow:auto';
-    document.body.append(element);
-    const editor = new window.VylkZenEditor(element);
-    editor.setValue(Array.from({length: 100}, () => 'Line').join('\n'));
-    editor.active = true;
-    editor.focus();
-    editor.caretRect = () => ({top: element.getBoundingClientRect().top + 40, height: 2});
-    window.__settlingEditor = editor;
-    editor.animateAnchor(100);
-  });
-  await expect
-    .poll(() => page.evaluate(() => window.__settlingEditor.anchorAnimationFrame))
-    .toBeNull();
-  expect(await page.evaluate(() => window.__settlingEditor.element.scrollTop)).toBe(100);
-});
-
 test('Zen edits retain undo across formatting and writing-view changes', async ({page}) => {
   await signIn(page);
   await page.locator('#new-note-btn').click();
@@ -241,8 +219,8 @@ test('Zen mode styles Markdown without replacing its editable source', async ({p
 
   const editor = page.locator('#zen-source-editor');
   await expect(editor).toBeVisible();
-  await expect(editor.locator('.zen-md-h1')).toHaveText('# Heading');
-  await expect(editor.locator('.zen-md-quote')).toContainText('A quote with');
+  await expect(editor.locator('.zen-md-h1')).toHaveText('Heading');
+  await expect(editor.locator('.zen-quote-group')).toContainText('A quote with');
   await expect(editor.locator('.zen-md-strong')).toHaveText('bold');
   await expect(editor.locator('.zen-md-em')).toHaveText('italic');
   await expect(editor.locator('.zen-md-strike')).toHaveText('removed');
@@ -252,18 +230,18 @@ test('Zen mode styles Markdown without replacing its editable source', async ({p
     headingWeight: getComputedStyle(element.querySelector('.zen-md-h1')).fontWeight,
     italic: getComputedStyle(element.querySelector('.zen-md-em')).fontStyle,
     strike: getComputedStyle(element.querySelector('.zen-md-strike')).textDecorationLine,
-    quoteBorder: getComputedStyle(element.querySelector('.zen-md-quote')).borderInlineStartWidth,
+    quoteBorder: getComputedStyle(element.querySelector('.zen-quote-group')).borderInlineStartWidth,
   }));
   expect(Number(styles.headingWeight)).toBeGreaterThanOrEqual(700);
   expect(styles.italic).toBe('italic');
   expect(styles.strike).toContain('line-through');
   expect(styles.quoteBorder).toBe('1px');
 
-  // End reaches the true line end, past the closing backtick it reveals.
+  // Arrows move over visible characters only.
   await editor.press('End');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.type('!');
-  await expect(editor.locator('.zen-md-code')).toHaveText('code!');
+  await expect(editor.locator('.zen-md-code')).toHaveText('cod!e');
   await editor.press('Control+Z');
   await expect(editor.locator('.zen-md-code')).toHaveText('code');
 
@@ -313,7 +291,7 @@ test('Zen mode styles a heading as soon as its separating space is typed', async
   await page.keyboard.type(' ');
   await expect(editor.locator('.zen-md-h2')).toHaveCount(1);
   await page.keyboard.type('Heading');
-  await expect(editor.locator('.zen-md-h2')).toHaveText('## Heading');
+  await expect(editor.locator('.zen-md-h2')).toHaveText('Heading');
 });
 
 test('Zen mode styles inline tokens only after their closing marker is typed', async ({page}) => {
@@ -344,8 +322,7 @@ test('Zen mode styles inline tokens only after their closing marker is typed', a
 
     await page.keyboard.type(entry.marker);
     for (const selector of entry.selectors) await expect(editor.locator(selector)).toHaveCount(1);
-    // Syntax stays visible while the caret touches it.
-    expect(await editor.innerText()).toBe(incomplete + entry.marker);
+    expect(await editor.innerText()).toBe(entry.text);
     await page.keyboard.type(' ');
     for (const selector of entry.selectors)
       await expect(editor.locator(selector)).toHaveText(entry.text, {useInnerText: true});
@@ -380,7 +357,9 @@ test('Zen mode reconciles composed mobile input without duplicating text', async
   await expect(page.locator('#note-content')).toHaveValue('Al語pha');
 });
 
-test('Zen mode keeps a typed caret in its comfortable reading area', async ({page}) => {
+test('Zen mode scrolls one line per new line, keeping the typing line off the bottom edge', async ({
+  page,
+}) => {
   await page.setViewportSize({width: 1440, height: 960});
   await signIn(page);
   await openZenMode(page);
@@ -389,98 +368,49 @@ test('Zen mode keeps a typed caret in its comfortable reading area', async ({pag
     page,
     Array.from({length: 400}, (_, index) => `Line ${index}`).join('\n'),
     240,
+  );
+  const caretGap = () =>
+    editor.evaluate((element) => {
+      const range = getSelection().getRangeAt(0).cloneRange();
+      range.collapse(false);
+      const caret = range.getClientRects()[0] || range.startContainer.getBoundingClientRect();
+      return element.getBoundingClientRect().bottom - caret.bottom;
+    });
+  const margin = await editor.evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).scrollPaddingBottom),
   );
   await editor.evaluate((element) => {
     const line = element.children[240];
-    element.scrollTop = Math.max(0, line.offsetTop - element.clientHeight * 0.76);
+    element.scrollTop = line.offsetTop + line.offsetHeight - element.clientHeight + 4;
   });
-  await page.keyboard.type('x');
-  await expect
-    .poll(() =>
-      editor.evaluate((element) => {
-        const selection = getSelection();
-        const range = selection.getRangeAt(0).cloneRange();
-        range.collapse(false);
-        const caret =
-          range.getClientRects()[0] || selection.focusNode.parentElement.getBoundingClientRect();
-        const editor = element.getBoundingClientRect();
-        return (caret.top + caret.height / 2 - editor.top) / editor.height;
-      }),
-    )
-    .toBeGreaterThanOrEqual(0.3);
-  await expect
-    .poll(() =>
-      editor.evaluate((element) => {
-        const range = getSelection().getRangeAt(0).cloneRange();
-        range.collapse(false);
-        const caret = range.getClientRects()[0];
-        const editor = element.getBoundingClientRect();
-        return (caret.top + caret.height / 2 - editor.top) / editor.height;
-      }),
-    )
-    .toBeLessThanOrEqual(0.5);
-});
-
-test('Zen mode eases a pointer-placed caret into its reading area', async ({page}) => {
-  await page.setViewportSize({width: 1440, height: 960});
-  await signIn(page);
-  await openZenMode(page);
-
-  const editor = await replaceZenSource(
-    page,
-    Array.from({length: 400}, (_, index) => `Line ${index}`).join('\n'),
-    240,
+  const before = await editor.evaluate((element) => element.scrollTop);
+  await page.keyboard.press('Enter');
+  await expect.poll(caretGap).toBeGreaterThanOrEqual(margin - 1);
+  expect(await caretGap()).toBeLessThanOrEqual(margin + 1);
+  const pinned = await editor.evaluate((element) => element.scrollTop);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => editor.evaluate((element) => element.scrollTop)).toBeGreaterThan(pinned);
+  const step = (await editor.evaluate((element) => element.scrollTop)) - pinned;
+  const lineHeight = await editor.evaluate(
+    (element) => element.children[241].getBoundingClientRect().height,
   );
-  const line = editor.locator('.zen-editor-line').nth(240);
+  expect(Math.abs(step - lineHeight)).toBeLessThanOrEqual(1);
+  expect(pinned).toBeGreaterThan(before);
+
+  // Typing higher up the page does not scroll.
   await editor.evaluate((element) => {
-    const target = element.children[240];
-    element.scrollTop = Math.max(0, target.offsetTop - element.clientHeight * 0.76);
+    const line = element.children[100];
+    element.scrollTop = line.offsetTop - element.clientHeight / 2;
+    const range = document.createRange();
+    range.selectNodeContents(line);
+    range.collapse(false);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
   });
-  await line.click();
+  const middle = await editor.evaluate((element) => element.scrollTop);
   await page.keyboard.type('x');
-  await expect
-    .poll(() =>
-      editor.evaluate((element) => {
-        const selection = getSelection();
-        const range = selection.getRangeAt(0).cloneRange();
-        range.collapse(false);
-        const caret =
-          range.getClientRects()[0] || selection.focusNode.parentElement.getBoundingClientRect();
-        const editorRect = element.getBoundingClientRect();
-        return (caret.top + caret.height / 2 - editorRect.top) / editorRect.height;
-      }),
-    )
-    .toBeLessThanOrEqual(0.5);
-});
-
-test('Zen mode eases vertical navigation back into its reading area', async ({page}) => {
-  await page.setViewportSize({width: 1440, height: 960});
-  await signIn(page);
-  await openZenMode(page);
-
-  const editor = await replaceZenSource(
-    page,
-    Array.from({length: 400}, (_, index) => `Line ${index}`).join('\n'),
-    240,
-  );
-  await editor.evaluate((element) => {
-    const target = element.children[240];
-    element.scrollTop = Math.max(0, target.offsetTop - element.clientHeight * 0.76);
-  });
-  await page.keyboard.press('ArrowDown');
-  await expect
-    .poll(() =>
-      editor.evaluate((element) => {
-        const selection = getSelection();
-        const range = selection.getRangeAt(0).cloneRange();
-        range.collapse(false);
-        const caret =
-          range.getClientRects()[0] || selection.focusNode.parentElement.getBoundingClientRect();
-        const editorRect = element.getBoundingClientRect();
-        return (caret.top + caret.height / 2 - editorRect.top) / editorRect.height;
-      }),
-    )
-    .toBeLessThanOrEqual(0.5);
+  await page.waitForTimeout(100);
+  expect(await editor.evaluate((element) => element.scrollTop)).toBe(middle);
 });
 
 test('Zen mode defers word counting until the browser is idle', async ({page}) => {
@@ -636,7 +566,7 @@ test.describe('touch editing', () => {
     const editor = page.locator('#zen-source-editor');
     await editor.tap();
     await page.keyboard.insertText('## Mobile heading');
-    await expect(editor.locator('.zen-md-h2')).toHaveText('## Mobile heading');
+    await expect(editor.locator('.zen-md-h2')).toHaveText('Mobile heading');
     const metrics = await editor.evaluate((element) => ({
       fontSize: Number.parseFloat(getComputedStyle(element).fontSize),
       overflows: element.scrollWidth > element.clientWidth,

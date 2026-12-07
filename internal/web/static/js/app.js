@@ -1763,16 +1763,11 @@
     onUnsupported: (message) => showToast(message, 'warning'),
   });
   const insertFmt = (type) => {
+    // Zen owns its formatting vocabulary. A collapsed caret toggles a pending
+    // mark; routing it to the raw-Markdown formatter would insert delimiters.
     if (zenSourceIsActive() && ['bold', 'italic', 'strike', 'code', 'link'].includes(type)) {
-      const editor = editorSource.zenEditor();
-      const selection = editor.selection();
-      if (
-        selection.start !== selection.end ||
-        (type === 'link' && editor.linkAt(selection.start))
-      ) {
-        zenToolbar.format(type);
-        return;
-      }
+      zenToolbar.format(type);
+      return;
     }
     formattingToolbar.format(type);
   };

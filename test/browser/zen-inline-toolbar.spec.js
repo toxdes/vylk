@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {expect, test} from '@playwright/test';
+import {zenScripts} from '../zen-scripts.js';
 
 const asset = (path) => new URL(`../../internal/web/static/${path}`, import.meta.url).pathname;
 const shell = readFileSync(asset('index.html'), 'utf8')
@@ -18,10 +19,7 @@ async function fixture(
     'js/core/motion.js',
     'js/ui/feedback.js',
     'js/editor/markdown-links.js',
-    'js/editor/zen-selection.js',
-    'js/editor/zen-inline.js',
-    'js/editor/zen-editor.js',
-    'js/editor/zen-toolbar.js',
+    ...zenScripts,
     'js/editor/shortcuts.js',
     'js/editor/shortcut-controller.js',
     'js/editor/default-commands.js',
@@ -88,10 +86,6 @@ test('native Select All deletes and replaces the entire document and stays undoa
   const source = '# One **two**\n\n- three\n\nLast';
   await fixture(page, source);
   await page.keyboard.press('Control+a');
-  expect(await page.evaluate(() => window.__zen.selection())).toMatchObject({
-    start: 0,
-    end: source.length,
-  });
   await page.keyboard.press('Backspace');
   expect(await page.evaluate(() => window.__zen.value)).toBe('');
   await page.keyboard.press('Control+z');
@@ -106,13 +100,13 @@ test('native Select All deletes and replaces the entire document and stays undoa
   expect(await page.evaluate(() => window.__zen.value)).toBe(source);
 });
 
-test('link syntax at the caret deletes as typed and split retains the destination', async ({
+test('Backspace before a link deletes a visible character and Enter splits the link', async ({
   page,
 }) => {
   await fixture(page, 'x[Docs](/docs)y');
   await select(page, 2);
   await page.keyboard.press('Backspace');
-  expect(await page.evaluate(() => window.__zen.value)).toBe('xDocs](/docs)y');
+  expect(await page.evaluate(() => window.__zen.value)).toBe('[Docs](/docs)y');
   await page.keyboard.press('Control+z');
   await select(page, 4);
   await page.keyboard.press('Enter');
@@ -132,11 +126,7 @@ test('undo restores a backwards selection after bolding part of a link', async (
     direction: 'backward',
   });
   await page.keyboard.press('Control+Shift+z');
-  expect(await page.evaluate(() => window.__zen.selection())).toMatchObject({
-    start: 4,
-    end: 6,
-    direction: 'backward',
-  });
+  expect(await page.evaluate(() => getSelection().toString())).toBe('oc');
 });
 
 test('undo groups continuous typing and starts a new group after navigation', async ({page}) => {
@@ -222,7 +212,7 @@ for (const [marker, content, kind] of [
   ['~~', 'strike', 'strike'],
   ['`', '[x](/url)', 'code'],
 ]) {
-  test(`typing within pretyped ${kind} delimiters keeps the caret inside until exit`, async ({
+  test(`typing between pretyped ${kind} delimiters stays in the mark until the caret moves`, async ({
     page,
   }) => {
     const source = 'Say ' + marker.repeat(2);
@@ -231,9 +221,9 @@ for (const [marker, content, kind] of [
     for (let index = 0; index < marker.length; index++) await page.keyboard.press('ArrowLeft');
     await page.keyboard.type(content);
     const editor = page.locator('#zen-source-editor');
-    expect(await editor.innerText()).toBe('Say ' + marker + content + marker);
-    for (let index = 0; index < marker.length; index++) await page.keyboard.press('ArrowRight');
+    expect(await editor.innerText()).toBe('Say ' + content);
     await expect(editor.locator('.zen-md-' + kind)).toHaveText(content);
+    await page.keyboard.press('ArrowRight');
     await page.keyboard.type('!');
     expect(await page.evaluate(() => window.__zen.value)).toBe(
       'Say ' + marker + content + marker + '!',
@@ -263,7 +253,9 @@ test('keyboard toolbar announces mixed styles and restores a backward selection'
   await expect(page.locator('#zen-source-editor')).not.toBeFocused();
 });
 
-test('nested formatting stays visible until the caret exits the outer pair', async ({page}) => {
+test('typing between nested delimiters stays in both marks until the caret moves', async ({
+  page,
+}) => {
   await fixture(page, 'Say ****');
   await select(page, 8);
   await page.keyboard.press('ArrowLeft');
@@ -272,9 +264,9 @@ test('nested formatting stays visible until the caret exits the outer pair', asy
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.type('two');
   const editor = page.locator('#zen-source-editor');
-  expect(await editor.innerText()).toBe('Say **one _two_**');
-  for (let index = 0; index < 3; index++) await page.keyboard.press('ArrowRight');
+  expect(await editor.innerText()).toBe('Say one two');
   await expect(editor.locator('.zen-md-strong .zen-md-em')).toHaveText('two');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.type('!');
   expect(await page.evaluate(() => window.__zen.value)).toBe('Say **one _two_**!');
 });
@@ -427,7 +419,7 @@ test('typing a complete link renders it, and editing adjacent text keeps offsets
   );
 });
 
-test('completed inline formatting hides markers once the caret leaves and keeps edits undoable', async ({
+test('inline formatting hides its markers once complete and keeps edits undoable', async ({
   page,
 }) => {
   await fixture(page, '');
@@ -437,7 +429,7 @@ test('completed inline formatting hides markers once the caret leaves and keeps 
     await page.keyboard.type(marker + 'Hello');
     expect(await editor.innerText()).toBe(marker + 'Hello');
     await page.keyboard.type(marker);
-    expect(await editor.innerText()).toBe(marker + 'Hello' + marker);
+    expect(await editor.innerText()).toBe('Hello');
     expect(await page.evaluate(() => window.__zen.value)).toBe(marker + 'Hello' + marker);
     await page.keyboard.type(' world');
     expect(await page.evaluate(() => window.__zen.value)).toBe(
@@ -446,7 +438,7 @@ test('completed inline formatting hides markers once the caret leaves and keeps 
     expect(await editor.innerText()).toBe('Hello world');
     await select(page, marker.length + 2);
     await page.keyboard.type('X');
-    expect(await editor.innerText()).toBe(marker + 'HeXllo' + marker + ' world');
+    expect(await editor.innerText()).toBe('HeXllo world');
     await page.keyboard.press('Control+z');
     expect(await page.evaluate(() => window.__zen.value)).toBe(
       marker + 'Hello' + marker + ' world',
@@ -459,15 +451,13 @@ test('completed inline formatting hides markers once the caret leaves and keeps 
   }
 });
 
-test('list hanging indents preserve native character navigation in both directions', async ({
-  page,
-}) => {
+test('list items navigate over their visible text in both directions', async ({page}) => {
   await fixture(page, '- Item');
   await select(page, 0);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.type('X');
-  expect(await page.evaluate(() => window.__zen.value)).toBe('- XItem');
+  expect(await page.evaluate(() => window.__zen.value)).toBe('- ItXem');
   await page.evaluate(() => window.__zen.setValue('- Item'));
   await select(page, 6);
   for (let index = 0; index < 4; index++) await page.keyboard.press('ArrowLeft');
