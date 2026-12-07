@@ -76,7 +76,7 @@
     --icon-size: var(--icon-size-lg);
 
     position: fixed;
-    z-index: 20;
+    z-index: var(--layer-float);
     right: max(var(--page-gutter), env(safe-area-inset-right));
     bottom: max(var(--page-gutter), env(safe-area-inset-bottom));
     width: calc(1.25 * var(--control-touch-size));
@@ -259,7 +259,7 @@
 
   #editor:not(.zen-mode) .editor-panels {
     gap: 0;
-    border-top: 0.0625rem solid var(--border);
+    border-top: var(--hairline) solid var(--border);
   }
 
   #editor:not(.zen-mode) .panel {
@@ -268,7 +268,7 @@
   }
 
   #editor:not(.zen-mode) .panel + .panel {
-    border-top: 0.0625rem solid var(--border);
+    border-top: var(--hairline) solid var(--border);
   }
 
   /* The formatting bar docks at the bottom, where the thumb is and the keyboard meets it. */
@@ -280,7 +280,7 @@
     align-items: center;
     gap: 0;
     padding: 0 var(--page-gutter) env(safe-area-inset-bottom);
-    border-top: 0.0625rem solid var(--border);
+    border-top: var(--hairline) solid var(--border);
     background: var(--card-bg);
   }
 

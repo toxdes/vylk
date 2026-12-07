@@ -41,7 +41,7 @@
   gap: var(--space-2-5);
   min-width: 0;
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border: 0.0625rem solid color-mix(in srgb, var(--status-offline) 30%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--status-offline) 30%, var(--border));
   border-radius: var(--radius-overlay);
   background: color-mix(in srgb, var(--status-offline) 7%, var(--card-bg));
   color: var(--fg);
@@ -67,7 +67,7 @@
 
 .offline-snackbar {
   position: fixed;
-  z-index: 120;
+  z-index: var(--layer-snackbar);
   top: calc(var(--space-12) + var(--space-2));
   left: 50%;
   display: flex;
@@ -76,7 +76,7 @@
   max-width: min(var(--overlay-width-md), calc(100vw - 2 * var(--overlay-margin)));
   padding: var(--space-2) var(--space-2-5);
   transform: translateX(-50%);
-  border: 0.0625rem solid color-mix(in srgb, var(--status-offline) 30%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--status-offline) 30%, var(--border));
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--status-offline) 5%, var(--card-bg));
   box-shadow: var(--float-shadow);
@@ -110,7 +110,7 @@
 
 .toast-region {
   position: fixed;
-  z-index: 130;
+  z-index: var(--layer-toast);
   bottom: max(var(--space-3), env(safe-area-inset-bottom));
   left: 50%;
   display: flex;
@@ -129,7 +129,7 @@
   gap: var(--space-2);
   width: 100%;
   padding: var(--space-3);
-  border: 0.0625rem solid color-mix(in srgb, var(--toast-tone) 30%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--toast-tone) 30%, var(--border));
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--toast-tone) 7%, var(--card-bg));
   box-shadow: var(--float-shadow);
@@ -143,8 +143,8 @@
 
   // Entering eases in with a slight overshoot; leaving is quicker and plain.
   transition:
-    opacity 220ms var(--control-ease),
-    transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+    opacity var(--overlay-enter-duration) var(--control-ease),
+    transform var(--toast-enter-duration) var(--toast-enter-ease);
 }
 
 .toast.visible {
@@ -156,8 +156,8 @@
   opacity: 0;
   transform: translateY(var(--space-1)) scale(0.98);
   transition:
-    opacity 160ms var(--control-ease),
-    transform 160ms var(--control-ease);
+    opacity var(--overlay-exit-duration) var(--control-ease),
+    transform var(--overlay-exit-duration) var(--control-ease);
 }
 
 // A 16px glyph in a box exactly one text line tall: it centres on the first line, and
@@ -260,7 +260,7 @@
   margin: 0 0 var(--space-4);
   padding: var(--space-1);
   overflow-y: auto;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   list-style: none;
 

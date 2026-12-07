@@ -2,7 +2,7 @@
 .table-picker,
 .heading-picker {
   position: fixed;
-  z-index: 110;
+  z-index: var(--layer-popover);
   width: max-content;
   padding: var(--space-2);
   border: 0;
@@ -33,7 +33,7 @@
 }
 
 .table-picker-label {
-  min-width: 8rem;
+  min-width: var(--table-picker-label-width);
   margin: 0 0 var(--space-1-5);
   color: var(--muted);
   font-size: var(--text-xs);
@@ -52,7 +52,7 @@
   width: var(--space-4);
   height: var(--space-4);
   padding: 0;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
 }

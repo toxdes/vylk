@@ -79,6 +79,79 @@
   /* A tappable list row on phones. */
   --row-touch-height: max(3.25rem, calc(3.25 * var(--font-size)));
 
+  /* Strokes: hairline borders and separators, selection indicators, focus rings. */
+  --hairline: 0.0625rem;
+  --stroke-indicator: 0.125rem;
+  --ring-width: 0.1875rem;
+
+  /* Opacity roles. */
+  --opacity-disabled: 0.5;
+  --opacity-dimmed: 0.6;
+  --opacity-drag: 0.96;
+
+  /* Stacking layers, low to high. Values below 10 order siblings inside one component. */
+  --layer-sticky: 10;
+  --layer-float: 20;
+  --layer-menu: 30;
+  --layer-hint: 95;
+  --layer-modal: 100;
+  --layer-popover: 110;
+  --layer-snackbar: 120;
+  --layer-toast: 130;
+  --layer-drag: 140;
+  --layer-alert: 150;
+
+  /* Component dimensions. */
+  --app-min-width: 20rem;
+  --prefs-width: 64rem;
+  --prefs-height: 46rem;
+  --modal-form-max-height: 52rem;
+  --conflict-base-max-height: 17rem;
+  --conflict-version-max-height: 10rem;
+  --table-picker-label-width: 8rem;
+
+  /* Smallest font size a mobile browser will not zoom into on focus. */
+  --input-min-font-size: 1rem;
+  --spinner-duration: 0.7s;
+  --attention-duration: 0.32s;
+  --toast-enter-duration: 260ms;
+  --toast-enter-ease: cubic-bezier(0.2, 0.9, 0.3, 1.15);
+
+  /* Reading measures for running text. */
+  --measure: 60ch;
+  --measure-narrow: 34ch;
+
+  /* Note typography, shared by the preview and Zen. Em units follow the note's font size,
+     independently of interface density. */
+  --doc-leading: 1.65;
+  --doc-text-h1: 2em;
+  --doc-text-h2: 1.625em;
+  --doc-text-h3: 1.3125em;
+  --doc-text-h4: 1.125em;
+  --doc-text-h5: 1em;
+  --doc-text-sm: 0.875em;
+  --doc-text-label: 0.75em;
+  --doc-space-1: 0.25em;
+  --doc-space-1-5: 0.375em;
+  --doc-space-2: 0.5em;
+  --doc-space-2-5: 0.625em;
+  --doc-space-3: 0.75em;
+  --doc-space-4: 1em;
+  --doc-space-5: 1.25em;
+  --doc-space-6: 1.5em;
+  --doc-heading-space-before: 1.65em;
+  --doc-code-padding: 0.125em 0.375em;
+  --doc-bullet-size: 0.3em;
+  --doc-gutter: 2em;
+  --doc-checkbox-size: 1em;
+  --doc-quote-bar: 0.1875rem;
+
+  /* Narrow screens keep at least this much side space around the note. */
+  --writing-gutter-min: 1.25rem;
+
+  /* Room below the last line, so it can scroll clear of floating controls. */
+  --doc-end-space: 4.95em;
+
   /* Overlay widths: popover, dialog and toast, standard dialog, wide dialog. */
   --overlay-width-sm: 20rem;
   --overlay-width-md: 28rem;

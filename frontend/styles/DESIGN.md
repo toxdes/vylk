@@ -18,6 +18,16 @@ and radii. All values are relative to the selected interface font size (16px by 
   `--icon-button-size` (2×). Space adjacent icon buttons so their hit areas do not overlap.
 - Radii: `--radius-sm`, `--radius-control`, `--radius-card`, `--radius-overlay`, and `--radius-pill`. Keep nested corners proportional to their container.
 - Control heights and radii round to the root-font pixel increment to reduce fractional edge blur.
+- Strokes: `--hairline` borders and separators, `--stroke-indicator` selection marks, `--ring-width` focus rings.
+- Opacity: `--opacity-disabled`, `--opacity-dimmed` (busy or secondary), `--opacity-drag` (drag ghosts).
+- Stacking: `--layer-*`, from `--layer-sticky` up to `--layer-alert`. Values below 10 only order siblings
+  inside one component.
+- Note typography (preview and Zen) uses the `--doc-*` tokens in em, so it follows the note font size.
+
+Every scale value comes from `settings/_tokens.scss`; `bun run lint` rejects raw sizes, weights,
+durations, layers, and opacities elsewhere (`vylk/design-tokens`, plus inline styles in HTML and JS).
+Use the nearest token. If the scale lacks a value that recurs or names a real role, add a token. A true
+one-off needs `/* stylelint-disable-next-line vylk/design-tokens -- reason */`.
 
 Opposite padding edges must match: left/right and top/bottom. Reserve scrollbar
 space on both inline edges of actual scroll containers so effective insets remain equal.

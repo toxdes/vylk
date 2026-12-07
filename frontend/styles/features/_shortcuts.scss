@@ -7,7 +7,7 @@
   gap: var(--space-3);
   min-height: 0;
   padding: var(--space-2-5) 0;
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
 }
 
 .shortcut-prefix-row {
@@ -16,7 +16,7 @@
 
 .shortcut-reset-row {
   border-top: 0;
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
 }
 
 .shortcut-groups {
@@ -32,7 +32,7 @@
 
 .shortcut-group + .shortcut-group {
   padding-top: var(--space-4);
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 .shortcut-row:last-child {
@@ -71,7 +71,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-1) var(--space-2);
-  border: 0.0625rem solid var(--field-border);
+  border: var(--hairline) solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--field-bg);
   color: var(--fg);
@@ -181,7 +181,7 @@
 
 .shortcut-sequence-hint {
   position: fixed;
-  z-index: 95;
+  z-index: var(--layer-hint);
   top: 50%;
   left: 50%;
   display: block;
@@ -189,7 +189,7 @@
   width: min(var(--overlay-width-lg), calc(100vw - 2 * var(--overlay-margin)));
   padding: var(--space-4);
   overflow: visible;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--card-bg);
   color: var(--fg);
@@ -230,7 +230,7 @@
   gap: var(--space-2);
   min-width: 0;
   padding: var(--space-1-5) var(--space-2);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
   font-size: var(--text-sm);
@@ -244,7 +244,7 @@
   min-height: var(--badge-height);
   padding: var(--space-1) var(--space-1-5);
   place-items: center;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--card-bg);
   font: inherit;
@@ -273,7 +273,7 @@
 .pref-subsection {
   margin: var(--space-6) 0 0;
   padding: var(--space-4) 0 0;
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 .pref-subsection:first-of-type {
@@ -291,7 +291,7 @@
 }
 
 .pref-subsection > p {
-  max-width: 60ch;
+  max-width: var(--measure);
   margin: var(--space-1) 0 var(--space-2);
   color: var(--muted);
   font-size: var(--text-xs);
@@ -309,7 +309,7 @@
 
 .pref-row input:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
 }
 
 body.is-zen .offline-snackbar {

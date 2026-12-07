@@ -48,7 +48,7 @@
 
 #note-tags-entry::placeholder {
   color: var(--muted);
-  opacity: 0.7;
+  opacity: var(--opacity-dimmed);
 }
 
 /* A divider row: label, rule, then the chevron at the far edge. */
@@ -70,7 +70,7 @@
   content: '';
   flex: 1;
   order: 1;
-  height: 0.0625rem;
+  height: var(--hairline);
   background: var(--border);
 }
 
@@ -178,7 +178,7 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
-  opacity: 0.6;
+  opacity: var(--opacity-dimmed);
 }
 
 .tag-remove:hover {
@@ -194,8 +194,8 @@
 
 .note-tags-field .tag:has(.tag-remove:focus-visible) {
   box-shadow:
-    0 0 0 0.125rem var(--card-bg),
-    0 0 0 0.25rem var(--tag-color);
+    0 0 0 var(--stroke-indicator) var(--card-bg),
+    0 0 0 calc(2 * var(--stroke-indicator)) var(--tag-color);
 }
 
 .note-tags-field:has(#note-tags-entry:read-only) .tag-remove {
@@ -203,7 +203,7 @@
 }
 
 .tag.is-duplicate {
-  animation: tag-nudge 0.32s var(--motion-ease);
+  animation: tag-nudge var(--attention-duration) var(--motion-ease);
 }
 
 @keyframes tag-nudge {
@@ -233,7 +233,7 @@
   width: calc(var(--badge-height) + var(--space-2));
   height: var(--badge-height);
   min-height: 0;
-  border: 0.0625rem dashed var(--border-strong);
+  border: var(--hairline) dashed var(--border-strong);
   border-radius: var(--radius-sm);
   cursor: pointer;
   text-align: center;
@@ -285,7 +285,7 @@
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--card-bg);
   box-shadow: var(--shadow);
@@ -368,7 +368,7 @@
 }
 
 .fmt-sep {
-  width: 0.0625rem;
+  width: var(--hairline);
   height: var(--icon-size-sm);
   margin: 0 var(--space-0-5);
   background: var(--border);
@@ -474,7 +474,7 @@
 
 .tag-suggestions {
   position: absolute;
-  z-index: 20;
+  z-index: var(--layer-float);
   top: calc(100% + var(--space-1));
   left: 0;
   min-width: calc(14 * var(--font-size));
@@ -482,7 +482,7 @@
   margin: 0;
   padding: var(--space-1);
   overflow-y: auto;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--card-bg);
   box-shadow: var(--float-shadow);

@@ -32,7 +32,7 @@
   opacity: 0;
   pointer-events: none;
   transform: translate3d(0, 0, 0);
-  transition: opacity 0.14s;
+  transition: opacity var(--overlay-exit-duration);
 }
 
 .editor-source-wrap.is-caret-visible .editor-current-line {
@@ -132,14 +132,14 @@
 
 #editor.zen-mode > .offline-notice {
   position: fixed;
-  z-index: 110;
+  z-index: var(--layer-popover);
   top: max(var(--space-4), env(safe-area-inset-top));
   left: 50%;
   width: auto;
   max-width: min(var(--overlay-width-lg), calc(100vw - 2 * var(--overlay-margin)));
   padding: var(--space-2) var(--space-3);
   transform: translateX(-50%);
-  border: 0.0625rem solid color-mix(in srgb, var(--danger) 35%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--danger) 35%, var(--border));
   border-radius: var(--radius-pill);
   background: var(--card-bg);
   box-shadow: var(--float-shadow);
@@ -186,7 +186,7 @@
   font-family: var(--zen-font);
   font-size: var(--zen-font-size);
   font-variant-ligatures: none;
-  line-height: 1.65;
+  line-height: var(--doc-leading);
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
   scroll-padding-block: 0 var(--space-10);
@@ -217,7 +217,7 @@
 }
 
 #editor.zen-mode .zen-editor-line {
-  min-height: 1.65em;
+  min-height: calc(var(--doc-leading) * 1em);
   margin: 0;
 }
 
@@ -229,11 +229,11 @@
 }
 
 #editor.zen-mode .zen-editor-line.zen-block-heading {
-  margin-block: 0.75em 0.25em;
+  margin-block: var(--doc-space-3) var(--doc-space-1);
   color: var(--fg);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-display);
-  line-height: 1.2;
+  line-height: var(--leading-tight);
 }
 
 #editor.zen-mode .zen-editor-line.zen-block-heading:first-child {
@@ -241,35 +241,35 @@
 }
 
 #editor.zen-mode .zen-md-h1 {
-  font-size: 2em;
+  font-size: var(--doc-text-h1);
 }
 
 #editor.zen-mode .zen-md-h2 {
-  font-size: 1.625em;
+  font-size: var(--doc-text-h2);
 }
 
 #editor.zen-mode .zen-md-h3 {
-  font-size: 1.3125em;
+  font-size: var(--doc-text-h3);
 }
 
 #editor.zen-mode .zen-md-h4 {
-  font-size: 1.125em;
+  font-size: var(--doc-text-h4);
 }
 
 #editor.zen-mode .zen-md-h5 {
-  font-size: 1em;
+  font-size: var(--doc-text-h5);
 }
 
 #editor.zen-mode .zen-md-h6 {
-  font-size: 0.875em;
+  font-size: var(--doc-text-sm);
   letter-spacing: 0;
   text-transform: uppercase;
 }
 
 #editor.zen-mode .zen-quote-group,
 #editor.zen-mode .zen-editor-line.zen-block-quote {
-  padding-inline-start: 0.8em;
-  border-inline-start: 0.0625rem solid var(--accent);
+  padding-inline-start: var(--doc-space-3);
+  border-inline-start: var(--hairline) solid var(--accent);
   color: var(--muted);
 }
 
@@ -284,18 +284,18 @@
 
 #editor.zen-mode .zen-code-group {
   margin: 0;
-  padding: 0.35em 0.75em;
+  padding: var(--doc-space-1-5) var(--doc-space-3);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--fg) 6%, transparent);
   font-family: var(--mono);
-  font-size: 0.875em;
+  font-size: var(--doc-text-sm);
   line-height: var(--leading-normal);
   white-space: pre;
 }
 
 #editor.zen-mode .zen-list {
   margin: 0;
-  padding-inline-start: 1.5em;
+  padding-inline-start: var(--doc-space-6);
   list-style-position: outside;
 }
 
@@ -305,9 +305,9 @@
 }
 
 #editor.zen-mode .zen-todo-checkbox {
-  inline-size: 1em;
-  block-size: 1em;
-  margin-inline-end: 0.5em;
+  inline-size: var(--doc-checkbox-size);
+  block-size: var(--doc-checkbox-size);
+  margin-inline-end: var(--doc-space-2);
   accent-color: var(--accent);
   vertical-align: -0.1em;
   cursor: pointer;
@@ -328,7 +328,7 @@
 
 #editor.zen-mode .zen-editor-line.zen-code-line::before {
   display: inline-block;
-  width: 2em;
+  width: var(--doc-gutter);
   color: var(--muted);
   counter-increment: zen-code-line;
   content: counter(zen-code-line);
@@ -337,21 +337,21 @@
 
 #editor.zen-mode .zen-editor-line.zen-code-first::before {
   width: auto;
-  margin-inline-end: 1em;
+  margin-inline-end: var(--doc-space-4);
   counter-increment: none;
   content: attr(data-language);
-  font-size: 0.75em;
-  letter-spacing: 0.08em;
+  font-size: var(--doc-text-label);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 #editor.zen-mode .zen-editor-line.zen-block-divider {
-  margin-block: 0.5em;
+  margin-block: var(--doc-space-2);
 }
 
 #editor.zen-mode .zen-editor-line.zen-block-divider hr {
   border: 0;
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 #editor.zen-mode .zen-editor-line.zen-block-blank.is-active {
@@ -369,7 +369,7 @@
 }
 
 #editor.zen-mode .zen-md-strong {
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 
 #editor.zen-mode .zen-md-em {
@@ -390,11 +390,11 @@
 }
 
 #editor.zen-mode .zen-md-code {
-  padding: 0.12em 0.35em;
+  padding: var(--doc-code-padding);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--fg) 9%, transparent);
   font-family: var(--mono);
-  font-size: 0.875em;
+  font-size: var(--doc-text-sm);
 }
 
 #editor.zen-mode .editor-current-line {
@@ -478,7 +478,7 @@
 
 @media (max-width: 40em) {
   #editor.zen-mode {
-    --zen-writing-gutter: max(1.25rem, var(--space-5));
+    --zen-writing-gutter: max(var(--writing-gutter-min), var(--space-5));
   }
 
   #editor.zen-mode .editor-body {
@@ -491,7 +491,7 @@
   }
 
   #editor.zen-mode .zen-source-editor {
-    font-size: max(1rem, var(--zen-font-size));
+    font-size: max(var(--input-min-font-size), var(--zen-font-size));
   }
 
   #editor.zen-mode > .offline-notice {

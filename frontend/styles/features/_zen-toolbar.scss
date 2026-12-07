@@ -1,10 +1,10 @@
 .zen-selection-toolbar,
 .zen-link-popup {
   position: fixed;
-  z-index: 110;
+  z-index: var(--layer-popover);
   max-width: calc(100vw - 2 * var(--space-2));
   padding: var(--space-1);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--card-bg);
   color: var(--fg);
@@ -44,7 +44,7 @@
 }
 
 .zen-selection-toolbar button:disabled {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 
@@ -98,7 +98,7 @@
    backdrop. It appears instantly and follows the tag menu's look. */
 .zen-slash-backdrop {
   position: fixed;
-  z-index: 400;
+  z-index: var(--layer-popover);
   inset: 0;
   background: transparent;
 }
@@ -107,7 +107,7 @@
   --icon-size: var(--icon-size-sm);
 
   position: fixed;
-  z-index: 500;
+  z-index: calc(var(--layer-popover) + 1);
   top: 0;
   left: 0;
   width: calc(16 * var(--font-size));

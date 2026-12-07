@@ -21,7 +21,7 @@
   padding-block: 0;
   padding-inline: var(--space-2-5)
     calc(var(--space-2-5) + var(--select-chevron-size) + var(--space-1-5));
-  border: 0.0625rem solid var(--field-border);
+  border: var(--hairline) solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--field-bg);
   color: var(--fg);
@@ -54,7 +54,7 @@
 
 .select > select:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
 }
 
 option,

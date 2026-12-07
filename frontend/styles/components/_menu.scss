@@ -10,7 +10,7 @@
 
 .menu {
   position: absolute;
-  z-index: 30;
+  z-index: var(--layer-menu);
   top: calc(100% + var(--space-1-5));
   right: 0;
   display: grid;

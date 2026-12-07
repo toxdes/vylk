@@ -12,7 +12,7 @@
   height: var(--control-height);
   margin: 0;
   padding: 0 var(--control-padding-inline);
-  border: 0.0625rem solid var(--field-border);
+  border: var(--hairline) solid var(--field-border);
   border-radius: var(--radius-control);
   outline: none;
   background: var(--field-bg);
@@ -44,6 +44,7 @@
 }
 
 .label-input__control:-webkit-autofill {
+  /* stylelint-disable-next-line vylk/design-tokens -- an inset shadow wider than any field hides the autofill background */
   box-shadow: 0 0 0 62.5rem var(--field-bg) inset;
   -webkit-text-fill-color: var(--fg);
 }
@@ -67,7 +68,7 @@
   pointer-events: none;
   text-overflow: ellipsis;
   transition:
-    transform 0.2s,
+    transform var(--control-duration),
     color var(--control-duration) var(--control-ease);
   white-space: nowrap;
 }
@@ -149,7 +150,7 @@
 /* Disabled fields dim with their label, matching disabled pickers. */
 .label-input:has(> .label-input__control:disabled) {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
 }
 
 .label-input__control:disabled {

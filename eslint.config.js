@@ -45,6 +45,15 @@ export default [
       'no-extra-boolean-cast': 'off',
       'no-useless-assignment': 'off',
       'no-useless-escape': 'off',
+      // Sizes come from design tokens; computed geometry (template literals) is fine.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "AssignmentExpression[left.object.property.name='style'] > Literal.right[value=/\\d(px|r?em)\\b/]",
+          message: 'Use a design token: set a class or custom property instead of a literal size.',
+        },
+      ],
     },
   },
   {

@@ -24,7 +24,7 @@ textarea,
   min-height: var(--control-height);
   gap: var(--control-gap);
   padding: var(--space-1) var(--control-padding-inline);
-  border: 0.0625rem solid transparent;
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
