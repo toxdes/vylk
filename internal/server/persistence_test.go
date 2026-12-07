@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -315,5 +316,46 @@ func TestPrefsMigratesLegacyHidePreviewToStartView(t *testing.T) {
 	}
 	if p.StartView != "split" {
 		t.Fatalf("legacy visible preview = %q, want split", p.StartView)
+	}
+}
+
+func TestFreshAccountPreferenceDefaults(t *testing.T) {
+	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer db.Close()
+	if err := initDB(db); err != nil {
+		t.Fatalf("init db: %v", err)
+	}
+	result := httptest.NewRecorder()
+	(&app{db: db}).handleGetPrefs(result, httptest.NewRequest(http.MethodGet, "/api/prefs", nil))
+	if result.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", result.Code, result.Body.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(result.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode preferences: %v", err)
+	}
+	want := map[string]any{
+		"startView":           "editor",
+		"hideToolbar":         false,
+		"hideSaveButton":      true,
+		"interactivePreview":  true,
+		"zenFontFamily":       "Inter",
+		"zenFontFamilyGoogle": true,
+		"zenFontSize":         "1.25rem",
+		"zenWordCount":        true,
+		"zenShowTitle":        true,
+		"zenShowControls":     true,
+	}
+	for key, value := range want {
+		if got[key] != value {
+			t.Errorf("%s = %#v, want %#v", key, got[key], value)
+		}
+	}
+	prefix, _ := json.Marshal(got["shortcutPrefix"])
+	if string(prefix) != `{"steps":[{"key":"e","modifiers":["Mod"]}]}` {
+		t.Errorf("shortcutPrefix = %s", prefix)
 	}
 }
