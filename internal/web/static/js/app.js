@@ -120,6 +120,8 @@
       } catch (_) {}
     },
   });
+  // Opening the database overlaps the rest of startup; init() reuses the same request.
+  offlineStore.openOfflineDB().catch(() => {});
   const {
     closeOfflineDatabaseConnection,
     getLocalNote,

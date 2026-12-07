@@ -9,9 +9,8 @@
   const fence = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/;
   const rule = /^ {0,3}(?:-{3,}|\*{3,}|_{3,})[ \t]*$/;
 
-  const graphemes = global.Intl?.Segmenter
-    ? new global.Intl.Segmenter(undefined, {granularity: 'grapheme'})
-    : null;
+  // Created on first use: constructing a segmenter loads ICU data, which costs launch time.
+  let graphemes;
   function changedRange(previous, next) {
     let start = 0;
     while (start < previous.length && start < next.length && previous[start] === next[start])
@@ -27,6 +26,9 @@
 
   // Visible offsets are UTF-16 units. Grapheme clusters move as one character.
   function graphemeBoundary(text, offset, backward) {
+    graphemes ??= global.Intl?.Segmenter
+      ? new global.Intl.Segmenter(undefined, {granularity: 'grapheme'})
+      : null;
     if (!graphemes) return backward ? Math.max(0, offset - 1) : offset + 1;
     const entries = [...graphemes.segment(text)];
     let result = backward ? 0 : text.length;

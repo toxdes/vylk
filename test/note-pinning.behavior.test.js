@@ -1,3 +1,4 @@
+import {indexedDB} from 'fake-indexeddb';
 import {describe, expect, test} from 'vitest';
 import {createApp, response} from './app-harness.js';
 import {installAppLifecycle} from './frontend-test-context.js';
@@ -587,9 +588,9 @@ describe('note pinning', () => {
 
 describe('offline database migrations', () => {
   test('upgrades the legacy layout to the explicit schema and queue index', async () => {
-    const app = track(await createApp());
+    // The legacy database exists before the app starts, which opens it immediately.
     const legacy = await new Promise((resolve, reject) => {
-      const request = app.window.indexedDB.open('vylk-offline', 1);
+      const request = indexedDB.open('vylk-offline', 1);
       request.onupgradeneeded = () => {
         const db = request.result;
         db.createObjectStore('notes', {keyPath: 'id'});
@@ -604,6 +605,7 @@ describe('offline database migrations', () => {
       request.onerror = () => reject(request.error);
     });
     expect(legacy).toBeUndefined();
+    const app = track(await createApp());
 
     expect(await app.hooks.getOfflineDatabaseInfo()).toMatchObject({
       version: 6,
