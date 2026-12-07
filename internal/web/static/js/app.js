@@ -2886,7 +2886,12 @@
             setEnabled: async (enabled) => {
               if (!enabled && !(await confirmAIExit())) return false;
               await savePref('aiEnabled', enabled);
-              await syncNow();
+              // The AI API answers only once the server has this setting. A background
+              // sync already running answers "not now", so wait for it and push again.
+              if (!(await syncNow()) && !syncCoordinator.failed()) {
+                await syncCoordinator.waitForIdle();
+                await syncNow();
+              }
               await refreshAIUI();
             },
             onChanged: refreshAIUI,

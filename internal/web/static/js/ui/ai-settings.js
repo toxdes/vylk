@@ -398,7 +398,14 @@ export function create({
       return;
     }
     // The current list stays until the new one is ready, so refreshing does not flash.
-    const configurations = await api('/api/ai/configurations', {signal: lifetime.signal});
+    let configurations;
+    try {
+      configurations = await api('/api/ai/configurations', {signal: lifetime.signal});
+    } catch (error) {
+      // Enabled here but not yet on the server: the refresh after the sync renders.
+      if (error.code === 'ai_disabled') return;
+      throw error;
+    }
     if (current !== generation || !enabled() || activeForm) return;
     root.replaceChildren();
     const list = text('div', '');

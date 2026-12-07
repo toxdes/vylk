@@ -134,6 +134,8 @@ export function create({
     api,
     signal: lifetime.signal,
     onChanged: async () => {
+      // Send waits for a provider, so it enables once one is chosen.
+      render({content: false});
       const generation = ++capabilityGeneration;
       const capabilities = await api('/api/ai/capabilities', {signal: lifetime.signal});
       if (closed || generation !== capabilityGeneration) return;
@@ -793,7 +795,7 @@ export function create({
     providers.setDisabled(thinking.disabled);
     const stopping = (busy || Boolean(recovery)) && !savePending;
     send.type = stopping ? 'button' : 'submit';
-    send.disabled = savePending || (!online && !stopping);
+    send.disabled = savePending || (!stopping && (!online || !providers.value()));
     send.setAttribute('aria-label', stopping ? 'Cancel request' : 'Send');
     send.title = stopping ? 'Stop request' : 'Send (Enter)';
     send.replaceChildren();
