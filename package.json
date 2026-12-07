@@ -13,13 +13,10 @@
     "lint:js": "eslint .",
     "lint:css": "stylelint 'frontend/**/*.scss'",
     "lint:html": "htmlhint 'internal/web/static/**/*.html'",
-    "test:frontend": "vitest run test && bun test ./internal/web/static",
-    "test:browser": "playwright test"
+    "test:frontend": "vitest run test && bun test ./internal/web/static"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "10.0.1",
-    "@playwright/test": "^1.65.1",
     "esbuild": "0.28.2",
     "eslint": "10.16.0",
     "fake-indexeddb": "^6.2.8",

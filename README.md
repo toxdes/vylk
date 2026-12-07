@@ -45,7 +45,6 @@ bun ci
 go build ./cmd/vylk
 go test ./...
 bun run test:frontend
-bun run test:browser
 ```
 
 [Development and releases](docs/development.md) · [Engineering standards](AGENTS.md)

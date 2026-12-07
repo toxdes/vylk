@@ -14,13 +14,10 @@ bun run format:check
 bun run lint
 bun run check:css-build
 bun run test:frontend
-bun run test:browser
 ```
 
-Browser tests use an installed Chrome binary and temporary servers/data.
-Set `CHROME_PATH` if Chrome is not at `/usr/bin/google-chrome`.
-For local upgrade testing, `VYLK_BROWSER_UPGRADE_SOURCE` can point to a previous
-source checkout when running `test/browser/demo-reset.spec.js`.
+UI tests run in jsdom (`test/*.behavior.test.js`), against a temporary server
+when they cross the API.
 
 Edit SCSS in `frontend/styles`, then run `bun run build:css`. Browser crypto
 bundles are regenerated with `bun run build:crypto`. Read [AGENTS.md](../AGENTS.md)
@@ -65,7 +62,7 @@ existing version is verified without signing it again.
 ## CI and releases
 
 CI checks Go formatting, modules, tests, vet, Staticcheck, and builds, plus
-frontend formatting, generated CSS, linting, unit/browser tests, and release
+frontend formatting, generated CSS, linting, unit tests, and release
 workflow tests. Protect `main` with pull requests and the latest commit's
 successful `CI / checks` status; disable direct and force pushes.
 

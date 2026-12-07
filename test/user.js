@@ -66,7 +66,7 @@ export const until = (assertion, timeout = 15000) => vi.waitFor(assertion, {time
 export const disabled = (element) =>
   element.disabled || element.getAttribute('aria-disabled') === 'true';
 
-// Like a person (and Playwright), wait until the control can be used: a click on a
+// Like a person, wait until the control can be used: a click on a
 // disabled button does nothing. A function target is re-queried, since a re-render
 // replaces elements.
 export async function click(target) {

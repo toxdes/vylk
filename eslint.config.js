@@ -12,13 +12,7 @@ const sourceGlobals = {
 
 export default [
   {
-    ignores: [
-      'dist/**',
-      'node_modules/**',
-      'playwright-report/**',
-      'internal/web/static/vendor/marked.min.js',
-      'test-results/**',
-    ],
+    ignores: ['dist/**', 'node_modules/**', 'internal/web/static/vendor/marked.min.js'],
   },
   {
     ...js.configs.recommended,
