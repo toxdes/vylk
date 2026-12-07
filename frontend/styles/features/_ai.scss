@@ -91,6 +91,10 @@
   color: var(--fg);
   background: var(--card-bg);
 
+  // Read by ai-panel-controls.js to place the button over the editor.
+  scroll-margin-block: var(--space-1);
+  scroll-margin-inline: var(--space-3);
+
   .icon {
     transform: rotate(180deg);
   }

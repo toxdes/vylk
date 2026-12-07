@@ -7102,6 +7102,8 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   border-radius: var(--radius-control);
   color: var(--fg);
   background: var(--card-bg);
+  scroll-margin-block: var(--space-1);
+  scroll-margin-inline: var(--space-3);
 }
 .ai-select-text .icon {
   transform: rotate(180deg);

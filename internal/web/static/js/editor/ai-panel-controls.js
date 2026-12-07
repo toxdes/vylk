@@ -72,12 +72,17 @@ export function create({
     candidate = {start, end, direction: selected?.direction ?? source.selectionDirection};
     const rect = selected?.rect ?? source.getBoundingClientRect();
     const caret = selected ? {top: rect.top} : measureCaret?.();
+    // The stylesheet owns the spacing: scroll-margin-block keeps the button inside the
+    // editor, scroll-margin-inline sets its inset from the editor's corner.
+    const style = window.getComputedStyle(selectButton);
+    const gutter = parseFloat(style.scrollMarginTop) || 0;
+    const inset = parseFloat(style.scrollMarginRight) || 0;
     const top = Math.max(
-      rect.top + 4,
-      Math.min(rect.bottom - selectButton.offsetHeight - 4, caret?.top ?? rect.top + 12),
+      rect.top + gutter,
+      Math.min(rect.bottom - selectButton.offsetHeight - gutter, caret?.top ?? rect.top + inset),
     );
     selectButton.style.top = `${Math.round(top)}px`;
-    selectButton.style.left = `${Math.round(rect.right - selectButton.offsetWidth - 12)}px`;
+    selectButton.style.left = `${Math.round(rect.right - selectButton.offsetWidth - inset)}px`;
   }
   function schedule() {
     if (!destroyed && frame === null) frame = window.requestAnimationFrame(update);
