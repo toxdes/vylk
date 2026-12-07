@@ -11,8 +11,11 @@
     "no-duplicate-selectors": null,
     "property-no-deprecated": null,
     "selector-class-pattern": null,
-    "vylk/design-tokens": true
+    "vylk/design-tokens": true,
+    "vylk/no-edge-border": true,
+    "vylk/bare-icon-buttons": true,
+    "vylk/control-height": true
   },
-  "plugins": ["./frontend/stylelint-design-tokens.js"],
+  "plugins": ["./frontend/stylelint-design-tokens.js", "./frontend/stylelint-ui-contracts.js"],
   "reportDescriptionlessDisables": true
 }

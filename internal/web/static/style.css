@@ -7343,7 +7343,7 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
 .ai-composer textarea {
   min-width: 0;
   width: 100%;
-  min-height: calc(2.25 * var(--font-size));
+  min-height: var(--control-height);
   max-height: calc(12 * var(--font-size));
   overflow-y: auto;
   resize: none;

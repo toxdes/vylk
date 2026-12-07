@@ -29,6 +29,13 @@ durations, layers, and opacities elsewhere (`vylk/design-tokens`, plus inline st
 Use the nearest token. If the scale lacks a value that recurs or names a real role, add a token. A true
 one-off needs `/* stylelint-disable-next-line vylk/design-tokens -- reason */`.
 
+Interface chrome also keeps three rules, outside note and preview text:
+
+- No left-edge border on its own (`vylk/no-edge-border`); quote bars belong to document text.
+- Icon-only buttons stay bare glyphs in every state, with no fill, frame or padding; only their
+  colour changes (`vylk/bare-icon-buttons`).
+- Single-line controls take a `--control-*` height token, so neighbours line up (`vylk/control-height`).
+
 Opposite padding edges must match: left/right and top/bottom. Reserve scrollbar
 space on both inline edges of actual scroll containers so effective insets remain equal.
 Headers and content share a scrolling owner; do not mirror scrollbar gutters on non-scrolling headers.
