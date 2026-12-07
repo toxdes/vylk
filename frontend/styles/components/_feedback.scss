@@ -312,12 +312,23 @@
   color: var(--e2e-color);
 }
 
-.e2e-status[hidden] {
-  display: none;
-}
-
 .e2e-status[data-state='on'] {
   --e2e-color: var(--success);
+}
+
+.e2e-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--warning);
+}
+
+[data-state='on'] .e2e-title {
+  color: var(--success);
+}
+
+.e2e-title span {
+  color: var(--fg);
 }
 
 .e2e-status:hover {

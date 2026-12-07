@@ -1,3 +1,9 @@
+/* `hidden` always wins: component rules such as `.btn-primary { display: inline-flex }`
+   otherwise override the browser's own `display: none`. */
+[hidden] {
+  display: none !important;
+}
+
 /* The root anchor: UI scale comes from --font-size, not from here. */
 html {
   font-size: 16px;
