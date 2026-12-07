@@ -31,6 +31,45 @@ cpSync(source, output, {recursive: true, filter: (path) => !path.endsWith('.test
 // CSS: compiled straight from the Sass source in compressed style.
 writeFileSync(join(output, 'style.css'), sass.compile(stylesEntry, {style: 'compressed'}).css);
 
+// The shell's body scripts ship as one bundle: a launch makes one request instead of one
+// per module, each of which queues through the service worker. Scripts a worker imports
+// also stay separate files, so the worker still loads offline.
+const BUNDLE = 'js/bundle.js';
+const shellSource = readFileSync(join(output, SHELL), 'utf8');
+const bodyStart = shellSource.indexOf('<body');
+const scriptTag = /<script src="\/([^"]+\.js)"><\/script>/g;
+const bundled = [...shellSource.matchAll(scriptTag)]
+  .filter((match) => match.index > bodyStart)
+  .map((match) => match[1]);
+const workerImports = new Set(
+  files(output)
+    .filter((path) => path.endsWith('.js'))
+    .flatMap((path) =>
+      [...readFileSync(path, 'utf8').matchAll(/importScripts\(([^)]*)\)/g)].flatMap((call) =>
+        [...call[1].matchAll(/'\/([^']+)'/g)].map((literal) => literal[1]),
+      ),
+    ),
+);
+const removed = bundled.filter((name) => !workerImports.has(name));
+
+// The service worker precaches the bundle instead of the files it replaces.
+const workerPath = join(output, 'sw.js');
+let workerSource = readFileSync(workerPath, 'utf8');
+for (const name of removed) workerSource = workerSource.replace(`  '/${name}',\n`, '');
+workerSource = workerSource.replace("  '/style.css',\n", `  '/style.css',\n  '/${BUNDLE}',\n`);
+if (!workerSource.includes(`'/${BUNDLE}'`))
+  throw new Error('sw.js: could not add the bundle to the precached assets');
+writeFileSync(workerPath, workerSource);
+
+let lastTag = '';
+for (const match of shellSource.matchAll(scriptTag)) if (match.index > bodyStart) lastTag = match[0];
+writeFileSync(
+  join(output, SHELL),
+  shellSource.replace(scriptTag, (tag, name) =>
+    !bundled.includes(name) ? tag : tag === lastTag ? `<script src="/${BUNDLE}"></script>` : '',
+  ),
+);
+
 // JS: local names are renamed; top-level and property names are kept, because scripts
 // share code only through window properties. Vendor files ship already minified.
 for (const path of files(output)) {
@@ -46,6 +85,14 @@ for (const path of files(output)) {
   });
   writeFileSync(path, result.code);
 }
+
+// A leading empty statement keeps a first file's "use strict" from applying to the whole
+// bundle, and one between files keeps a file from continuing into the next.
+writeFileSync(
+  join(output, BUNDLE),
+  ';' + bundled.map((name) => readFileSync(join(output, name), 'utf8')).join('\n;'),
+);
+for (const name of removed) rmSync(join(output, name));
 
 // HTML: whitespace and comments only. Attribute quotes stay: the service worker reads the
 // revision from a quoted meta attribute, and selectors match attributes like type="text".
