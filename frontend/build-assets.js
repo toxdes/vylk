@@ -62,7 +62,8 @@ if (!workerSource.includes(`'/${BUNDLE}'`))
 writeFileSync(workerPath, workerSource);
 
 let lastTag = '';
-for (const match of shellSource.matchAll(scriptTag)) if (match.index > bodyStart) lastTag = match[0];
+for (const match of shellSource.matchAll(scriptTag))
+  if (match.index > bodyStart) lastTag = match[0];
 writeFileSync(
   join(output, SHELL),
   shellSource.replace(scriptTag, (tag, name) =>
