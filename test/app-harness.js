@@ -404,11 +404,77 @@ export async function deleteOfflineDatabase() {
   });
 }
 
+// jsdom has no EventSource. This one streams through the window's fetch, so server
+// events reach the app the way they do in a browser (without reconnects).
+function installEventSource(window, sources) {
+  window.EventSource = class EventSource extends window.EventTarget {
+    constructor(url) {
+      super();
+      this.url = String(url);
+      this.readyState = 0;
+      this.onopen = this.onmessage = this.onerror = null;
+      this.abort = new window.AbortController();
+      sources.add(this);
+      void this.stream();
+    }
+
+    async stream() {
+      try {
+        const response = await window.fetch(this.url, {
+          headers: {Accept: 'text/event-stream'},
+          signal: this.abort.signal,
+        });
+        if (!response.ok) throw new Error(`event stream ${response.status}`);
+        this.readyState = 1;
+        this.emit(new window.Event('open'));
+        const decoder = new TextDecoder();
+        let buffer = '';
+        for await (const chunk of response.body) {
+          buffer += decoder.decode(chunk, {stream: true}).replaceAll('\r\n', '\n');
+          for (let end; (end = buffer.indexOf('\n\n')) >= 0;) {
+            const block = buffer.slice(0, end);
+            buffer = buffer.slice(end + 2);
+            let type = 'message';
+            const data = [];
+            for (const line of block.split('\n')) {
+              if (line.startsWith('event:')) type = line.slice(6).trim();
+              else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+            }
+            if (data.length) this.emit(new window.MessageEvent(type, {data: data.join('\n')}));
+          }
+        }
+      } catch {
+        // Closed, aborted or refused: all end the stream.
+      }
+      if (this.readyState === 2) return;
+      this.readyState = 2;
+      sources.delete(this);
+      this.emit(new window.Event('error'));
+    }
+
+    emit(event) {
+      this.dispatchEvent(event);
+      this[`on${event.type}`]?.call(this, event);
+    }
+
+    close() {
+      this.readyState = 2;
+      sources.delete(this);
+      this.abort.abort();
+    }
+  };
+}
+
 export async function createApp({
   broadcastChannel = null,
+  // Server events over /api/events; only a real server serves them.
+  events = false,
   deferredSave = false,
   deferredSyncCompletion = false,
   fetchImpl = defaultFetch,
+  // Each browser profile has its own IndexedDB; tests that model two devices pass one each.
+  idbFactory = indexedDB,
+  url = 'http://localhost:8080/',
   // Media queries the window matches, e.g. (query) => query.includes('max-width: 640px').
   media = () => false,
   serviceWorker = null,
@@ -425,7 +491,7 @@ export async function createApp({
   },
 } = {}) {
   const dom = new JSDOM(fs.readFileSync(path.join(staticDirectory, 'index.html'), 'utf8'), {
-    url: 'http://localhost:8080/',
+    url,
     pretendToBeVisual: true,
     runScripts: 'outside-only',
   });
@@ -451,7 +517,7 @@ export async function createApp({
       while (preferenceTasks.size) await Promise.allSettled([...preferenceTasks]);
     },
   };
-  window.indexedDB = indexedDB;
+  window.indexedDB = idbFactory;
   window.IDBKeyRange = IDBKeyRange;
   window.TextEncoder = TextEncoder;
   window.TextDecoder = TextDecoder;
@@ -465,6 +531,8 @@ export async function createApp({
     return unloaded ? unanswered : result;
   };
   if (broadcastChannel) window.BroadcastChannel = broadcastChannel;
+  const eventSources = new Set();
+  if (events) installEventSource(window, eventSources);
   if (serviceWorker)
     Object.defineProperty(window.navigator, 'serviceWorker', {
       value: serviceWorker,
@@ -585,6 +653,19 @@ export async function createApp({
     unobserve() {}
     disconnect() {}
   };
+  // Nor can a range measure itself; the app anchors its selection affordance from one.
+  window.Range.prototype.getBoundingClientRect ??= () => ({
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: 0,
+    height: 0,
+    x: 0,
+    y: 0,
+    toJSON() {},
+  });
+  window.Range.prototype.getClientRects ??= () => [];
   window.requestAnimationFrame = (callback) => window.setTimeout(callback, 0);
   window.cancelAnimationFrame = (id) => window.clearTimeout(id);
   window.scrollTo = () => {};
@@ -663,6 +744,7 @@ export async function createApp({
     throw new Error('app.js has a module import the harness does not route');
   window.eval(source);
 
+  let closing;
   return {
     window,
     hooks: window.__vylkTestHooks,
@@ -671,28 +753,31 @@ export async function createApp({
     releaseFirstSave,
     syncCompletionStarted,
     releaseSyncCompletion,
-    close: async () => {
-      defaultFontObserver.disconnect();
-      window.__vylkTestHooks.cancelScheduledSave();
-      await vi.waitFor(
-        () => {
-          if (window.__vylkTestHooks.hasPendingSave())
-            throw new Error('Note save is still pending');
-        },
-        {timeout: 5000},
-      );
-      window.__vylkTestHooks.cancelScheduledSync();
-      window.__vylkTestHooks.cancelActiveSyncRequests();
-      await window.__vylkTestHooks.waitForPreferenceIdle();
-      // Preference writes can schedule sync while teardown is awaiting them.
-      window.__vylkTestHooks.cancelScheduledSync();
-      await window.__vylkTestHooks.waitForSyncIdle();
-      window.__vylkTestHooks.cancelScheduledSync();
-      unloaded = true;
-      await window.__vylkTestHooks.closeDatabase();
-      window.close();
-    },
+    // A reload closes the app before the test's teardown does.
+    close: () => (closing ??= unload()),
   };
+
+  async function unload() {
+    defaultFontObserver.disconnect();
+    window.__vylkTestHooks.cancelScheduledSave();
+    await vi.waitFor(
+      () => {
+        if (window.__vylkTestHooks.hasPendingSave()) throw new Error('Note save is still pending');
+      },
+      {timeout: 5000},
+    );
+    window.__vylkTestHooks.cancelScheduledSync();
+    window.__vylkTestHooks.cancelActiveSyncRequests();
+    await window.__vylkTestHooks.waitForPreferenceIdle();
+    // Preference writes can schedule sync while teardown is awaiting them.
+    window.__vylkTestHooks.cancelScheduledSync();
+    await window.__vylkTestHooks.waitForSyncIdle();
+    window.__vylkTestHooks.cancelScheduledSync();
+    unloaded = true;
+    for (const source of eventSources) source.close();
+    await window.__vylkTestHooks.closeDatabase();
+    window.close();
+  }
 }
 
 export {response};

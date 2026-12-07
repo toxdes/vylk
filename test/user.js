@@ -13,8 +13,10 @@ export function accessibleName(element) {
   if (element.getAttribute('aria-label')) return element.getAttribute('aria-label').trim();
   if (element.id) {
     const label = element.ownerDocument.querySelector(`label[for="${element.id}"]`);
-    if (label) return label.textContent.trim();
+    if (label) return label.textContent.replace(/\s+/g, ' ').trim();
   }
+  const wrapping = element.matches('input, select, textarea') && element.closest('label');
+  if (wrapping) return wrapping.textContent.replace(/\s+/g, ' ').trim();
   return element.textContent.replace(/\s+/g, ' ').trim();
 }
 
@@ -22,14 +24,21 @@ const ROLES = {
   button: 'button, [role="button"]',
   combobox: 'select, [role="combobox"]',
   dialog: '[role="dialog"], [role="alertdialog"]',
-  textbox: 'textarea, input:not([type]), input[type="text"], [role="textbox"]',
+  // Password fields have no ARIA role; people still find them as text fields.
+  textbox:
+    'textarea, input:not([type]), input[type="text"], input[type="url"], input[type="password"], [role="textbox"]',
+  spinbutton: 'input[type="number"], [role="spinbutton"]',
   checkbox: 'input[type="checkbox"], [role="checkbox"]',
   tab: '[role="tab"]',
+  menuitem: '[role="menuitem"]',
 };
 
-// Hidden by the `hidden` attribute or the app's `.hidden` class, on itself or an ancestor.
+// Hidden by the `hidden` attribute or the app's `.hidden` class, on itself or an ancestor,
+// or inert: jsdom does not reflect the `inert` property as an attribute.
 export function visible(element) {
-  return Boolean(element?.isConnected && !element.closest('[hidden], .hidden, [inert]'));
+  if (!element?.isConnected || element.closest('[hidden], .hidden, [inert]')) return false;
+  for (let node = element; node; node = node.parentElement) if (node.inert === true) return false;
+  return true;
 }
 
 export function all(root, role, name) {
@@ -54,15 +63,22 @@ export function get(root, role, name) {
 // A ceiling, not a delay: it only matters when the condition never holds.
 export const until = (assertion, timeout = 15000) => vi.waitFor(assertion, {timeout, interval: 10});
 
+export const disabled = (element) =>
+  element.disabled || element.getAttribute('aria-disabled') === 'true';
+
 // Like a person (and Playwright), wait until the control can be used: a click on a
-// disabled button does nothing.
+// disabled button does nothing. A function target is re-queried, since a re-render
+// replaces elements.
 export async function click(target) {
-  const element = typeof target === 'function' ? await until(target) : target;
-  await until(() => {
+  const find = typeof target === 'function' ? target : () => target;
+  const element = await until(() => {
+    const element = find();
     if (!visible(element)) throw new Error('not visible');
-    if (element.disabled || element.getAttribute('aria-disabled') === 'true')
-      throw new Error('disabled');
+    if (disabled(element)) throw new Error('disabled');
+    return element;
   });
+  // A pointer click focuses the control before it activates.
+  element.focus();
   element.click();
   return element;
 }
