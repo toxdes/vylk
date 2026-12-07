@@ -561,6 +561,31 @@ export async function createApp({
       },
     });
   }
+  // jsdom collapses the document selection when focus moves; a browser keeps a text
+  // selection that lives in a contenteditable.
+  const focusElement = window.HTMLElement.prototype.focus;
+  window.HTMLElement.prototype.focus = function (options) {
+    const selection = window.getSelection();
+    const saved = selection?.rangeCount
+      ? {
+          anchorNode: selection.anchorNode,
+          anchorOffset: selection.anchorOffset,
+          focusNode: selection.focusNode,
+          focusOffset: selection.focusOffset,
+        }
+      : null;
+    focusElement.call(this, options);
+    const edited =
+      saved?.anchorNode?.parentElement?.closest?.('[contenteditable="true"]') ||
+      (this.getAttribute('contenteditable') === 'true' && this.contains(saved?.anchorNode));
+    if (edited && saved.anchorNode.isConnected)
+      selection.setBaseAndExtent(
+        saved.anchorNode,
+        saved.anchorOffset,
+        saved.focusNode,
+        saved.focusOffset,
+      );
+  };
   const eventSources = new Set();
   if (events) installEventSource(window, eventSources);
   if (serviceWorker)

@@ -1,8 +1,18 @@
 import {expect, test} from 'vitest';
 import {createZen} from './zen-fixture.js';
+import {click, fill, get, until} from './user.js';
 
 const withToolbar = (value = '', start = 0, end = start) =>
   createZen(value, start, end, {toolbar: true});
+
+const toolbarElement = (window) => window.document.querySelector('#zen-selection-toolbar');
+const popup = (window) => window.document.querySelector('#zen-link-popup');
+
+async function shown(window) {
+  const element = toolbarElement(window);
+  await until(() => expect(element.hidden).toBe(false));
+  return element;
+}
 
 function submitLink(window, url) {
   const input = window.document.querySelector('#zen-link-url');
@@ -78,6 +88,88 @@ test('block buttons convert the selected lines', () => {
   editor.setValue('first\nsecond', 0, 12);
   toolbar.format('codeblock');
   expect(editor.value).toBe('```\nfirst\nsecond\n```');
+});
+
+test('the selection toolbar formats, undoes, and edits or removes a link', async () => {
+  const {editor, window, key} = withToolbar('Hello world', 0, 5);
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Bold'));
+  expect(editor.value).toBe('**Hello** world');
+  key('z', {ctrlKey: true});
+  expect(editor.value).toBe('Hello world');
+
+  editor.setSelection(0, 5);
+  const current = await shown(window);
+  expect(get(current, 'button', 'Link').disabled).toBe(false);
+  await click(get(current, 'button', 'Link'));
+  expect(popup(window).hidden).toBe(false);
+  fill(get(window.document, 'textbox', 'Link URL'), 'https://example.com/a(b)');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[Hello](https://example.com/a\\(b\\)) world');
+  expect(window.document.querySelector('.zen-md-link').textContent).toBe('Hello');
+  expect(window.document.querySelector('#editor').textContent).toBe('Hello world');
+
+  window.document
+    .querySelector('.zen-md-link')
+    .dispatchEvent(new window.MouseEvent('click', {bubbles: true}));
+  await click(get(await shown(window), 'button', 'Edit link'));
+  expect(get(window.document, 'textbox', 'Link URL').value).toBe('https://example.com/a(b)');
+  fill(get(window.document, 'textbox', 'Link URL'), '/updated');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[Hello](/updated) world');
+
+  window.document
+    .querySelector('.zen-md-link')
+    .dispatchEvent(new window.MouseEvent('click', {bubbles: true}));
+  await click(get(await shown(window), 'button', 'Edit link'));
+  fill(get(window.document, 'textbox', 'Link URL'), '');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('Hello world');
+});
+
+test('the keyboard toolbar announces mixed styles and restores a backward selection', async () => {
+  const {editor, element, window, key} = withToolbar('**bold** plain');
+  editor.setSelection(2, 13, 'backward');
+  const bar = await shown(window);
+  expect(get(bar, 'button', 'Bold').getAttribute('aria-pressed')).toBe('mixed');
+
+  key('F10', {altKey: true});
+  expect(window.document.activeElement.closest('#zen-selection-toolbar')).not.toBeNull();
+  key('Escape');
+  expect(window.document.activeElement).toBe(element);
+  expect(editor.selection()).toMatchObject({start: 2, end: 13, direction: 'backward'});
+});
+
+test('the touch toolbar bolds part of a link label and opens its URL editor', async () => {
+  const {editor, window} = withToolbar('[Docs](/docs)');
+  editor.setSelection(2, 4, 'backward');
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Bold'));
+  expect(editor.value).toBe('[D**oc**s](/docs)');
+  expect(window.document.querySelector('.zen-md-link strong').textContent).toBe('oc');
+
+  await click(get(await shown(window), 'button', 'Edit link'));
+  expect(window.document.activeElement).toBe(window.document.querySelector('#zen-link-url'));
+  window.document
+    .querySelector('#editor')
+    .dispatchEvent(new window.MouseEvent('pointerdown', {bubbles: true}));
+  expect(popup(window).hidden).toBe(true);
+  expect(editor.value).toBe('[D**oc**s](/docs)');
+});
+
+test('clicking away cancels a URL draft without changing the link', async () => {
+  const {editor, window} = withToolbar('[Hello](https://example.com) world');
+  editor.setSelection(3);
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Edit link'));
+  const input = get(window.document, 'textbox', 'Link URL');
+  expect(input.value).toBe('https://example.com');
+  fill(input, '/discard-me');
+  window.document
+    .querySelector('#editor')
+    .dispatchEvent(new window.MouseEvent('pointerdown', {bubbles: true}));
+  expect(popup(window).hidden).toBe(true);
+  expect(editor.value).toBe('[Hello](https://example.com) world');
 });
 
 test('hide and destroy remove the toolbar', () => {

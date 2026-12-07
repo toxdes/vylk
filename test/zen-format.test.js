@@ -102,10 +102,64 @@ test('typing that completes a mark around the caret continues inside it', () => 
   expect(editor.value).toBe('**bold**y x');
 });
 
+test('typing between pretyped delimiters stays in the mark until the caret moves', () => {
+  for (const [marker, content, kind] of [
+    ['**', 'two words', 'strong'],
+    ['*', 'italic', 'em'],
+    ['~~', 'strike', 's'],
+    ['`', '[x](/url)', 'code'],
+  ]) {
+    const source = 'Say ' + marker.repeat(2);
+    const inside = source.length - marker.length;
+    const {editor, element, type, key} = createZen(source, inside, inside);
+    type(content);
+    expect(element.textContent).toBe('Say ' + content);
+    expect(element.querySelector(kind).textContent).toBe(content);
+
+    // Moving the caret ends the mark before this keystroke.
+    key('ArrowRight');
+    type('!');
+    expect(editor.value).toBe('Say ' + marker + content + marker + '!');
+  }
+});
+
+test('editing inside a rendered code span keeps its source syntax', () => {
+  const source = '# Heading\n> A quote with **bold**, *italic*, ~~removed~~, and `code`';
+  const {editor, element, type, key} = createZen(source, 0, 0);
+  expect(element.querySelector('h1').textContent).toBe('Heading');
+  expect(element.querySelector('blockquote').textContent).toContain('A quote with');
+  expect(element.querySelector('strong').textContent).toBe('bold');
+  expect(element.querySelector('em').textContent).toBe('italic');
+  expect(element.querySelector('s').textContent).toBe('removed');
+  expect(element.querySelector('code').textContent).toBe('code');
+
+  const beforeE = editor.value.indexOf('code') + 3;
+  editor.setSelection(beforeE, beforeE);
+  type('!');
+  expect(element.querySelector('code').textContent).toBe('cod!e');
+  key('z', {ctrlKey: true});
+  expect(element.querySelector('code').textContent).toBe('code');
+
+  // A caret at the line's visible end inserts after the hidden closing marker.
+  key('ArrowRight');
+  editor.setSelection(editor.value.length, editor.value.length);
+  type('!');
+  expect(element.querySelector('code').textContent).toBe('code');
+  expect(editor.value).toBe(`${source}!`);
+});
+
 test('moving the caret ends a pending mark', () => {
   const {editor, type, key} = createZen('**bold** x', 4, 6);
   type('ld');
   key('ArrowRight');
   type('!');
   expect(editor.value).toBe('**bold**! x');
+});
+
+test('an arrow key ends a pending mark even where the caret cannot move', () => {
+  const {editor, type, key} = createZen('Say ', 4, 4);
+  editor.togglePendingFormat('strong');
+  key('ArrowRight');
+  type('hi');
+  expect(editor.value).toBe('Say hi');
 });

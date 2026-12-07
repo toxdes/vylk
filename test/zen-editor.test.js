@@ -13,6 +13,20 @@ test('block prefixes become block elements without visible syntax', () => {
   expect(editor.value).toBe('# Title');
 });
 
+test('typed inline syntax renders without revealing its source', () => {
+  const {element, editor, type, press} = createZen();
+  type('**bold** and [link](https://example.com)');
+  expect(element.querySelector('strong').textContent).toBe('bold');
+  expect(element.querySelector('a').textContent).toBe('link');
+  expect(element.textContent).toBe('bold and link');
+
+  // Editing a visible label character keeps the hidden destination intact.
+  const after = editor.value.indexOf('link') + 3;
+  editor.setSelection(after, after);
+  press('deleteContentBackward');
+  expect(editor.value).toBe('**bold** and [lik](https://example.com)');
+});
+
 test('inline syntax is never a visible character or a caret stop', () => {
   const {editor, element, window} = createZen('plain **bold** [link](https://example.com) end');
   expect(element.textContent).toBe('plain bold link end');
@@ -108,6 +122,17 @@ test('block shortcuts convert the current line', () => {
   expect(editor.value).toBe('- text');
 });
 
+test('a heading styles as soon as its separating space is typed', () => {
+  const {element, type} = createZen();
+  type('##');
+  expect(element.querySelector('h2')).toBeNull();
+  expect(element.textContent).toBe('##');
+  type(' ');
+  expect(element.querySelector('h2')).not.toBeNull();
+  type('Heading');
+  expect(element.querySelector('h2').textContent).toBe('Heading');
+});
+
 test('typed rules, checklists and fences transform on the trigger keystroke', () => {
   const {editor, element, type} = createZen();
   type('---');
@@ -170,6 +195,16 @@ test('undo and redo step through edits, and a block transform is its own step', 
   type('# Title');
   key('z', {ctrlKey: true});
   expect(editor.value).toBe('# ');
+
+  // Moving the caret ends the typing group, so the next keystroke undoes alone.
+  editor.setValue('');
+  type('hello');
+  key('ArrowLeft');
+  type('!');
+  key('z', {ctrlKey: true});
+  expect(editor.value).toBe('hello');
+  key('z', {ctrlKey: true});
+  expect(editor.value).toBe('');
 });
 
 test('an external value resets history instead of corrupting undo', () => {
@@ -181,7 +216,7 @@ test('an external value resets history instead of corrupting undo', () => {
 });
 
 test('native and IME edits become one source edit that keeps the syntax', () => {
-  const {editor, element, window} = createZen('teh', 3, 3);
+  const {editor, element, window, key} = createZen('teh', 3, 3);
   editor.rememberNativeEdit(editor.selection(), 'insertReplacementText');
   element.querySelector('[data-zen-line]').firstChild.data = 'the';
   editor.onNativeInput();
@@ -204,10 +239,16 @@ test('native and IME edits become one source edit that keeps the syntax', () => 
   }
   editor.finishComposition();
   expect(editor.value).toBe('A語ta\nGamma');
+
+  // Composing over a line boundary is one undo step back to the whole text.
+  key('z', {ctrlKey: true});
+  expect(editor.value).toBe('Alpha\nBeta\nGamma');
+  key('z', {ctrlKey: true, shiftKey: true});
+  expect(editor.value).toBe('A語ta\nGamma');
 });
 
 test('the slash menu opens after whitespace and converts the line in place', () => {
-  const {editor, type, key} = createZen();
+  const {editor, element, type, key} = createZen();
   type('and/or');
   expect(editor.slash.isOpen()).toBe(false);
   editor.setValue('hello ', 6, 6);
@@ -215,6 +256,7 @@ test('the slash menu opens after whitespace and converts the line in place', () 
   expect(editor.slash.isOpen()).toBe(true);
   key('Enter');
   expect(editor.value).toBe('# hello');
+  expect(element.querySelector('h1').textContent).toBe('hello');
   expect(editor.slash.isOpen()).toBe(false);
   editor.setValue('', 0, 0);
   type('/ead');
