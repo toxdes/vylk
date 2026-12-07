@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {buildSync} from 'esbuild';
 import {JSDOM} from 'jsdom';
 import {indexedDB, IDBKeyRange} from 'fake-indexeddb';
 import {vi} from 'vitest';
@@ -9,6 +10,25 @@ import {zenScripts} from './zen-scripts.js';
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const staticDirectory = path.join(testDirectory, '..', 'internal', 'web', 'static');
+
+// The app loads its ES modules with import('/js/...'). Each is bundled once and evaluated
+// inside the test's window, so it shares that window's globals like the browser copy does.
+const moduleScripts = new Map();
+function moduleScript(urlPath) {
+  if (!moduleScripts.has(urlPath))
+    moduleScripts.set(
+      urlPath,
+      buildSync({
+        entryPoints: [path.join(staticDirectory, urlPath)],
+        bundle: true,
+        format: 'iife',
+        globalName: '__vylkModule',
+        write: false,
+      }).outputFiles[0].text,
+    );
+  return moduleScripts.get(urlPath);
+}
+const moduleImport = /\bimport\('(\/js\/[^']+\.js)'\)/g;
 const appSource = fs.readFileSync(path.join(staticDirectory, 'js', 'app.js'), 'utf8');
 const themesSource = fs.readFileSync(path.join(staticDirectory, 'js', 'ui', 'themes.js'), 'utf8');
 const dashboardSource = fs.readFileSync(
@@ -389,6 +409,8 @@ export async function createApp({
   deferredSave = false,
   deferredSyncCompletion = false,
   fetchImpl = defaultFetch,
+  // Media queries the window matches, e.g. (query) => query.includes('max-width: 640px').
+  media = () => false,
   serviceWorker = null,
   realMarked = false,
   realMerge = false,
@@ -433,7 +455,15 @@ export async function createApp({
   window.IDBKeyRange = IDBKeyRange;
   window.TextEncoder = TextEncoder;
   window.TextDecoder = TextDecoder;
-  window.fetch = fetchImpl;
+  // Like a page unload, teardown leaves requests unanswered: a real server can still be
+  // replying, and the app must not act on it after the test has moved on.
+  let unloaded = false;
+  const unanswered = new Promise(() => {});
+  window.fetch = async (...args) => {
+    if (unloaded) return unanswered;
+    const result = await fetchImpl(...args);
+    return unloaded ? unanswered : result;
+  };
   if (broadcastChannel) window.BroadcastChannel = broadcastChannel;
   if (serviceWorker)
     Object.defineProperty(window.navigator, 'serviceWorker', {
@@ -537,12 +567,29 @@ export async function createApp({
   if (realMerge) window.eval(mergeSource);
   window.eval(markedSource);
   if (!realMarked) window.marked = {...window.marked, parse: () => ''};
-  window.matchMedia = () => ({matches: false, addEventListener() {}, removeEventListener() {}});
+  window.matchMedia = (query) => ({
+    matches: media(query),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  window.__vylkImport = async (urlPath) => {
+    window.eval(moduleScript(urlPath));
+    const module = window.__vylkModule;
+    delete window.__vylkModule;
+    return module;
+  };
+  // jsdom has no layout, so size and visibility observers never fire.
+  window.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
   window.requestAnimationFrame = (callback) => window.setTimeout(callback, 0);
   window.cancelAnimationFrame = (id) => window.clearTimeout(id);
   window.scrollTo = () => {};
   Object.defineProperty(window.document, 'fonts', {
-    value: {load: async () => [{}]},
+    value: {load: async () => [{}], addEventListener() {}, removeEventListener() {}},
     configurable: true,
   });
   // JSDOM does not download stylesheets. Resolve the first-run font locally;
@@ -609,7 +656,11 @@ export async function createApp({
   }
 
   if (!appSource.includes(testHookMarker)) throw new Error('app test hook marker was not found');
-  const source = appSource.replace(testHookMarker, testHookSource);
+  const source = appSource
+    .replace(testHookMarker, testHookSource)
+    .replace(moduleImport, "window.__vylkImport('$1')");
+  if (source.includes('import('))
+    throw new Error('app.js has a module import the harness does not route');
   window.eval(source);
 
   return {
@@ -637,6 +688,7 @@ export async function createApp({
       window.__vylkTestHooks.cancelScheduledSync();
       await window.__vylkTestHooks.waitForSyncIdle();
       window.__vylkTestHooks.cancelScheduledSync();
+      unloaded = true;
       await window.__vylkTestHooks.closeDatabase();
       window.close();
     },
