@@ -67,6 +67,12 @@ test('renders device names as text and signs out only after confirmation', async
   document.querySelector('#devices-list button').click();
   expect(api).toHaveBeenCalledTimes(1);
   expect(document.querySelector('#device-signout-modal').hidden).toBe(false);
+  // Cancelling keeps the other browser signed in: no revocation reaches the server.
+  document.querySelector('#device-signout-cancel').click();
+  expect(document.querySelector('#device-signout-modal').hidden).toBe(true);
+  expect(api).toHaveBeenCalledTimes(1);
+
+  document.querySelector('#devices-list button').click();
   document.querySelector('#device-signout-confirm').click();
   await vi.waitFor(() => expect(api).toHaveBeenCalledWith('/api/devices/a', {method: 'DELETE'}));
   await vi.waitFor(() => expect(document.querySelector('#device-signout-modal').hidden).toBe(true));

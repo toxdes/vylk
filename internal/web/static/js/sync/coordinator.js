@@ -293,6 +293,7 @@
       markOffline,
       now,
       schedule,
+      scheduled: () => scheduleTimer !== null,
       waitForIdle,
     };
   }

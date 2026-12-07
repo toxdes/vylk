@@ -358,6 +358,7 @@ globalThis.__vylkTestHooks = {
   hasPendingSave: noteSaver.hasPendingSave,
   cancelScheduledSync: syncCoordinator.cancelScheduled,
   waitForSyncIdle: syncCoordinator.waitForIdle,
+  syncScheduled: syncCoordinator.scheduled,
   waitForPreferenceIdle: window.__vylkTestFixtures.waitForPreferences,
 };
 `;
@@ -531,6 +532,30 @@ export async function createApp({
     return unloaded ? unanswered : result;
   };
   if (broadcastChannel) window.BroadcastChannel = broadcastChannel;
+  // jsdom has no named form properties; browsers expose each named control on its form.
+  for (const form of window.document.querySelectorAll('form')) {
+    for (const control of form.querySelectorAll('[name]')) {
+      const name = control.getAttribute('name');
+      if (!name || name in form) continue;
+      Object.defineProperty(form, name, {
+        configurable: true,
+        get: () => form.elements.namedItem(name),
+      });
+    }
+  }
+  // jsdom stores `contentEditable` as a plain property and does not reflect it to the
+  // attribute that makes an element focusable. Browsers reflect it.
+  if (!Object.getOwnPropertyDescriptor(window.HTMLElement.prototype, 'contentEditable')) {
+    Object.defineProperty(window.HTMLElement.prototype, 'contentEditable', {
+      configurable: true,
+      get() {
+        return this.getAttribute('contenteditable') ?? 'inherit';
+      },
+      set(value) {
+        this.setAttribute('contenteditable', String(value));
+      },
+    });
+  }
   const eventSources = new Set();
   if (events) installEventSource(window, eventSources);
   if (serviceWorker)

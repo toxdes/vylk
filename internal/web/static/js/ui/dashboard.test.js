@@ -78,6 +78,17 @@ describe('dashboard view', () => {
     expect(view.document.querySelector('#note-count').textContent).toBe(
       '0 matches for "sync work"',
     );
+
+    // Escape clears the query and brings the earlier matches back.
+    view.document.querySelector('[data-tag="home"]').click();
+    search.value = 'sync';
+    search.dispatchEvent(new view.document.defaultView.Event('input'));
+    expect(titles()).toEqual(['Roadmap', 'Groceries']);
+    search.dispatchEvent(
+      new view.document.defaultView.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+    );
+    expect(search.value).toBe('');
+    expect(titles()).toEqual(['Roadmap', 'Groceries', 'Reading']);
   });
 
   test('reconciles rows and filters notes by tag', () => {
