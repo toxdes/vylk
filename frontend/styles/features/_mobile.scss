@@ -296,7 +296,7 @@
     padding-left: var(--space-2);
   }
 
-  .editor-body:has(.panel-editor.panel-hidden) .editor-toolbar-actions {
+  .editor-body.is-preview-only .editor-toolbar-actions {
     padding-left: 0;
   }
 

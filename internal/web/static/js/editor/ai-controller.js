@@ -86,6 +86,9 @@ export function create({
   surface.className = 'ai-review';
   surface.setAttribute('aria-label', 'AI review');
   mount.append(surface);
+  // A class, not `:has(.ai-review)`: that selector restyles the editor on every DOM insert.
+  const editorRoot = surface.closest('#editor');
+  editorRoot?.classList.add('has-ai-review');
   const contextHighlight = createContextHighlight({document, source, value: original.value});
 
   function text(tag, value, parent = surface) {
@@ -632,6 +635,7 @@ export function create({
     modal.close(contextDialog);
     contextDialog.remove();
     surface.remove();
+    editorRoot?.classList.remove('has-ai-review');
     note.remove();
     source.hidden = false;
     readonly.forEach(([node, value]) => (node.readOnly = value));

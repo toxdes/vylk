@@ -1581,12 +1581,8 @@ input[type='checkbox']:disabled {
   display: none;
 }
 
-body:has(
-    #login-recovery-modal:not(.hidden),
-    #login-recovery-entry-modal:not(.hidden),
-    #login-recovery-lost-modal:not(.hidden)
-  )
-  #toast-region {
+:is(#login-recovery-modal, #login-recovery-entry-modal, #login-recovery-lost-modal):not(.hidden)
+  ~ #toast-region {
   visibility: hidden;
   pointer-events: none;
 }
@@ -2789,7 +2785,7 @@ header .prefs-btn {
 }
 
 .note-tags-field .tag,
-.note-tags-field:has(.tag) #note-tags-entry:not(:focus, :read-only):placeholder-shown {
+.note-tags-field.has-tags #note-tags-entry:not(:focus, :read-only):placeholder-shown {
   margin-block: calc((var(--control-compact-height) - var(--badge-height)) / 2);
 }
 
@@ -2868,7 +2864,7 @@ header .prefs-btn {
 }
 
 /* Beside chips, the idle empty entry shrinks to a "+" chip; focus reopens it for typing. */
-.note-tags-field:has(.tag) #note-tags-entry:not(:focus, :read-only):placeholder-shown {
+.note-tags-field.has-tags #note-tags-entry:not(:focus, :read-only):placeholder-shown {
   flex: none;
   width: calc(var(--badge-height) + var(--space-2));
   height: var(--badge-height);
@@ -2879,21 +2875,21 @@ header .prefs-btn {
   text-align: center;
 }
 
-.note-tags-field:has(.tag) #note-tags-entry:not(:focus, :read-only):placeholder-shown::placeholder {
+.note-tags-field.has-tags #note-tags-entry:not(:focus, :read-only):placeholder-shown::placeholder {
   color: var(--muted);
   opacity: 1;
 }
 
-.note-tags-field:has(.tag) #note-tags-entry:not(:focus, :read-only):placeholder-shown:hover {
+.note-tags-field.has-tags #note-tags-entry:not(:focus, :read-only):placeholder-shown:hover {
   border-color: var(--accent);
 }
 
-.note-tags-field:has(.tag)
+.note-tags-field.has-tags
   #note-tags-entry:not(:focus, :read-only):placeholder-shown:hover::placeholder {
   color: var(--accent);
 }
 
-.note-tags-field:has(.tag) #note-tags-entry:read-only {
+.note-tags-field.has-tags #note-tags-entry:read-only {
   display: none;
 }
 
@@ -2981,11 +2977,11 @@ header .prefs-btn {
 }
 
 .editor-toolbar:has(.fmt-bar.hidden),
-.editor-body:has(.panel-editor.panel-hidden) .editor-toolbar {
+.editor-body.is-preview-only .editor-toolbar {
   justify-content: flex-end;
 }
 
-.editor-body:has(.panel-editor.panel-hidden) .fmt-bar {
+.editor-body.is-preview-only .fmt-bar {
   display: none;
 }
 
@@ -5390,7 +5386,7 @@ header .prefs-btn {
   }
 }
 /* Single-panel views keep the pane's layout; it only spans the full width. */
-.editor-body:has(.panels-single) .meta-pane {
+.editor-body.is-single-panel .meta-pane {
   align-self: stretch;
   width: 100%;
   max-width: none;
@@ -6141,19 +6137,19 @@ header .prefs-btn {
   opacity: 0.5;
 }
 
-body:has(#editor.zen-mode) .offline-snackbar {
+body.is-zen .offline-snackbar {
   display: none !important;
 }
 
-body:has(#editor.zen-mode) #toast-region {
+body.is-zen #toast-region {
   bottom: calc(max(var(--space-4), env(safe-area-inset-bottom)) + var(--space-8));
 }
 
-body:has(#editor.zen-mode) #toast-region .toast {
+body.is-zen #toast-region .toast {
   display: none;
 }
 
-body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toast.update) {
+body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   display: flex;
 }
 
@@ -6846,15 +6842,15 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   font: inherit;
 }
 
-.editor-body:has(.ai-review) {
+.has-ai-review .editor-body {
   max-width: none;
 }
 
-#editor:has(.ai-review) > header > .header-inner {
+#editor.has-ai-review > header > .header-inner {
   margin-inline: var(--page-gutter);
 }
 
-.editor-panels:has(.ai-review) {
+.has-ai-review .editor-panels {
   min-height: 0;
   gap: 0;
 }
@@ -6880,7 +6876,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   transform: rotate(180deg);
 }
 
-#editor .editor-panels:has(.ai-review) > .panel-editor {
+#editor.has-ai-review .editor-panels > .panel-editor {
   flex: 1 1 0;
   max-width: none;
 }
@@ -7468,14 +7464,14 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   .editor-panels > .ai-panel-resizer {
     display: none;
   }
-  .editor-panels:has(.ai-review) {
+  .has-ai-review .editor-panels {
     flex-direction: column;
   }
-  #editor .editor-panels:has(.ai-review) > .panel-editor {
+  #editor.has-ai-review .editor-panels > .panel-editor {
     flex: 1 1 0;
     min-height: 0;
   }
-  .editor-panels:has(.ai-review) .ai-review {
+  .has-ai-review .editor-panels .ai-review {
     flex: 1 1 0;
     width: 100%;
   }
@@ -7835,7 +7831,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   #editor:not(.zen-mode) .editor-toolbar-actions {
     padding-left: var(--space-2);
   }
-  .editor-body:has(.panel-editor.panel-hidden) .editor-toolbar-actions {
+  .editor-body.is-preview-only .editor-toolbar-actions {
     padding-left: 0;
   }
   /* Side by side has no room on a phone; Write and Preview remain. */

@@ -73,12 +73,8 @@
   display: none;
 }
 
-body:has(
-    #login-recovery-modal:not(.hidden),
-    #login-recovery-entry-modal:not(.hidden),
-    #login-recovery-lost-modal:not(.hidden)
-  )
-  #toast-region {
+:is(#login-recovery-modal, #login-recovery-entry-modal, #login-recovery-lost-modal):not(.hidden)
+  ~ #toast-region {
   visibility: hidden;
   pointer-events: none;
 }

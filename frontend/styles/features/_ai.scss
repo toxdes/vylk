@@ -61,15 +61,15 @@
   font: inherit;
 }
 
-.editor-body:has(.ai-review) {
+.has-ai-review .editor-body {
   max-width: none;
 }
 
-#editor:has(.ai-review) > header > .header-inner {
+#editor.has-ai-review > header > .header-inner {
   margin-inline: var(--page-gutter);
 }
 
-.editor-panels:has(.ai-review) {
+.has-ai-review .editor-panels {
   min-height: 0;
   gap: 0;
 }
@@ -96,7 +96,7 @@
   }
 }
 
-#editor .editor-panels:has(.ai-review) > .panel-editor {
+#editor.has-ai-review .editor-panels > .panel-editor {
   flex: 1 1 0;
   max-width: none;
 }
@@ -736,16 +736,16 @@
     display: none;
   }
 
-  .editor-panels:has(.ai-review) {
+  .has-ai-review .editor-panels {
     flex-direction: column;
   }
 
-  #editor .editor-panels:has(.ai-review) > .panel-editor {
+  #editor.has-ai-review .editor-panels > .panel-editor {
     flex: 1 1 0;
     min-height: 0;
   }
 
-  .editor-panels:has(.ai-review) .ai-review {
+  .has-ai-review .editor-panels .ai-review {
     flex: 1 1 0;
     width: 100%;
   }

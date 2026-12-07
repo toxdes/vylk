@@ -69,6 +69,13 @@ describe('tag input', () => {
     expect(view.saves).toEqual([]);
   });
 
+  test('the field is marked while it has tags', async () => {
+    const empty = await setup('');
+    expect(empty.entry.closest('.note-tags-field').classList.contains('has-tags')).toBe(false);
+    const tagged = await setup('work');
+    expect(tagged.entry.closest('.note-tags-field').classList.contains('has-tags')).toBe(true);
+  });
+
   test('Enter and commas add tags; repeats in any case are refused', async () => {
     const view = await setup();
     view.type('Deep  work');

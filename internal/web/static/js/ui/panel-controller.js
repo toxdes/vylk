@@ -71,6 +71,11 @@
         editor.classList.add('panel-hidden');
         wrap.classList.add('panels-single');
       }
+      // Classes, not `:has()` on an ancestor: that restyles the editor on every DOM insert.
+      const body = query('.editor-body');
+      body.classList.toggle('is-single-panel', wrap.classList.contains('panels-single'));
+      body.classList.toggle('is-preview-only', visibleState === 'preview');
+      document.body.classList.toggle('is-zen', state === 'zen');
       query('#editor').classList.toggle('zen-mode', state === 'zen');
       query('#editor').classList.toggle('header-hidden', state === 'zen');
       const interactiveModeChanged = onPanelChanged();

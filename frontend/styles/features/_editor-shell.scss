@@ -146,7 +146,7 @@
 }
 
 .note-tags-field .tag,
-.note-tags-field:has(.tag) #note-tags-entry:not(:focus, :read-only):placeholder-shown {
+.note-tags-field.has-tags #note-tags-entry:not(:focus, :read-only):placeholder-shown {
   margin-block: calc((var(--control-compact-height) - var(--badge-height)) / 2);
 }
 
@@ -228,7 +228,7 @@
 }
 
 /* Beside chips, the idle empty entry shrinks to a "+" chip; focus reopens it for typing. */
-.note-tags-field:has(.tag) #note-tags-entry:not(:focus, :read-only):placeholder-shown {
+.note-tags-field.has-tags #note-tags-entry:not(:focus, :read-only):placeholder-shown {
   flex: none;
   width: calc(var(--badge-height) + var(--space-2));
   height: var(--badge-height);
@@ -239,21 +239,21 @@
   text-align: center;
 }
 
-.note-tags-field:has(.tag) #note-tags-entry:not(:focus, :read-only):placeholder-shown::placeholder {
+.note-tags-field.has-tags #note-tags-entry:not(:focus, :read-only):placeholder-shown::placeholder {
   color: var(--muted);
   opacity: 1;
 }
 
-.note-tags-field:has(.tag) #note-tags-entry:not(:focus, :read-only):placeholder-shown:hover {
+.note-tags-field.has-tags #note-tags-entry:not(:focus, :read-only):placeholder-shown:hover {
   border-color: var(--accent);
 }
 
-.note-tags-field:has(.tag)
+.note-tags-field.has-tags
   #note-tags-entry:not(:focus, :read-only):placeholder-shown:hover::placeholder {
   color: var(--accent);
 }
 
-.note-tags-field:has(.tag) #note-tags-entry:read-only {
+.note-tags-field.has-tags #note-tags-entry:read-only {
   display: none;
 }
 
@@ -342,11 +342,11 @@
 }
 
 .editor-toolbar:has(.fmt-bar.hidden),
-.editor-body:has(.panel-editor.panel-hidden) .editor-toolbar {
+.editor-body.is-preview-only .editor-toolbar {
   justify-content: flex-end;
 }
 
-.editor-body:has(.panel-editor.panel-hidden) .fmt-bar {
+.editor-body.is-preview-only .fmt-bar {
   display: none;
 }
 

@@ -98,7 +98,7 @@
 }
 
 /* Single-panel views keep the pane's layout; it only spans the full width. */
-.editor-body:has(.panels-single) .meta-pane {
+.editor-body.is-single-panel .meta-pane {
   align-self: stretch;
   width: 100%;
   max-width: none;

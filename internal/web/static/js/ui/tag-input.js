@@ -87,6 +87,8 @@
         }),
       );
       chips.hidden = !tags.length;
+      // A class, not `:has(.tag)`: that selector restyles the page on every DOM insert.
+      wrapper.classList.toggle('has-tags', tags.length > 0);
       updatePlaceholder();
     }
 

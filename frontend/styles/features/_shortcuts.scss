@@ -312,19 +312,19 @@
   opacity: 0.5;
 }
 
-body:has(#editor.zen-mode) .offline-snackbar {
+body.is-zen .offline-snackbar {
   display: none !important;
 }
 
-body:has(#editor.zen-mode) #toast-region {
+body.is-zen #toast-region {
   bottom: calc(max(var(--space-4), env(safe-area-inset-bottom)) + var(--space-8));
 }
 
-body:has(#editor.zen-mode) #toast-region .toast {
+body.is-zen #toast-region .toast {
   display: none;
 }
 
-body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toast.update) {
+body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   display: flex;
 }
 
