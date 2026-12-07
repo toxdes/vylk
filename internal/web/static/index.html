@@ -2519,16 +2519,16 @@ SOFTWARE.
           aria-describedby="dataset-switch-copy"
           tabindex="-1"
         >
-          <div class="modal-heading"><h2 id="dataset-switch-title">Notes database changed</h2></div>
+          <div class="modal-heading">
+            <h2 id="dataset-switch-title">This server has different notes</h2>
+          </div>
           <div id="dataset-switch-copy">
             <p class="modal-copy">
-              This address now serves a different notes database. Switching permanently discards
-              this browser’s cached notes and changes that haven’t synced, then connects to the new
-              database.
+              Switching clears this browser’s copy of your notes, including changes that haven’t
+              synced. Nothing on the server is deleted.
             </p>
             <p class="modal-copy">
-              To keep your pending changes, restart Vylk with the previous database and notes
-              directory, then reload. Notes saved on that server won’t be deleted.
+              To keep those changes, reconnect the previous server and reload.
             </p>
           </div>
           <div class="modal-actions">
@@ -2536,7 +2536,7 @@ SOFTWARE.
               Keep changes
             </button>
             <button id="dataset-switch-confirm" class="btn-primary danger" type="button">
-              Switch
+              Clear and switch
             </button>
           </div>
         </div>

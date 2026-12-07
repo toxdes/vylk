@@ -780,7 +780,7 @@
         showLoginScreen();
       for (const screen of Object.values(screens)) screen.setAttribute('inert', '');
       const message =
-        'Notes database changed. Your local changes are kept. Restore the previous database and notes directory, then reload.';
+        'This server has different notes. Sync is paused and your changes stay on this device.';
       // The banner keeps the paused state visible in the app; the toast also reaches the
       // sign-in screen, where the banner is not shown.
       showOfflineNotice(false, message);

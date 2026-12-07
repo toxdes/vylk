@@ -197,7 +197,7 @@ test('demo resets stop stale sync and preserve pending edits until the original 
     await expect(page.locator('#dataset-switch-keep')).toBeFocused();
     await page.locator('#dataset-switch-keep').click();
     await expect(page.locator('#toast-region .toast.error')).toContainText(
-      'Notes database changed',
+      'This server has different notes',
     );
     expect((await page.request.get('/api/notes')).status()).toBe(401);
     await page.reload();
