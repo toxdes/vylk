@@ -2961,7 +2961,8 @@
       const reloadIfStale = () => {
         const current = vaultSession.config();
         const stale =
-          early && ['mode', 'vault_id', 'epoch'].some((field) => current?.[field] !== cached[field]);
+          early &&
+          ['mode', 'vault_id', 'epoch'].some((field) => current?.[field] !== cached[field]);
         if (stale) window.location.reload();
         return stale;
       };
