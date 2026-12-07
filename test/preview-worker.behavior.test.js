@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import {fileURLToPath} from 'node:url';
+import {JSDOM} from 'jsdom';
 import {expect, test} from 'vitest';
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -80,6 +81,13 @@ test('renders one checkbox per task in loose Markdown lists', () => {
   const rendered = result.html || result.blocks.map((block) => block.html).join('');
   expect(result.incrementalSafe).toBe(true);
   expect(rendered.match(/type="checkbox"/g)).toHaveLength(2);
+
+  const document = new JSDOM(rendered).window.document;
+  const items = [...document.querySelectorAll('ol > li')];
+  expect(items.map((item) => item.querySelectorAll('input[type="checkbox"]').length)).toEqual([
+    1, 1,
+  ]);
+  expect(items.map((item) => item.textContent.trim())).toEqual(['Keyboard thing', 'Preference']);
 });
 
 test('incremental block output matches full rendering for supported Markdown structures', () => {

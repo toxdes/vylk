@@ -247,7 +247,7 @@ describe('markdown preview policy', () => {
 
   test('moves the source caret to an interactive block and leaves preview-only mode', async () => {
     const app = track(await createApp({realMarked: true}));
-    const source = '# Heading\n\n13. [ ] first task';
+    const source = '# Heading\n\nA paragraph to edit.\n\n13. [ ] first task';
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content: source});
     await app.hooks.savePref('interactivePreview', true);
 
@@ -277,6 +277,31 @@ describe('markdown preview policy', () => {
     expect(
       app.window.document.querySelector('.panel-preview').classList.contains('panel-hidden'),
     ).toBe(true);
+
+    // Preview-only mode entered from the view control returns to the paragraph's start.
+    app.window.document.querySelector('.view-control[data-panel="preview"]').click();
+    expect(
+      app.window.document.querySelector('.panel-editor').classList.contains('panel-hidden'),
+    ).toBe(true);
+    [...app.window.document.querySelectorAll('.interactive-preview-block-card')]
+      .find((card) => card.textContent.includes('A paragraph to edit.'))
+      .querySelector('.preview-edit-button')
+      .click();
+    expect(app.window.document.activeElement).toBe(textarea);
+    expect(textarea.selectionStart).toBe(source.indexOf('A paragraph to edit.'));
+    expect(
+      app.window.document.querySelector('.panel-editor').classList.contains('panel-hidden'),
+    ).toBe(false);
+    expect(
+      app.window.document.querySelector('.panel-preview').classList.contains('panel-hidden'),
+    ).toBe(true);
+    await vi.waitFor(() =>
+      expect(
+        app.window.document
+          .querySelector('.editor-source-wrap')
+          .classList.contains('is-caret-visible'),
+      ).toBe(true),
+    );
   });
 
   test('preserves native text selection intent and keeps the drag ghost under the pointer', async () => {
@@ -503,6 +528,123 @@ describe('markdown preview policy', () => {
         clientY: 130,
       }),
     );
+  });
+
+  test('taps select a preview card and a held touch drag reorders the source', async () => {
+    const app = track(
+      await createApp({
+        realMarked: true,
+        media: (query) => /hover: none|pointer: coarse/.test(query),
+      }),
+    );
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Note',
+      content: '- Alpha\n- Bravo\n- Charlie',
+    });
+    await app.hooks.savePref('interactivePreview', true);
+    app.hooks.cancelScheduledSync();
+
+    const document = app.window.document;
+    const preview = document.querySelector('#preview');
+    const cards = [...preview.querySelectorAll('.interactive-preview-list-card')];
+    const rows = [80, 140, 200].map((top) => ({
+      left: 100,
+      top,
+      right: 400,
+      bottom: top + 48,
+      width: 300,
+      height: 48,
+      x: 100,
+      y: top,
+      toJSON() {
+        return this;
+      },
+    }));
+    cards.forEach((card, index) => {
+      card.getBoundingClientRect = () => rows[index];
+      card.parentElement.getBoundingClientRect = () => rows[index];
+    });
+    preview.getBoundingClientRect = () => ({
+      left: 80,
+      top: 60,
+      right: 420,
+      bottom: 400,
+      width: 340,
+      height: 340,
+      x: 80,
+      y: 60,
+      toJSON() {
+        return this;
+      },
+    });
+
+    cards[0].querySelector('.preview-list-item-body').click();
+    expect(cards[0].classList.contains('is-selected')).toBe(true);
+
+    cards[0].querySelector('.preview-drag-handle').dispatchEvent(
+      pointerEvent(app.window, 'pointerdown', {
+        pointerId: 9,
+        pointerType: 'touch',
+        button: 0,
+        clientX: 120,
+        clientY: 100,
+      }),
+    );
+    expect(cards[0].classList.contains('is-drag-pending')).toBe(true);
+    await vi.waitFor(() => expect(app.hooks.getInteractivePreviewState().dragging).toBe(true));
+    expect(document.querySelector('.preview-drag-ghost')).not.toBeNull();
+    document.dispatchEvent(
+      pointerEvent(app.window, 'pointermove', {
+        pointerId: 9,
+        pointerType: 'touch',
+        buttons: 1,
+        clientX: 200,
+        clientY: 246,
+      }),
+    );
+    await vi.waitFor(() => expect(preview.querySelector('li[data-preview-drop]')).not.toBeNull());
+    document.dispatchEvent(
+      pointerEvent(app.window, 'pointerup', {
+        pointerId: 9,
+        pointerType: 'touch',
+        clientX: 200,
+        clientY: 246,
+      }),
+    );
+
+    expect(document.querySelector('#note-content').value).toBe('- Bravo\n- Charlie\n- Alpha');
+    expect(document.querySelector('.preview-drag-ghost')).toBeNull();
+    await vi.waitFor(() =>
+      expect(
+        [...preview.querySelectorAll('.preview-list-item-body')].map((body) => body.textContent),
+      ).toEqual(['Bravo', 'Charlie', 'Alpha']),
+    );
+    expect(preview.querySelector('.interactive-preview-card.is-selected')).toBeNull();
+
+    // The reordered list can be selected and dragged again from its new first item.
+    const nextCard = preview.querySelector('.interactive-preview-list-card');
+    nextCard.querySelector('.preview-list-item-body').click();
+    expect(nextCard.classList.contains('is-selected')).toBe(true);
+    nextCard.querySelector('.preview-drag-handle').dispatchEvent(
+      pointerEvent(app.window, 'pointerdown', {
+        pointerId: 10,
+        pointerType: 'touch',
+        button: 0,
+        clientX: 120,
+        clientY: 100,
+      }),
+    );
+    await vi.waitFor(() => expect(document.querySelector('.preview-drag-ghost')).not.toBeNull());
+    document.dispatchEvent(
+      pointerEvent(app.window, 'pointerup', {
+        pointerId: 10,
+        pointerType: 'touch',
+        clientX: 120,
+        clientY: 100,
+      }),
+    );
+    expect(preview.querySelector('.interactive-preview-card.is-selected')).toBeNull();
   });
 
   test('suppresses native long-press behavior only on preview drag handles', async () => {
