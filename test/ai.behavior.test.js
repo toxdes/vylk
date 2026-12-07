@@ -1437,7 +1437,8 @@ test('keeps an ambiguous review locked until Check status recovers its accepted 
   unreadable = false;
   await click(() => get(document, 'button', 'Check status'));
   await until(() => expect(source.value).toBe('FIRST\nsecond'));
-  expect(document.querySelectorAll('.ai-hunk')).toHaveLength(1);
+  // The note updates before the review re-renders its remaining change.
+  await until(() => expect(document.querySelectorAll('.ai-hunk')).toHaveLength(1));
   expect(posts).toBe(1);
   await until(() => expect(disabled(get(document, 'button', 'Send'))).toBe(false));
   await closeAI(document);
