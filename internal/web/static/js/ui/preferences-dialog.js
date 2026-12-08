@@ -46,6 +46,7 @@
       $('#pref-interactive-preview').checked = preferences.interactivePreview;
       $('#pref-home-hide-content').checked = preferences.homeHideContent;
       $('#pref-show-app-version').checked = preferences.showAppVersion;
+      $('#pref-show-encryption-status').checked = preferences.showEncryptionStatus;
       $('#pref-home-default-layout').value = preferences.homeDefaultLayout;
       $('#pref-status').value = preferences.statusDisplay;
       $('#pref-content-width').value = preferences.contentWidth;
@@ -194,6 +195,7 @@
     bindCheckbox('#pref-interactive-preview', 'interactivePreview');
     bindCheckbox('#pref-home-hide-content', 'homeHideContent');
     bindCheckbox('#pref-show-app-version', 'showAppVersion');
+    bindCheckbox('#pref-show-encryption-status', 'showEncryptionStatus');
     bindValue('#pref-home-default-layout', 'homeDefaultLayout');
     bindCheckbox('#pref-zen-word-count', 'zenWordCount');
     bindCheckbox('#pref-zen-show-title', 'zenShowTitle');

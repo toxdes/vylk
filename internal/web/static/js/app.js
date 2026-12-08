@@ -1062,6 +1062,7 @@
   const encryptionStatus = window.VylkEncryptionStatus.create({
     document,
     vaultSession,
+    visible: () => prefs.showEncryptionStatus,
     openModal,
     closeModal,
     openEncryptionSettings: () => openPreferences({section: 'encryption'}),
@@ -2432,6 +2433,7 @@
     dashboardView.setTitleOnly(prefs.homeHideContent);
     dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
     $('#brand-version').hidden = !prefs.showAppVersion;
+    encryptionStatus.render();
     void refreshAIUI();
   }
 
@@ -2487,6 +2489,7 @@
       dashboardView.setTitleOnly(prefs.homeHideContent);
       dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
       $('#brand-version').hidden = !prefs.showAppVersion;
+      if (changed.has('showEncryptionStatus')) encryptionStatus.render();
       if (changed.has('autoSave')) updateManualSavePreferenceControl();
       if (
         changed.has('shortcutPrefix') ||

@@ -24,6 +24,7 @@ type Preferences struct {
 	InteractivePreview        bool                        `json:"interactivePreview"`
 	HomeHideContent           bool                        `json:"homeHideContent"`
 	ShowAppVersion            bool                        `json:"showAppVersion"`
+	ShowEncryptionStatus      bool                        `json:"showEncryptionStatus"`
 	HomeDefaultLayout         string                      `json:"homeDefaultLayout,omitempty"`
 	StatusDisplay             string                      `json:"statusDisplay,omitempty"`
 	ContentWidth              string                      `json:"contentWidth,omitempty"`
@@ -71,6 +72,7 @@ func Defaults() *Preferences {
 		StartView:                 "editor",
 		HideSaveButton:            true,
 		InteractivePreview:        true,
+		ShowEncryptionStatus:      true,
 		HomeDefaultLayout:         "list",
 		SaveButtonLocation:        "panel",
 		ContentWidth:              "standard",
@@ -95,7 +97,7 @@ var fieldNames = map[string]struct{}{
 	"reduceMotion": {},
 	"autoSave":     {}, "startView": {}, "hideToolbar": {}, "hideSaveButton": {},
 	"saveButtonLocation": {}, "collapseDetails": {}, "hideCursorHighlight": {},
-	"interactivePreview": {}, "homeHideContent": {}, "homeDefaultLayout": {}, "showAppVersion": {}, "statusDisplay": {}, "contentWidth": {},
+	"interactivePreview": {}, "homeHideContent": {}, "homeDefaultLayout": {}, "showAppVersion": {}, "showEncryptionStatus": {}, "statusDisplay": {}, "contentWidth": {},
 	"zenPageWidth": {}, "theme": {}, "accentColor": {}, "fontFamily": {},
 	"fontFamilyGoogle": {}, "fontSize": {}, "editorFontFamily": {},
 	"editorFontFamilyGoogle": {}, "editorFontSize": {}, "previewFontFamily": {},

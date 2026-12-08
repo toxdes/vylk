@@ -905,6 +905,18 @@ describe('editor display preferences', () => {
     expect(root.dataset.statusDisplay).toBe('off');
   });
 
+  test('Appearance groups the header settings under Header', async () => {
+    const app = track(await createApp());
+    const {document} = app.window;
+    expect(
+      ['#pref-status', '#pref-show-encryption-status', '#pref-show-app-version'].map(
+        (id) =>
+          document.querySelector(id)?.closest('.pref-subsection')?.querySelector('h3')?.textContent,
+      ),
+    ).toEqual(['Header', 'Header', 'Header']);
+    expect(document.querySelector('#prefs-panel-appearance #pref-status')).not.toBeNull();
+  });
+
   test('uses outcome-based editor settings and keeps manual Save available without automatic sync', async () => {
     const app = track(await createApp());
     app.window.document.querySelector('#editor-prefs-btn').click();

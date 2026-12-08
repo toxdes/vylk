@@ -21,17 +21,24 @@
     },
   };
 
-  function create({document, vaultSession, openModal, closeModal, openEncryptionSettings}) {
+  function create({
+    document,
+    vaultSession,
+    visible = () => true,
+    openModal,
+    closeModal,
+    openEncryptionSettings,
+  }) {
     const modal = document.querySelector('#e2e-modal');
     const settings = modal.querySelector('#e2e-settings');
     const dismiss = modal.querySelector('#e2e-dismiss');
     let state = null;
 
-    // Hidden until the vault configuration is known.
+    // Hidden until the vault configuration is known, and in both states when the user hides it.
     function render() {
       state = vaultSession.config() ? (vaultSession.encrypted() ? 'on' : 'off') : null;
       for (const button of document.querySelectorAll('.e2e-status')) {
-        button.hidden = !state;
+        button.hidden = !state || !visible();
         if (!state) continue;
         button.dataset.state = state;
         button.setAttribute('aria-label', STATES[state].label);

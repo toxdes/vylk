@@ -13,6 +13,9 @@ func TestWritingDefaults(t *testing.T) {
 	if p.ZenFontFamily != "Inter" || !p.ZenFontFamilyGoogle || p.ZenFontSize != "1.25rem" || !p.ZenWordCount || !p.ZenShowTitle || !p.ZenShowControls {
 		t.Fatalf("unexpected Zen defaults: %+v", p)
 	}
+	if !p.ShowEncryptionStatus {
+		t.Fatal("the encryption status is hidden by default")
+	}
 	if len(p.ShortcutPrefix.Steps) != 1 || p.ShortcutPrefix.Steps[0].Key != "e" || len(p.ShortcutPrefix.Steps[0].Modifiers) != 1 || p.ShortcutPrefix.Steps[0].Modifiers[0] != "Mod" {
 		t.Fatalf("unexpected shortcut prefix: %+v", p.ShortcutPrefix)
 	}
@@ -64,5 +67,17 @@ func TestContentWidths(t *testing.T) {
 	}
 	if err := ValidateField("contentWidth", json.RawMessage(`"enormous"`)); err == nil {
 		t.Error("an unknown width was accepted")
+	}
+}
+
+func TestEveryFieldSyncs(t *testing.T) {
+	fields, err := Fields(Defaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, value := range fields {
+		if err := ValidateField(key, value); err != nil {
+			t.Errorf("%s: %v", key, err)
+		}
 	}
 }

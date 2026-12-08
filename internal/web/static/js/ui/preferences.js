@@ -16,6 +16,7 @@
     homeHideContent: false,
     homeDefaultLayout: 'list',
     showAppVersion: false,
+    showEncryptionStatus: true,
     statusDisplay: 'normal',
     contentWidth: 'standard',
     zenPageWidth: 'standard',
@@ -158,6 +159,7 @@
     );
     merged.homeHideContent = Boolean(merged.homeHideContent);
     merged.showAppVersion = Boolean(merged.showAppVersion);
+    merged.showEncryptionStatus = Boolean(merged.showEncryptionStatus);
     if (!homeLayouts.includes(merged.homeDefaultLayout)) merged.homeDefaultLayout = 'list';
     merged.zenWordCount = Boolean(merged.zenWordCount);
     merged.zenShowTitle = Boolean(merged.zenShowTitle);

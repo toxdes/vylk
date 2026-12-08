@@ -3,7 +3,7 @@ import {JSDOM} from 'jsdom';
 
 await import('./encryption-status.js');
 
-function setup(config) {
+function setup(config, visible) {
   const dom = new JSDOM(`
     <button class="e2e-status" hidden><svg><use href="#icon-shield-alert"></use></svg></button>
     <button class="e2e-status" hidden><svg><use href="#icon-shield-alert"></use></svg></button>
@@ -23,6 +23,7 @@ function setup(config) {
   const status = globalThis.VylkEncryptionStatus.create({
     document,
     vaultSession: {config: () => config, encrypted: () => config?.mode === 'encrypted'},
+    visible,
     openModal: () => modal.classList.remove('hidden'),
     closeModal: () => {
       modal.classList.add('hidden');
@@ -31,7 +32,7 @@ function setup(config) {
     openEncryptionSettings: () => events.push('settings'),
   });
   status.render();
-  return {document, modal, events};
+  return {document, modal, events, status};
 }
 
 const actions = (document) =>
@@ -76,4 +77,16 @@ test('encrypted: confirms with the success shield, and a quiet OK as the only ac
   expect(document.querySelector('#e2e-copy-text').textContent).toContain("server can't read");
   expect(document.querySelector('#e2e-lead').hidden).toBe(true);
   expect(actions(document)).toEqual([['OK', 'btn-secondary']]);
+});
+
+test('hiding the status hides the warning as well as the encrypted shield', () => {
+  for (const mode of ['legacy', 'encrypted']) {
+    let shown = false;
+    const {document, status} = setup({mode}, () => shown);
+    const buttons = [...document.querySelectorAll('.e2e-status')];
+    expect(buttons.every((button) => button.hidden)).toBe(true);
+    shown = true;
+    status.render();
+    expect(buttons.every((button) => !button.hidden)).toBe(true);
+  }
 });

@@ -7610,7 +7610,12 @@
           "showAppVersion": {
             "type": "boolean",
             "default": false,
-            "description": "Shows the app version next to the logo."
+            "description": "Shows the app version next to the logo on Home."
+          },
+          "showEncryptionStatus": {
+            "type": "boolean",
+            "default": true,
+            "description": "Shows the encryption status in the header, including the warning when encryption is off."
           },
           "homeDefaultLayout": {
             "type": "string",

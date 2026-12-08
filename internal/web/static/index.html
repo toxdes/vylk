@@ -1148,12 +1148,34 @@ SOFTWARE.
                     <small id="pref-font-error" class="font-error" role="alert" hidden></small>
                   </div>
                 </div>
-                <label class="pref-row"
-                  ><span
-                    ><strong>Show app version</strong
-                    ><small>Shows the app version next to the logo.</small></span
-                  ><input type="checkbox" id="pref-show-app-version"
-                /></label>
+                <section class="pref-subsection" aria-labelledby="prefs-header-title">
+                  <h3 id="prefs-header-title">Header</h3>
+                  <label class="pref-control"
+                    ><span><strong>Sync status</strong></span
+                    ><span class="select"
+                      ><select id="pref-status">
+                        <option value="normal">Full</option>
+                        <option value="compact">Compact</option>
+                        <option value="off">Hidden</option></select
+                      ><svg class="icon select-chevron" aria-hidden="true">
+                        <use href="#icon-chevron-down"></use></svg></span
+                  ></label>
+                  <label class="pref-row"
+                    ><span
+                      ><strong>Show encryption status</strong
+                      ><small
+                        >Shows whether notes are end-to-end encrypted, including the warning when
+                        they are not.</small
+                      ></span
+                    ><input type="checkbox" id="pref-show-encryption-status"
+                  /></label>
+                  <label class="pref-row"
+                    ><span
+                      ><strong>Show app version</strong
+                      ><small>Shows the app version next to the logo on Home.</small></span
+                    ><input type="checkbox" id="pref-show-app-version"
+                  /></label>
+                </section>
               </section>
               <section
                 id="prefs-panel-home"
@@ -1349,15 +1371,6 @@ SOFTWARE.
                       ><select id="pref-sync-mode" aria-describedby="pref-sync-copy">
                         <option value="automatic">Automatic</option>
                         <option value="manual">Manual</option></select
-                      ><svg class="icon select-chevron" aria-hidden="true">
-                        <use href="#icon-chevron-down"></use></svg></span></label
-                  ><label class="pref-control"
-                    ><span><strong>Sync status</strong></span
-                    ><span class="select"
-                      ><select id="pref-status">
-                        <option value="normal">Full</option>
-                        <option value="compact">Compact</option>
-                        <option value="off">Hidden</option></select
                       ><svg class="icon select-chevron" aria-hidden="true">
                         <use href="#icon-chevron-down"></use></svg></span
                   ></label>
