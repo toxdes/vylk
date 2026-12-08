@@ -27,6 +27,7 @@
 - Add focused unit tests for isolated policy and characterization tests for cross-module behavior.
 - When a behavior changes on purpose, change or delete its tests in the same commit. A test that fails after an intended change is outdated, not a reason to keep the old behavior.
 - Write UI tests as jsdom tests in `test/*.behavior.test.js`, against the real server when they cross the API (`test/app-session.js`). Assert what a person observes; before asserting that something did not happen, wait until it would have.
+- There is no browser suite. A design rule the stylesheet can express is a stylelint rule (`frontend/stylelint-ui-contracts.js`, listed in `frontend/styles/DESIGN.md`); anything else is a jsdom test. Prove each new test or rule fails when the line it guards breaks.
 - Before handoff, run formatting, linting, generated-CSS verification, Go tests/vet/Staticcheck, and frontend tests.
 
 ## Documentation
