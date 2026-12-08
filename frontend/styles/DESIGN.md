@@ -36,7 +36,8 @@ Interface chrome also keeps three rules, outside note and preview text:
   colour changes (`vylk/bare-icon-buttons`).
 - Single-line controls take a `--control-*` height token, so neighbours line up (`vylk/control-height`).
 
-Opposite padding edges must match: left/right and top/bottom. Reserve scrollbar
+Opposite padding edges match unless content on one side needs room, such as a leading icon,
+an inset search icon, or tighter spacing below a section. Reserve scrollbar
 space on both inline edges of actual scroll containers so effective insets remain equal.
 Headers and content share a scrolling owner; do not mirror scrollbar gutters on non-scrolling headers.
 
