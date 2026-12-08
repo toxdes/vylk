@@ -633,6 +633,19 @@ SOFTWARE.
               >
                 <svg class="icon" aria-hidden="true"><use href="#icon-shield-alert"></use></svg>
               </button>
+              <button
+                type="button"
+                class="sync-indicator offline-btn"
+                data-state="offline"
+                title="Offline. Changes are saved on this device. Select to retry."
+                hidden
+              >
+                <svg class="icon sync-indicator-icon" aria-hidden="true">
+                  <use href="#icon-cloud-off"></use></svg
+                ><span class="sync-indicator-label"
+                  >Offline <span aria-hidden="true">·</span> Retry</span
+                >
+              </button>
               <span
                 id="sync-status"
                 class="sync-indicator"
@@ -674,11 +687,9 @@ SOFTWARE.
             </button>
           </div>
         </div>
-        <div class="offline-notice hidden" role="status" aria-live="polite">
-          <span class="offline-notice-message"
-            >You're offline. Your changes are saved on this device.</span
-          >
-          <button type="button" class="btn-secondary offline-retry">Retry</button>
+        <div class="sync-paused-notice hidden" role="status" aria-live="polite">
+          <span class="sync-paused-message"></span>
+          <button type="button" class="btn-secondary sync-paused-retry">Retry</button>
         </div>
         <div class="dashboard-body">
           <div class="dashboard-rail">
@@ -2786,6 +2797,19 @@ SOFTWARE.
               >
                 <svg class="icon" aria-hidden="true"><use href="#icon-shield-alert"></use></svg>
               </button>
+              <button
+                type="button"
+                class="sync-indicator offline-btn"
+                data-state="offline"
+                title="Offline. Changes are saved on this device. Select to retry."
+                hidden
+              >
+                <svg class="icon sync-indicator-icon" aria-hidden="true">
+                  <use href="#icon-cloud-off"></use></svg
+                ><span class="sync-indicator-label"
+                  >Offline <span aria-hidden="true">·</span> Retry</span
+                >
+              </button>
               <span
                 id="editor-status"
                 class="sync-indicator"
@@ -2808,11 +2832,9 @@ SOFTWARE.
             </div>
           </div>
         </header>
-        <div class="offline-notice hidden" role="status" aria-live="polite">
-          <span class="offline-notice-message"
-            >You're offline. Your changes are saved on this device.</span
-          >
-          <button type="button" class="btn-secondary offline-retry">Retry</button>
+        <div class="sync-paused-notice hidden" role="status" aria-live="polite">
+          <span class="sync-paused-message"></span>
+          <button type="button" class="btn-secondary sync-paused-retry">Retry</button>
         </div>
         <div class="editor-body">
           <div class="meta-pane">

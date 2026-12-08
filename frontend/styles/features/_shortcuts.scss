@@ -312,10 +312,6 @@
   opacity: var(--opacity-disabled);
 }
 
-body.is-zen .offline-snackbar {
-  display: none !important;
-}
-
 body.is-zen #toast-region {
   bottom: calc(max(var(--space-4), env(safe-area-inset-bottom)) + var(--space-8));
 }

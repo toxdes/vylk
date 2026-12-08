@@ -88,7 +88,6 @@
   --layer-hint: 95;
   --layer-modal: 100;
   --layer-popover: 110;
-  --layer-snackbar: 120;
   --layer-toast: 130;
   --layer-drag: 140;
   --layer-alert: 150;
@@ -212,12 +211,14 @@
   --field-border: var(--border);
   --field-border-hover: var(--border-strong);
   --field-focus-shadow: 0 0 0 0.125rem var(--focus-ring);
-  /* Themes supply --online, --syncing, and --offline; semantic aliases follow them. */
+  /* Themes supply --online and --syncing; semantic aliases follow them. Offline is a normal
+     working mode, so it is neutral; errors take the theme's danger colour. */
   --success: var(--online, #167a42);
   --warning: var(--syncing, #a65f00);
   --status-online: var(--success);
   --status-syncing: var(--warning);
-  --status-offline: var(--offline, #c24141);
+  --status-offline: var(--muted);
+  --status-error: var(--danger);
   --status-info: var(--info, #2f7fd8);
   color-scheme: light;
 }
@@ -4528,10 +4529,10 @@ header .prefs-btn {
   gap: var(--space-1);
   margin-left: var(--space-1-5);
   padding: var(--space-0-5) var(--space-1-5);
-  border: var(--hairline) solid color-mix(in srgb, var(--status-offline) 24%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--status-error) 24%, var(--border));
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--status-offline) 8%, var(--card-bg));
-  color: var(--status-offline);
+  background: color-mix(in srgb, var(--status-error) 8%, var(--card-bg));
+  color: var(--status-error);
   font-size: var(--text-2xs);
   font-weight: var(--weight-medium);
   vertical-align: middle;
@@ -5086,68 +5087,48 @@ header .prefs-btn {
   --sync-color: var(--status-online);
 }
 
-.sync-indicator[data-state='offline'],
-.sync-indicator[data-state='unsaved'] {
+.sync-indicator[data-state='offline'] {
   --sync-color: var(--status-offline);
+}
+
+.sync-indicator[data-state='unsaved'] {
+  --sync-color: var(--status-error);
 }
 
 :root[data-status-display='compact'] .sync-indicator {
   padding: var(--space-1);
 }
 
-.offline-notice {
+/* Paused sync needs a decision, so it gets a banner; offline is reported by the status pill. */
+.sync-paused-notice {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2-5);
   min-width: 0;
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border: var(--hairline) solid color-mix(in srgb, var(--status-offline) 30%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--status-error) 30%, var(--border));
   border-radius: var(--radius-overlay);
-  background: color-mix(in srgb, var(--status-offline) 7%, var(--card-bg));
+  background: color-mix(in srgb, var(--status-error) 7%, var(--card-bg));
   color: var(--fg);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
 }
 
-.offline-notice-message {
+.sync-paused-message {
   flex: 1 1 16rem;
   min-width: 0;
 }
 
-.offline-notice .offline-retry {
-  flex: none;
-}
-
-#dashboard > .offline-notice,
-#editor:not(.zen-mode) > .offline-notice {
+#dashboard > .sync-paused-notice,
+#editor:not(.zen-mode) > .sync-paused-notice {
   margin: var(--space-2)
     max(var(--page-gutter), (100% - var(--content-max-width)) / 2 + var(--page-gutter)) 0;
 }
 
-.offline-snackbar {
-  position: fixed;
-  z-index: var(--layer-snackbar);
-  top: calc(var(--space-12) + var(--space-2));
-  left: 50%;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2-5);
-  max-width: min(var(--overlay-width-md), 100vw - 2 * var(--overlay-margin));
-  padding: var(--space-2) var(--space-2-5);
-  transform: translateX(-50%);
-  border: var(--hairline) solid color-mix(in srgb, var(--status-offline) 30%, var(--border));
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--status-offline) 5%, var(--card-bg));
-  box-shadow: var(--float-shadow);
-  color: var(--fg);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-
 /* Notice actions are buttons, not links: they act in place rather than navigate. */
-.offline-retry,
+.sync-paused-retry,
 .toast-action {
   flex: none;
 }
@@ -5239,7 +5220,7 @@ header .prefs-btn {
 }
 
 .toast.error {
-  --toast-tone: var(--status-offline);
+  --toast-tone: var(--status-error);
 }
 
 .toast:has(.toast-action) {
@@ -5248,14 +5229,11 @@ header .prefs-btn {
 }
 
 @media (max-width: 40em) {
-  .offline-notice {
+  .sync-paused-notice {
     gap: var(--space-1-5);
   }
-  .offline-notice-message {
+  .sync-paused-message {
     max-width: none;
-  }
-  .offline-snackbar {
-    top: var(--space-12);
   }
   .toast-region {
     right: var(--space-2-5);
@@ -5269,32 +5247,57 @@ header .prefs-btn {
     min-height: var(--control-touch-size);
   }
 }
-/* Manual sync: a persistent reminder of notes waiting to sync, which opens their list. */
-.unsynced-btn {
+/* Manual sync: a persistent reminder of notes waiting to sync, which opens their list.
+   Offline: the status itself, which retries. */
+:is(.unsynced-btn, .offline-btn) {
   cursor: pointer;
   font-family: inherit;
 }
-.unsynced-btn[hidden] {
+:is(.unsynced-btn, .offline-btn)[hidden] {
   display: none;
 }
-.unsynced-btn:hover {
+:is(.unsynced-btn, .offline-btn):hover {
   background: color-mix(in srgb, var(--sync-color) 22%, var(--card-bg));
 }
-.unsynced-btn:focus-visible {
+:is(.unsynced-btn, .offline-btn):focus-visible {
   outline: var(--focus-outline);
   outline-offset: var(--focus-offset);
 }
 
-/* The reminder replaces the status while it shows, and stays whatever the status display. */
+/* Either button replaces the status while it shows, and stays whatever the status display. */
 .header-right:has(> .unsynced-btn:not([hidden])) > .sync-indicator[role='status'] {
   display: none;
 }
 
-:root[data-status-display] .unsynced-btn:not([hidden]) {
+.header-right:has(> .offline-btn:not([hidden])) > .sync-indicator[role='status'] {
+  position: absolute;
+  width: var(--hairline);
+  height: var(--hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.sync-indicator[data-state='reconnected'] {
+  --sync-color: var(--status-online);
+}
+
+:root[data-status-display]
+  :is(
+    .unsynced-btn:not([hidden]),
+    .offline-btn:not([hidden]),
+    .sync-indicator[data-state='reconnected']
+  ) {
   display: inline-flex;
   padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-2);
 }
-:root[data-status-display] .unsynced-btn:not([hidden]) .sync-indicator-label {
+:root[data-status-display]
+  :is(
+    .unsynced-btn:not([hidden]),
+    .offline-btn:not([hidden]),
+    .sync-indicator[data-state='reconnected']
+  )
+  .sync-indicator-label {
   display: inline;
 }
 
@@ -5503,7 +5506,7 @@ header .prefs-btn {
   display: none;
 }
 
-#editor.zen-mode > .offline-notice {
+#editor.zen-mode > .sync-paused-notice {
   position: fixed;
   z-index: var(--layer-popover);
   top: max(var(--space-4), env(safe-area-inset-top));
@@ -5858,7 +5861,7 @@ header .prefs-btn {
   #editor.zen-mode .zen-source-editor {
     font-size: max(var(--input-min-font-size), var(--zen-font-size));
   }
-  #editor.zen-mode > .offline-notice {
+  #editor.zen-mode > .sync-paused-notice {
     top: calc(max(var(--space-2), env(safe-area-inset-top)) + var(--row-touch-height));
     width: calc(100vw - 2 * var(--page-gutter));
     max-width: none;
@@ -6365,10 +6368,6 @@ header .prefs-btn {
 .pref-row input:disabled {
   cursor: not-allowed;
   opacity: var(--opacity-disabled);
-}
-
-body.is-zen .offline-snackbar {
-  display: none !important;
 }
 
 body.is-zen #toast-region {

@@ -207,7 +207,7 @@ You can add vylk to the home screen of a phone or to the app list of a computer.
 1. Open vylk over HTTPS, or on `localhost`, on the device.
 2. Sign in while the device can reach vylk.
 
-You can now open vylk and edit notes on that device without a connection. The status shows **Offline**. Your changes sync when the device reconnects. Do not clear the browser data for vylk while the status shows **Offline** or **Saving**, or you lose those changes.
+You can now open vylk and edit notes on that device without a connection. The status shows **Offline · Retry**, even when the status display is compact or off. To try to reconnect, select it. Your changes sync when the device reconnects, and the status briefly shows **Back online**. Do not clear the browser data for vylk while the status shows **Offline** or **Saving**, or you lose those changes.
 
 ### Sign out a device
 

@@ -609,10 +609,10 @@
   gap: var(--space-1);
   margin-left: var(--space-1-5);
   padding: var(--space-0-5) var(--space-1-5);
-  border: var(--hairline) solid color-mix(in srgb, var(--status-offline) 24%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--status-error) 24%, var(--border));
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--status-offline) 8%, var(--card-bg));
-  color: var(--status-offline);
+  background: color-mix(in srgb, var(--status-error) 8%, var(--card-bg));
+  color: var(--status-error);
   font-size: var(--text-2xs);
   font-weight: var(--weight-medium);
   vertical-align: middle;

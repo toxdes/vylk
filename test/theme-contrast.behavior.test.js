@@ -24,7 +24,7 @@ describe('theme contrast', () => {
     const root = app.window.document.documentElement;
     const failures = [];
     const check = (label) => {
-      for (const fill of ['accent', 'danger', 'offline', 'syncing']) {
+      for (const fill of ['accent', 'danger', 'syncing']) {
         const background = root.style.getPropertyValue(`--${fill}`).trim();
         const ink = root.style.getPropertyValue(`--on-${fill}`).trim();
         if (contrast(background, ink) < 4.5)
@@ -42,6 +42,7 @@ describe('theme contrast', () => {
   });
 
   // Accent and danger colour text; status colours mark the sync dot and toast icons (WCAG 1.4.11).
+  // Offline is neutral and uses muted ink.
   test('text and status colours meet WCAG AA on every surface in every theme', async () => {
     const app = track(await createApp());
     const root = app.window.document.documentElement;
@@ -55,7 +56,6 @@ describe('theme contrast', () => {
         ['danger', 4.5],
         ['online', 3],
         ['syncing', 3],
-        ['offline', 3],
       ])
         for (const surface of ['bg', 'card-bg', 'surface']) {
           const background = root.style.getPropertyValue(`--${surface}`).trim();

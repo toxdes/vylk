@@ -106,7 +106,7 @@
         );
       }
       const fills = {...theme.vars, accent: prefs.accentColor || theme.vars.accent};
-      for (const fill of ['accent', 'danger', 'offline', 'syncing'])
+      for (const fill of ['accent', 'danger', 'syncing'])
         documentRoot.style.setProperty(`--on-${fill}`, readableOn(fills[fill]));
       select('meta[name="theme-color"]')?.setAttribute('content', theme.vars.bg);
     }

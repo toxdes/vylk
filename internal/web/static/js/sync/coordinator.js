@@ -17,7 +17,7 @@
     getCursor,
     getHydrationState,
     getPendingOperations,
-    hideOfflineNotice,
+    hideSyncPaused,
     isDashboardVisible,
     isEditorDirty,
     isEditorVisible,
@@ -120,9 +120,8 @@
     }
 
     function markOffline() {
-      const firstFailure = !failed;
       failed = true;
-      onOffline(firstFailure);
+      onOffline();
     }
 
     async function perform(options = {}) {
@@ -175,8 +174,8 @@
         finishStatus(!upload && (await getPendingOperations()).length ? 'unsynced' : 'online');
         if (!serverEventsConnected()) connectEvents();
         notifyCompleted();
-        if (!preserveSnackbar) hideOfflineNotice();
-        if (wasOffline && !preserveSnackbar) showToast('Back online. Changes synced.');
+        if (wasOffline && !preserveSnackbar) feedback.showBackOnline();
+        else if (!preserveSnackbar) hideSyncPaused();
         return true;
       } catch (error) {
         console.warn('sync failed', error);
@@ -195,7 +194,7 @@
           cancelScheduled();
           setDiagnostic(error.message);
           finishStatus((await getPendingOperations()).length ? 'local' : 'online');
-          hideOfflineNotice();
+          hideSyncPaused();
           showToast(error.message, 'warning');
           return false;
         }
@@ -212,7 +211,7 @@
         if (authenticationRequired()) {
           failed = false;
           finishStatus('online');
-          hideOfflineNotice();
+          hideSyncPaused();
           onAuthenticationRequired();
           return false;
         }
@@ -220,7 +219,7 @@
         if (responseStatus >= 400 && responseStatus < 500) {
           failed = false;
           finishStatus('online');
-          hideOfflineNotice();
+          hideSyncPaused();
           const message = `Sync needs attention: ${error.message}`;
           if (lastProblem !== message) {
             lastProblem = message;

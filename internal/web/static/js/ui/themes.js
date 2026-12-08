@@ -19,7 +19,6 @@ window.VylkThemes = [
       highlight: '#fef9c3',
       online: '#167a42',
       syncing: '#a65f00',
-      offline: '#c24141',
     },
   },
   {
@@ -40,7 +39,6 @@ window.VylkThemes = [
       highlight: '#3b3b1a',
       online: '#55d58a',
       syncing: '#f5b84b',
-      offline: '#fb7185',
     },
   },
   {
@@ -61,7 +59,6 @@ window.VylkThemes = [
       highlight: '#eee8d5',
       online: '#7a8c02',
       syncing: '#a67e08',
-      offline: '#cc1d20',
     },
   },
   {
@@ -82,7 +79,6 @@ window.VylkThemes = [
       highlight: '#073642',
       online: '#859900',
       syncing: '#b58900',
-      offline: '#fb5249',
     },
   },
   {
@@ -103,7 +99,6 @@ window.VylkThemes = [
       highlight: '#dfdfe6',
       online: '#369720',
       syncing: '#bb7405',
-      offline: '#d00937',
     },
   },
   {
@@ -124,7 +119,6 @@ window.VylkThemes = [
       highlight: '#51576d',
       online: '#a6d189',
       syncing: '#e5c890',
-      offline: '#e78284',
     },
   },
   {
@@ -145,7 +139,6 @@ window.VylkThemes = [
       highlight: '#494d64',
       online: '#a6da95',
       syncing: '#eed49f',
-      offline: '#ed8796',
     },
   },
   {
@@ -166,7 +159,6 @@ window.VylkThemes = [
       highlight: '#45475a',
       online: '#a6e3a1',
       syncing: '#f9e2af',
-      offline: '#f38ba8',
     },
   },
   {
@@ -187,7 +179,6 @@ window.VylkThemes = [
       highlight: '#44475a',
       online: '#50fa7b',
       syncing: '#ffb86c',
-      offline: '#ff5555',
     },
   },
   {
@@ -208,7 +199,6 @@ window.VylkThemes = [
       highlight: '#49483e',
       online: '#a6e22e',
       syncing: '#e6db74',
-      offline: '#ff467e',
     },
   },
   {
@@ -229,7 +219,6 @@ window.VylkThemes = [
       highlight: '#3e4451',
       online: '#98c379',
       syncing: '#e5c07b',
-      offline: '#e47079',
     },
   },
 ];

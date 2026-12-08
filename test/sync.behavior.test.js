@@ -8,6 +8,7 @@ import {
   openNoteID,
   renameNote,
   saveNote,
+  setOffline,
   startServer,
   storedNote,
   syncSettled,
@@ -153,7 +154,7 @@ test('manual sync keeps edits on the device through a reload until Sync', async 
   );
 });
 
-test('an offline reload restores the cached note with a saved-on-this-device notice', async () => {
+test('an offline reload restores the cached note and says it is offline', async () => {
   let offline = false;
   const session = await openApp({
     intercept: (path, options, send) => {
@@ -174,11 +175,10 @@ test('an offline reload restores the cached note with a saved-on-this-device not
   const reloaded = await session.reload({startupSync: false});
   const reloadedDocument = reloaded.document;
   await until(() =>
-    expect(
-      normalized(
-        reloadedDocument.querySelector('#dashboard .offline-notice-message')?.textContent || '',
-      ),
-    ).toContain('Changes are saved on this device'),
+    expect(visible(reloadedDocument.querySelector('#dashboard .offline-btn'))).toBe(true),
+  );
+  expect(reloadedDocument.querySelector('#sync-status').title).toContain(
+    'changes are saved on this device',
   );
   expect(visible(dashboard(reloadedDocument))).toBe(true);
   const item = await until(() => {
@@ -187,6 +187,51 @@ test('an offline reload restores the cached note with a saved-on-this-device not
     return found;
   });
   expect(visible(item)).toBe(true);
+});
+
+test('offline is reported by the status, which retries, and reconnecting says so briefly', async () => {
+  let offline = false;
+  const session = await openApp({
+    intercept: (path, options, send) => {
+      if (offline && path.startsWith('/api/')) throw new TypeError('offline');
+      return send();
+    },
+  });
+  const {document} = session;
+  const status = document.querySelector('#editor .offline-btn');
+  const label = () => normalized(document.querySelector('#editor-status').textContent);
+  const banner = () => visible(document.querySelector('#editor .sync-paused-notice'));
+  offline = true;
+  await newNote(document, 'Written without a connection');
+  await saveNote(session);
+  await until(() => expect(visible(status)).toBe(true));
+  expect(normalized(status.textContent)).toBe('Offline · Retry');
+
+  // Another failed sync still shows no banner or toast; offline is a normal mode.
+  const attempts = () => session.requests.filter((path) => path.startsWith('/api/sync')).length;
+  const before = attempts();
+  fill(document.querySelector('#note-content'), 'Written without a connection, twice');
+  await saveNote(session);
+  await until(() => expect(attempts()).toBeGreaterThan(before));
+  await syncSettled(session.app);
+  expect(banner()).toBe(false);
+  expect(toasts(document)).not.toMatch(/offline/i);
+  expect(visible(status)).toBe(true);
+
+  offline = false;
+  await click(status);
+  await until(() => expect(label()).toBe('Back online'));
+  expect(visible(status)).toBe(false);
+  await until(() => expect(label()).toBe('Saved'), 5000);
+
+  // The browser's online signal reconnects too.
+  offline = true;
+  fill(document.querySelector('#note-content'), 'Offline once more');
+  await saveNote(session);
+  await until(() => expect(visible(status)).toBe(true));
+  offline = false;
+  setOffline(session.app, false);
+  await until(() => expect(label()).toBe('Back online'));
 });
 
 test('unchanged dashboard navigation issues no sync requests', async () => {

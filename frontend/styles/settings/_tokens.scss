@@ -96,7 +96,6 @@
   --layer-hint: 95;
   --layer-modal: 100;
   --layer-popover: 110;
-  --layer-snackbar: 120;
   --layer-toast: 130;
   --layer-drag: 140;
   --layer-alert: 150;
@@ -233,12 +232,14 @@
   --field-border-hover: var(--border-strong);
   --field-focus-shadow: 0 0 0 0.125rem var(--focus-ring);
 
-  /* Themes supply --online, --syncing, and --offline; semantic aliases follow them. */
+  /* Themes supply --online and --syncing; semantic aliases follow them. Offline is a normal
+     working mode, so it is neutral; errors take the theme's danger colour. */
   --success: var(--online, #167a42);
   --warning: var(--syncing, #a65f00);
   --status-online: var(--success);
   --status-syncing: var(--warning);
-  --status-offline: var(--offline, #c24141);
+  --status-offline: var(--muted);
+  --status-error: var(--danger);
 
   // Neutral information; themes may supply --info.
   --status-info: var(--info, #2f7fd8);

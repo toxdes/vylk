@@ -130,7 +130,7 @@
   display: none;
 }
 
-#editor.zen-mode > .offline-notice {
+#editor.zen-mode > .sync-paused-notice {
   position: fixed;
   z-index: var(--layer-popover);
   top: max(var(--space-4), env(safe-area-inset-top));
@@ -494,7 +494,7 @@
     font-size: max(var(--input-min-font-size), var(--zen-font-size));
   }
 
-  #editor.zen-mode > .offline-notice {
+  #editor.zen-mode > .sync-paused-notice {
     top: calc(max(var(--space-2), env(safe-area-inset-top)) + var(--row-touch-height));
     width: calc(100vw - 2 * var(--page-gutter));
     max-width: none;

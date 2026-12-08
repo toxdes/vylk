@@ -215,7 +215,7 @@
     feedback.finishStatusPresentation(isDirty && state !== 'offline' ? 'saving' : state);
     void refreshUnsynced();
   };
-  const hideOfflineNotice = feedback.hideOfflineNotice;
+  const hideSyncPaused = feedback.hideSyncPaused;
   const setSyncDiagnostic = feedback.setDiagnostic;
   const setSyncStatus = (state) => {
     feedback.setStatus(isDirty && !['offline', 'unsaved'].includes(state) ? 'saving' : state);
@@ -313,8 +313,8 @@
     renderUnsyncedList(await unsyncedNotes());
     openModal($('#unsynced-modal'));
   }
-  const showOfflineNotice = feedback.showOfflineNotice;
-  const showSyncCompleteToast = feedback.showSyncComplete;
+  const showSyncPaused = feedback.showSyncPaused;
+  const showSyncComplete = feedback.showSyncComplete;
   const showToast = feedback.showToast;
   $('#copy-app-version').addEventListener('click', async () => {
     try {
@@ -548,7 +548,7 @@
         'The server database changed. Sync is paused to protect your unsynced edits. Restore the previous database and notes directory, then choose Retry.',
         {status: 409, code: 'server_instance_changed', retryable: false},
       );
-      showOfflineNotice(false, error.message);
+      showSyncPaused(error.message);
       throw error;
     }
     // Each tab owns its SSE high-water mark, even though IndexedDB is shared.
@@ -783,13 +783,13 @@
         'This server has different notes. Sync is paused and your changes stay on this device.';
       // The banner keeps the paused state visible in the app; the toast also reaches the
       // sign-in screen, where the banner is not shown.
-      showOfflineNotice(false, message);
+      showSyncPaused(message);
       showToast(message, 'error');
     },
     resume: () => {
       datasetChangePaused = false;
       for (const screen of Object.values(screens)) screen.removeAttribute('inert');
-      hideOfflineNotice();
+      hideSyncPaused();
     },
     broadcast: (message) => {
       try {
@@ -990,8 +990,8 @@
     getCursor: () => getOfflineState('syncSequence'),
     getHydrationState: () => dashboardHydrationState,
     getPendingOperations: pendingOperations,
-    hideOfflineNotice,
-    showSyncPaused: (message) => showOfflineNotice(false, message),
+    hideSyncPaused,
+    showSyncPaused,
     isDashboardVisible: () => !screens.dashboard.classList.contains('hidden'),
     isEditorDirty: () => isDirty,
     isEditorVisible: () => !screens.editor.classList.contains('hidden'),
@@ -1002,7 +1002,7 @@
       requireAuthentication();
       showToast('Your session expired. Sign in again.', 'warning');
     },
-    onOffline: (firstFailure) => {
+    onOffline: () => {
       if (dashboardHydrationState === 'loading') {
         dashboardHydrationState = 'offline-empty';
         void refreshDashboard().catch((error) =>
@@ -1011,9 +1011,6 @@
       }
       setSyncStatus('offline');
       updateAIButton();
-      showOfflineNotice();
-      if (firstFailure)
-        showToast('Working offline. Your changes are saved on this device.', 'warning');
     },
     pull: pullRemoteChanges,
     reconcileLocal: reconcileLocalNotes,
@@ -3024,7 +3021,6 @@
       } else {
         cacheAppVersion();
         setSyncStatus('offline');
-        showOfflineNotice();
       }
     } catch (error) {
       if (error?.code === 'authentication_superseded') return;
@@ -3073,12 +3069,21 @@
     }
   }
 
-  $$('.offline-retry').forEach((retry) =>
-    retry.addEventListener('click', async () => {
-      showOfflineNotice(true);
+  let retrying = false;
+  async function retrySync() {
+    if (retrying) return;
+    retrying = true;
+    try {
+      feedback.checkSyncPaused(true);
       const ok = await syncNow({preserveSnackbar: true, retryPaused: true});
-      if (ok) showSyncCompleteToast();
-    }),
+      if (ok) showSyncComplete();
+      else feedback.checkSyncPaused(false);
+    } finally {
+      retrying = false;
+    }
+  }
+  $$('.sync-paused-retry, .offline-btn').forEach((retry) =>
+    retry.addEventListener('click', () => void retrySync()),
   );
 
   // Service worker
