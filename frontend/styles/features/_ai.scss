@@ -265,7 +265,7 @@
   background: var(--card-bg);
 
   &:has(textarea:focus-visible) {
-    border-color: var(--accent);
+    border-color: var(--focus-border);
     box-shadow: var(--field-focus-shadow);
   }
 }

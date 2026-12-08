@@ -35,7 +35,7 @@
 }
 
 .label-input__control:focus {
-  border-color: var(--accent);
+  border-color: var(--focus-border);
   box-shadow: var(--field-focus-shadow);
 }
 

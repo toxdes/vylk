@@ -194,7 +194,7 @@ header .prefs-btn {
 }
 
 #note-search:focus {
-  border-color: var(--accent);
+  border-color: var(--focus-border);
   outline: 0;
   box-shadow: var(--field-focus-shadow);
 }

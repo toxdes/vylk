@@ -214,12 +214,15 @@
   --border-strong: color-mix(in srgb, var(--fg) 20%, transparent);
   --surface-hover: color-mix(in srgb, var(--fg) 5%, var(--surface));
   --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--card-bg));
-  --focus-ring: color-mix(in srgb, var(--accent) 24%, transparent);
-  --focus-outline: 0.125rem solid var(--accent);
 
-  /* Rings sit outside a control, or inside one that is clipped or flush with a container. */
-  --focus-offset: 0.125rem;
-  --focus-offset-inset: -0.125rem;
+  /* Focus is a neutral darker edge with a faint halo. Muted text keeps 4.5:1 on every surface. */
+  --focus-border: var(--muted);
+  --focus-ring: color-mix(in srgb, var(--fg) 10%, transparent);
+  --focus-outline: var(--hairline) solid var(--focus-border);
+
+  /* Rings sit on a control's edge, or inside one that is clipped or flush with a container. */
+  --focus-offset: 0;
+  --focus-offset-inset: calc(-1 * var(--hairline));
 
   /* Text on filled colours; appearance.js picks white or dark ink per theme for contrast. */
   --on-accent: #fff;
@@ -230,7 +233,7 @@
   --field-bg: var(--card-bg);
   --field-border: var(--border);
   --field-border-hover: var(--border-strong);
-  --field-focus-shadow: 0 0 0 0.125rem var(--focus-ring);
+  --field-focus-shadow: 0 0 0 0.1875rem var(--focus-ring);
 
   /* Themes supply --online and --syncing; semantic aliases follow them. Offline is a normal
      working mode, so it is neutral; errors take the theme's danger colour. */

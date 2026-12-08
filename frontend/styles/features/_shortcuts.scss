@@ -95,9 +95,9 @@
 }
 
 .shortcut-binding:focus-visible {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 7%, var(--field-bg));
-  color: var(--accent);
+  border-color: var(--focus-border);
+  outline: 0;
+  box-shadow: var(--field-focus-shadow);
 }
 
 .shortcut-binding.is-recording {
