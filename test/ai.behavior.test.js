@@ -1,10 +1,22 @@
 // AI Assist against the real server and a fake model provider.
 import {afterAll, afterEach, beforeAll, expect, test, vi} from 'vitest';
 import {startProvider} from './ai-provider.js';
-import {createApp} from './app-harness.js';
-import {installAppLifecycle} from './frontend-test-context.js';
-import {PASSWORD, device, startServer} from './server-harness.js';
-import {IDBFactory, IDBObjectStore} from 'fake-indexeddb';
+import {
+  PASSWORD,
+  json,
+  newNote,
+  open as openSession,
+  openNoteID,
+  preferences,
+  saveRemote,
+  setOffline,
+  startServer,
+  storedNote,
+  synced,
+  toasts,
+} from './app-session.js';
+import {device} from './server-harness.js';
+import {IDBObjectStore} from 'fake-indexeddb';
 import {
   accessibleName,
   all,
@@ -20,7 +32,6 @@ import {
 
 // Each test is a whole conversation against a real server; parallel files share the CPU.
 vi.setConfig({testTimeout: 60000});
-const track = installAppLifecycle();
 let server;
 let provider;
 beforeAll(async () => {
@@ -30,88 +41,24 @@ afterAll(async () => {
   await Promise.all([server?.stop(), provider?.stop()]);
 });
 
-async function json(fetchImpl, path, options = {}) {
-  const response = await fetchImpl(path, {
-    ...options,
-    headers: {'Content-Type': 'application/json', ...options.headers},
-    body: options.body && JSON.stringify(options.body),
-  });
-  expect(response.ok, `${options.method || 'GET'} ${path} -> ${response.status}`).toBe(true);
-  return response.status === 204 ? null : response.json();
-}
-
-async function preferences(fetchImpl, values) {
-  const current = await json(fetchImpl, '/api/prefs');
-  await json(fetchImpl, '/api/prefs', {
-    method: 'PATCH',
-    headers: {'If-Match': String(current.revision)},
-    body: {...current, ...values},
-  });
-}
-
 // A signed-in device; `ai` saves, checks and defaults a provider configuration first.
-// `intercept(path, options, send)` may answer a request itself, hold it, or relay it
-// with `send()` and then replace what comes back.
 async function open({ai = true, model = 'openrouter/free', media, intercept} = {}) {
-  const signedIn = device(server);
-  await json(signedIn, '/api/login', {method: 'POST', body: {password: PASSWORD}});
+  const admin = device(server);
+  await json(admin, '/api/login', {method: 'POST', body: {password: PASSWORD}});
   // The AI API answers only while AI is enabled, so clear earlier configurations first.
-  await preferences(signedIn, {aiEnabled: true, startView: 'editor'});
-  for (const {id} of await json(signedIn, '/api/ai/configurations'))
-    await json(signedIn, `/api/ai/configurations/${id}`, {method: 'DELETE'});
-  if (!ai) await preferences(signedIn, {aiEnabled: false});
+  await preferences(admin, {aiEnabled: true, startView: 'editor'});
+  for (const {id} of await json(admin, '/api/ai/configurations'))
+    await json(admin, `/api/ai/configurations/${id}`, {method: 'DELETE'});
+  if (!ai) await preferences(admin, {aiEnabled: false});
   else {
-    const {id} = await json(signedIn, '/api/ai/configurations', {
+    const {id} = await json(admin, '/api/ai/configurations', {
       method: 'POST',
       body: {name: 'Test provider', url: provider.url, key: '', model},
     });
-    await json(signedIn, `/api/ai/configurations/${id}/check`, {method: 'POST'});
-    await json(signedIn, `/api/ai/configurations/${id}/default`, {method: 'POST'});
+    await json(admin, `/api/ai/configurations/${id}/check`, {method: 'POST'});
+    await json(admin, `/api/ai/configurations/${id}/default`, {method: 'POST'});
   }
-  const requests = [];
-  const session = {fetchImpl: signedIn, requests, indexedDB: new IDBFactory()};
-  const fetchImpl = async (input, options) => {
-    const path = String(input);
-    requests.push(path);
-    const send = () => signedIn(path, options);
-    return intercept ? intercept(path, options, send) : send();
-  };
-  // Starts the app on this device, or restarts it in place like a page reload.
-  session.start = async (url) => {
-    if (session.app) await session.app.close();
-    session.app = track(
-      await createApp({
-        events: true,
-        fetchImpl,
-        idbFactory: session.indexedDB,
-        media,
-        preferences: {},
-        url,
-      }),
-    );
-    await session.app.hooks.init();
-    session.document = session.app.window.document;
-    await until(() =>
-      expect(
-        visible(session.document.querySelector('#dashboard')) ||
-          visible(session.document.querySelector('#editor')),
-      ).toBe(true),
-    );
-    // Act on a settled page: the startup sync has run, as it has by the time a person acts.
-    await until(() => expect(requests.some((path) => path.startsWith('/api/sync?'))).toBe(true));
-    await session.app.hooks.waitForSyncIdle();
-    return session;
-  };
-  session.reload = () => session.start(session.app.window.location.href);
-  return session.start();
-}
-
-async function newNote(document, content) {
-  await click(document.querySelector('#new-note-btn'));
-  const source = document.querySelector('#note-content');
-  await until(() => expect(visible(source)).toBe(true));
-  if (content !== undefined) fill(source, content);
-  return source;
+  return openSession(server, {media, intercept});
 }
 
 async function send(document, prompt) {
@@ -150,54 +97,6 @@ async function storedSequence(indexedDB) {
   } finally {
     db.close();
   }
-}
-
-// The local copy another tab would read; revisions move with a remote save.
-async function storedNote(indexedDB, noteID) {
-  const db = await new Promise((resolve, reject) => {
-    const request = indexedDB.open('vylk-offline');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  try {
-    const get = db.transaction('notes', 'readonly').objectStore('notes').get(noteID);
-    return await new Promise((resolve) => {
-      get.onsuccess = () => resolve(get.result);
-    });
-  } finally {
-    db.close();
-  }
-}
-
-const openNoteID = (session) => session.app.window.location.pathname.slice(1);
-
-// Another device saving the note the page has open.
-async function saveRemote(fetchImpl, noteID, content) {
-  const current = await json(fetchImpl, `/api/notes/${noteID}`);
-  return json(fetchImpl, '/api/notes', {
-    method: 'POST',
-    body: {
-      id: current.id,
-      title: current.title,
-      tags: current.tags,
-      content,
-      base_revision: current.revision,
-    },
-  });
-}
-
-const synced = (document) =>
-  until(() => expect(document.querySelector('#sync-status').dataset.state).toBe('online'));
-
-const toasts = (document) =>
-  [...document.querySelectorAll('#toast-region .toast')]
-    .map((toast) => toast.textContent)
-    .join(' ');
-
-// The signal a browser page gets when the network goes away and comes back.
-function setOffline(app, offline) {
-  Object.defineProperty(app.window.navigator, 'onLine', {configurable: true, value: !offline});
-  app.window.dispatchEvent(new app.window.Event(offline ? 'offline' : 'online'));
 }
 
 afterEach(() => {
