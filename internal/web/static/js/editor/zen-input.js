@@ -183,8 +183,6 @@
       this.flushPointerReveal();
       if (!this.active || this.composing || event.isComposing || event.keyCode === 229) return;
       if (this.slash?.isOpen() && this.slash.onKey(event)) return;
-      // Moving the caret ends a pending mark, even where it cannot move.
-      if (/^(Arrow|Home$|End$|Page)/.test(event.key)) this.pendingFormats = null;
       const mod = event.ctrlKey || event.metaKey;
       if (
         [
