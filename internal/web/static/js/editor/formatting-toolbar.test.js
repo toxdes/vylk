@@ -80,3 +80,48 @@ test('picker placement accounts for equal root scrollbar gutters', () => {
   trigger.click();
   expect(picker.style.left).toBe('262px');
 });
+
+function placePicker(
+  context,
+  format,
+  {rect, width = 100, height = 80, padding = 8, innerWidth = 1024, innerHeight = 768},
+) {
+  const trigger = context.document.querySelector(`[data-fmt="${format}"]`);
+  const popup = context.document.querySelector(
+    format === 'heading' ? '#heading-picker' : '#table-picker',
+  );
+  context.window.innerWidth = innerWidth;
+  context.window.innerHeight = innerHeight;
+  popup.style.padding = `${padding}px`;
+  Object.defineProperty(popup, 'offsetWidth', {value: width, configurable: true});
+  Object.defineProperty(popup, 'offsetHeight', {value: height, configurable: true});
+  trigger.getBoundingClientRect = () => rect;
+  trigger.click();
+  return popup;
+}
+
+test('a picker opens under its button with the gutter gap', () => {
+  const popup = placePicker(setup(), 'table', {
+    rect: {left: 100, top: 100, right: 140, bottom: 120, width: 40, height: 20},
+  });
+  expect(popup.style.left).toBe('100px');
+  expect(popup.style.top).toBe('128px');
+});
+
+test('a picker near the bottom edge is pulled up inside the viewport', () => {
+  const popup = placePicker(setup(), 'heading', {
+    rect: {left: 100, top: 700, right: 140, bottom: 740, width: 40, height: 20},
+  });
+  expect(popup.style.top).toBe('680px');
+});
+
+test('a picker near either side keeps the gutter inside the viewport', () => {
+  const left = placePicker(setup(), 'heading', {
+    rect: {left: 2, top: 100, right: 42, bottom: 120, width: 40, height: 20},
+  });
+  expect(left.style.left).toBe('8px');
+  const right = placePicker(setup(), 'heading', {
+    rect: {left: 1010, top: 100, right: 1050, bottom: 120, width: 40, height: 20},
+  });
+  expect(right.style.left).toBe('916px');
+});

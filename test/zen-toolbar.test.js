@@ -22,6 +22,20 @@ function submitLink(window, url) {
     .dispatchEvent(new window.Event('submit', {bubbles: true, cancelable: true}));
 }
 
+// jsdom measures every box as zero; the layout inputs are explicit here.
+function placeToolbar(
+  window,
+  {rect, boundary = 0, gap = 6, width = 200, height = 40, padding = 8},
+) {
+  const element = window.document.createElement('div');
+  element.style.paddingLeft = `${padding}px`;
+  Object.defineProperty(element, 'offsetWidth', {value: width, configurable: true});
+  Object.defineProperty(element, 'offsetHeight', {value: height, configurable: true});
+  window.document.body.append(element);
+  window.VylkZenToolbar.placeNearSelection(window, element, rect, boundary, gap);
+  return element.style;
+}
+
 test('the toolbar offers formatting and blocks, and no AI action', () => {
   const {window} = withToolbar();
   const labels = [...window.document.querySelectorAll('#zen-selection-toolbar button')].map(
@@ -178,4 +192,55 @@ test('hide and destroy remove the toolbar', () => {
   expect(window.document.querySelector('#zen-selection-toolbar').hidden).toBe(true);
   toolbar.destroy();
   expect(window.document.querySelector('#zen-selection-toolbar')).toBeNull();
+});
+
+test('the toolbar sits above the selection with its gap', () => {
+  const {window} = createZen('');
+  const style = placeToolbar(window, {
+    rect: {left: 300, top: 400, right: 500, bottom: 420, width: 200, height: 20},
+  });
+  expect(style.left).toBe('300px');
+  expect(style.top).toBe('354px');
+});
+
+test('the toolbar flips below the selection when room above runs out', () => {
+  const {window} = createZen('');
+  const style = placeToolbar(window, {
+    rect: {left: 300, top: 20, right: 500, bottom: 40, width: 200, height: 20},
+  });
+  expect(style.top).toBe('46px');
+});
+
+test('the toolbar flips below a selection that sits under the top boundary', () => {
+  const {window} = createZen('');
+  const style = placeToolbar(window, {
+    boundary: 200,
+    rect: {left: 300, top: 180, right: 500, bottom: 200, width: 200, height: 20},
+  });
+  expect(style.top).toBe('206px');
+});
+
+test('the toolbar stays inside the visual viewport with its gutter', () => {
+  const {window} = createZen('');
+  const left = placeToolbar(window, {
+    rect: {left: -100, top: 400, right: -80, bottom: 420, width: 20, height: 20},
+  });
+  expect(left.left).toBe('8px');
+  const right = placeToolbar(window, {
+    rect: {left: 1000, top: 400, right: 1020, bottom: 420, width: 20, height: 20},
+  });
+  expect(right.left).toBe('816px');
+});
+
+test('the toolbar honours visual viewport offsets from zoom and the keyboard', () => {
+  const {window} = createZen('');
+  Object.defineProperty(window, 'visualViewport', {
+    configurable: true,
+    value: {offsetLeft: 100, offsetTop: 50, width: 300, height: 200},
+  });
+  const style = placeToolbar(window, {
+    rect: {left: 0, top: 300, right: 20, bottom: 320, width: 20, height: 20},
+  });
+  expect(style.left).toBe('108px');
+  expect(style.top).toBe('202px');
 });
