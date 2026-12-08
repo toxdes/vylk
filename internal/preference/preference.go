@@ -114,7 +114,7 @@ var fontSizes = map[string]struct{}{
 
 func validContentWidth(value string) bool {
 	switch value {
-	case "compact", "standard", "wide", "full":
+	case "compact", "medium", "standard", "wide", "extra-wide", "full":
 		return true
 	default:
 		return false

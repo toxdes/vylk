@@ -294,8 +294,16 @@
   --content-max-width: 54rem;
 }
 
+:root[data-content-width='medium'] {
+  --content-max-width: 65rem;
+}
+
 :root[data-content-width='wide'] {
   --content-max-width: 90rem;
+}
+
+:root[data-content-width='extra-wide'] {
+  --content-max-width: 105rem;
 }
 
 :root[data-content-width='full'] {
@@ -306,8 +314,16 @@
   --zen-content-max-width: 54rem;
 }
 
+:root[data-zen-page-width='medium'] {
+  --zen-content-max-width: 65rem;
+}
+
 :root[data-zen-page-width='wide'] {
   --zen-content-max-width: 90rem;
+}
+
+:root[data-zen-page-width='extra-wide'] {
+  --zen-content-max-width: 105rem;
 }
 
 :root[data-zen-page-width='full'] {

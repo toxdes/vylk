@@ -273,11 +273,7 @@ $group: ':is(.prefs-section, .pref-subsection, .shortcut-group, #devices-list, #
   border-top: 0;
 }
 
-/* A picker row tints as a whole; its quiet picker drops its own hover. */
-.prefs-content .pref-control:has(> .select--quiet, > .accent-actions):hover {
+/* A row of accent swatches tints as a whole. */
+.prefs-content .pref-control:has(> .accent-actions):hover {
   background-color: var(--surface-hover);
-}
-
-.pref-control .select--quiet > select:hover:not(:disabled) {
-  background: transparent;
 }

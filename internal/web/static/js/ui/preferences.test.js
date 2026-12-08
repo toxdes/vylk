@@ -61,6 +61,13 @@ describe('preference policy', () => {
     });
   });
 
+  test('keeps every content and Zen page width', () => {
+    for (const width of ['compact', 'medium', 'standard', 'wide', 'extra-wide', 'full'])
+      expect(
+        globalThis.VylkPreferences.normalize({contentWidth: width, zenPageWidth: width}),
+      ).toMatchObject({contentWidth: width, zenPageWidth: width});
+  });
+
   test('retains split view for the legacy explicitly visible preview preference', () => {
     expect(globalThis.VylkPreferences.normalize({hidePreview: false}).startView).toBe('split');
     expect(globalThis.VylkPreferences.normalize({hidePreview: true}).startView).toBe('editor');

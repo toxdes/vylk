@@ -41,7 +41,7 @@
     keyboardShortcuts: {},
     shortcutConfirmationSkips: {},
   };
-  const contentWidths = ['compact', 'standard', 'wide', 'full'];
+  const contentWidths = ['compact', 'medium', 'standard', 'wide', 'extra-wide', 'full'];
   const homeLayouts = ['list', 'grid', 'split'];
   const fontSizeOptions = [
     {value: '0.8rem', label: 'Small (80%)'},

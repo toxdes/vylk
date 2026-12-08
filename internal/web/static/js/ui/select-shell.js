@@ -5,7 +5,7 @@ export function selectShell(document, select, {quiet = false} = {}) {
   shell.append(select);
   shell.insertAdjacentHTML(
     'beforeend',
-    '<svg class="icon select-chevron" aria-hidden="true"><use href="#icon-selector"></use></svg>',
+    `<svg class="icon select-chevron" aria-hidden="true"><use href="#icon-${quiet ? 'selector' : 'chevron-down'}"></use></svg>`,
   );
   return shell;
 }

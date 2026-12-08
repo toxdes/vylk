@@ -406,7 +406,7 @@ describe('keyboard shortcuts', () => {
       [...app.window.document.querySelectorAll('#pref-zen-page-width option')].map(
         (option) => option.value,
       ),
-    ).toEqual(['compact', 'standard', 'wide', 'full']);
+    ).toEqual(['compact', 'medium', 'standard', 'wide', 'extra-wide', 'full']);
   });
 
   test('clears a shortcut from its recorder with Delete and keeps Escape as cancel', async () => {

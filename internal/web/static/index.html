@@ -1055,43 +1055,45 @@ SOFTWARE.
               >
                 <label class="pref-control"
                   ><span><strong>Reduce motion</strong></span
-                  ><span class="select select--quiet"
+                  ><span class="select"
                     ><select id="pref-reduce-motion">
                       <option value="system">System</option>
                       <option value="always">Always</option>
                       <option value="never">Never</option></select
                     ><svg class="icon select-chevron" aria-hidden="true">
-                      <use href="#icon-selector"></use></svg></span
+                      <use href="#icon-chevron-down"></use></svg></span
                 ></label>
                 <label class="pref-control"
                   ><span><strong>Content width</strong></span
-                  ><span class="select select--quiet"
+                  ><span class="select"
                     ><select id="pref-content-width">
                       <option value="compact">Compact</option>
+                      <option value="medium">Medium</option>
                       <option value="standard">Standard</option>
                       <option value="wide">Wide</option>
+                      <option value="extra-wide">Extra wide</option>
                       <option value="full">Full</option></select
                     ><svg class="icon select-chevron" aria-hidden="true">
-                      <use href="#icon-selector"></use></svg></span
+                      <use href="#icon-chevron-down"></use></svg></span
                 ></label>
                 <label class="pref-control"
                   ><span><strong>Theme</strong></span
-                  ><span class="select select--quiet"
+                  ><span class="select"
                     ><select id="pref-theme"></select
                     ><svg class="icon select-chevron" aria-hidden="true">
-                      <use href="#icon-selector"></use></svg></span
+                      <use href="#icon-chevron-down"></use></svg></span
                 ></label>
                 <div class="pref-control accent-control">
                   <span
                     ><label for="pref-accent-mode"><strong>Accent color</strong></label></span
                   >
                   <div class="accent-actions">
-                    <span class="select select--quiet"
+                    <span class="select"
                       ><select id="pref-accent-mode">
                         <option value="theme">Theme accent</option>
                         <option value="custom">Custom color</option></select
                       ><svg class="icon select-chevron" aria-hidden="true">
-                        <use href="#icon-selector"></use></svg></span
+                        <use href="#icon-chevron-down"></use></svg></span
                     ><input
                       type="color"
                       id="pref-accent"
@@ -1121,7 +1123,7 @@ SOFTWARE.
                         ><span class="select"
                           ><select id="pref-font-size" aria-label="Interface font size"></select
                           ><svg class="icon select-chevron" aria-hidden="true">
-                            <use href="#icon-selector"></use></svg
+                            <use href="#icon-chevron-down"></use></svg
                         ></span>
                       </div>
                     </div>
@@ -1174,13 +1176,13 @@ SOFTWARE.
                   <span
                     ><label for="pref-home-default-layout"><strong>Default layout</strong></label
                     ><small>Applies until a device picks its own layout.</small></span
-                  ><span class="select select--quiet"
+                  ><span class="select"
                     ><select id="pref-home-default-layout">
                       <option value="list">List</option>
                       <option value="grid">Grid</option>
                       <option value="split">List and preview</option></select
                     ><svg class="icon select-chevron" aria-hidden="true">
-                      <use href="#icon-selector"></use></svg
+                      <use href="#icon-chevron-down"></use></svg
                   ></span>
                 </div>
               </section>
@@ -1195,14 +1197,14 @@ SOFTWARE.
                 <section class="pref-subsection" aria-label="Note opening">
                   <label class="pref-control"
                     ><span><strong>Open notes in</strong></span
-                    ><span class="select select--quiet"
+                    ><span class="select"
                       ><select id="pref-start-view">
                         <option value="split">Split view</option>
                         <option value="editor">Write view</option>
                         <option value="preview">Preview</option>
                         <option value="zen">Zen mode</option></select
                       ><svg class="icon select-chevron" aria-hidden="true">
-                        <use href="#icon-selector"></use></svg></span></label
+                        <use href="#icon-chevron-down"></use></svg></span></label
                   ><label class="pref-row"
                     ><span><strong>Collapse Details by default</strong></span
                     ><input type="checkbox" id="pref-collapse"
@@ -1235,7 +1237,7 @@ SOFTWARE.
                               aria-label="Editor font size"
                             ></select
                             ><svg class="icon select-chevron" aria-hidden="true">
-                              <use href="#icon-selector"></use></svg
+                              <use href="#icon-chevron-down"></use></svg
                           ></span>
                         </div>
                       </div>
@@ -1290,7 +1292,7 @@ SOFTWARE.
                               aria-label="Preview font size"
                             ></select
                             ><svg class="icon select-chevron" aria-hidden="true">
-                              <use href="#icon-selector"></use></svg
+                              <use href="#icon-chevron-down"></use></svg
                           ></span>
                         </div>
                       </div>
@@ -1343,21 +1345,21 @@ SOFTWARE.
                       ><small id="pref-sync-copy"
                         >Changes sync to your other devices as you type.</small
                       ></span
-                    ><span class="select select--quiet"
+                    ><span class="select"
                       ><select id="pref-sync-mode" aria-describedby="pref-sync-copy">
                         <option value="automatic">Automatic</option>
                         <option value="manual">Manual</option></select
                       ><svg class="icon select-chevron" aria-hidden="true">
-                        <use href="#icon-selector"></use></svg></span></label
+                        <use href="#icon-chevron-down"></use></svg></span></label
                   ><label class="pref-control"
                     ><span><strong>Sync status</strong></span
-                    ><span class="select select--quiet"
+                    ><span class="select"
                       ><select id="pref-status">
                         <option value="normal">Full</option>
                         <option value="compact">Compact</option>
                         <option value="off">Hidden</option></select
                       ><svg class="icon select-chevron" aria-hidden="true">
-                        <use href="#icon-selector"></use></svg></span
+                        <use href="#icon-chevron-down"></use></svg></span
                   ></label>
                 </section>
               </section>
@@ -1371,14 +1373,16 @@ SOFTWARE.
               >
                 <label class="pref-control"
                   ><span><strong>Page width</strong></span
-                  ><span class="select select--quiet"
+                  ><span class="select"
                     ><select id="pref-zen-page-width">
                       <option value="compact">Compact</option>
+                      <option value="medium">Medium</option>
                       <option value="standard">Standard</option>
                       <option value="wide">Wide</option>
+                      <option value="extra-wide">Extra wide</option>
                       <option value="full">Full</option></select
                     ><svg class="icon select-chevron" aria-hidden="true">
-                      <use href="#icon-selector"></use></svg></span
+                      <use href="#icon-chevron-down"></use></svg></span
                 ></label>
                 <div class="pref-control font-control">
                   <div class="font-input-wrap">
@@ -1403,7 +1407,7 @@ SOFTWARE.
                             aria-label="Zen mode editor font size"
                           ></select
                           ><svg class="icon select-chevron" aria-hidden="true">
-                            <use href="#icon-selector"></use></svg
+                            <use href="#icon-chevron-down"></use></svg
                         ></span>
                       </div>
                     </div>

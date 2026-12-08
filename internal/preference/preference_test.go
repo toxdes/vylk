@@ -52,3 +52,17 @@ func TestReduceMotion(t *testing.T) {
 		t.Fatal("invalid motion choice accepted")
 	}
 }
+
+func TestContentWidths(t *testing.T) {
+	for _, width := range []string{"compact", "medium", "standard", "wide", "extra-wide", "full"} {
+		value, _ := json.Marshal(width)
+		for _, key := range []string{"contentWidth", "zenPageWidth"} {
+			if err := ValidateField(key, value); err != nil {
+				t.Errorf("%s %q: %v", key, width, err)
+			}
+		}
+	}
+	if err := ValidateField("contentWidth", json.RawMessage(`"enormous"`)); err == nil {
+		t.Error("an unknown width was accepted")
+	}
+}
