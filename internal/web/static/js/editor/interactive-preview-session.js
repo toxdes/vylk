@@ -6,7 +6,7 @@
     cancelDrag,
     cancelRenderDelay,
     document,
-    getPanelState,
+    isZen,
     getPreferences,
     getPreviewState,
     getRenderer,
@@ -50,7 +50,7 @@
     }
 
     function syncMode() {
-      const enabled = getPanelState() !== 'zen' && getPreferences().interactivePreview;
+      const enabled = !isZen() && getPreferences().interactivePreview;
       if (enabled === active) {
         syncUI();
         return false;

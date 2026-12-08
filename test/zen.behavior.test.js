@@ -35,7 +35,8 @@ const caret = (window, node, offset) =>
   window.getSelection().setBaseAndExtent(node, offset, node, offset);
 
 async function openZen(document) {
-  await click(get(document, 'button', 'Enter Zen mode'));
+  await click(get(document, 'button', 'Rich view'));
+  await click(get(document, 'button', 'Zen'));
   const zen = document.querySelector('#zen-source-editor');
   await until(() => expect(document.activeElement).toBe(zen));
   return zen;
@@ -132,6 +133,7 @@ test('a caret inside a link URL enters Zen outside the link', async () => {
   const zen = await openZen(document);
   typeInto(zen, '!');
   await click(viewControl(document, 'Exit Zen mode'));
+  await click(viewControl(document, 'Markdown view'));
   expect(source.value).toBe('[Docs](/docs)! tail');
 });
 
@@ -157,13 +159,14 @@ test('Zen exposes which writing view is active and returns focus on exit', async
     [...document.querySelectorAll('.zen-controls button')].map(
       (button) => button.dataset.zenAction,
     ),
-  ).toEqual(['editor', 'preview', 'exit']);
+  ).toEqual(['edit', 'preview', 'exit']);
 
   await click(viewControl(document, 'Exit Zen mode'));
   await until(() =>
     expect(document.querySelector('#editor').classList.contains('zen-mode')).toBe(false),
   );
-  expect(document.activeElement).toBe(document.querySelector('#note-content'));
+  // Leaving Zen keeps the view it wrapped.
+  expect(document.activeElement).toBe(document.querySelector('#preview'));
 });
 
 test('Zen preview parses Markdown in a worker, not on the main thread', async () => {

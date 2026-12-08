@@ -324,7 +324,7 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   display: flex;
 }
 
-.zen-controls.is-minimal [data-zen-action='editor'],
+.zen-controls.is-minimal [data-zen-action='edit'],
 .zen-controls.is-minimal [data-zen-action='preview'] {
   display: none;
 }

@@ -37,7 +37,7 @@ for (const [width, media] of [
     for (const [key, panel, target] of [
       ['2', 'preview', preview],
       ['3', 'both', source],
-      ['4', 'zen', zen],
+      ['5', 'rich', zen],
       ['1', 'editor', source],
     ]) {
       // Phones hide the Split button; its shortcut still applies.
@@ -47,18 +47,25 @@ for (const [width, media] of [
       }
       press(document.body, key, {ctrlKey: true});
       await until(() => expect(document.activeElement).toBe(target));
-      if (panel === 'zen') await click(document.querySelector('[data-zen-action="exit"]'));
     }
 
+    // Zen keeps the view it wraps, and its controls return to the last editing view.
+    press(document.body, '5', {ctrlKey: true});
     press(document.body, '4', {ctrlKey: true});
+    await until(() => expect(document.activeElement).toBe(zen));
     await click(document.querySelector('[data-zen-action="preview"]'));
     await until(() => expect(document.activeElement).toBe(preview));
-    press(document.body, '4', {ctrlKey: true});
-    await until(() => expect(document.activeElement).toBe(preview));
-    await click(document.querySelector('[data-zen-action="editor"]'));
+    await click(document.querySelector('[data-zen-action="edit"]'));
     await until(() => expect(document.activeElement).toBe(zen));
     press(document.body, 'Escape');
+    await until(() =>
+      expect(document.querySelector('.zen-toggle').getAttribute('aria-pressed')).toBe('false'),
+    );
+    expect(document.activeElement).toBe(zen);
+    press(document.body, '1', {ctrlKey: true});
+    press(document.body, '4', {ctrlKey: true});
     await until(() => expect(document.activeElement).toBe(source));
+    expect(document.querySelector('#editor').classList.contains('zen-mode')).toBe(true);
   });
 }
 

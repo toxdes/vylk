@@ -63,7 +63,7 @@ describe('markdown preview policy', () => {
     const source = '# Heading\n\n- [ ] ship this\n- Keep writing';
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Tasks', content: source});
     await app.hooks.savePref('interactivePreview', true);
-    app.hooks.setPanelState('zen');
+    app.hooks.setPanelState({view: 'rich', zen: true});
     app.window.document.querySelector('[data-zen-action="preview"]').click();
 
     const editor = app.window.document.querySelector('#editor');
@@ -77,7 +77,7 @@ describe('markdown preview policy', () => {
     expect(preview.querySelectorAll('[data-preview-drag-indicator]')).toHaveLength(0);
     expect(preview.querySelector('input[type="checkbox"]').disabled).toBe(true);
 
-    app.hooks.setPanelState('both');
+    app.hooks.setPanelState({view: 'both', zen: false});
     expect(preview.classList.contains('interactive-preview-active')).toBe(true);
   });
 
@@ -265,7 +265,7 @@ describe('markdown preview policy', () => {
       app.window.document.querySelector('.panel-preview').classList.contains('panel-hidden'),
     ).toBe(false);
 
-    app.hooks.setPanelState('preview');
+    app.hooks.setPanelState({view: 'preview', zen: false});
     app.window.document
       .querySelector('.interactive-preview-list-card .preview-edit-button')
       .click();

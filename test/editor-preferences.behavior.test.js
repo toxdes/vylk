@@ -22,12 +22,13 @@ describe('keyboard shortcuts', () => {
       [...document.querySelectorAll('.view-control[data-panel]')].map(
         (button) => button.dataset.panel,
       ),
-    ).toEqual(['editor', 'preview', 'both', 'zen']);
-    for (const [key, command, panel] of [
-      ['1', 'view.write', 'editor'],
-      ['2', 'view.preview', 'preview'],
-      ['3', 'view.split', 'both'],
-      ['4', 'view.zen', 'zen'],
+    ).toEqual(['rich', 'editor', 'preview', 'both']);
+    for (const [key, command, button] of [
+      ['1', 'view.write', '.view-control[data-panel="editor"]'],
+      ['2', 'view.preview', '.view-control[data-panel="preview"]'],
+      ['3', 'view.split', '.view-control[data-panel="both"]'],
+      ['5', 'view.rich', '.view-control[data-panel="rich"]'],
+      ['4', 'view.zen', '.zen-toggle'],
     ]) {
       expect(app.hooks.getShortcutBinding(command).steps).toEqual([{key, modifiers: ['Mod']}]);
       const event = new app.window.KeyboardEvent('keydown', {
@@ -38,14 +39,10 @@ describe('keyboard shortcuts', () => {
       });
       document.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(true);
-      expect(
-        document.querySelector(`.view-control[data-panel="${panel}"]`).getAttribute('aria-pressed'),
-      ).toBe('true');
-      expect(
-        document
-          .querySelector(`.view-control[data-panel="${panel}"]`)
-          .getAttribute('aria-keyshortcuts'),
-      ).toBe(`Control+${key}`);
+      expect(document.querySelector(button).getAttribute('aria-pressed')).toBe('true');
+      expect(document.querySelector(button).getAttribute('aria-keyshortcuts')).toBe(
+        `Control+${key}`,
+      );
     }
   });
 
@@ -59,6 +56,7 @@ describe('keyboard shortcuts', () => {
         'editor.title',
         'editor.tags',
         'editor.focus',
+        'view.rich',
         'view.write',
         'view.preview',
         'view.split',
@@ -166,27 +164,60 @@ describe('keyboard shortcuts', () => {
         (element) => element.textContent,
       ),
     ).toEqual([
-      'Write view',
+      'Rich view',
+      'Markdown view',
       'Preview view',
       'Split view',
-      'Zen mode',
+      'Toggle Zen',
       'Switch editor and preview',
     ]);
   });
 
-  test('uses Zen mode to leave only the editor, then returns on Escape', async () => {
+  test('Rich works without Zen, Zen wraps any view, and Preview returns to the last editor', async () => {
+    const app = track(await createApp());
+    const {document} = app.window;
+    app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', tags: '', content: 'one two'});
+    const editor = document.querySelector('#editor');
+    const hidden = (selector) =>
+      document.querySelector(selector).classList.contains('panel-hidden');
+
+    await app.hooks.executeShortcutCommand('view.rich');
+    expect([editor.classList.contains('is-rich'), editor.classList.contains('zen-mode')]).toEqual([
+      true,
+      false,
+    ]);
+    expect(editor.classList.contains('header-hidden')).toBe(false);
+    expect(document.activeElement).toBe(document.querySelector('#zen-source-editor'));
+
+    // Switching to Preview and back lands in Rich, the editor last used.
+    await app.hooks.executeShortcutCommand('view.switch');
+    expect([hidden('#editor-panel'), hidden('#preview-panel')]).toEqual([true, false]);
+    await app.hooks.executeShortcutCommand('view.switch');
+    expect(editor.classList.contains('is-rich')).toBe(true);
+
+    await app.hooks.executeShortcutCommand('view.split');
+    await app.hooks.executeShortcutCommand('view.zen');
+    expect(editor.classList.contains('zen-mode')).toBe(true);
+    expect(editor.classList.contains('is-rich')).toBe(false);
+    expect([hidden('#editor-panel'), hidden('#preview-panel')]).toEqual([false, false]);
+    await app.hooks.executeShortcutCommand('view.zen');
+    expect(editor.classList.contains('zen-mode')).toBe(false);
+    expect([hidden('#editor-panel'), hidden('#preview-panel')]).toEqual([false, false]);
+  });
+
+  test('Zen hides the app around the view, and Escape leaves it', async () => {
     const app = track(await createApp());
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', tags: '', content: 'one two'});
-    app.hooks.setPanelState('zen');
+    app.hooks.setPanelState({view: 'rich', zen: true});
     const editor = app.window.document.querySelector('#editor');
     expect(editor.classList.contains('zen-mode')).toBe(true);
     expect(editor.classList.contains('header-hidden')).toBe(true);
     expect(
       app.window.document.querySelector('#preview-panel').classList.contains('panel-hidden'),
     ).toBe(true);
-    expect(
-      app.window.document.querySelector('[data-panel="zen"]').getAttribute('aria-pressed'),
-    ).toBe('true');
+    expect(app.window.document.querySelector('.zen-toggle').getAttribute('aria-pressed')).toBe(
+      'true',
+    );
     expect(app.window.document.querySelectorAll('[data-zen-action]')).toHaveLength(3);
     expect(app.window.document.querySelector('#zen-note-title').textContent).toBe('Note');
     expect(app.window.document.querySelector('#zen-note-title').hidden).toBe(false);
@@ -215,7 +246,7 @@ describe('keyboard shortcuts', () => {
       app.window.document.querySelector('#editor-panel').classList.contains('panel-hidden'),
     ).toBe(true);
     expect(editor.classList.contains('zen-mode')).toBe(true);
-    app.window.document.querySelector('[data-zen-action="editor"]').click();
+    app.window.document.querySelector('[data-zen-action="edit"]').click();
     expect(
       app.window.document.querySelector('#editor-panel').classList.contains('panel-hidden'),
     ).toBe(false);
@@ -223,11 +254,11 @@ describe('keyboard shortcuts', () => {
       app.window.document.querySelector('#preview-panel').classList.contains('panel-hidden'),
     ).toBe(true);
     expect(editor.classList.contains('zen-mode')).toBe(true);
-    app.hooks.setPanelState('both');
-    app.hooks.setPanelState('zen');
+    app.hooks.setPanelState({view: 'both', zen: false});
+    app.hooks.setPanelState({view: 'rich', zen: true});
     app.window.document.querySelector('[data-zen-action="exit"]').click();
     expect(editor.classList.contains('zen-mode')).toBe(false);
-    app.hooks.setPanelState('zen');
+    app.hooks.setPanelState({view: 'rich', zen: true});
     const composingEscape = new app.window.KeyboardEvent('keydown', {
       key: 'Escape',
       bubbles: true,
@@ -242,9 +273,11 @@ describe('keyboard shortcuts', () => {
     );
     expect(editor.classList.contains('zen-mode')).toBe(false);
     expect(editor.classList.contains('header-hidden')).toBe(false);
+    // Escape leaves Zen but keeps the Rich view it wrapped.
+    expect(editor.classList.contains('is-rich')).toBe(true);
     expect(
       app.window.document.querySelector('#preview-panel').classList.contains('panel-hidden'),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   test('Zen link edits save Markdown through the existing note lifecycle', async () => {
@@ -255,7 +288,7 @@ describe('keyboard shortcuts', () => {
       {top: 0, bottom: 20, left: 0, width: 50, height: 20},
     ];
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', tags: '', content: 'Hello world'});
-    app.hooks.setPanelState('zen');
+    app.hooks.setPanelState({view: 'rich', zen: true});
     const editor = document.querySelector('#zen-source-editor');
     const range = document.createRange();
     range.setStart(editor.firstChild.firstChild, 0);
@@ -269,7 +302,7 @@ describe('keyboard shortcuts', () => {
       .querySelector('#zen-link-popup')
       .dispatchEvent(new window.Event('submit', {cancelable: true}));
     expect(app.hooks.getState().isDirty).toBe(true);
-    app.hooks.setPanelState('editor');
+    app.hooks.setPanelState({view: 'editor', zen: false});
     expect(document.querySelector('#note-content').value).toBe(
       '[Hello](https://example.com) world',
     );
@@ -287,7 +320,7 @@ describe('keyboard shortcuts', () => {
       {top: 0, bottom: 20, left: 0, width: 50, height: 20},
     ];
     app.hooks.showNoteInEditor({id: 'note-a', title: 'First', content: 'Hello world'});
-    app.hooks.setPanelState('zen');
+    app.hooks.setPanelState({view: 'rich', zen: true});
     const editor = document.querySelector('#zen-source-editor');
     editor.focus();
     editor.dispatchEvent(
@@ -317,7 +350,7 @@ describe('keyboard shortcuts', () => {
     undo();
     expect(editor.textContent).toBe('AHello world');
     app.hooks.showNoteInEditor({id: 'note-b', title: 'Second', content: 'Other note'});
-    app.hooks.setPanelState('zen');
+    app.hooks.setPanelState({view: 'rich', zen: true});
     undo();
     expect(editor.textContent).toBe('Other note');
   });
@@ -330,7 +363,7 @@ describe('keyboard shortcuts', () => {
       {top: 0, bottom: 20, left: 0, width: 50, height: 20},
     ];
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', tags: '', content: 'foo bar'});
-    app.hooks.setPanelState('zen');
+    app.hooks.setPanelState({view: 'rich', zen: true});
     const editor = document.querySelector('#zen-source-editor');
     editor.focus();
     const selection = window.getSelection();
@@ -360,7 +393,7 @@ describe('keyboard shortcuts', () => {
     expect(editor.querySelectorAll('.zen-md-strong').length).toBe(1);
     press('z', true);
     expect(editor.querySelectorAll('.zen-md-strong').length).toBe(0);
-    app.hooks.setPanelState('editor');
+    app.hooks.setPanelState({view: 'editor', zen: false});
     expect(document.querySelector('#note-content').value).toBe('*foo bar*');
     expect(app.hooks.getState().isDirty).toBe(true);
   });
@@ -370,7 +403,7 @@ describe('keyboard shortcuts', () => {
     const {window} = app;
     const {document} = window;
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', tags: '', content: 'a!b'});
-    app.hooks.setPanelState('zen');
+    app.hooks.setPanelState({view: 'rich', zen: true});
     const editor = document.querySelector('#zen-source-editor');
     editor.focus();
     const text = editor.firstChild.firstChild;
@@ -389,7 +422,7 @@ describe('keyboard shortcuts', () => {
     expect(document.querySelector('#toast-region .toast.warning')).not.toBeNull();
     expect(editor.textContent).toBe('a!b');
     expect(app.hooks.getState().isDirty).toBe(false);
-    app.hooks.setPanelState('editor');
+    app.hooks.setPanelState({view: 'editor', zen: false});
     expect(document.querySelector('#note-content').value).toBe('a!b');
   });
 

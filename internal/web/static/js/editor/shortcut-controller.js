@@ -1,11 +1,12 @@
 (function (root) {
   'use strict';
 
-  const viewPanels = {
-    'view.write': 'editor',
-    'view.preview': 'preview',
-    'view.split': 'both',
-    'view.zen': 'zen',
+  const viewButtons = {
+    'view.rich': '.view-control[data-panel="rich"]',
+    'view.write': '.view-control[data-panel="editor"]',
+    'view.preview': '.view-control[data-panel="preview"]',
+    'view.split': '.view-control[data-panel="both"]',
+    'view.zen': '.zen-toggle',
   };
 
   function create({
@@ -79,8 +80,8 @@
         const selector =
           command.id === 'ai.open'
             ? '#ai-launch'
-            : viewPanels[command.id]
-              ? `.view-control[data-panel="${viewPanels[command.id]}"]`
+            : viewButtons[command.id]
+              ? viewButtons[command.id]
               : command.id.startsWith('format.')
                 ? `.fmt-bar [data-fmt="${command.id.slice('format.'.length)}"]`
                 : '';

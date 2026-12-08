@@ -83,7 +83,7 @@ function setup({value, position, caretTop = 200, characterTop = null, markerTop 
   const controller = globalThis.VylkCaretController.create({
     document,
     getDocumentLength: () => value.length,
-    getPanelState: () => 'both',
+    isZen: () => false,
     line: () => 1,
     textarea,
     window,

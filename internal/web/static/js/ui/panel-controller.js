@@ -1,8 +1,12 @@
 (function (global) {
   'use strict';
 
+  const VIEWS = ['rich', 'editor', 'preview', 'both'];
+  const EDIT_VIEWS = ['rich', 'editor'];
+
+  // A view picks the panes; Zen hides the app chrome around whichever view is showing.
   function create({
-    activateZen,
+    activateRich,
     cancelDrag,
     cancelZenCaret,
     cancelZenWordCount,
@@ -17,13 +21,13 @@
     renderPreview,
     scheduleCaret,
     schedulePreviewCheck,
-    suspendZenWriting,
     updateZenOverlays,
     window,
   }) {
-    let panelState = 'both';
-    let zenReturnState = 'editor';
-    let zenView = 'editor';
+    let view = 'both';
+    let zen = false;
+    // The editing view that preview returns to.
+    let editView = 'editor';
     let panelRatio = storedRatio();
 
     function storedRatio() {
@@ -45,71 +49,69 @@
       applyRatio();
     }
 
-    function setState(state, {focus = false} = {}) {
+    function setState(next, {focus = false} = {}) {
       cancelDrag();
-      const wasZen = panelState === 'zen';
-      if (wasZen && state === 'zen' && zenView === 'preview') suspendZenWriting();
-      if (wasZen && state !== 'zen') activateZen(false);
-      if (state === 'zen' && !wasZen) {
-        zenReturnState = panelState === 'preview' ? 'editor' : panelState;
-        zenView = 'editor';
-      }
-      panelState = state;
-      if (state === 'zen' && !wasZen) activateZen(true);
+      const nextView = VIEWS.includes(next.view) ? next.view : view;
+      const nextZen = typeof next.zen === 'boolean' ? next.zen : zen;
+      if (view === 'rich' && nextView !== 'rich') activateRich(false);
+      if (EDIT_VIEWS.includes(nextView)) editView = nextView;
+      view = nextView;
+      zen = nextZen;
+      if (view === 'rich') activateRich(true);
 
-      const visibleState = state === 'zen' ? zenView : state;
       const wrap = query('#editor-panels');
       const editor = query('.panel-editor');
       const preview = query('.panel-preview');
       wrap.classList.remove('panels-single');
       editor.classList.remove('panel-hidden');
       preview.classList.remove('panel-hidden');
-      if (visibleState === 'editor') {
+      if (view === 'rich' || view === 'editor') {
         preview.classList.add('panel-hidden');
         wrap.classList.add('panels-single');
-      } else if (visibleState === 'preview') {
+      } else if (view === 'preview') {
         editor.classList.add('panel-hidden');
         wrap.classList.add('panels-single');
       }
       // Classes, not `:has()` on an ancestor: that restyles the editor on every DOM insert.
       const body = query('.editor-body');
       body.classList.toggle('is-single-panel', wrap.classList.contains('panels-single'));
-      body.classList.toggle('is-preview-only', visibleState === 'preview');
-      document.body.classList.toggle('is-zen', state === 'zen');
-      query('#editor').classList.toggle('zen-mode', state === 'zen');
-      query('#editor').classList.toggle('header-hidden', state === 'zen');
+      body.classList.toggle('is-preview-only', view === 'preview');
+      document.body.classList.toggle('is-zen', zen);
+      const root = query('#editor');
+      root.classList.toggle('is-rich', view === 'rich');
+      root.classList.toggle('zen-mode', zen);
+      root.classList.toggle('header-hidden', zen);
       const interactiveModeChanged = onPanelChanged();
-      document.querySelectorAll('.view-control').forEach((button) => {
-        const active =
-          state === button.dataset.panel || (state === 'zen' && button.dataset.panel === 'zen');
-        button.setAttribute('aria-pressed', String(active));
+      document.querySelectorAll('.view-control[data-panel]').forEach((button) => {
+        button.setAttribute('aria-pressed', String(button.dataset.panel === view));
+      });
+      document.querySelectorAll('.zen-toggle').forEach((button) => {
+        button.setAttribute('aria-pressed', String(zen));
       });
       document
         .querySelectorAll(
-          '.zen-controls [data-zen-action="editor"], .zen-controls [data-zen-action="preview"]',
+          '.zen-controls [data-zen-action="edit"], .zen-controls [data-zen-action="preview"]',
         )
         .forEach((button) => {
-          button.setAttribute(
-            'aria-pressed',
-            String(state === 'zen' && button.dataset.zenAction === zenView),
-          );
+          const shown = view === 'preview' ? 'preview' : 'edit';
+          button.setAttribute('aria-pressed', String(button.dataset.zenAction === shown));
         });
-      if (state === 'zen') updateZenOverlays();
+      if (zen) updateZenOverlays();
       else {
         cancelZenCaret();
         cancelZenWordCount();
       }
       applyRatio();
       scheduleCaret();
-      if (visibleState !== 'editor') {
-        if (state === 'zen' || interactiveModeChanged || getSource() !== getPreviewSource()) {
+      if (view === 'preview' || view === 'both') {
+        if (zen || interactiveModeChanged || getSource() !== getPreviewSource()) {
           renderPreview();
         } else schedulePreviewCheck();
       }
       // Only explicit view changes transfer focus; restoring layout/preferences
       // must leave fields and dialogs in control of their own focus.
       if (focus) {
-        if (visibleState === 'preview') focusPreview();
+        if (view === 'preview') focusPreview();
         else focusSource();
       }
     }
@@ -117,29 +119,27 @@
     query('#view-controls').addEventListener('click', (event) => {
       const button = event.target.closest('.view-control');
       if (!button) return;
-      const commandID = {
-        editor: 'view.write',
-        both: 'view.split',
-        preview: 'view.preview',
-        zen: 'view.zen',
-      }[button.dataset.panel];
+      const commandID = button.classList.contains('zen-toggle')
+        ? 'view.zen'
+        : {
+            rich: 'view.rich',
+            editor: 'view.write',
+            both: 'view.split',
+            preview: 'view.preview',
+          }[button.dataset.panel];
       void onExecuteCommand(commandID);
     });
 
     query('.zen-controls').addEventListener('click', (event) => {
       const action = event.target.closest('[data-zen-action]')?.dataset.zenAction;
       if (!action) return;
-      if (action === 'exit') {
-        setState(zenReturnState, {focus: true});
-      } else {
-        zenView = action;
-        setState('zen', {focus: true});
-      }
+      if (action === 'exit') setState({zen: false}, {focus: true});
+      else setState({view: action === 'preview' ? 'preview' : editView}, {focus: true});
     });
 
     const resizer = query('#panel-resizer');
     resizer.addEventListener('pointerdown', (event) => {
-      if (panelState !== 'both' || window.matchMedia('(max-width: 640px)').matches) return;
+      if (view !== 'both' || window.matchMedia('(max-width: 640px)').matches) return;
       event.preventDefault();
       resizer.setPointerCapture(event.pointerId);
       query('#editor-panels').classList.add('resizing');
@@ -175,13 +175,10 @@
         panelRatio = storedRatio();
         applyRatio();
       },
-      returnState: () => zenReturnState,
+      editView: () => editView,
       setState,
-      setZenView: (view) => {
-        zenView = view;
-      },
-      state: () => panelState,
-      zenView: () => zenView,
+      view: () => view,
+      zen: () => zen,
     };
   }
 

@@ -355,9 +355,9 @@
   window.addEventListener('pagehide', () => syncLoginVersionChecks(false));
   const zenOverlays = window.VylkZenOverlays.create({
     document,
-    getPanelState: () => panelController?.state() || 'both',
     getPreferences: () => prefs,
     getSource: editorSourceValue,
+    isZen: () => Boolean(panelController?.zen()),
     window,
   });
   const cancelScheduledZenWordCount = zenOverlays.cancelWordCount;
@@ -373,7 +373,7 @@
   const caretController = window.VylkCaretController.create({
     document,
     getDocumentLength: () => editorDocumentLength,
-    getPanelState: () => panelController?.state() || 'both',
+    isZen: () => Boolean(panelController?.zen()),
     line: editorCurrentLine,
     textarea: editorSourceTextarea,
     window,
@@ -1424,7 +1424,7 @@
     const collapsed = Boolean(prefs.collapseDetails);
     $('.meta-pane').classList.toggle('collapsed', collapsed);
     $('.meta-toggle').setAttribute('aria-expanded', String(!collapsed));
-    $('#editor').classList.toggle('header-hidden', panelController.state() === 'zen');
+    $('#editor').classList.toggle('header-hidden', panelController.zen());
     document.documentElement.dataset.statusDisplay = prefs.statusDisplay;
     updateZenOverlays();
     if (prefs.hideToolbar) {
@@ -1446,10 +1446,13 @@
     document.documentElement.dataset.zenPageWidth = prefs.zenPageWidth;
   }
 
+  // A saved start view of Zen opens the Rich view in Zen.
   function startPanelState() {
-    return (
-      {editor: 'editor', preview: 'preview', split: 'both', zen: 'zen'}[prefs.startView] || 'both'
-    );
+    const view =
+      {rich: 'rich', editor: 'editor', preview: 'preview', split: 'both', zen: 'rich'}[
+        prefs.startView
+      ] || 'both';
+    return {view, zen: prefs.startView === 'zen'};
   }
 
   // --- Editor ---
@@ -1477,8 +1480,7 @@
     applyEditorPrefs();
     show(screens.editor);
     scheduleEditorCaretCue();
-    if (initialPanelState === 'zen') focusCurrentSourceEditor();
-    else if (initialPanelState === 'preview') focusPreview();
+    if (initialPanelState.view === 'preview') focusPreview();
     else focusCurrentSourceEditor();
   }
 
@@ -1710,7 +1712,7 @@
     if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
       return;
     event.preventDefault();
-    if (panelController.state() === 'preview') focusPreview();
+    if (panelController.view() === 'preview') focusPreview();
     else focusCurrentSourceEditor();
   });
   $('#note-tags').addEventListener('input', () => {
@@ -1785,7 +1787,7 @@
   }
 
   panelController = window.VylkPanelController.create({
-    activateZen: (active) => {
+    activateRich: (active) => {
       if (active) activateZenSourceEditor();
       else deactivateZenSourceEditor();
     },
@@ -1805,14 +1807,12 @@
       aiController?.close();
       updateAIButton();
       zenToolbar.hide();
-      if (panelController.state() === 'zen' && panelController.zenView() === 'editor')
-        editorSource.resumeZenWriting();
+      if (panelController.view() === 'rich') editorSource.resumeZenWriting();
       return syncInteractivePreviewMode();
     },
     renderPreview: () => requestPreviewRender({announceBusy: true}),
     scheduleCaret: scheduleEditorCaretCue,
     schedulePreviewCheck,
-    suspendZenWriting: editorSource.suspendZenWriting,
     updateZenOverlays,
     window,
   });
@@ -1875,17 +1875,18 @@
   previewHighlighter = window.VylkPreviewHighlighter.create({
     decorateEntry: decoratePreviewEntry,
     document,
-    getPanelState: () => panelController.state(),
     getPreferences: () => prefs,
     getPreviewState: () => previewState,
     getRenderedSource: () => previewRenderer?.source(),
     getSelection: editorSourceSelection,
     getSource: editorSourceValue,
-    getZenView: () => panelController.zenView(),
+    getView: () => panelController.view(),
     isEditorVisible: () => !screens.editor.classList.contains('hidden'),
     isInteractive: () => interactivePreviewSession.active(),
     measureCaret: () => {
-      if (panelController.state() !== 'zen') return measureEditorCaret();
+      const view = panelController.view();
+      if (!panelController.zen() || view === 'editor' || view === 'both')
+        return measureEditorCaret();
       // The source is hidden in Zen reading view. Anchor its logical position
       // in the same comfortable band instead of measuring the hidden textarea.
       const preview = $('#preview');
@@ -1908,10 +1909,10 @@
       previewTimer = null;
     },
     document,
-    getPanelState: () => panelController.state(),
     getPreferences: () => prefs,
     getPreviewState: () => previewState,
     getRenderer: () => previewRenderer,
+    isZen: () => panelController.zen(),
     highlighter: previewHighlighter,
     isPreviewVisible,
     requestRender: () => requestPreviewRender({announceBusy: true}),
@@ -2123,13 +2124,13 @@
     if (!interactivePreviewSession.active() || !entry || !textarea) return false;
     if (previewDrag?.active()) cancelPreviewDrag({animateReturn: false});
     const position = previewEditPosition(entry, textarea.value);
-    if (panelController.state() === 'zen' && panelController.zenView() === 'preview') {
-      panelController.setZenView('editor');
-      setPanelState('zen');
-    } else if (panelController.state() === 'preview') {
-      setPanelState('editor', {preservePanelWide: true});
-    }
     textarea.setSelectionRange(position, position);
+    if (panelController.view() === 'preview') setPanelState({view: panelController.editView()});
+    if (panelController.view() === 'rich') {
+      focusCurrentSourceEditor();
+      scheduleHighlight();
+      return true;
+    }
     textarea.focus({preventScroll: true});
     centerEditorCaretInView();
     scheduleHighlight();
@@ -2536,7 +2537,7 @@
   }
 
   function aiEditorPaneActive() {
-    return panelController?.state() === 'editor';
+    return panelController?.view() === 'editor' && !panelController.zen();
   }
 
   function setDetailsExpanded(expanded) {
@@ -2549,30 +2550,24 @@
   }
 
   function focusSourceEditor() {
-    if (panelController.state() === 'zen' && panelController.zenView() === 'preview') {
-      panelController.setZenView('editor');
-      setPanelState('zen');
-    } else if (panelController.state() === 'preview') setPanelState('editor');
+    if (panelController.view() === 'preview') setPanelState({view: panelController.editView()});
     focusCurrentSourceEditor();
   }
 
-  async function setWritingView(view) {
+  async function setWritingView(next) {
     if (aiController && !(await confirmAIExit())) return;
-    setPanelState(view, {focus: true});
+    setPanelState(next, {focus: true});
   }
 
+  // Preview and the last editing view trade places; Split moves focus between its panes.
   function switchEditorPreview() {
-    if (panelController.state() === 'zen') {
-      panelController.setZenView(panelController.zenView() === 'preview' ? 'editor' : 'preview');
-      setWritingView('zen');
+    const view = panelController.view();
+    if (view === 'preview') {
+      setWritingView({view: panelController.editView()});
       return;
     }
-    if (panelController.state() === 'editor') {
-      setWritingView('preview');
-      return;
-    }
-    if (panelController.state() === 'preview') {
-      setWritingView('editor');
+    if (view !== 'both') {
+      setWritingView({view: 'preview'});
       return;
     }
     if (document.activeElement?.closest?.('#preview-panel')) focusCurrentSourceEditor();
@@ -2605,7 +2600,8 @@
       return (
         prefs.aiEnabled &&
         Boolean(aiDefault) &&
-        panelController.state() === 'editor' &&
+        panelController.view() === 'editor' &&
+        !panelController.zen() &&
         editorIsVisible() &&
         !aiController
       );
@@ -2630,8 +2626,8 @@
     hasOpenModal,
     onIntrusive: createNewNoteFromShortcut,
     onUnhandledEscape: () => {
-      if (panelController.state() !== 'zen') return false;
-      setPanelState(panelController.returnState());
+      if (!panelController.zen()) return false;
+      setPanelState({zen: false});
       focusCurrentSourceEditor();
       return true;
     },
@@ -2686,8 +2682,8 @@
       noteSaver.cancelAutoSave();
       return saveCurrentNote();
     },
-    setSplitView: () => setWritingView('both'),
-    setWritingView,
+    setView: (view) => setWritingView({view}),
+    toggleZen: () => setWritingView({zen: !panelController.zen()}),
     switchEditorPreview,
   }).forEach(registerShortcutCommand);
 
@@ -2708,7 +2704,8 @@
   });
   function updateAIButton() {
     const button = $('#ai-launch');
-    button.hidden = !prefs.aiEnabled || panelController?.state() !== 'editor';
+    button.hidden =
+      !prefs.aiEnabled || panelController?.view() !== 'editor' || panelController.zen();
     const online = aiOnline();
     aiController?.setOnline(online);
     button.disabled = !online || !aiDefault || Boolean(aiController) || aiOpening;

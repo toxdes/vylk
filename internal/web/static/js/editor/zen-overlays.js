@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  function create({document, getPanelState, getPreferences, getSource, window}) {
+  function create({document, getPreferences, getSource, isZen, window}) {
     let wordCountHandle = null;
     let countedSource = null;
     let countedWords = 0;
@@ -38,7 +38,7 @@
 
     function scheduleWordCount() {
       cancelWordCount();
-      if (!getPreferences().zenWordCount || getPanelState() !== 'zen') return;
+      if (!getPreferences().zenWordCount || !isZen()) return;
       if (typeof window.requestIdleCallback === 'function') {
         const id = window.requestIdleCallback(updateWordCount, {timeout: 400});
         wordCountHandle = {id, idle: true};

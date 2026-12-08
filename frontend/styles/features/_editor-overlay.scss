@@ -126,7 +126,8 @@
 #editor.zen-mode .meta-pane,
 #editor.zen-mode .editor-toolbar,
 #editor.zen-mode .panel-resizer,
-#editor.zen-mode .fmt-bar {
+#editor.zen-mode .fmt-bar,
+#editor.is-rich .fmt-bar {
   display: none;
 }
 
@@ -167,42 +168,68 @@
   background: transparent;
 }
 
+/* Markdown in Zen sits on the same page as Rich: the wrap holds the gutters. */
 #editor.zen-mode #note-content {
+  padding: 0 0 max(var(--space-6), 50dvh);
+  background: transparent;
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+}
+
+#editor.is-rich #note-content {
   display: none;
 }
 
-#editor.zen-mode .zen-source-editor {
+/* Rich edits rendered Markdown, so outside Zen it uses the preview font. */
+#editor.is-rich {
+  --rich-font: var(--preview-font);
+  --rich-font-size: var(--preview-font-size);
+}
+
+#editor.is-rich.zen-mode {
+  --rich-font: var(--zen-font);
+  --rich-font-size: var(--zen-font-size);
+}
+
+#editor.is-rich .zen-source-editor {
   position: relative;
   display: block;
   flex: 1;
   min-width: 0;
   min-height: 0;
-  padding: 0 0 max(var(--space-6), 50dvh);
+  padding: var(--editor-writing-inset) var(--editor-content-gutter) max(var(--space-6), 50dvh);
   overflow: hidden auto;
   outline: 0;
   background: transparent;
   color: var(--fg);
   caret-color: var(--accent);
-  font-family: var(--zen-font);
-  font-size: var(--zen-font-size);
+  font-family: var(--rich-font);
+  font-size: var(--rich-font-size);
   font-variant-ligatures: none;
   line-height: var(--doc-leading);
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
   scroll-padding-block: 0 var(--space-10);
-  scrollbar-width: none;
+  scrollbar-gutter: stable both-edges;
   tab-size: 2;
   white-space: pre-wrap;
+}
+
+/* In Zen the page wrap holds the gutters, and scrollbars are hidden. */
+#editor.is-rich.zen-mode .zen-source-editor {
+  padding: 0 0 max(var(--space-6), 50dvh);
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
   -ms-overflow-style: none;
 }
 
-#editor.zen-mode .zen-source-editor::selection,
-#editor.zen-mode .zen-source-editor *::selection {
+#editor.is-rich .zen-source-editor::selection,
+#editor.is-rich .zen-source-editor *::selection {
   background: color-mix(in srgb, var(--accent) 28%, transparent);
   color: var(--fg);
 }
 
-#editor.zen-mode .zen-source-editor.is-empty::before {
+#editor.is-rich .zen-source-editor.is-empty::before {
   position: absolute;
   color: var(--muted);
   content: attr(data-placeholder);
@@ -216,19 +243,19 @@
   height: 0;
 }
 
-#editor.zen-mode .zen-editor-line {
+#editor.is-rich .zen-editor-line {
   min-height: calc(var(--doc-leading) * 1em);
   margin: 0;
 }
 
 // Off-screen blocks skip layout and paint, so an edit lays out only what is
 // near the viewport. A skipped block keeps its last rendered height.
-#editor.zen-mode .zen-source-editor > * {
+#editor.is-rich .zen-source-editor > * {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 1.65em;
 }
 
-#editor.zen-mode .zen-editor-line.zen-block-heading {
+#editor.is-rich .zen-editor-line.zen-block-heading {
   margin-block: var(--doc-space-3) var(--doc-space-1);
   color: var(--fg);
   font-weight: var(--weight-bold);
@@ -236,53 +263,53 @@
   line-height: var(--leading-tight);
 }
 
-#editor.zen-mode .zen-editor-line.zen-block-heading:first-child {
+#editor.is-rich .zen-editor-line.zen-block-heading:first-child {
   margin-top: 0;
 }
 
-#editor.zen-mode .zen-md-h1 {
+#editor.is-rich .zen-md-h1 {
   font-size: var(--doc-text-h1);
 }
 
-#editor.zen-mode .zen-md-h2 {
+#editor.is-rich .zen-md-h2 {
   font-size: var(--doc-text-h2);
 }
 
-#editor.zen-mode .zen-md-h3 {
+#editor.is-rich .zen-md-h3 {
   font-size: var(--doc-text-h3);
 }
 
-#editor.zen-mode .zen-md-h4 {
+#editor.is-rich .zen-md-h4 {
   font-size: var(--doc-text-h4);
 }
 
-#editor.zen-mode .zen-md-h5 {
+#editor.is-rich .zen-md-h5 {
   font-size: var(--doc-text-h5);
 }
 
-#editor.zen-mode .zen-md-h6 {
+#editor.is-rich .zen-md-h6 {
   font-size: var(--doc-text-sm);
   letter-spacing: 0;
   text-transform: uppercase;
 }
 
-#editor.zen-mode .zen-quote-group,
-#editor.zen-mode .zen-editor-line.zen-block-quote {
+#editor.is-rich .zen-quote-group,
+#editor.is-rich .zen-editor-line.zen-block-quote {
   padding-inline-start: var(--doc-space-3);
   border-inline-start: var(--hairline) solid var(--accent);
   color: var(--muted);
 }
 
-#editor.zen-mode .zen-quote-group {
+#editor.is-rich .zen-quote-group {
   margin: 0;
 }
 
-#editor.zen-mode .zen-quote-group .zen-editor-line {
+#editor.is-rich .zen-quote-group .zen-editor-line {
   border-inline-start: 0;
   padding-inline-start: 0;
 }
 
-#editor.zen-mode .zen-code-group {
+#editor.is-rich .zen-code-group {
   margin: 0;
   padding: var(--doc-space-1-5) var(--doc-space-3);
   border-radius: var(--radius-sm);
@@ -293,18 +320,18 @@
   white-space: pre;
 }
 
-#editor.zen-mode .zen-list {
+#editor.is-rich .zen-list {
   margin: 0;
   padding-inline-start: var(--doc-space-6);
   list-style-position: outside;
 }
 
-#editor.zen-mode .zen-list-todo {
+#editor.is-rich .zen-list-todo {
   padding-inline-start: 0;
   list-style: none;
 }
 
-#editor.zen-mode .zen-todo-checkbox {
+#editor.is-rich .zen-todo-checkbox {
   inline-size: var(--doc-checkbox-size);
   block-size: var(--doc-checkbox-size);
   margin-inline-end: var(--doc-space-2);
@@ -313,20 +340,20 @@
   cursor: pointer;
 }
 
-#editor.zen-mode .zen-editor-line.zen-block-code {
+#editor.is-rich .zen-editor-line.zen-block-code {
   min-height: calc(var(--leading-normal) * 1em);
 }
 
 /* The closing fence is syntax; the group's end already shows it. */
-#editor.zen-mode .zen-editor-line.zen-code-last {
+#editor.is-rich .zen-editor-line.zen-code-last {
   display: none;
 }
 
-#editor.zen-mode .zen-editor-line.zen-code-first {
+#editor.is-rich .zen-editor-line.zen-code-first {
   counter-reset: zen-code-line;
 }
 
-#editor.zen-mode .zen-editor-line.zen-code-line::before {
+#editor.is-rich .zen-editor-line.zen-code-line::before {
   display: inline-block;
   width: var(--doc-gutter);
   color: var(--muted);
@@ -335,7 +362,7 @@
   user-select: none;
 }
 
-#editor.zen-mode .zen-editor-line.zen-code-first::before {
+#editor.is-rich .zen-editor-line.zen-code-first::before {
   width: auto;
   margin-inline-end: var(--doc-space-4);
   counter-increment: none;
@@ -345,21 +372,21 @@
   text-transform: uppercase;
 }
 
-#editor.zen-mode .zen-editor-line.zen-block-divider {
+#editor.is-rich .zen-editor-line.zen-block-divider {
   margin-block: var(--doc-space-2);
 }
 
-#editor.zen-mode .zen-editor-line.zen-block-divider hr {
+#editor.is-rich .zen-editor-line.zen-block-divider hr {
   border: 0;
   border-top: var(--hairline) solid var(--border);
 }
 
-#editor.zen-mode .zen-editor-line.zen-block-blank.is-active {
+#editor.is-rich .zen-editor-line.zen-block-blank.is-active {
   position: relative;
 }
 
 /* Only a non-empty document shows the / hint; an empty one shows its own placeholder. */
-#editor.zen-mode
+#editor.is-rich
   .zen-source-editor:not(.is-empty)
   .zen-editor-line.zen-block-blank.is-active::before {
   position: absolute;
@@ -368,28 +395,28 @@
   pointer-events: none;
 }
 
-#editor.zen-mode .zen-md-strong {
+#editor.is-rich .zen-md-strong {
   font-weight: var(--weight-bold);
 }
 
-#editor.zen-mode .zen-md-em {
+#editor.is-rich .zen-md-em {
   font-style: italic;
 }
 
-#editor.zen-mode .zen-md-strike,
-#editor.zen-mode .zen-md-underline {
+#editor.is-rich .zen-md-strike,
+#editor.is-rich .zen-md-underline {
   text-decoration-thickness: 0.0625rem;
 }
 
-#editor.zen-mode .zen-md-strike {
+#editor.is-rich .zen-md-strike {
   text-decoration: line-through;
 }
 
-#editor.zen-mode .zen-md-underline {
+#editor.is-rich .zen-md-underline {
   text-decoration: underline;
 }
 
-#editor.zen-mode .zen-md-code {
+#editor.is-rich .zen-md-code {
   padding: var(--doc-code-padding);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--fg) 9%, transparent);
@@ -490,8 +517,8 @@
     --zen-writing-bottom: var(--space-8);
   }
 
-  #editor.zen-mode .zen-source-editor {
-    font-size: max(var(--input-min-font-size), var(--zen-font-size));
+  #editor.is-rich .zen-source-editor {
+    font-size: max(var(--input-min-font-size), var(--rich-font-size));
   }
 
   #editor.zen-mode > .sync-paused-notice {

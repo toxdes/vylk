@@ -1617,8 +1617,9 @@ test('keeps AI out of Zen mode', async () => {
   const {document} = await open();
   await newNote(document, 'Plan launch\n\nA second line');
   await synced(document);
-  await click(document.querySelector('[data-panel="zen"]'));
-  const zenButton = () => document.querySelector('[data-panel="zen"]');
+  await click(document.querySelector('.view-control[data-panel="rich"]'));
+  await click(document.querySelector('.zen-toggle'));
+  const zenButton = () => document.querySelector('.zen-toggle');
   await until(() => expect(zenButton().getAttribute('aria-pressed')).toBe('true'));
 
   const zen = document.querySelector('#zen-source-editor');

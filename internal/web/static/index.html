@@ -2983,9 +2983,19 @@ SOFTWARE.
                 <button
                   type="button"
                   class="view-control"
+                  data-panel="rich"
+                  title="Rich view"
+                  aria-label="Rich view"
+                  aria-pressed="false"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-edit"></use></svg>
+                </button>
+                <button
+                  type="button"
+                  class="view-control"
                   data-panel="editor"
-                  title="Write view"
-                  aria-label="Write view"
+                  title="Markdown view"
+                  aria-label="Markdown view"
                   aria-pressed="false"
                 >
                   <svg class="icon" aria-hidden="true"><use href="#icon-code"></use></svg>
@@ -3017,10 +3027,9 @@ SOFTWARE.
                 </button>
                 <button
                   type="button"
-                  class="view-control"
-                  data-panel="zen"
-                  title="Enter Zen mode (Escape to exit)"
-                  aria-label="Enter Zen mode"
+                  class="view-control zen-toggle"
+                  title="Zen (Escape to exit)"
+                  aria-label="Zen"
                   aria-pressed="false"
                 >
                   <svg class="icon" aria-hidden="true"><use href="#icon-zen"></use></svg>
@@ -3068,7 +3077,7 @@ SOFTWARE.
             <div class="zen-controls" role="group" aria-label="Zen mode view controls">
               <button
                 type="button"
-                data-zen-action="editor"
+                data-zen-action="edit"
                 title="Show editor"
                 aria-label="Show editor"
                 aria-pressed="false"

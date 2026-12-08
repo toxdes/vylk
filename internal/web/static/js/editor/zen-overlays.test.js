@@ -12,7 +12,7 @@ test('Zen overlays update title, word count, and control density', () => {
   const preferences = {zenShowControls: false, zenShowTitle: true, zenWordCount: true};
   const overlays = globalThis.VylkZenOverlays.create({
     document: dom.window.document,
-    getPanelState: () => 'zen',
+    isZen: () => true,
     getPreferences: () => preferences,
     getSource: () => 'one two\nthree',
     window: dom.window,
