@@ -41,19 +41,28 @@ describe('theme contrast', () => {
     expect(failures).toEqual([]);
   });
 
-  test('body and muted text meet WCAG AA on every surface in every theme', async () => {
+  // Accent and danger colour text; status colours mark the sync dot and toast icons (WCAG 1.4.11).
+  test('text and status colours meet WCAG AA on every surface in every theme', async () => {
     const app = track(await createApp());
     const root = app.window.document.documentElement;
     const failures = [];
     for (const theme of app.window.VylkThemes) {
       await app.hooks.savePref('theme', theme.id);
-      for (const ink of ['fg', 'muted'])
+      for (const [ink, minimum] of [
+        ['fg', 4.5],
+        ['muted', 4.5],
+        ['accent', 4.5],
+        ['danger', 4.5],
+        ['online', 3],
+        ['syncing', 3],
+        ['offline', 3],
+      ])
         for (const surface of ['bg', 'card-bg', 'surface']) {
           const background = root.style.getPropertyValue(`--${surface}`).trim();
           const text = root.style.getPropertyValue(`--${ink}`).trim();
           if (
             ![background, text].every((value) => /^#[\da-f]{3}(?:[\da-f]{3})?$/i.test(value)) ||
-            contrast(background, text) < 4.5
+            contrast(background, text) < minimum
           )
             failures.push(`${theme.id} ${ink} on ${surface}: ${text} on ${background}`);
         }
