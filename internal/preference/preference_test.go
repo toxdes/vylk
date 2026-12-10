@@ -7,7 +7,7 @@ import (
 
 func TestWritingDefaults(t *testing.T) {
 	p := Defaults()
-	if p.StartView != "editor" || !p.InteractivePreview || p.HideToolbar || !p.HideSaveButton {
+	if p.StartView != "rich" || p.StartZen || !p.InteractivePreview || !p.HideSaveButton {
 		t.Fatalf("unexpected editor defaults: %+v", p)
 	}
 	if p.ZenFontFamily != "Inter" || !p.ZenFontFamilyGoogle || p.ZenFontSize != "1.25rem" || !p.ZenWordCount || !p.ZenShowTitle || !p.ZenShowControls {

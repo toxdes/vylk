@@ -29,6 +29,18 @@
     // The editing view that preview returns to.
     let editView = 'editor';
     let panelRatio = storedRatio();
+    const viewCommands = {
+      rich: 'view.rich',
+      editor: 'view.write',
+      preview: 'view.preview',
+      both: 'view.split',
+    };
+    const viewSwitches = [...document.querySelectorAll('[data-view-switch]')].map((anchor) =>
+      global.VylkViewSwitch.create({
+        anchor,
+        onChoose: (panel) => void onExecuteCommand(viewCommands[panel]),
+      }),
+    );
 
     function storedRatio() {
       return Math.min(0.8, Math.max(0.2, Number(deviceState.get('panelRatio')) || 0.5));
@@ -82,20 +94,10 @@
       root.classList.toggle('zen-mode', zen);
       root.classList.toggle('header-hidden', zen);
       const interactiveModeChanged = onPanelChanged();
-      document.querySelectorAll('.view-control[data-panel]').forEach((button) => {
-        button.setAttribute('aria-pressed', String(button.dataset.panel === view));
-      });
+      viewSwitches.forEach((menu) => menu.update(view));
       document.querySelectorAll('.zen-toggle').forEach((button) => {
         button.setAttribute('aria-pressed', String(zen));
       });
-      document
-        .querySelectorAll(
-          '.zen-controls [data-zen-action="edit"], .zen-controls [data-zen-action="preview"]',
-        )
-        .forEach((button) => {
-          const shown = view === 'preview' ? 'preview' : 'edit';
-          button.setAttribute('aria-pressed', String(button.dataset.zenAction === shown));
-        });
       if (zen) updateZenOverlays();
       else {
         cancelZenCaret();
@@ -116,26 +118,10 @@
       }
     }
 
-    query('#view-controls').addEventListener('click', (event) => {
-      const button = event.target.closest('.view-control');
-      if (!button) return;
-      const commandID = button.classList.contains('zen-toggle')
-        ? 'view.zen'
-        : {
-            rich: 'view.rich',
-            editor: 'view.write',
-            both: 'view.split',
-            preview: 'view.preview',
-          }[button.dataset.panel];
-      void onExecuteCommand(commandID);
-    });
-
-    query('.zen-controls').addEventListener('click', (event) => {
-      const action = event.target.closest('[data-zen-action]')?.dataset.zenAction;
-      if (!action) return;
-      if (action === 'exit') setState({zen: false}, {focus: true});
-      else setState({view: action === 'preview' ? 'preview' : editView}, {focus: true});
-    });
+    query('.zen-toggle').addEventListener('click', () => void onExecuteCommand('view.zen'));
+    query('[data-zen-action="exit"]').addEventListener('click', () =>
+      setState({zen: false}, {focus: true}),
+    );
 
     const resizer = query('#panel-resizer');
     resizer.addEventListener('pointerdown', (event) => {

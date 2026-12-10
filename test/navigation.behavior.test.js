@@ -1,7 +1,7 @@
 // Navigation behaviour against the real server: panels, history and the delete dialog.
 import {afterAll, beforeAll, expect, test, vi} from 'vitest';
 import {newNote, open, openNoteID, renameNote, saveNote, startServer} from './app-session.js';
-import {click, fill, press, until, visible} from './user.js';
+import {chooseView, click, fill, press, until, visible} from './user.js';
 
 vi.setConfig({testTimeout: 30000});
 let server;
@@ -34,15 +34,15 @@ for (const [width, media] of [
     const zen = document.querySelector('#zen-source-editor');
     fill(source, Array.from({length: 100}, (_, i) => `Paragraph ${i + 1}.`).join('\n\n'));
 
-    for (const [key, panel, target] of [
-      ['2', 'preview', preview],
-      ['3', 'both', source],
-      ['5', 'rich', zen],
-      ['1', 'editor', source],
+    for (const [key, view, target] of [
+      ['3', 'Preview', preview],
+      ['4', 'Split', source],
+      ['1', 'Rich', zen],
+      ['2', 'Markdown', source],
     ]) {
-      // Phones hide the Split button; its shortcut still applies.
-      if (panel !== 'both' || width > 640) {
-        await click(() => document.querySelector(`.view-control[data-panel="${panel}"]`));
+      // Phones hide Split from the view switcher; its shortcut still applies.
+      if (view !== 'Split' || width > 640) {
+        await chooseView(document, view);
         await until(() => expect(document.activeElement).toBe(target));
       }
       press(document.body, key, {ctrlKey: true});
@@ -50,20 +50,20 @@ for (const [width, media] of [
     }
 
     // Zen keeps the view it wraps, and its controls return to the last editing view.
+    press(document.body, '1', {ctrlKey: true});
     press(document.body, '5', {ctrlKey: true});
-    press(document.body, '4', {ctrlKey: true});
     await until(() => expect(document.activeElement).toBe(zen));
-    await click(document.querySelector('[data-zen-action="preview"]'));
+    await chooseView(document, 'Preview');
     await until(() => expect(document.activeElement).toBe(preview));
-    await click(document.querySelector('[data-zen-action="edit"]'));
+    await chooseView(document, 'Rich');
     await until(() => expect(document.activeElement).toBe(zen));
     press(document.body, 'Escape');
     await until(() =>
       expect(document.querySelector('.zen-toggle').getAttribute('aria-pressed')).toBe('false'),
     );
     expect(document.activeElement).toBe(zen);
-    press(document.body, '1', {ctrlKey: true});
-    press(document.body, '4', {ctrlKey: true});
+    press(document.body, '2', {ctrlKey: true});
+    press(document.body, '5', {ctrlKey: true});
     await until(() => expect(document.activeElement).toBe(source));
     expect(document.querySelector('#editor').classList.contains('zen-mode')).toBe(true);
   });

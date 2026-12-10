@@ -181,11 +181,6 @@
 }
 
 /* Interactive Markdown preview: controls never displace rendered content. */
-.interactive-preview-locked {
-  opacity: var(--opacity-disabled);
-  pointer-events: none;
-}
-
 .interactive-preview-active {
   // Icon-button geometry (DESIGN.md): glyph-sized boxes, spaced so their --icon-button-size
   // hit areas meet without overlapping, with half that spacing at the edges.

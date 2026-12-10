@@ -1,7 +1,7 @@
 // Zen writing-surface behaviour, ported from the browser specs.
 import {afterAll, beforeAll, expect, test, vi} from 'vitest';
 import {newNote, open, startServer} from './app-session.js';
-import {click, get, until} from './user.js';
+import {chooseView, click, get, until} from './user.js';
 import {createZen} from './zen-fixture.js';
 
 vi.setConfig({testTimeout: 45000});
@@ -35,7 +35,7 @@ const caret = (window, node, offset) =>
   window.getSelection().setBaseAndExtent(node, offset, node, offset);
 
 async function openZen(document) {
-  await click(get(document, 'button', 'Rich view'));
+  await chooseView(document, 'Rich');
   await click(get(document, 'button', 'Zen'));
   const zen = document.querySelector('#zen-source-editor');
   await until(() => expect(document.activeElement).toBe(zen));
@@ -68,8 +68,8 @@ test('Zen edits stay undoable across formatting and view switches', async () => 
   );
   expect(zen.querySelector('strong').textContent).toBe('Hello!');
 
-  await click(viewControl(document, 'Show preview'));
-  await click(viewControl(document, 'Show editor'));
+  await chooseView(document, 'Preview');
+  await chooseView(document, 'Rich');
   await click(viewControl(document, 'Exit Zen mode'));
   expect(source.value).toBe('**Hello!**\nUnchanged');
 
@@ -108,10 +108,10 @@ test('Zen restores a backward selection after Preview', async () => {
   const line = lineElements(zen)[80];
   const {getSelection} = document.defaultView;
   getSelection().setBaseAndExtent(line.firstChild, 16, line.firstChild, 2);
-  await click(viewControl(document, 'Show preview'));
+  await chooseView(document, 'Preview');
   // A click in the preview moves the document selection there.
   getSelection().collapse(document.querySelector('#preview'), 0);
-  await click(viewControl(document, 'Show editor'));
+  await chooseView(document, 'Rich');
   await until(() => expect(document.activeElement).toBe(zen));
   const selection = getSelection();
   const anchorLine = selection.anchorNode.parentElement.closest('[data-zen-line]');
@@ -133,7 +133,7 @@ test('a caret inside a link URL enters Zen outside the link', async () => {
   const zen = await openZen(document);
   typeInto(zen, '!');
   await click(viewControl(document, 'Exit Zen mode'));
-  await click(viewControl(document, 'Markdown view'));
+  await chooseView(document, 'Markdown');
   expect(source.value).toBe('[Docs](/docs)! tail');
 });
 
@@ -147,19 +147,15 @@ test('Zen exposes which writing view is active and returns focus on exit', async
   expect(wordCount.textContent).toMatch(/^\d+ words$/);
   expect(wordCount.hidden).toBe(false);
 
-  const editorControl = viewControl(document, 'Show editor');
-  const previewControl = viewControl(document, 'Show preview');
-  expect(editorControl.getAttribute('aria-pressed')).toBe('true');
-  expect(previewControl.getAttribute('aria-pressed')).toBe('false');
+  const controls = document.querySelector('.zen-controls');
+  const pressed = () =>
+    [...controls.querySelectorAll('.view-switch [aria-pressed="true"]')].map(
+      (option) => option.ariaLabel,
+    );
+  expect(pressed()).toEqual(['Rich']);
 
-  await click(previewControl);
-  expect(editorControl.getAttribute('aria-pressed')).toBe('false');
-  expect(previewControl.getAttribute('aria-pressed')).toBe('true');
-  expect(
-    [...document.querySelectorAll('.zen-controls button')].map(
-      (button) => button.dataset.zenAction,
-    ),
-  ).toEqual(['edit', 'preview', 'exit']);
+  await chooseView(document, 'Preview');
+  expect(pressed()).toEqual(['Preview']);
 
   await click(viewControl(document, 'Exit Zen mode'));
   await until(() =>
@@ -215,7 +211,7 @@ test('Zen preview parses Markdown in a worker, not on the main thread', async ()
   newline(zen);
   typeInto(zen, 'Rendered away from the typing thread');
 
-  await click(viewControl(document, 'Show preview'));
+  await chooseView(document, 'Preview');
   const preview = document.querySelector('#preview');
   await until(() => expect(preview.textContent).toBe('Rendered away from the typing thread'));
   expect(preview.hasAttribute('aria-busy')).toBe(false);

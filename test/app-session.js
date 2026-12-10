@@ -49,7 +49,8 @@ export async function open(
   const signedIn = device(server);
   if (signIn) {
     await json(signedIn, '/api/login', {method: 'POST', body: {password: PASSWORD}});
-    if (prefs) await preferences(signedIn, prefs);
+    // Flows type into the Markdown source unless a test picks another view.
+    await preferences(signedIn, {startView: 'editor', ...prefs});
   }
   const requests = [];
   const session = {
@@ -87,12 +88,10 @@ export async function open(
         realMarked,
         secureContext,
         setupWindow,
+        storage: savedStorage || {},
         url,
       }),
     );
-    if (savedStorage)
-      for (const [key, value] of Object.entries(savedStorage))
-        session.app.window.localStorage.setItem(key, value);
     await session.app.hooks.init();
     session.document = session.app.window.document;
     // Every startup leaves the boot class behind once the cached screen is interactive.

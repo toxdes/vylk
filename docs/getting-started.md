@@ -155,24 +155,25 @@ If the terminal shows `address already in use`, another program uses port 8080. 
 1. Select **New note**.
 2. In **Title**, enter `Shopping list`.
 3. In **Tags**, enter `home`.
-4. In the large text area, enter this text:
+4. Above the note, the view switcher shows **Rich**. Select **Markdown** next to it.
+5. In the large text area, enter this text:
 
 ```markdown
 - [ ] Bread
 - [ ] **Milk**
 ```
 
-This text is Markdown, a simple way to format plain text. You can also select text and use the toolbar buttons above the editor, such as **Bold** and **Task list**.
+This text is Markdown, a simple way to format plain text. To format text without Markdown, use the **Rich** view.
 
-5. Select the **Split view** button above the editor. Hold the pointer over a button to see its name.
+6. In the view switcher, select **Split**.
 
 The preview opens next to the editor. It shows two checkboxes, and "Milk" is in bold.
 
-6. In the preview, select the checkbox next to "Bread".
+7. In the preview, select the checkbox next to "Bread".
 
 The text in the editor changes to `- [x] Bread`. vylk saves your note as you type. The status next to the note shows **Saved** when the note is stored.
 
-7. Select the **Back to notes** arrow.
+8. Select the **Back to notes** arrow.
 
 Your note is in the list, with the `home` tag. Above the list, select **home** to show only the notes that have that tag. Select **All** to show every note again.
 

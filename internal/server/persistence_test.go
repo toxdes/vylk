@@ -338,7 +338,7 @@ func TestFreshAccountPreferenceDefaults(t *testing.T) {
 		t.Fatalf("decode preferences: %v", err)
 	}
 	want := map[string]any{
-		"startView":           "editor",
+		"startView":           "rich",
 		"hideToolbar":         false,
 		"hideSaveButton":      true,
 		"interactivePreview":  true,

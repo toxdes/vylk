@@ -6,8 +6,8 @@
     revision: 1,
     reduceMotion: 'system',
     autoSave: true,
-    startView: 'editor',
-    hideToolbar: false,
+    startView: 'rich',
+    startZen: false,
     hideSaveButton: true,
     saveButtonLocation: 'panel',
     collapseDetails: false,
@@ -133,7 +133,12 @@
     if (!contentWidths.includes(merged.contentWidth)) merged.contentWidth = defaults.contentWidth;
     if (!contentWidths.includes(merged.zenPageWidth)) merged.zenPageWidth = defaults.zenPageWidth;
     const savedStartView = value.startView ?? fallback.startView;
-    if (['editor', 'preview', 'split', 'zen'].includes(savedStartView))
+    merged.startZen = Boolean(merged.startZen);
+    // Zen was a view; it is now Rich with Start in Zen.
+    if (savedStartView === 'zen') {
+      merged.startView = 'rich';
+      merged.startZen = true;
+    } else if (['rich', 'editor', 'preview', 'split'].includes(savedStartView))
       merged.startView = savedStartView;
     else {
       const hidePreview = value.hidePreview ?? fallback.hidePreview;

@@ -134,6 +134,22 @@
   display: none;
 }
 
+.meta-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.meta-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 /* Chips and the entry share one wrapping row, so the field reads as a single control.
    Every line is a control tall, so the field lines up with Delete. */
 .meta-field.note-tags-field {
@@ -294,6 +310,7 @@
 .editor-toolbar {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--control-gap);
   flex: none;
 }
@@ -304,6 +321,46 @@
   align-items: center;
   gap: calc(var(--icon-button-size) - var(--icon-size-sm));
   flex: none;
+}
+
+/* Off phones, the view controls are part of Details: they share the tags row with Delete,
+   and collapsing Details hides them too, giving the space to the note. Shortcuts still apply. */
+@media (width > 40em) {
+  #editor:not(.zen-mode) .editor-body {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--space-3);
+  }
+
+  #editor:not(.zen-mode) :is(.meta-pane, .editor-toolbar) {
+    display: contents;
+  }
+
+  #editor:not(.zen-mode) .meta-toggle {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+
+  #editor:not(.zen-mode) .meta-body {
+    grid-area: 2 / 1;
+    margin-top: var(--space-1);
+  }
+
+  #editor:not(.zen-mode) .editor-toolbar-actions {
+    grid-area: 2 / 2;
+    align-self: start;
+    min-height: var(--control-compact-height);
+    margin-top: var(--space-1);
+  }
+
+  #editor:not(.zen-mode) .meta-pane.collapsed + .editor-toolbar .editor-toolbar-actions {
+    display: none;
+  }
+
+  #editor:not(.zen-mode) .editor-panels {
+    grid-area: 3 / 1 / 4 / -1;
+    margin-top: var(--space-2);
+  }
 }
 
 .panel-resizer {
@@ -323,56 +380,6 @@
 .panel-resizer:focus-visible {
   outline: var(--focus-outline);
   outline-offset: var(--focus-offset-inset);
-}
-
-.fmt-bar {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  min-height: var(--icon-button-size);
-  align-items: center;
-  gap: calc(var(--icon-button-size) - var(--icon-size-sm));
-
-  /* Room for hit areas and focus rings, which this scroll container would otherwise clip;
-     the matching negative margin keeps the first glyph on the edge. */
-  margin-inline-start: calc((var(--icon-size) - var(--icon-button-size)) / 2);
-  padding-inline: calc((var(--icon-button-size) - var(--icon-size)) / 2);
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
-.editor-toolbar:has(.fmt-bar.hidden),
-.editor-body.is-preview-only .editor-toolbar {
-  justify-content: flex-end;
-}
-
-.editor-body.is-preview-only .fmt-bar {
-  display: none;
-}
-
-@media (max-width: 40em) {
-  .editor-toolbar {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-
-  .editor-toolbar-actions {
-    justify-content: flex-end;
-  }
-}
-
-.fmt-bar button {
-  display: grid;
-  place-items: center;
-  color: var(--fg);
-}
-
-.fmt-sep {
-  width: var(--hairline);
-  height: var(--icon-size-sm);
-  margin: 0 var(--space-0-5);
-  background: var(--border);
-  flex-shrink: 0;
 }
 
 /* Note metadata uses the available desktop width without changing mobile. */
@@ -420,10 +427,6 @@
 
   .panel-preview {
     min-height: 35%;
-  }
-
-  .fmt-bar button {
-    flex: none;
   }
 
   .meta-fields {

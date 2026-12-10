@@ -14,9 +14,9 @@ beforeAll(async () => {
 describe('preference policy', () => {
   test('uses writing-first defaults with the configured Zen appearance and shortcuts', () => {
     expect(globalThis.VylkPreferences.normalize()).toMatchObject({
-      startView: 'editor',
+      startView: 'rich',
+      startZen: false,
       interactivePreview: true,
-      hideToolbar: false,
       hideSaveButton: true,
       zenFontFamily: 'Inter',
       zenFontFamilyGoogle: true,
@@ -32,7 +32,6 @@ describe('preference policy', () => {
     const saved = {
       startView: 'split',
       interactivePreview: false,
-      hideToolbar: true,
       hideSaveButton: false,
       zenFontFamily: 'system-monospace',
       zenFontFamilyGoogle: false,
@@ -71,9 +70,14 @@ describe('preference policy', () => {
   test('retains split view for the legacy explicitly visible preview preference', () => {
     expect(globalThis.VylkPreferences.normalize({hidePreview: false}).startView).toBe('split');
     expect(globalThis.VylkPreferences.normalize({hidePreview: true}).startView).toBe('editor');
+    // Zen was a start view; it is now Rich with Start in Zen.
     expect(
-      globalThis.VylkPreferences.normalize({startView: 'zen', hidePreview: false}).startView,
-    ).toBe('zen');
+      globalThis.VylkPreferences.normalize({startView: 'zen', hidePreview: false}),
+    ).toMatchObject({startView: 'rich', startZen: true});
+    expect(globalThis.VylkPreferences.normalize({startView: 'preview'})).toMatchObject({
+      startView: 'preview',
+      startZen: false,
+    });
   });
 
   test('merges non-overlapping nested preference changes', () => {

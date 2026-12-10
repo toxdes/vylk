@@ -19,16 +19,16 @@ describe('keyboard shortcuts', () => {
     expect(dashboardKey.defaultPrevented).toBe(false);
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', tags: '', content: 'body'});
     expect(
-      [...document.querySelectorAll('.view-control[data-panel]')].map(
+      [...document.querySelectorAll('#view-controls [data-panel]')].map(
         (button) => button.dataset.panel,
       ),
     ).toEqual(['rich', 'editor', 'preview', 'both']);
-    for (const [key, command, button] of [
-      ['1', 'view.write', '.view-control[data-panel="editor"]'],
-      ['2', 'view.preview', '.view-control[data-panel="preview"]'],
-      ['3', 'view.split', '.view-control[data-panel="both"]'],
-      ['5', 'view.rich', '.view-control[data-panel="rich"]'],
-      ['4', 'view.zen', '.zen-toggle'],
+    for (const [key, command, button, state] of [
+      ['1', 'view.rich', '#view-controls [data-panel="rich"]', 'aria-pressed'],
+      ['2', 'view.write', '#view-controls [data-panel="editor"]', 'aria-pressed'],
+      ['3', 'view.preview', '#view-controls [data-panel="preview"]', 'aria-pressed'],
+      ['4', 'view.split', '#view-controls [data-panel="both"]', 'aria-pressed'],
+      ['5', 'view.zen', '.zen-toggle', 'aria-pressed'],
     ]) {
       expect(app.hooks.getShortcutBinding(command).steps).toEqual([{key, modifiers: ['Mod']}]);
       const event = new app.window.KeyboardEvent('keydown', {
@@ -39,7 +39,7 @@ describe('keyboard shortcuts', () => {
       });
       document.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(true);
-      expect(document.querySelector(button).getAttribute('aria-pressed')).toBe('true');
+      expect(document.querySelector(button).getAttribute(state)).toBe('true');
       expect(document.querySelector(button).getAttribute('aria-keyshortcuts')).toBe(
         `Control+${key}`,
       );
@@ -135,7 +135,7 @@ describe('keyboard shortcuts', () => {
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', tags: '', content: 'body'});
     app.window.document.dispatchEvent(
       new app.window.KeyboardEvent('keydown', {
-        key: '2',
+        key: '3',
         ctrlKey: true,
         bubbles: true,
         cancelable: true,
@@ -218,7 +218,12 @@ describe('keyboard shortcuts', () => {
     expect(app.window.document.querySelector('.zen-toggle').getAttribute('aria-pressed')).toBe(
       'true',
     );
-    expect(app.window.document.querySelectorAll('[data-zen-action]')).toHaveLength(3);
+    // Zen's controls are the view switch and Exit.
+    expect(
+      [...app.window.document.querySelector('.zen-controls').children].map(
+        (child) => child.className,
+      ),
+    ).toEqual(['view-switch', '']);
     expect(app.window.document.querySelector('#zen-note-title').textContent).toBe('Note');
     expect(app.window.document.querySelector('#zen-note-title').hidden).toBe(false);
     expect(
@@ -238,7 +243,7 @@ describe('keyboard shortcuts', () => {
     expect(app.window.document.querySelector('#zen-exit-icon').getAttribute('href')).toBe(
       '#icon-x',
     );
-    app.window.document.querySelector('[data-zen-action="preview"]').click();
+    app.window.document.querySelector('.zen-controls [data-panel="preview"]').click();
     expect(
       app.window.document.querySelector('#preview-panel').classList.contains('panel-hidden'),
     ).toBe(false);
@@ -246,7 +251,7 @@ describe('keyboard shortcuts', () => {
       app.window.document.querySelector('#editor-panel').classList.contains('panel-hidden'),
     ).toBe(true);
     expect(editor.classList.contains('zen-mode')).toBe(true);
-    app.window.document.querySelector('[data-zen-action="edit"]').click();
+    app.window.document.querySelector('.zen-controls [data-panel="rich"]').click();
     expect(
       app.window.document.querySelector('#editor-panel').classList.contains('panel-hidden'),
     ).toBe(false);
@@ -830,7 +835,7 @@ describe('editor display preferences', () => {
     const app = track(await createApp());
     await app.hooks.savePref('contentWidth', 'wide');
     await app.hooks.savePref('fontFamily', 'Aptos');
-    await app.hooks.savePref('hideToolbar', true);
+    await app.hooks.savePref('collapseDetails', true);
 
     app.window.document.querySelector('#prefs-btn').click();
     app.window.document.querySelector('#prefs-tab-account').click();
@@ -849,9 +854,8 @@ describe('editor display preferences', () => {
     expect(saved).toMatchObject({
       contentWidth: 'standard',
       fontFamily: 'system-sans',
-      hideToolbar: false,
       theme: 'default-light',
-      startView: 'editor',
+      startView: 'rich',
       hideSaveButton: true,
       interactivePreview: true,
       zenFontFamily: 'Inter',
@@ -864,7 +868,7 @@ describe('editor display preferences', () => {
     });
     expect(app.window.document.querySelector('#pref-content-width').value).toBe('standard');
     expect(app.window.document.querySelector('#pref-font').value).toBe('system-sans');
-    expect(app.window.document.querySelector('#pref-hidetoolbar').checked).toBe(true);
+    expect(app.window.document.querySelector('#pref-collapse').checked).toBe(false);
 
     app.hooks.cancelScheduledSync();
     const pending = await app.hooks.pendingOperations();
@@ -872,7 +876,6 @@ describe('editor display preferences', () => {
     expect(pending[0].prefs._sync_patch).toMatchObject({
       contentWidth: 'standard',
       fontFamily: 'system-sans',
-      hideToolbar: false,
     });
     expect(pending[0].prefs._sync_patch).not.toHaveProperty('revision');
   });
@@ -959,14 +962,15 @@ describe('editor display preferences', () => {
       [...app.window.document.querySelectorAll('#pref-start-view option')].map(
         (option) => option.value,
       ),
-    ).toEqual(['split', 'editor', 'preview', 'zen']);
+    ).toEqual(['rich', 'editor', 'preview', 'split']);
+    expect(app.window.document.querySelector('#pref-start-zen')).not.toBeNull();
     expect(app.window.document.querySelector('#pref-hidepreview')).toBeNull();
     expect(app.window.document.querySelector('#pref-hideheader')).toBeNull();
     expect(
       [...app.window.document.querySelectorAll('#prefs-panel-editor .pref-subsection h3')].map(
         (heading) => heading.textContent,
       ),
-    ).toEqual(['Writing', 'Controls', 'Saving and sync']);
+    ).toEqual(['Writing', 'Saving and sync']);
 
     await app.hooks.savePref('autoSave', false);
     expect(app.window.document.querySelector('#pref-sync-mode').value).toBe('manual');
@@ -993,10 +997,16 @@ describe('editor display preferences', () => {
 
   test('opens notes in the selected starting view', async () => {
     const app = track(await createApp());
+    const editor = app.window.document.querySelector('#editor');
+    // Zen was a start view; it now opens Rich in Zen.
     await app.hooks.savePref('startView', 'zen');
     app.hooks.showNoteInEditor({id: 'note-a', title: 'A note', tags: '', content: 'Text'});
-    expect(app.window.document.querySelector('#editor').classList.contains('zen-mode')).toBe(true);
+    expect([editor.classList.contains('is-rich'), editor.classList.contains('zen-mode')]).toEqual([
+      true,
+      true,
+    ]);
 
+    await app.hooks.savePref('startZen', false);
     await app.hooks.savePref('startView', 'preview');
     app.hooks.showNoteInEditor({id: 'note-b', title: 'Another note', tags: '', content: 'Text'});
     expect(

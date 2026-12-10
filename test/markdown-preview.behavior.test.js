@@ -58,27 +58,22 @@ describe('markdown preview policy', () => {
     ).toHaveLength(0);
   });
 
-  test('keeps Zen preview read-only while preserving standard interactive preview', async () => {
+  test('Preview in Zen follows the interactive preview setting', async () => {
     const app = track(await createApp({realMarked: true}));
     const source = '# Heading\n\n- [ ] ship this\n- Keep writing';
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Tasks', content: source});
     await app.hooks.savePref('interactivePreview', true);
-    app.hooks.setPanelState({view: 'rich', zen: true});
-    app.window.document.querySelector('[data-zen-action="preview"]').click();
+    app.hooks.setPanelState({view: 'preview', zen: true});
 
     const editor = app.window.document.querySelector('#editor');
-    const previewPanel = app.window.document.querySelector('.panel-preview');
-    const editorPanel = app.window.document.querySelector('.panel-editor');
     const preview = app.window.document.querySelector('#preview');
     expect(editor.classList.contains('zen-mode')).toBe(true);
-    expect(previewPanel.classList.contains('panel-hidden')).toBe(false);
-    expect(editorPanel.classList.contains('panel-hidden')).toBe(true);
-    expect(preview.classList.contains('interactive-preview-active')).toBe(false);
-    expect(preview.querySelectorAll('[data-preview-drag-indicator]')).toHaveLength(0);
-    expect(preview.querySelector('input[type="checkbox"]').disabled).toBe(true);
-
-    app.hooks.setPanelState({view: 'both', zen: false});
     expect(preview.classList.contains('interactive-preview-active')).toBe(true);
+    expect(preview.querySelector('input[type="checkbox"]').disabled).toBe(false);
+
+    await app.hooks.savePref('interactivePreview', false);
+    expect(preview.classList.contains('interactive-preview-active')).toBe(false);
+    expect(preview.querySelector('input[type="checkbox"]').disabled).toBe(true);
   });
 
   test('toggles a task checkbox without replacing the rendered preview', async () => {
@@ -279,7 +274,7 @@ describe('markdown preview policy', () => {
     ).toBe(true);
 
     // Preview-only mode entered from the view control returns to the paragraph's start.
-    app.window.document.querySelector('.view-control[data-panel="preview"]').click();
+    app.window.document.querySelector('#view-controls [data-panel="preview"]').click();
     expect(
       app.window.document.querySelector('.panel-editor').classList.contains('panel-hidden'),
     ).toBe(true);

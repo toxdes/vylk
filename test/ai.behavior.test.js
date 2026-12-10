@@ -20,6 +20,7 @@ import {IDBObjectStore} from 'fake-indexeddb';
 import {
   accessibleName,
   all,
+  chooseView,
   click,
   disabled,
   fill,
@@ -1096,21 +1097,21 @@ test('leaving the note and changing writing view require AI discard approval', a
   await until(() => expect(app.window.location.href).toBe(url));
   expect(get(document, 'textbox', 'Message').value).toBe('keep this query');
 
-  await click(() => get(document, 'button', 'Preview view'));
+  await chooseView(document, 'Preview');
   await keep();
   await until(() =>
-    expect(document.querySelector('[data-panel="editor"]').getAttribute('aria-pressed')).toBe(
-      'true',
-    ),
+    expect(
+      document.querySelector('#view-controls [data-panel="editor"]').getAttribute('aria-pressed'),
+    ).toBe('true'),
   );
 
-  await click(() => get(document, 'button', 'Preview view'));
+  await chooseView(document, 'Preview');
   await click(() => get(document, 'button', 'Discard conversation'));
   await until(() => expect(document.querySelectorAll('.ai-review')).toHaveLength(0));
   await until(() =>
-    expect(document.querySelector('[data-panel="preview"]').getAttribute('aria-pressed')).toBe(
-      'true',
-    ),
+    expect(
+      document.querySelector('#view-controls [data-panel="preview"]').getAttribute('aria-pressed'),
+    ).toBe('true'),
   );
 });
 
@@ -1617,7 +1618,7 @@ test('keeps AI out of Zen mode', async () => {
   const {document} = await open();
   await newNote(document, 'Plan launch\n\nA second line');
   await synced(document);
-  await click(document.querySelector('.view-control[data-panel="rich"]'));
+  await chooseView(document, 'Rich');
   await click(document.querySelector('.zen-toggle'));
   const zenButton = () => document.querySelector('.zen-toggle');
   await until(() => expect(zenButton().getAttribute('aria-pressed')).toBe('true'));

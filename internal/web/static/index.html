@@ -292,6 +292,10 @@ SOFTWARE.
         <path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5" />
         <path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3" />
       </symbol>
+      <symbol id="icon-layout-columns" viewBox="0 0 24 24">
+        <path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z" />
+        <path d="M12 4v16" />
+      </symbol>
       <symbol id="icon-layout-grid" viewBox="0 0 24 24">
         <path d="M4 4m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
         <path d="M14 4m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
@@ -1221,12 +1225,17 @@ SOFTWARE.
                     ><span><strong>Open notes in</strong></span
                     ><span class="select"
                       ><select id="pref-start-view">
-                        <option value="split">Split view</option>
-                        <option value="editor">Write view</option>
+                        <option value="rich">Rich</option>
+                        <option value="editor">Markdown</option>
                         <option value="preview">Preview</option>
-                        <option value="zen">Zen mode</option></select
+                        <option value="split">Split</option></select
                       ><svg class="icon select-chevron" aria-hidden="true">
                         <use href="#icon-chevron-down"></use></svg></span></label
+                  ><label class="pref-row"
+                    ><span
+                      ><strong>Start in Zen</strong
+                      ><small>Opens notes in Zen, around the view above.</small></span
+                    ><input type="checkbox" id="pref-start-zen" /></label
                   ><label class="pref-row"
                     ><span><strong>Collapse Details by default</strong></span
                     ><input type="checkbox" id="pref-collapse"
@@ -1352,13 +1361,6 @@ SOFTWARE.
                     ><input type="checkbox" id="pref-interactive-preview"
                   /></label>
                 </section>
-                <section class="pref-subsection" aria-labelledby="prefs-editor-controls-title">
-                  <h3 id="prefs-editor-controls-title">Controls</h3>
-                  <label class="pref-row"
-                    ><span><strong>Show editor toolbar</strong></span
-                    ><input type="checkbox" id="pref-hidetoolbar"
-                  /></label>
-                </section>
                 <section class="pref-subsection" aria-labelledby="prefs-editor-sync-title">
                   <h3 id="prefs-editor-sync-title">Saving and sync</h3>
                   <label class="pref-control"
@@ -1456,10 +1458,7 @@ SOFTWARE.
                 <label class="pref-row"
                   ><span
                     ><strong>Show view switcher</strong
-                    ><small
-                      >Show the Zen editor and preview controls. Exit stays available when this is
-                      off.</small
-                    ></span
+                    ><small>Exit stays available when this is off.</small></span
                   ><input type="checkbox" id="pref-zen-show-controls"
                 /></label>
               </section>
@@ -2898,75 +2897,6 @@ SOFTWARE.
             </div>
           </div>
           <div class="editor-toolbar">
-            <div class="fmt-bar" role="toolbar" aria-label="Formatting">
-              <button type="button" data-fmt="bold" title="Bold (Ctrl+B)" aria-label="Bold">
-                <svg class="icon" aria-hidden="true"><use href="#icon-bold"></use></svg>
-              </button>
-              <button type="button" data-fmt="italic" title="Italic (Ctrl+I)" aria-label="Italic">
-                <svg class="icon" aria-hidden="true"><use href="#icon-italic"></use></svg>
-              </button>
-              <button
-                type="button"
-                data-fmt="strike"
-                title="Strikethrough"
-                aria-label="Strikethrough"
-              >
-                <svg class="icon" aria-hidden="true"><use href="#icon-strikethrough"></use></svg>
-              </button>
-              <span class="fmt-sep"></span>
-              <button
-                type="button"
-                data-fmt="heading"
-                class="fmt-heading-trigger"
-                title="Heading level"
-                aria-label="Heading level"
-                aria-haspopup="dialog"
-                aria-expanded="false"
-              >
-                <svg class="icon" aria-hidden="true"><use href="#icon-heading"></use></svg>
-              </button>
-              <button type="button" data-fmt="link" title="Link" aria-label="Link">
-                <svg class="icon" aria-hidden="true"><use href="#icon-link"></use></svg>
-              </button>
-              <button type="button" data-fmt="image" title="Image" aria-label="Image">
-                <svg class="icon" aria-hidden="true"><use href="#icon-image"></use></svg>
-              </button>
-              <button type="button" data-fmt="ul" title="Bullet list" aria-label="Bullet list">
-                <svg class="icon" aria-hidden="true"><use href="#icon-list"></use></svg>
-              </button>
-              <button type="button" data-fmt="ol" title="Numbered list" aria-label="Numbered list">
-                <svg class="icon" aria-hidden="true"><use href="#icon-list-ordered"></use></svg>
-              </button>
-              <button type="button" data-fmt="task" title="Task list" aria-label="Task list">
-                <svg class="icon" aria-hidden="true"><use href="#icon-check-square"></use></svg>
-              </button>
-              <button
-                type="button"
-                data-fmt="blockquote"
-                title="Blockquote"
-                aria-label="Blockquote"
-              >
-                <svg class="icon" aria-hidden="true"><use href="#icon-quote"></use></svg>
-              </button>
-              <button
-                type="button"
-                data-fmt="hr"
-                title="Horizontal rule"
-                aria-label="Horizontal rule"
-              >
-                <svg class="icon" aria-hidden="true"><use href="#icon-minus"></use></svg>
-              </button>
-              <button
-                type="button"
-                data-fmt="table"
-                title="Insert table"
-                aria-label="Insert table"
-                aria-haspopup="dialog"
-                aria-expanded="false"
-              >
-                <svg class="icon" aria-hidden="true"><use href="#icon-table"></use></svg>
-              </button>
-            </div>
             <div class="editor-toolbar-actions">
               <span id="view-controls" class="view-controls" role="group" aria-label="Editor view">
                 <button
@@ -2980,51 +2910,7 @@ SOFTWARE.
                 >
                   <svg class="icon" aria-hidden="true"><use href="#icon-sparkles"></use></svg>
                 </button>
-                <button
-                  type="button"
-                  class="view-control"
-                  data-panel="rich"
-                  title="Rich view"
-                  aria-label="Rich view"
-                  aria-pressed="false"
-                >
-                  <svg class="icon" aria-hidden="true"><use href="#icon-edit"></use></svg>
-                </button>
-                <button
-                  type="button"
-                  class="view-control"
-                  data-panel="editor"
-                  title="Markdown view"
-                  aria-label="Markdown view"
-                  aria-pressed="false"
-                >
-                  <svg class="icon" aria-hidden="true"><use href="#icon-code"></use></svg>
-                </button>
-                <button
-                  type="button"
-                  class="view-control"
-                  data-panel="preview"
-                  title="Preview view"
-                  aria-label="Preview view"
-                  aria-pressed="false"
-                >
-                  <svg class="icon" aria-hidden="true"><use href="#icon-eye-bolt"></use></svg>
-                </button>
-                <button
-                  type="button"
-                  class="view-control"
-                  data-panel="both"
-                  title="Split view"
-                  aria-label="Split view"
-                  aria-pressed="true"
-                >
-                  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
-                    <path
-                      d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z"
-                    />
-                    <path d="M12 4v16" />
-                  </svg>
-                </button>
+                <div class="view-switch" role="group" aria-label="View" data-view-switch></div>
                 <button
                   type="button"
                   class="view-control zen-toggle"
@@ -3075,24 +2961,7 @@ SOFTWARE.
             <span id="zen-note-title" class="zen-note-title"></span>
             <span id="zen-word-count" class="zen-word-count" hidden></span>
             <div class="zen-controls" role="group" aria-label="Zen mode view controls">
-              <button
-                type="button"
-                data-zen-action="edit"
-                title="Show editor"
-                aria-label="Show editor"
-                aria-pressed="false"
-              >
-                <svg class="icon" aria-hidden="true"><use href="#icon-code"></use></svg>
-              </button>
-              <button
-                type="button"
-                data-zen-action="preview"
-                title="Show preview"
-                aria-label="Show preview"
-                aria-pressed="false"
-              >
-                <svg class="icon" aria-hidden="true"><use href="#icon-eye-bolt"></use></svg>
-              </button>
+              <div class="view-switch" role="group" aria-label="View" data-view-switch></div>
               <button
                 type="button"
                 data-zen-action="exit"
@@ -3144,7 +3013,6 @@ SOFTWARE.
     <script src="/js/editor/interactive-preview.js"></script>
     <script src="/js/editor/interactive-preview-session.js"></script>
     <script src="/js/editor/markdown-formatting.js"></script>
-    <script src="/js/editor/formatting-toolbar.js"></script>
     <script src="/js/editor/note-saver.js"></script>
     <script src="/js/editor/shortcuts.js"></script>
     <script src="/js/editor/shortcut-controller.js"></script>
@@ -3184,6 +3052,7 @@ SOFTWARE.
     <script src="/js/ui/dataset-switch.js"></script>
     <script src="/js/ui/conflict-resolver.js"></script>
     <script src="/js/ui/feedback.js"></script>
+    <script src="/js/ui/view-switch.js"></script>
     <script src="/js/ui/panel-controller.js"></script>
     <script src="/js/ui/navigation-controller.js"></script>
     <script src="/js/app.js"></script>

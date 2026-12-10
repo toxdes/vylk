@@ -27,24 +27,34 @@ In the notes list, select **Pin note** on the note. Pinned notes appear first. T
 
 ### Choose a view
 
-Use the buttons above the editor to change how a note is shown.
+Above the note, select a view in the view switcher. The current view shows its name; hold the pointer over the others to see theirs. If the view switcher is not visible, select **Details** above the editor; collapsing **Details** hides it to give the note more room.
 
-| View             | Shows                                        | Shortcut |
-| ---------------- | -------------------------------------------- | -------- |
-| **Write view**   | The Markdown text only                       | `Ctrl+1` |
-| **Preview view** | The formatted note only                      | `Ctrl+2` |
-| **Split view**   | The text and the formatted note side by side | `Ctrl+3` |
-| Zen mode         | One page without other controls              | `Ctrl+4` |
+| View         | Shows                                        | Shortcut |
+| ------------ | -------------------------------------------- | -------- |
+| **Rich**     | Formatted text that you edit directly        | `Ctrl+1` |
+| **Markdown** | The Markdown text only                       | `Ctrl+2` |
+| **Preview**  | The formatted note only                      | `Ctrl+3` |
+| **Split**    | The text and the formatted note side by side | `Ctrl+4` |
 
-On macOS, use `Command` in place of `Ctrl`.
+On macOS, use `Command` in place of `Ctrl`. On a phone, the menu does not show Split.
 
-In Split view, drag the bar between the two panes to change their widths. In the preview, you can select task checkboxes and drag blocks to change their order. To leave Zen mode, select **Exit Zen mode**.
+In Split, drag the bar between the two panes to change their widths. In the preview, you can select task checkboxes and drag blocks to change their order.
 
 To choose the view that opens with each note, open **Preferences**, select **Editor**, and change **Open notes in**.
 
-### Write in Zen mode
+### Write without distractions in Zen
 
-Zen mode shows formatted text while the note stays Markdown. Type a prefix at the start of a line and press Space to change the line into a block. The prefix is not shown in the formatted text.
+Zen hides everything around the note and shows it as one page. It works with every view.
+
+- To turn Zen on or off, select **Zen** next to the view switcher, or press `Ctrl+5`.
+- In Zen, the view switcher is at the top right of the page.
+- To leave Zen, select **Exit Zen mode** or press Escape. The note stays in the same view.
+
+To open every note in Zen, open **Preferences**, select **Editor**, and turn on **Start in Zen**.
+
+### Write in the Rich view
+
+The Rich view shows formatted text while the note stays Markdown. Type a prefix at the start of a line and press Space to change the line into a block. The prefix is not shown in the formatted text.
 
 | Type                | Block                 |
 | ------------------- | --------------------- |
@@ -76,14 +86,14 @@ You can also change the current line with a shortcut:
 | Horizontal rule    | `Ctrl+Shift+-`            |
 | Quote              | `Alt+Shift+.`             |
 
-The caret moves through visible characters only. Undo restores earlier Markdown, including the syntax used to create formatting. To edit Markdown syntax directly, use **Write view**.
+The caret moves through visible characters only. Undo restores earlier Markdown, including the syntax used to create formatting. To edit Markdown syntax directly, use the **Markdown** view.
 
 ### Change how vylk looks
 
 1. Select **Preferences**.
 2. Select **Appearance** to change the theme, the accent color, the interface font, and the content width.
-3. Select **Editor** to change the editor and preview fonts, the toolbar, and how this device syncs.
-4. Select **Zen mode** to change the Zen mode font, the page width, and the word count.
+3. Select **Editor** to change the editor and preview fonts and how this device syncs. The Rich view uses the preview font.
+4. Select **Zen mode** to change the font in Zen, the page width, and the word count.
 
 vylk saves each change at once and applies it to all your devices. The **Sync** setting applies only to the device where you change it. To undo all changes, select **Account**, select **Restore default settings**, and then select **Restore settings**. Your notes do not change.
 
@@ -105,22 +115,22 @@ Do not clear your browser data while changes are pending. Clearing it deletes th
 
 Some shortcuts are a key combination. Others are a sequence: press the prefix `Ctrl+E`, release it, and then press one more key.
 
-| Action                                    | Shortcut                      |
-| ----------------------------------------- | ----------------------------- |
-| Sync your changes now                     | `Ctrl+S`                      |
-| Bold                                      | `Ctrl+B`                      |
-| Italic                                    | `Ctrl+I`                      |
-| Underline in Zen mode                     | `Ctrl+U`                      |
-| Inline code in Zen mode, with a selection | `Ctrl+E`                      |
-| Inline code in Zen mode                   | `Ctrl+Shift+E` or ``Ctrl+` `` |
-| Strikethrough in Zen mode                 | `Ctrl+Shift+X`                |
-| Create a note                             | `Ctrl+E`, then `N`            |
-| Open preferences                          | `Ctrl+E`, then `P`            |
-| Edit the title                            | `Ctrl+E`, then `T`            |
-| Edit the tags                             | `Ctrl+E`, then `G`            |
-| Return to the editor                      | `Ctrl+E`, then `E`            |
-| Switch between the editor and the preview | `Ctrl+E`, then `4`            |
-| Open AI Assist, when it is on             | `Ctrl+E`, then `A`            |
+| Action                                         | Shortcut                      |
+| ---------------------------------------------- | ----------------------------- |
+| Sync your changes now                          | `Ctrl+S`                      |
+| Bold                                           | `Ctrl+B`                      |
+| Italic                                         | `Ctrl+I`                      |
+| Underline in the Rich view                     | `Ctrl+U`                      |
+| Inline code in the Rich view, with a selection | `Ctrl+E`                      |
+| Inline code in the Rich view                   | `Ctrl+Shift+E` or ``Ctrl+` `` |
+| Strikethrough in the Rich view                 | `Ctrl+Shift+X`                |
+| Create a note                                  | `Ctrl+E`, then `N`            |
+| Open preferences                               | `Ctrl+E`, then `P`            |
+| Edit the title                                 | `Ctrl+E`, then `T`            |
+| Edit the tags                                  | `Ctrl+E`, then `G`            |
+| Return to the editor                           | `Ctrl+E`, then `E`            |
+| Switch between the editor and the preview      | `Ctrl+E`, then `4`            |
+| Open AI Assist, when it is on                  | `Ctrl+E`, then `A`            |
 
 On macOS, use `Command` in place of `Ctrl`.
 
@@ -152,7 +162,7 @@ Other services that support the OpenAI API format also work, including a model t
 
 ### Ask the AI about a note
 
-1. Open a note in Write view. AI Assist is not available in the other views.
+1. Open a note in the Markdown view, outside Zen. AI Assist is not available in the other views.
 2. Select **Open AI**, or press `Ctrl+E`, then `A`. To ask about part of the note, select the text first and then select **Ask AI**.
 3. Choose what the AI can read: **No note text**, **Selected text**, or **Entire note**.
 4. Type your request and press `Enter`.

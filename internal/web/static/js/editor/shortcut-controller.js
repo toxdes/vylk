@@ -2,10 +2,10 @@
   'use strict';
 
   const viewButtons = {
-    'view.rich': '.view-control[data-panel="rich"]',
-    'view.write': '.view-control[data-panel="editor"]',
-    'view.preview': '.view-control[data-panel="preview"]',
-    'view.split': '.view-control[data-panel="both"]',
+    'view.rich': '.view-option[data-panel="rich"]',
+    'view.write': '.view-option[data-panel="editor"]',
+    'view.preview': '.view-option[data-panel="preview"]',
+    'view.split': '.view-option[data-panel="both"]',
     'view.zen': '.zen-toggle',
   };
 
@@ -77,14 +77,7 @@
         const binding = bindingFor(command);
         const aria = binding ? shortcuts.ariaBinding(binding) : '';
         const suffix = binding ? ` (${shortcuts.displayBinding(binding)})` : '';
-        const selector =
-          command.id === 'ai.open'
-            ? '#ai-launch'
-            : viewButtons[command.id]
-              ? viewButtons[command.id]
-              : command.id.startsWith('format.')
-                ? `.fmt-bar [data-fmt="${command.id.slice('format.'.length)}"]`
-                : '';
+        const selector = command.id === 'ai.open' ? '#ai-launch' : viewButtons[command.id] || '';
         if (!selector) return;
         selectAll(selector).forEach((button) => {
           button.title = `${command.label}${suffix}`;

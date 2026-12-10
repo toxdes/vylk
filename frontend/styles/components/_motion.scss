@@ -25,22 +25,6 @@
   }
 }
 
-.table-picker:not(.hidden),
-.heading-picker:not(.hidden) {
-  animation: overlay-content-in var(--overlay-enter-duration) var(--overlay-enter-ease) backwards;
-}
-
-.table-picker.popup-leaving.hidden,
-.heading-picker.popup-leaving.hidden {
-  display: block !important;
-  pointer-events: none;
-  animation: overlay-content-out var(--overlay-exit-duration) var(--overlay-exit-ease) both;
-}
-
-.heading-picker.popup-leaving.hidden {
-  display: flex !important;
-}
-
 @mixin reduced {
   *,
   *::before,

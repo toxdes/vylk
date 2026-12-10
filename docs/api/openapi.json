@@ -2268,7 +2268,6 @@
                   "revision": 2,
                   "autoSave": true,
                   "startView": "split",
-                  "hideToolbar": false,
                   "hideSaveButton": true,
                   "saveButtonLocation": "panel",
                   "collapseDetails": false,
@@ -2373,7 +2372,6 @@
                 "revision": 2,
                 "autoSave": true,
                 "startView": "split",
-                "hideToolbar": false,
                 "hideSaveButton": true,
                 "saveButtonLocation": "panel",
                 "collapseDetails": false,
@@ -2423,7 +2421,6 @@
                   "revision": 3,
                   "autoSave": true,
                   "startView": "split",
-                  "hideToolbar": false,
                   "hideSaveButton": true,
                   "saveButtonLocation": "panel",
                   "collapseDetails": false,
@@ -7569,14 +7566,14 @@
           },
           "startView": {
             "type": "string",
-            "enum": ["editor", "preview", "split", "zen"],
-            "default": "editor",
-            "description": "View of a newly opened note."
+            "enum": ["rich", "editor", "preview", "split", "zen"],
+            "default": "rich",
+            "description": "View of a newly opened note. `zen` is from older clients; the web app reads it as `rich` with `startZen`."
           },
-          "hideToolbar": {
+          "startZen": {
             "type": "boolean",
             "default": false,
-            "description": "Hide the formatting toolbar above the editor."
+            "description": "Open notes in Zen, around the start view."
           },
           "hideSaveButton": {
             "type": "boolean",
@@ -7712,6 +7709,10 @@
           "zenInteractivePreview": {
             "type": "boolean",
             "description": "Stored for clients. The vylk web app does not use it."
+          },
+          "hideToolbar": {
+            "type": "boolean",
+            "description": "Retired with the formatting toolbar. Accepted from older clients; it has no effect."
           },
           "shortcutPrefix": {
             "$ref": "#/components/schemas/ShortcutBinding",

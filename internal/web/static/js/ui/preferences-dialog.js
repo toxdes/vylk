@@ -39,7 +39,7 @@
       appearance.renderOptions();
       $('#pref-reduce-motion').value = preferences.reduceMotion;
       $('#pref-start-view').value = preferences.startView;
-      $('#pref-hidetoolbar').checked = !preferences.hideToolbar;
+      $('#pref-start-zen').checked = preferences.startZen;
       updateManualSaveControl();
       $('#pref-collapse').checked = preferences.collapseDetails;
       $('#pref-hidecursor').checked = preferences.hideCursorHighlight;
@@ -189,7 +189,7 @@
       await setAutoSync(false);
     });
     bindValue('#pref-start-view', 'startView');
-    bindCheckbox('#pref-hidetoolbar', 'hideToolbar', true);
+    bindCheckbox('#pref-start-zen', 'startZen');
     bindCheckbox('#pref-collapse', 'collapseDetails');
     bindCheckbox('#pref-hidecursor', 'hideCursorHighlight');
     bindCheckbox('#pref-interactive-preview', 'interactivePreview');

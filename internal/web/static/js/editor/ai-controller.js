@@ -79,9 +79,6 @@ export function create({
     for (const type of ['beforeinput', 'cut', 'paste', 'drop'])
       node.addEventListener(type, showEditNotice, editEvents);
   }
-  const toolbar = document.querySelector('.fmt-bar');
-  const wasInert = toolbar?.inert;
-  if (toolbar) toolbar.inert = true;
   const surface = document.createElement('section');
   surface.className = 'ai-review';
   surface.setAttribute('aria-label', 'AI review');
@@ -641,7 +638,6 @@ export function create({
     note.remove();
     source.hidden = false;
     readonly.forEach(([node, value]) => (node.readOnly = value));
-    if (toolbar) toolbar.inert = wasInert;
     entries = [];
     historyBytes = 0;
     source.setSelectionRange(original.start, original.end, original.direction);

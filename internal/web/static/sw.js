@@ -71,7 +71,6 @@ const ASSETS = [
   '/js/editor/interactive-preview.js',
   '/js/editor/interactive-preview-session.js',
   '/js/editor/markdown-formatting.js',
-  '/js/editor/formatting-toolbar.js',
   '/js/editor/note-saver.js',
   '/js/editor/markdown-links.js',
   '/js/editor/zen-selection.js',

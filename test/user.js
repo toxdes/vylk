@@ -31,6 +31,7 @@ const ROLES = {
   checkbox: 'input[type="checkbox"], [role="checkbox"]',
   tab: '[role="tab"]',
   menuitem: '[role="menuitem"]',
+  menuitemradio: '[role="menuitemradio"]',
 };
 
 // Hidden by the `hidden` attribute or the app's `.hidden` class, on itself or an ancestor,
@@ -104,4 +105,12 @@ export function press(element, key, init = {}) {
   const down = element.dispatchEvent(new window.KeyboardEvent('keydown', options));
   element.dispatchEvent(new window.KeyboardEvent('keyup', options));
   return down;
+}
+
+// Picks a view from the view switch: Zen's own while Zen is on, otherwise the header's.
+export async function chooseView(document, name) {
+  const scope = document.querySelector('#editor.zen-mode')
+    ? document.querySelector('.zen-controls')
+    : document.querySelector('#view-controls');
+  await click(get(scope, 'button', name));
 }

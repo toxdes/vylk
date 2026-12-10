@@ -91,6 +91,10 @@ const feedbackSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'ui', 'feedback.js'),
   'utf8',
 );
+const viewSwitchSource = fs.readFileSync(
+  path.join(staticDirectory, 'js', 'ui', 'view-switch.js'),
+  'utf8',
+);
 const panelControllerSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'ui', 'panel-controller.js'),
   'utf8',
@@ -233,10 +237,6 @@ const previewDragControllerSource = fs.readFileSync(
 );
 const markdownFormattingSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'editor', 'markdown-formatting.js'),
-  'utf8',
-);
-const formattingToolbarSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'formatting-toolbar.js'),
   'utf8',
 );
 const noteSaverSource = fs.readFileSync(
@@ -485,6 +485,8 @@ export async function createApp({
   secureContext = true,
   // jsdom lacks platform APIs (Web Crypto, workers); a test may install them here.
   setupWindow = null,
+  // Entries a browser profile already holds when the page's scripts start.
+  storage = {},
   preferences = {
     startView: 'split',
     hideSaveButton: false,
@@ -514,6 +516,7 @@ export async function createApp({
   // Existing interaction tests exercise an explicit split-view setup, not
   // first-run policy. Pass preferences: {} to exercise production defaults.
   window.localStorage.setItem('vylk-prefs', JSON.stringify(preferences));
+  for (const [key, value] of Object.entries(storage)) window.localStorage.setItem(key, value);
   // JSDOM omits this browser property; its localhost test origin is trustworthy.
   Object.defineProperty(window, 'isSecureContext', {configurable: true, value: secureContext});
   const preferenceTasks = new Set();
@@ -629,7 +632,6 @@ export async function createApp({
   window.eval(interactivePreviewSource);
   window.eval(interactivePreviewSessionSource);
   window.eval(markdownFormattingSource);
-  window.eval(formattingToolbarSource);
   window.eval(noteSaverSource);
   window.eval(shortcutsSource);
   window.eval(shortcutControllerSource);
@@ -685,6 +687,7 @@ export async function createApp({
   window.eval(errorsSource);
   window.eval(conflictResolverSource);
   window.eval(feedbackSource);
+  window.eval(viewSwitchSource);
   window.eval(panelControllerSource);
   window.eval(navigationControllerSource);
   if (realMerge) window.eval(mergeSource);

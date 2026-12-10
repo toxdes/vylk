@@ -68,19 +68,5 @@
     return {value: value.slice(0, start) + insertion + value.slice(end), cursor};
   }
 
-  function table(value, start, end, rows, columns) {
-    const header = Array.from({length: columns}, (_, index) => `Column ${index + 1}`);
-    const divider = Array.from({length: columns}, () => '---');
-    const body = Array.from({length: Math.max(0, rows - 1)}, () => Array(columns).fill(''));
-    const markdownRows = [header, divider, ...body].map((row) => `| ${row.join(' | ')} |`);
-    const before = value.slice(0, start);
-    const after = value.slice(end);
-    const prefix = before && !before.endsWith('\n') ? '\n\n' : '';
-    const suffix = after && !after.startsWith('\n') ? '\n\n' : '';
-    const insertion = prefix + markdownRows.join('\n') + suffix;
-    const cursor = start + prefix.length + markdownRows[0].length + markdownRows[1].length + 4;
-    return {value: before + insertion + after, cursor};
-  }
-
-  root.VylkMarkdownFormatting = Object.freeze({format, table});
+  root.VylkMarkdownFormatting = Object.freeze({format});
 })(globalThis);

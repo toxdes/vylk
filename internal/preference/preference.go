@@ -16,7 +16,7 @@ type Preferences struct {
 	Revision                  int64                       `json:"revision,omitempty"`
 	AutoSave                  bool                        `json:"autoSave"`
 	StartView                 string                      `json:"startView,omitempty"`
-	HideToolbar               bool                        `json:"hideToolbar"`
+	StartZen                  bool                        `json:"startZen"`
 	HideSaveButton            bool                        `json:"hideSaveButton"`
 	SaveButtonLocation        string                      `json:"saveButtonLocation,omitempty"`
 	CollapseDetails           bool                        `json:"collapseDetails"`
@@ -47,6 +47,7 @@ type Preferences struct {
 	ZenShowTitle              bool                        `json:"zenShowTitle"`
 	ZenShowControls           bool                        `json:"zenShowControls"`
 	ZenInteractivePreview     bool                        `json:"zenInteractivePreview"`
+	HideToolbar               bool                        `json:"hideToolbar"` // Retired with the formatting toolbar; older clients still send it.
 	ShortcutPrefix            ShortcutBinding             `json:"shortcutPrefix"`
 	KeyboardShortcuts         map[string]*ShortcutBinding `json:"keyboardShortcuts"`
 	ShortcutConfirmationSkips map[string]bool             `json:"shortcutConfirmationSkips"`
@@ -69,7 +70,7 @@ func Defaults() *Preferences {
 	return &Preferences{
 		ReduceMotion:              "system",
 		AutoSave:                  true,
-		StartView:                 "editor",
+		StartView:                 "rich",
 		HideSaveButton:            true,
 		InteractivePreview:        true,
 		ShowEncryptionStatus:      true,
@@ -95,7 +96,7 @@ func Defaults() *Preferences {
 var fieldNames = map[string]struct{}{
 	"aiEnabled":    {},
 	"reduceMotion": {},
-	"autoSave":     {}, "startView": {}, "hideToolbar": {}, "hideSaveButton": {},
+	"autoSave":     {}, "startView": {}, "startZen": {}, "hideToolbar": {}, "hideSaveButton": {},
 	"saveButtonLocation": {}, "collapseDetails": {}, "hideCursorHighlight": {},
 	"interactivePreview": {}, "homeHideContent": {}, "homeDefaultLayout": {}, "showAppVersion": {}, "showEncryptionStatus": {}, "statusDisplay": {}, "contentWidth": {},
 	"zenPageWidth": {}, "theme": {}, "accentColor": {}, "fontFamily": {},
@@ -125,7 +126,7 @@ func validContentWidth(value string) bool {
 
 func validStartView(value string) bool {
 	switch value {
-	case "editor", "preview", "split", "zen":
+	case "rich", "editor", "preview", "split", "zen":
 		return true
 	default:
 		return false
@@ -259,7 +260,7 @@ func Validate(p *Preferences) error {
 		return fmt.Errorf("invalid preference value for %q", "reduceMotion")
 	}
 	if p.StartView == "" {
-		p.StartView = "editor"
+		p.StartView = "rich"
 	}
 	if len(p.ShortcutPrefix.Steps) == 0 {
 		p.ShortcutPrefix = defaultShortcutPrefix

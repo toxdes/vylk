@@ -271,7 +271,7 @@
     border-top: var(--hairline) solid var(--border);
   }
 
-  /* The formatting bar docks at the bottom, where the thumb is and the keyboard meets it. */
+  /* The view controls dock at the bottom, where the thumb is. */
   #editor:not(.zen-mode) .editor-toolbar {
     --icon-button-size: var(--control-touch-size);
 
@@ -284,24 +284,13 @@
     background: var(--card-bg);
   }
 
-  /* The fade shows the row scrolls. */
-  #editor:not(.zen-mode) .fmt-bar {
-    overflow-x: auto;
-    scrollbar-width: none;
-    mask-image: linear-gradient(to right, var(--fg) calc(100% - var(--space-6)), transparent);
+  /* In the docked toolbar the views are touch targets. */
+  #editor:not(.zen-mode) .view-option {
+    height: calc(var(--icon-button-size) - 2 * var(--space-0-5));
   }
 
-  /* Space, not a rule, sets the actions apart from the scrolling formatting row. */
-  #editor:not(.zen-mode) .editor-toolbar-actions {
-    padding-left: var(--space-2);
-  }
-
-  .editor-body.is-preview-only .editor-toolbar-actions {
-    padding-left: 0;
-  }
-
-  /* Side by side has no room on a phone; Write and Preview remain. */
-  .view-control[data-panel='both'] {
+  /* Side by side has no room on a phone; its shortcut still applies. */
+  .view-option[data-panel='both'] {
     display: none;
   }
 }

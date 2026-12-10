@@ -22,7 +22,6 @@ test('pre-caches the interactive preview helper with the app shell', () => {
   expect(serviceWorkerSource).toContain("'/js/editor/preview-drag-layout.js'");
   expect(serviceWorkerSource).toContain("'/js/editor/preview-drag-controller.js'");
   expect(serviceWorkerSource).toContain("'/js/editor/markdown-formatting.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/formatting-toolbar.js'");
   expect(serviceWorkerSource).toContain("'/js/core/routes.js'");
   expect(serviceWorkerSource).toContain("'/js/core/api-client.js'");
   expect(serviceWorkerSource).toContain("'/js/core/indexeddb.js'");

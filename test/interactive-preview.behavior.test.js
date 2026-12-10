@@ -3,7 +3,7 @@
 import {afterAll, beforeAll, expect, test, vi} from 'vitest';
 import {newNote, open, startServer, syncSettled, toasts} from './app-session.js';
 import {pointerEvent} from './frontend-test-context.js';
-import {click, press, until} from './user.js';
+import {chooseView, click, press, until} from './user.js';
 
 vi.setConfig({testTimeout: 30000});
 let server;
@@ -122,7 +122,7 @@ test('tapping preview content on a phone selects a block and keeps the source hi
   const session = await openApp({media: phone});
   const {document} = session;
   await newNote(document, '# Overview\n\n- Parent\n  - Nested child\n  - Another child\n- Sibling');
-  await click(() => document.querySelector('.view-control[data-panel="preview"]'));
+  await chooseView(document, 'Preview');
   const editorPanel = document.querySelector('#editor-panel');
   await until(() => expect(editorPanel.classList.contains('panel-hidden')).toBe(true));
 

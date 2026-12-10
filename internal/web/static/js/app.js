@@ -1427,11 +1427,6 @@
     $('#editor').classList.toggle('header-hidden', panelController.zen());
     document.documentElement.dataset.statusDisplay = prefs.statusDisplay;
     updateZenOverlays();
-    if (prefs.hideToolbar) {
-      $('.fmt-bar').classList.add('hidden');
-    } else {
-      $('.fmt-bar').classList.remove('hidden');
-    }
     const interactiveModeChanged = syncInteractivePreviewMode();
     scheduleEditorCaretCue();
     if (interactiveModeChanged && isPreviewVisible()) requestPreviewRender({announceBusy: true});
@@ -1446,13 +1441,11 @@
     document.documentElement.dataset.zenPageWidth = prefs.zenPageWidth;
   }
 
-  // A saved start view of Zen opens the Rich view in Zen.
   function startPanelState() {
     const view =
-      {rich: 'rich', editor: 'editor', preview: 'preview', split: 'both', zen: 'rich'}[
-        prefs.startView
-      ] || 'both';
-    return {view, zen: prefs.startView === 'zen'};
+      {rich: 'rich', editor: 'editor', preview: 'preview', split: 'both'}[prefs.startView] ||
+      'rich';
+    return {view, zen: prefs.startZen};
   }
 
   // --- Editor ---
@@ -1707,7 +1700,7 @@
     updateZenTitle();
     updateEditorCrumb();
   });
-  // Tags are the last field before the note, so Tab skips the toolbar and starts writing.
+  // Tags are the last field before the note, so Tab skips Delete and the view controls.
   $('#note-tags-entry').addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
       return;
@@ -1720,43 +1713,35 @@
     scheduleSave();
   });
 
-  // --- Formatting toolbar ---
-  const formattingToolbar = window.VylkFormattingToolbar.create({
-    document,
-    window,
-    formatting: window.VylkMarkdownFormatting,
-    isLocked: () => interactivePreviewSession.locked(),
-    readSource: () => {
-      const textarea = document.querySelector('#note-content');
-      if (zenSourceIsActive()) {
-        const zenEditor = editorSource.zenEditor();
-        const selection = zenEditor.selection();
-        textarea.value = zenEditor.value;
-        textarea.setSelectionRange(selection.start, selection.end, selection.direction);
-      }
-      return {
-        value: textarea.value,
-        start: textarea.selectionStart,
-        end: textarea.selectionEnd,
-      };
-    },
-    writeSource: (value, cursor) => {
-      const textarea = document.querySelector('#note-content');
-      textarea.value = value;
-      textarea.selectionStart = textarea.selectionEnd = cursor;
-      if (zenSourceIsActive()) editorSource.zenEditor().applyValue(value, cursor, cursor);
-      else textarea.dispatchEvent(new Event('input'));
-      focusCurrentSourceEditor();
-    },
-    onFormatted: ({immediate}) => {
-      if (!immediate) return;
-      if (previewTimer) {
-        clearTimeout(previewTimer);
-        previewTimer = null;
-      }
-      requestPreviewRender({announceBusy: true});
-    },
-  });
+  // Markdown formatting commands edit the source text, or the Rich view's Markdown.
+  function formatSource(type) {
+    if (interactivePreviewSession.locked()) return;
+    const textarea = document.querySelector('#note-content');
+    if (zenSourceIsActive()) {
+      const zenEditor = editorSource.zenEditor();
+      const selection = zenEditor.selection();
+      textarea.value = zenEditor.value;
+      textarea.setSelectionRange(selection.start, selection.end, selection.direction);
+    }
+    const result = window.VylkMarkdownFormatting.format(
+      textarea.value,
+      textarea.selectionStart,
+      textarea.selectionEnd,
+      type,
+    );
+    if (!result) return;
+    textarea.value = result.value;
+    textarea.selectionStart = textarea.selectionEnd = result.cursor;
+    if (zenSourceIsActive())
+      editorSource.zenEditor().applyValue(result.value, result.cursor, result.cursor);
+    else textarea.dispatchEvent(new Event('input'));
+    focusCurrentSourceEditor();
+    if (previewTimer) {
+      clearTimeout(previewTimer);
+      previewTimer = null;
+    }
+    requestPreviewRender({announceBusy: true});
+  }
   zenToolbar = window.VylkZenToolbar.create({
     document,
     window,
@@ -1771,7 +1756,7 @@
       zenToolbar.format(type);
       return;
     }
-    formattingToolbar.format(type);
+    formatSource(type);
   };
 
   // --- Meta pane toggle ---
@@ -1912,7 +1897,6 @@
     getPreferences: () => prefs,
     getPreviewState: () => previewState,
     getRenderer: () => previewRenderer,
-    isZen: () => panelController.zen(),
     highlighter: previewHighlighter,
     isPreviewVisible,
     requestRender: () => requestPreviewRender({announceBusy: true}),

@@ -6,7 +6,6 @@
     cancelDrag,
     cancelRenderDelay,
     document,
-    isZen,
     getPreferences,
     getPreviewState,
     getRenderer,
@@ -30,9 +29,6 @@
         sourceLocked ? 'Markdown source, read-only during drag' : 'Markdown note content',
       );
       preview.classList.toggle('interactive-preview-active', active);
-      document
-        .querySelector('.fmt-bar')
-        ?.classList.toggle('interactive-preview-locked', sourceLocked);
     }
 
     function reset() {
@@ -50,7 +46,7 @@
     }
 
     function syncMode() {
-      const enabled = !isZen() && getPreferences().interactivePreview;
+      const enabled = getPreferences().interactivePreview;
       if (enabled === active) {
         syncUI();
         return false;
