@@ -87,4 +87,28 @@ const controlHeight = plugin(
     !/^var\(--(?:control-[\w-]*(?:height|size)|icon-button-size)\)$/.test(decl.value.trim()),
 );
 
-export default [noEdgeBorder, bareIconButtons, controlHeight];
+// Rich block rhythm is a token decision. A block margin or height in the editor
+// overlay may only take a token value; a raw length bypasses the spacing model.
+const RHYTHM_SELECTOR =
+  /\.zen-block-(?:blank|heading|divider)|\.zen-quote-group|\.zen-table-(?:scroll|frame)/;
+const RHYTHM_PROP = /^(?:margin(?:-(?:block|top|bottom|inline|start|end))*|height|min-height)$/;
+const RAW_LENGTH = /(?:\d*\.)?\d+(?:px|rem|em|pt|vh|vw|ch)\b/;
+const blockRhythm = stylelint.createPlugin('vylk/block-rhythm', (enabled) => (root, result) => {
+  const file = root.source?.input.file || '';
+  if (!enabled || !/_editor-overlay\.scss$/.test(file)) return;
+  root.walkDecls((decl) => {
+    if (!RHYTHM_PROP.test(decl.prop)) return;
+    const selector = context(decl);
+    if (!selector || !RHYTHM_SELECTOR.test(selector)) return;
+    const bare = decl.value.replace(/var\([^()]*(?:\([^()]*\))*[^()]*\)/g, ' ');
+    if (!RAW_LENGTH.test(bare)) return;
+    stylelint.utils.report({
+      ruleName: 'vylk/block-rhythm',
+      result,
+      node: decl,
+      message: `Block ${decl.prop} uses a raw length ("${decl.value}"); use a --doc-* gap token`,
+    });
+  });
+});
+
+export default [noEdgeBorder, bareIconButtons, controlHeight, blockRhythm];

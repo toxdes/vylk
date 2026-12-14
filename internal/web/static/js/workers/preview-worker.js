@@ -1,6 +1,12 @@
 'use strict';
 
-importScripts('/vendor/marked.min.js', '/js/editor/interactive-preview.js');
+importScripts(
+  '/vendor/marked.min.js',
+  '/js/editor/zen-callout-types.js',
+  '/js/editor/math-render.js',
+  '/js/editor/preview-markdown.js',
+  '/js/editor/interactive-preview.js',
+);
 
 function escapeHTML(value) {
   return String(value || '')
@@ -12,7 +18,11 @@ function escapeHTML(value) {
 }
 
 function markdownOptions() {
-  const options = {breaks: true, gfm: true};
+  const options = {
+    breaks: true,
+    gfm: true,
+    extensions: globalThis.VylkPreviewMarkdown?.extensions(),
+  };
   if (typeof marked.Renderer === 'function') {
     const renderer = new marked.Renderer();
     renderer.html = (token) => escapeHTML(token.text ?? token.raw ?? '');
@@ -25,8 +35,12 @@ function tokenTag(token) {
   switch (token.type) {
     case 'blockquote':
       return 'BLOCKQUOTE';
+    case 'callout':
+      return 'BLOCKQUOTE';
     case 'code':
-      return 'PRE';
+      return globalThis.VylkMath?.isFence(token.lang) ? 'DIV' : 'PRE';
+    case 'details':
+      return 'DETAILS';
     case 'heading': {
       const match = (token.raw || '').match(/^\s*(#+)/);
       if (match) return `H${match[1].length}`;
@@ -41,7 +55,7 @@ function tokenTag(token) {
     case 'paragraph':
       return 'P';
     case 'table':
-      return 'TABLE';
+      return 'DIV';
     default:
       return null;
   }

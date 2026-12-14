@@ -1,5 +1,6 @@
 import {expect, test} from 'bun:test';
 
+await import('./math-render.js');
 await import('./preview-navigation.js');
 
 const navigation = globalThis.VylkPreviewNavigation;
@@ -25,4 +26,11 @@ test('preview navigation maps source positions and bounds scrolling', () => {
       deadband: 5,
     }),
   ).toBe(80);
+});
+
+test('a math code token maps to its preview wrapper', () => {
+  expect(navigation.tokenTag({type: 'code', lang: 'math'})).toBe('DIV');
+  expect(navigation.tokenTag({type: 'code', lang: 'MATH'})).toBe('DIV');
+  expect(navigation.tokenTag({type: 'code', lang: 'latex'})).toBe('PRE');
+  expect(navigation.tokenTag({type: 'code', lang: ''})).toBe('PRE');
 });

@@ -2,10 +2,10 @@
   'use strict';
 
   const viewButtons = {
-    'view.rich': '.view-option[data-panel="rich"]',
-    'view.write': '.view-option[data-panel="editor"]',
-    'view.preview': '.view-option[data-panel="preview"]',
-    'view.split': '.view-option[data-panel="both"]',
+    'view.rich': '.view-control[data-panel="rich"]',
+    'view.write': '.view-control[data-panel="editor"]',
+    'view.preview': '.view-control[data-panel="preview"]',
+    'view.split': '.view-control[data-panel="both"]',
     'view.zen': '.zen-toggle',
   };
 
@@ -341,9 +341,12 @@
           void execute(command.id);
           return;
         }
-        // The slash menu owns Escape while it is open; Zen must not exit.
-        const slashOpen = Boolean(document.querySelector('.zen-slash-menu:not([hidden])'));
-        if (event.key === 'Escape' && !slashOpen && onUnhandledEscape()) {
+        // The slash menu, callout picker and table menus own Escape while open;
+        // Zen must not exit under them.
+        const popoverOpen = Boolean(
+          document.querySelector('.zen-slash-menu:not([hidden]), .zen-menu:not([hidden])'),
+        );
+        if (event.key === 'Escape' && !popoverOpen && onUnhandledEscape()) {
           event.preventDefault();
           return;
         }

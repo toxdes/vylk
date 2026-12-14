@@ -12,6 +12,7 @@
     "property-no-deprecated": null,
     "selector-class-pattern": null,
     "vylk/design-tokens": true,
+    "vylk/block-rhythm": true,
     "vylk/no-edge-border": true,
     "vylk/bare-icon-buttons": true,
     "vylk/control-height": true

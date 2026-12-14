@@ -12,6 +12,16 @@
     return 0;
   }
 
+  // The same ramp across a horizontal edge, used by boxes that scroll sideways
+  // on their own, such as a wide table.
+  function horizontalVelocity(x, left, right) {
+    const zone = Math.min(edge, (right - left) / 3);
+    if (zone <= 0) return 0;
+    if (x < left + zone) return -maximumSpeed * Math.min(1, (left + zone - x) / zone) ** 2;
+    if (x > right - zone) return maximumSpeed * Math.min(1, (x - right + zone) / zone) ** 2;
+    return 0;
+  }
+
   function create({editor, document, window}) {
     const element = editor.element;
     const listeners = new window.AbortController();
@@ -52,6 +62,33 @@
       );
     }
 
+    // A side-scrolling box under the pointer scrolls itself, so a drag can
+    // select text in a table that is wider than its column.
+    function sideScroller(x, y) {
+      let node = document.elementFromPoint?.(x, y) || null;
+      while (node && node !== element && node !== document.body) {
+        if (node.scrollWidth > node.clientWidth + 1) {
+          const rect = node.getBoundingClientRect();
+          const speed = horizontalVelocity(x, rect.left, rect.right);
+          return speed ? {node, speed} : null;
+        }
+        node = node.parentElement;
+      }
+      return null;
+    }
+
+    function scrollHorizontally(x, y, elapsed) {
+      const target = sideScroller(x, y);
+      if (!target) return false;
+      const maximum = Math.max(0, target.node.scrollWidth - target.node.clientWidth);
+      const next = Math.max(
+        0,
+        Math.min(maximum, target.node.scrollLeft + (target.speed * elapsed) / 1000),
+      );
+      if (next !== target.node.scrollLeft) target.node.scrollLeft = next;
+      return target.speed < 0 ? target.node.scrollLeft > 0 : target.node.scrollLeft < maximum;
+    }
+
     function step(time) {
       frame = null;
       if (!drag || !editor.active || document.hidden) return cancel();
@@ -63,14 +100,15 @@
       drag.scroll = Math.max(0, Math.min(maximum, drag.scroll + (speed * elapsed) / 1000));
       element.scrollTop = drag.scroll;
       extend();
-      if (speed < 0 ? drag.scroll > 0 : speed > 0 && drag.scroll < maximum)
-        frame = window.requestAnimationFrame(step);
+      const sideways = scrollHorizontally(drag.x, drag.y, elapsed);
+      const vertical = speed < 0 ? drag.scroll > 0 : speed > 0 && drag.scroll < maximum;
+      if (vertical || sideways) frame = window.requestAnimationFrame(step);
     }
 
     function schedule() {
       if (frame !== null || !drag) return;
       const rect = element.getBoundingClientRect();
-      if (!velocity(drag.y, rect.top, rect.bottom)) return;
+      if (!velocity(drag.y, rect.top, rect.bottom) && !sideScroller(drag.x, drag.y)) return;
       drag.time = null;
       drag.scroll = element.scrollTop;
       frame = window.requestAnimationFrame(step);
@@ -162,5 +200,5 @@
     };
   }
 
-  global.VylkZenSelection = {create, velocity};
+  global.VylkZenSelection = {create, velocity, horizontalVelocity};
 })(typeof window !== 'undefined' ? window : globalThis);

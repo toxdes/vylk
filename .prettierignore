@@ -1,6 +1,7 @@
 dist/
 node_modules/
 internal/web/static/vendor/marked.min.js
+internal/web/static/vendor/temml.min.js
 internal/web/static/vendor/libsodium-sumo.min.js
 internal/web/static/vendor/bip39.min.js
 internal/web/static/vendor/zxcvbn.js

@@ -97,11 +97,10 @@
         const fragment = document.createDocumentFragment();
         const started = window.performance.now();
         while (index < chunks.length && window.performance.now() - started < 5) {
-          const template = document.createElement('template');
-          template.innerHTML = chunks[index++];
-          contentPolicy.sanitize(template.content);
-          contentPolicy.linkifyWikiLinks(template.content);
-          fragment.append(template.content);
+          const chunk = contentPolicy.parseHTML(chunks[index++]);
+          contentPolicy.sanitize(chunk);
+          contentPolicy.linkifyWikiLinks(chunk);
+          fragment.append(chunk);
         }
         preview.append(fragment);
         if (index < chunks.length) {
@@ -195,14 +194,14 @@
       cancelDOMRender();
       if (patchedBlocks === null) {
         disconnectDecorations();
-        const fragment = document.createElement('template');
-        fragment.innerHTML =
+        const fragment = contentPolicy.parseHTML(
           typeof html === 'string'
             ? html
-            : metadata?.blocks?.map((block) => block.html || '').join('') || '';
-        contentPolicy.sanitize(fragment.content);
-        contentPolicy.linkifyWikiLinks(fragment.content);
-        preview.replaceChildren(fragment.content);
+            : metadata?.blocks?.map((block) => block.html || '').join('') || '',
+        );
+        contentPolicy.sanitize(fragment);
+        contentPolicy.linkifyWikiLinks(fragment);
+        preview.replaceChildren(fragment);
       }
       renderedSource = source;
       cacheBlocks(metadata, patchedBlocks, {defer: Boolean(metadata)});

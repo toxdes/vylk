@@ -20,6 +20,20 @@
     let open = false;
     let state = null;
     let dismissed = null;
+    // The stylesheet's cap (about seven rows); the menu may shrink to fit the
+    // free space but never grows past this.
+    const menuCap =
+      Number.parseFloat(window.getComputedStyle(panel).maxHeight) || Number.POSITIVE_INFINITY;
+    const viewportListeners = new window.AbortController();
+    const reposition = () => {
+      if (open) position();
+    };
+    window.visualViewport?.addEventListener('resize', reposition, {
+      signal: viewportListeners.signal,
+    });
+    window.visualViewport?.addEventListener('scroll', reposition, {
+      signal: viewportListeners.signal,
+    });
 
     function matches(query) {
       const all = doc.slashItems();
@@ -111,16 +125,57 @@
       list.querySelector('.zen-slash-row.is-selected')?.scrollIntoView?.({block: 'nearest'});
     }
 
+    // The menu lives between the fixed chrome: never over the header card,
+    // never under the docked bar, and never outside the visual viewport.
+    function bounds() {
+      const visual = window.visualViewport;
+      const width = visual?.width || window.innerWidth;
+      const height = visual?.height || window.innerHeight;
+      const offsetTop = visual?.offsetTop || 0;
+      const header = document.querySelector('#editor header');
+      const headerRect = header?.getBoundingClientRect();
+      const headerBottom =
+        headerRect && headerRect.height > 0
+          ? Math.max(0, Math.min(height, headerRect.bottom - offsetTop))
+          : 0;
+      const bar = document.querySelector('#editor .editor-toolbar');
+      const barRect = bar?.getBoundingClientRect();
+      const dockedTop =
+        barRect && barRect.height > 0 && barRect.top - offsetTop > height / 2
+          ? barRect.top - offsetTop
+          : height;
+      return {
+        left: visual?.offsetLeft || 0,
+        width,
+        top: headerBottom + 8,
+        bottom: Math.max(headerBottom + 8, Math.min(height, dockedTop) - 8),
+      };
+    }
+
     function position() {
       const editor = getEditor();
       const rect = editor?.caretRect();
       if (!rect) return;
-      const height = panel.offsetHeight || 498;
+      const view = bounds();
       const width = panel.offsetWidth || 242;
-      const below = rect.bottom + 7;
-      const top = below + height > window.innerHeight ? rect.top - height - 7 : below;
-      const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-      panel.style.transform = `translate(${Math.round(left)}px, ${Math.round(Math.max(8, top))}px)`;
+      const gap = 7;
+      const caretTop = rect.top - (window.visualViewport?.offsetTop || 0);
+      const caretBottom = rect.bottom - (window.visualViewport?.offsetTop || 0);
+      const below = caretBottom + gap;
+      const above = caretTop - gap;
+      const spaceBelow = view.bottom - below;
+      const spaceAbove = above - view.top;
+      // Prefer the side with more room; the caret's own side decides a tie.
+      const useBelow = spaceBelow >= spaceAbove && spaceBelow > 0;
+      const available = Math.max(0, useBelow ? spaceBelow : spaceAbove);
+      panel.style.maxHeight = `${Math.round(Math.min(available, menuCap))}px`;
+      const height = Math.min(panel.offsetHeight, available);
+      const top = useBelow ? below : Math.max(view.top, above - height);
+      const left = Math.max(
+        view.left + 8,
+        Math.min(rect.left - view.left, view.left + view.width - width - 8),
+      );
+      panel.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
     }
 
     function show(next) {
@@ -138,6 +193,7 @@
       dismissed = null;
       backdrop.hidden = true;
       panel.hidden = true;
+      panel.style.maxHeight = '';
     }
 
     function moveSelection(direction) {
@@ -162,6 +218,11 @@
       const line = editor.lines[location.line];
       // Slashes in code are paths and comments, never commands.
       if (!line || line.fence.kind !== 'none') return close();
+      // A callout body is quoted structure; block conversion would strand the
+      // marker, and typed list prefixes still work there.
+      if (line.block.callout) return close();
+      // A cell is inline-only; block conversion has no meaning inside a table.
+      if (line.block.type === 'table') return close();
       const prefix = (line.element.textContent || '').slice(0, location.visible);
       const slash = prefix.lastIndexOf('/');
       const valid =
@@ -263,6 +324,7 @@
       close,
       destroy() {
         close();
+        viewportListeners.abort();
         backdrop.remove();
         panel.remove();
       },

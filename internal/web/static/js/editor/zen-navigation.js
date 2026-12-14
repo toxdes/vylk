@@ -1,0 +1,542 @@
+(function (global) {
+  'use strict';
+
+  // A unit is one visible block: a single line, or the lines grouped into a
+  // list, quote, code fence, table, formula or section. Units are read from the
+  // editor's grouped boxes, so they follow what the person sees rather than the
+  // raw line count.
+  function units(editor) {
+    const version = editor.structureVersion;
+    if (editor.unitCache?.version === version) return editor.unitCache.units;
+    const list = [];
+    for (const box of editor.element.children) {
+      const nodes = box.matches?.('[data-zen-line]')
+        ? [box]
+        : box.querySelectorAll?.('[data-zen-line]') || [];
+      let first = -1;
+      let last = -1;
+      for (const node of nodes) {
+        const line = editor.lineOf.get(node);
+        if (!line) continue;
+        if (first < 0 || line.index < first) first = line.index;
+        if (line.index > last) last = line.index;
+      }
+      if (first >= 0) list.push({first, last, element: box});
+    }
+    list.sort((left, right) => left.first - right.first);
+    editor.unitCache = {version, units: list};
+    return list;
+  }
+
+  function unitForLine(editor, index) {
+    const list = units(editor);
+    let low = 0;
+    let high = list.length - 1;
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      const unit = list[middle];
+      if (index < unit.first) high = middle - 1;
+      else if (index > unit.last) low = middle + 1;
+      else return unit;
+    }
+    return null;
+  }
+
+  function sourceRange(editor, first, last) {
+    return {
+      start: editor.offsets.prefix(first),
+      end: editor.lineEnd(last),
+    };
+  }
+
+  function editableLines(editor, unit) {
+    const result = [];
+    for (let index = unit.first; index <= unit.last; index++) {
+      const block = editor.lines[index].block;
+      // A fence's opening and closing rows carry no text of their own; the
+      // code body lines are the caret stops.
+      if (block.type === 'code' && (block.opener || block.closer)) continue;
+      if (!editor.hiddenLine(index)) result.push(index);
+    }
+    return result;
+  }
+
+  const unitLabels = {
+    callout: 'callout',
+    'math-open': 'formula',
+    table: 'table',
+    code: 'code',
+    divider: 'divider',
+    quote: 'quote',
+    bullet: 'list',
+    ordered: 'list',
+    todo: 'list',
+    heading: 'heading',
+  };
+  const unlisted = new Set(['details-open', 'details-close', 'blank', 'callout-open']);
+
+  // Moveable blocks. A section's title row stands for the whole section, so the
+  // tags never move on their own; its body blocks stay individually moveable.
+  function blockUnits(editor) {
+    const version = editor.structureVersion;
+    if (editor.blockUnitCache?.version === version) return editor.blockUnitCache.units;
+    const result = [];
+    for (const unit of units(editor)) {
+      const line = editor.lines[unit.first];
+      const type = line?.block.type;
+      if (unlisted.has(type)) continue;
+      if (type === 'details-summary') {
+        const section = sectionUnit(editor, line.block.details?.anchor);
+        if (section) result.push(section);
+      } else result.push({...unit, label: unitLabels[type] || 'paragraph'});
+    }
+    editor.blockUnitCache = {version, units: result};
+    return result;
+  }
+
+  // The smallest moveable block that owns a line, so a table inside a section
+  // moves on its own and a section title moves the section.
+  function blockUnitForLine(editor, index) {
+    let found = null;
+    for (const unit of blockUnits(editor)) {
+      if (index < unit.first || index > unit.last) continue;
+      if (!found || unit.last - unit.first <= found.last - found.first) found = unit;
+    }
+    return found;
+  }
+
+  function editableType(editor, unit) {
+    const index = editableLines(editor, unit)[0];
+    return index === undefined ? null : editor.lines[index].block.type;
+  }
+
+  // The label a node selection announces. Only structural blocks are selected
+  // as nodes; ordinary text keeps its caret.
+  function selectableLabel(editor, unit) {
+    if (!unit) return null;
+    const first = editor.lines[unit.first]?.block;
+    const last = editor.lines[unit.last]?.block;
+    if (last?.type === 'details-close') return 'Section';
+    if (first?.type === 'table') return 'Table';
+    if (first?.type === 'callout') return 'Callout';
+    if (first?.type === 'math-open') return 'Formula';
+    if (first?.type === 'divider') return 'Divider';
+    return null;
+  }
+
+  function sectionUnit(editor, anchor) {
+    const range = editor.detailsRange(anchor);
+    if (!range) return null;
+    const last = Math.min(range.close, editor.lines.length - 1);
+    const element = editor.lines[range.summary]?.element || null;
+    return {first: range.anchor, last, element, label: 'section'};
+  }
+
+  // A caret in the line's first or last visual line. The caret box is shorter
+  // than its line box, so half a line is the tolerance; geometry is unavailable
+  // in tests and before layout, and there is nothing below or above to reach then.
+  function atVisualEdge(editor, lineIndex, direction) {
+    const caret = editor.caretRect();
+    const element = editor.lines[lineIndex]?.element;
+    const rect = element?.getBoundingClientRect?.();
+    if (!caret || !rect || !rect.height) return true;
+    const lineHeight =
+      Number.parseFloat(global.getComputedStyle?.(element).lineHeight) ||
+      caret.height ||
+      rect.height;
+    return direction < 0
+      ? caret.top <= rect.top + lineHeight / 2
+      : caret.bottom >= rect.bottom - lineHeight / 2;
+  }
+
+  function caretColumn(editor) {
+    return Math.round(editor.caretRect()?.left ?? NaN);
+  }
+
+  function visibleAt(editor, lineIndex, x, direction) {
+    if (!Number.isFinite(x)) return null;
+    const element = editor.lines[lineIndex].element;
+    const doc = element.ownerDocument;
+    // The caret must be placed on the block's text line, not on padding or
+    // line-height around it: a tall heading's element box can put a point
+    // below its own text and collapse the goal column to the line's end.
+    const contents = doc.createRange();
+    contents.selectNodeContents(element);
+    const rects = [...(contents.getClientRects?.() || [])].filter((rect) => rect.height);
+    const rect = direction < 0 ? rects.at(-1) : rects[0];
+    if (!rect) return null;
+    const y = rect.top + rect.height / 2;
+    const point = doc.caretPositionFromPoint?.(x, y);
+    const range = point ? null : doc.caretRangeFromPoint?.(x, y);
+    let node = point?.offsetNode || range?.startContainer || null;
+    let offset = point?.offset ?? range?.startOffset ?? 0;
+    // A popover over the line (the selection toolbar) hides it from hit
+    // testing; measure the line's own text instead.
+    if (node && !element.contains(node)) ({node, offset} = nearestTextPoint(element, x, y));
+    if (!node) return null;
+    const source = editor.pointOffset(node, offset);
+    const local = source - editor.offsets.prefix(lineIndex);
+    const visible = global.VylkZenInline.visibleFromSource(element, Math.max(0, local));
+    return Math.max(0, Math.min(global.VylkZenInline.visibleLength(element), visible));
+  }
+
+  function nearestTextPoint(element, x, y) {
+    const doc = element.ownerDocument;
+    const walker = doc.createTreeWalker(element, global.NodeFilter.SHOW_TEXT);
+    const range = doc.createRange();
+    let best = {node: null, offset: 0, distance: Infinity};
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (let offset = 0; offset <= node.length; offset += 1) {
+        range.setStart(node, offset);
+        range.collapse(true);
+        const rect = range.getClientRects()[0];
+        if (!rect || y < rect.top || y > rect.bottom) continue;
+        const distance = Math.abs(rect.left - x);
+        if (distance < best.distance) best = {node, offset, distance};
+      }
+    }
+    return best;
+  }
+
+  function columnAtX(editor, lineIndex, x) {
+    if (!Number.isFinite(x)) return null;
+    const cells = editor.lines[lineIndex]?.element.querySelectorAll('.zen-table-cell') || [];
+    let best = null;
+    for (const cell of cells) {
+      const rect = cell.getBoundingClientRect?.();
+      if (!rect || (!rect.width && !rect.height)) continue;
+      const column = Number(cell.dataset.column);
+      if (x >= rect.left && x <= rect.right) return column;
+      const distance = x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
+      if (!best || distance < best.distance) best = {column, distance};
+    }
+    return best?.column ?? null;
+  }
+
+  function nextUnit(editor, start, direction) {
+    const list = units(editor);
+    let position = list.indexOf(start);
+    if (position < 0) position = list.findIndex((unit) => unit.first === start.first);
+    for (let index = position + direction; index >= 0 && index < list.length; index += direction) {
+      const unit = list[index];
+      if (!editableLines(editor, unit).length) continue;
+      if (editableType(editor, unit) === 'blank') continue;
+      return unit;
+    }
+    return null;
+  }
+
+  function visibleLength(editor, index) {
+    return global.VylkZenInline?.visibleLength(editor.lines[index].element) || 0;
+  }
+
+  // A visible text line: not a spacing line, a hidden structural row or a divider.
+  function textLine(editor, index) {
+    const block = editor.lines[index]?.block;
+    return (
+      Boolean(block) &&
+      block.type !== 'blank' &&
+      !editor.hiddenLine(index) &&
+      visibleLength(editor, index) > 0
+    );
+  }
+
+  // The next visible text line in `direction`, crossing spacing, hidden rows,
+  // whole math blocks and dividers. Tables stay text lines: a table is entered
+  // and left through its cells.
+  function nextTextLine(editor, from, direction) {
+    for (let index = from; editor.lines[index]; index += direction) {
+      const math = editor.lines[index].block.math;
+      if (math) {
+        while (editor.lines[index + direction]?.block.math?.anchor === math.anchor)
+          index += direction;
+      } else if (editor.lines[index].block.type !== 'divider' && textLine(editor, index))
+        return index;
+    }
+    return null;
+  }
+
+  function selectionEdges(selection) {
+    return selection.direction === 'backward'
+      ? {anchor: selection.end, focus: selection.start}
+      : {anchor: selection.start, focus: selection.end};
+  }
+
+  function goalColumn(editor) {
+    if (Number.isFinite(editor.selectionGoalX)) return editor.selectionGoalX;
+    const x = caretColumn(editor);
+    editor.selectionGoalX = x;
+    return x;
+  }
+
+  function applyFocus(editor, selection, offset) {
+    editor.clearNodeSelection();
+    const {anchor} = selectionEdges(selection);
+    const target = Math.max(0, Math.min(editor.length, offset));
+    editor.setSelection(
+      Math.min(anchor, target),
+      Math.max(anchor, target),
+      target < anchor ? 'backward' : 'forward',
+    );
+    revealFocus(editor, target);
+  }
+
+  // Programmatic selection writes do not scroll the browser's caret into view,
+  // unlike native arrow movement.
+  function revealFocus(editor, offset) {
+    const line = editor.lines[editor.visibleLocation(offset).line];
+    const element = line?.element;
+    const box = editor.element.getBoundingClientRect?.();
+    const rect = element?.getBoundingClientRect?.();
+    if (!element?.scrollIntoView || !box || !rect) return;
+    if (rect.top < box.top + 1 || rect.bottom > box.bottom - 1)
+      element.scrollIntoView({block: 'nearest'});
+  }
+
+  // The focus offset when a block is entered from above/below. Tables use the
+  // column under the goal x; every other block uses the nearest visible
+  // character. Without layout (tests) the block edge is the fallback.
+  function offsetInUnit(editor, unit, direction, x) {
+    const lines = editableLines(editor, unit);
+    if (!lines.length) return null;
+    const index = direction < 0 ? lines[lines.length - 1] : lines[0];
+    const line = editor.lines[index];
+    if (line.block.type === 'table') {
+      const column = columnAtX(editor, index, x) ?? 0;
+      const cell = line.state?.cells?.[column];
+      if (cell) {
+        const measured = visibleAt(editor, index, x, direction);
+        const length = cell.visibleEnd - cell.visibleStart;
+        let local =
+          measured === null
+            ? direction < 0
+              ? length
+              : 0
+            : Math.max(0, Math.min(length, measured - cell.visibleStart));
+        // A caret exactly on a cell boundary maps to the previous cell; keep
+        // the focus one character inside the chosen cell.
+        if (local === 0 && length > 0) local = 1;
+        return editor.offsets.prefix(index) + (cell.state.map[local] ?? cell.start);
+      }
+      return editor.sourceForVisible(index, direction < 0 ? visibleLength(editor, index) : 0);
+    }
+    const visible = visibleAt(editor, index, x, direction);
+    return editor.sourceForVisible(
+      index,
+      visible ?? (direction < 0 ? visibleLength(editor, index) : 0),
+    );
+  }
+
+  // The next block a range can end in; dividers and formulas are crossed whole.
+  function nextRangeUnit(editor, unit, direction) {
+    let target = unit && nextUnit(editor, unit, direction);
+    while (target && ['divider', 'math'].includes(editableType(editor, target)))
+      target = nextUnit(editor, target, direction);
+    return target;
+  }
+
+  // Shift+ArrowUp/Down extends the focus edge one visible block. Native line
+  // movement handles the inside of a wrapped line, list, quote or code block.
+  function extendVertical(editor, direction) {
+    const selection = editor.selection();
+    const {focus, anchor} = selectionEdges(selection);
+    const location = editor.visibleLocation(focus);
+    const line = editor.lines[location.line];
+    // A selection that entered a table from outside cannot also be a cell
+    // range with the outside anchor. The next press crosses the whole table and
+    // lands in the next visible block; the table is outlined by the range.
+    if (selection.start !== selection.end && line?.block.type === 'table') {
+      const anchorLine = editor.lines[editor.visibleLocation(anchor).line];
+      if (anchorLine?.block.table?.anchor !== line.block.table.anchor) {
+        const target = nextRangeUnit(editor, unitForLine(editor, location.line), direction);
+        if (!target) return true;
+        const offset = offsetInUnit(editor, target, direction, goalColumn(editor));
+        if (offset === null) return false;
+        applyFocus(editor, selection, offset);
+        return true;
+      }
+    }
+    const current = unitForLine(editor, location.line);
+    if (!current) return false;
+    const editable = editableLines(editor, current);
+    if (!editable.length) return false;
+    const edge = direction < 0 ? editable[0] : editable[editable.length - 1];
+    if (location.line !== edge) return false;
+    if (!atVisualEdge(editor, location.line, direction)) return false;
+    const target = nextRangeUnit(editor, current, direction);
+    // No visible block past this edge: clamp instead of letting native
+    // movement put the focus on a trailing/leading spacing line.
+    if (!target) return true;
+    const offset = offsetInUnit(editor, target, direction, goalColumn(editor));
+    if (offset === null) return false;
+    applyFocus(editor, selection, offset);
+    return true;
+  }
+
+  // Shift+ArrowLeft/Right extends the focus edge across spacing, hidden rows,
+  // math and dividers. Adjacent text lines stay native so lists, quotes and
+  // code move one line per press.
+  function extendHorizontal(editor, direction) {
+    const selection = editor.selection();
+    const {focus} = selectionEdges(selection);
+    const location = editor.visibleLocation(focus);
+    const total = visibleLength(editor, location.line);
+    if (direction < 0 ? location.visible > 0 : location.visible < total) return false;
+    const immediate = location.line + direction;
+    const currentMath = editor.lines[location.line].block.math?.anchor;
+    if (
+      currentMath !== undefined &&
+      editor.lines[immediate]?.block.math?.anchor === currentMath &&
+      editor.lines[immediate].block.type === 'math'
+    )
+      return false;
+    const index = nextTextLine(editor, immediate, direction);
+    if (index === null) return true;
+    if (index === immediate && !editor.lines[index].block.math) return false;
+    let target = index;
+    const {block} = editor.lines[target];
+    const table = block.type === 'table' && block.table;
+    // A table is one object for a range that crosses it from outside: cover the
+    // whole table so the outline and the Markdown copy include every row.
+    if (table) {
+      while (editor.lines[target + direction]?.block.table?.anchor === table.anchor)
+        target += direction;
+      applyFocus(
+        editor,
+        selection,
+        direction < 0 ? editor.offsets.prefix(target) : editor.lineEnd(target),
+      );
+      return true;
+    }
+    applyFocus(
+      editor,
+      selection,
+      editor.sourceForVisible(target, direction < 0 ? visibleLength(editor, target) : 0),
+    );
+    return true;
+  }
+
+  // Ctrl+Shift+Up/Down: the browser's paragraph selection with spacing and
+  // hidden rows skipped. Up keeps the goal x; down reaches the block end.
+  function extendParagraph(editor, direction) {
+    if (editor.currentCell?.()) return false;
+    const selection = editor.selection();
+    const {focus} = selectionEdges(selection);
+    const location = editor.visibleLocation(focus);
+    const index = nextTextLine(editor, location.line + direction, direction);
+    if (index === null) return false;
+    const offset =
+      direction > 0
+        ? editor.sourceForVisible(index, visibleLength(editor, index))
+        : editor.sourceForVisible(index, visibleAt(editor, index, goalColumn(editor), -1) ?? 0);
+    applyFocus(editor, selection, offset);
+    return true;
+  }
+
+  function extendToBound(editor, edge) {
+    const selection = editor.selection();
+    const bounds = editor.visibleBounds();
+    if (bounds.start === bounds.end) return false;
+    applyFocus(editor, selection, edge === 'start' ? bounds.start : bounds.end);
+    return true;
+  }
+
+  function snapFocus(editor, direction) {
+    const selection = editor.selection();
+    if (selection.start === selection.end) return false;
+    const {focus} = selectionEdges(selection);
+    const location = editor.visibleLocation(focus);
+    if (textLine(editor, location.line)) return false;
+    const index =
+      nextTextLine(editor, location.line, direction) ??
+      nextTextLine(editor, location.line, -direction);
+    if (index === null) return false;
+    applyFocus(
+      editor,
+      selection,
+      editor.sourceForVisible(index, direction < 0 ? visibleLength(editor, index) : 0),
+    );
+    return true;
+  }
+
+  function extendSelection(editor, key) {
+    if (editor.composing) return false;
+    if (key === 'ArrowUp') return extendVertical(editor, -1);
+    if (key === 'ArrowDown') return extendVertical(editor, 1);
+    if (key === 'ArrowLeft') return extendHorizontal(editor, -1);
+    if (key === 'ArrowRight') return extendHorizontal(editor, 1);
+    return false;
+  }
+
+  function placeInTable(editor, unit, direction, x) {
+    const lines = editableLines(editor, unit);
+    if (!lines.length) return false;
+    const table = editor.lines[lines[0]].block.table;
+    const memory = editor.tableColumnMemory;
+    const remembered = memory?.anchor === table.anchor ? memory.column : 0;
+    const column =
+      columnAtX(editor, lines[0], x) ?? Math.max(0, Math.min(table.columns - 1, remembered));
+    const line = direction < 0 ? lines.at(-1) : lines[0];
+    return editor.cellCaret(line, column, direction < 0 ? Number.MAX_SAFE_INTEGER : 0);
+  }
+
+  function placeInLine(editor, unit, direction, x) {
+    const lines = editableLines(editor, unit);
+    if (!lines.length) return false;
+    const index = direction < 0 ? lines.at(-1) : lines[0];
+    const visible = visibleAt(editor, index, x, direction);
+    editor.setSelection(
+      editor.sourceForVisible(index, visible ?? (direction < 0 ? visibleLength(editor, index) : 0)),
+    );
+    return true;
+  }
+
+  // Moves the caret one block up or down, skipping blank source lines and the
+  // hidden rows of a closed section. Returns false when native line movement
+  // should handle the key.
+  function moveVertical(editor, direction, options = {}) {
+    if (editor.composing) return false;
+    const selection = editor.selection();
+    if (selection.start !== selection.end) return false;
+    const location = editor.visibleLocation(selection.start);
+    const current = unitForLine(editor, location.line);
+    if (!current) return false;
+    const editable = editableLines(editor, current);
+    if (!editable.length) return false;
+    const edge = direction < 0 ? editable[0] : editable[editable.length - 1];
+    if (location.line !== edge) return false;
+    if (!options.force && !atVisualEdge(editor, location.line, direction)) return false;
+    const x = options.edge ? null : (options.x ?? goalColumn(editor));
+    let target = nextUnit(editor, current, direction);
+    // A divider is a stop by itself: the next press steps past it.
+    while (target && selectableLabel(editor, target) === 'Divider') {
+      if (editor.nodeSelection?.first === target.first) {
+        editor.clearNodeSelection();
+        target = nextUnit(editor, target, direction);
+        continue;
+      }
+      editor.selectNodeUnit(target);
+      return true;
+    }
+    if (!target) return false;
+    editor.clearNodeSelection();
+    const place = editableType(editor, target) === 'table' ? placeInTable : placeInLine;
+    return place(editor, target, direction, x);
+  }
+
+  global.VylkZenNavigation = {
+    blockUnitForLine,
+    blockUnits,
+    columnAtX,
+    extendParagraph,
+    extendSelection,
+    extendToBound,
+    moveVertical,
+    nextTextLine,
+    sectionUnit,
+    selectableLabel,
+    snapFocus,
+    sourceRange,
+    units,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

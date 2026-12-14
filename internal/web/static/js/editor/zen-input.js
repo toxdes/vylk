@@ -14,7 +14,29 @@
   class InputMethods {
     onBeforeInput(event) {
       if (!this.active || this.composing || event.defaultPrevented) return;
+      this.selectionGoalX = null;
       const type = event.inputType || '';
+      if (this.nodeSelection) {
+        if (type.startsWith('delete')) {
+          event.preventDefault();
+          this.deleteNodeSelection();
+          return;
+        }
+        if (type === 'insertParagraph' || type === 'insertLineBreak') {
+          event.preventDefault();
+          this.replaceNodeSelection('\n', type);
+          return;
+        }
+        if (type.startsWith('insert')) {
+          const data =
+            typeof event.data === 'string' ? event.data : event.dataTransfer?.getData('text/plain');
+          if (typeof data === 'string') {
+            event.preventDefault();
+            this.replaceNodeSelection(data, type);
+            return;
+          }
+        }
+      }
       let selection = this.selection();
       if (
         ['insertReplacementText', 'insertFromDictation', 'insertFromDrop', 'deleteByDrag'].includes(
@@ -46,6 +68,14 @@
       } else if (type === 'historyRedo') {
         event.preventDefault();
         this.redo();
+      } else if (
+        this.beforeInputTable?.(
+          type,
+          selection,
+          typeof event.data === 'string' ? event.data : event.dataTransfer?.getData('text/plain'),
+        )
+      ) {
+        event.preventDefault();
       } else if (type.startsWith('deleteWordBackward')) {
         event.preventDefault();
         this.deleteBackward(selection, true);
@@ -152,6 +182,38 @@
     insertText(selection, data, inputType) {
       if (this.insertWithPendingFormats(selection, data, inputType)) return;
       this.pendingFormats = null;
+      // Typing in a gap keeps the paragraph its own source block: the old blank
+      // line stays above and a new one is added below.
+      if (
+        selection.start === selection.end &&
+        data.length === 1 &&
+        !/\s/.test(data) &&
+        !data.includes('\n')
+      ) {
+        const location = this.visibleLocation(selection.start);
+        const line = this.lines[location.line];
+        const previous = this.lines[location.line - 1];
+        const next = this.lines[location.line + 1];
+        if (
+          line?.block.type === 'blank' &&
+          !line.text &&
+          location.visible === 0 &&
+          previous &&
+          next &&
+          previous.text.trim() &&
+          next.text.trim() &&
+          !this.hiddenLine(location.line - 1) &&
+          !this.hiddenLine(location.line + 1)
+        ) {
+          const base = this.offsets.prefix(location.line);
+          this.replaceRange(base, base, `\n${data}\n`, {inputType});
+          this.setSelection(base + 1 + data.length);
+          // The gap keeps two blank lines around the new paragraph; the caret
+          // lands in the middle one, so the menu must look again from there.
+          this.slash?.sync();
+          return;
+        }
+      }
       if (selection.start === selection.end && !data.includes('\n')) {
         const location = this.visibleLocation(selection.start);
         const line = this.lines[location.line];
@@ -167,8 +229,13 @@
         );
         if (rule) {
           const base = this.offsets.prefix(location.line);
-          this.replaceRange(base, base + line.text.length, rule.source, {inputType});
-          this.setSelection(base + rule.caret);
+          const leading = rule.table && this.lines[location.line - 1]?.text.trim() ? '\n' : '';
+          this.replaceRange(base, base + line.text.length, leading + rule.source, {inputType});
+          // The rule completes on a character that is not in the model yet, so
+          // undo would otherwise lose that keystroke. `undo` is the line as the
+          // person typed it.
+          if (rule.undo && this.history.length) this.history.at(-1).removed = rule.undo;
+          this.setSelection(base + leading.length + rule.caret);
           return;
         }
       }
@@ -182,8 +249,50 @@
     onKeyDown(event) {
       this.flushPointerReveal();
       if (!this.active || this.composing || event.isComposing || event.keyCode === 229) return;
+      const shiftArrowKey =
+        event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key);
+      const modifierOnly = ['Shift', 'Control', 'Alt', 'Meta'].includes(event.key);
+      // A plain vertical run keeps the pixel column that started it, so five
+      // presses down and five back return to the exact caret.
+      const verticalArrow =
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        (event.key === 'ArrowUp' || event.key === 'ArrowDown');
+      if (!shiftArrowKey && !modifierOnly && !verticalArrow) this.selectionGoalX = null;
       if (this.slash?.isOpen() && this.slash.onKey(event)) return;
+      if (this.keyTable?.(event)) return;
+      if (this.blockArrow?.(event)) return;
+      if (this.shiftArrow?.(event)) return;
+      if (this.math?.key?.(event)) return;
       const mod = event.ctrlKey || event.metaKey;
+      // Alt+Shift+Left/Right stays word selection on macOS.
+      if (event.altKey && event.shiftKey && !mod && /^Arrow(Up|Down)$/.test(event.key)) {
+        event.preventDefault();
+        this.clearNodeSelection();
+        this.moveBlock(event.key === 'ArrowUp' ? -1 : 1);
+        return;
+      }
+      if (event.altKey && !mod && !event.shiftKey && event.key === 'F10') {
+        event.preventDefault();
+        this.openBlockMenu();
+        return;
+      }
+      if (
+        event.key === 'Escape' &&
+        !mod &&
+        !event.altKey &&
+        !event.shiftKey &&
+        this.escapeEditor()
+      ) {
+        event.preventDefault();
+        return;
+      }
       if (
         [
           'ArrowUp',
@@ -208,18 +317,45 @@
       } else if (mod && event.key.toLowerCase() === 'y') {
         event.preventDefault();
         this.redo();
+      } else if (
+        mod &&
+        !event.altKey &&
+        !event.shiftKey &&
+        (event.key === 'Home' || event.key === 'End')
+      ) {
+        // The browser's document end is after the final newline, on a spacing
+        // line; the last block's end is the caret stop the spec names.
+        event.preventDefault();
+        const bounds = this.visibleBounds();
+        this.setSelection(event.key === 'Home' ? bounds.start : bounds.end);
       } else if (event.key === 'Tab' && !mod && !event.altKey) {
-        // Tab nests list items. Elsewhere it types a tab, and Shift+Tab
-        // keeps moving focus out of the editor.
+        // Lists indent, code indents with spaces, and prose ignores Tab;
+        // Shift+Tab still leaves the editor. Tables handle Tab before this branch.
         const selection = this.selection();
         const first = this.offsets.locate(selection.start).line;
         const last = this.offsets.locate(selection.end).line;
-        if (this.lines.slice(first, last + 1).some((line) => helpers.doc.isList(line.block.type))) {
-          event.preventDefault();
-          this.indent(selection, event.shiftKey ? -1 : 1);
+        const rows = this.lines.slice(first, last + 1);
+        const sectionRow = (line) =>
+          ['details-open', 'details-summary', 'details-close'].includes(line.block.type);
+        const listRow = (line) =>
+          helpers.doc.isList(line.block.type) || helpers.doc.isList(line.block.inner?.type);
+        if (rows.some(sectionRow)) return;
+        if (rows.some(listRow)) {
+          // Shift+Tab at the top level outdents as far as it can and then lets
+          // focus leave, like any other block.
+          if (this.indent(selection, event.shiftKey ? -1 : 1)) event.preventDefault();
+        } else if (
+          rows.some((line) => line.block.type === 'code' || line.fence.kind !== 'none') &&
+          !rows.some((line) => line.block.type === 'math')
+        ) {
+          if (event.shiftKey) {
+            if (this.outdentCode(selection)) event.preventDefault();
+          } else {
+            event.preventDefault();
+            this.replaceSelection('  ');
+          }
         } else if (!event.shiftKey) {
           event.preventDefault();
-          this.replaceSelection('\t');
         }
       } else if (global.VylkZenBlocks?.blockShortcut(event)) {
         event.preventDefault();
@@ -269,12 +405,87 @@
     onKeyUp(event) {
       if (!this.active || this.composing || event.isComposing || event.keyCode === 229) return;
       if (event.key.toLowerCase() === 'v') this.pastePlain = false;
+      if (event.shiftKey && (event.key === 'PageUp' || event.key === 'PageDown')) {
+        global.VylkZenNavigation?.snapFocus(this, event.key === 'PageUp' ? -1 : 1);
+        return;
+      }
       if (!event.shiftKey && ['ArrowUp', 'ArrowDown'].includes(event.key))
         this.scheduleTypingAnchor();
     }
 
+    // Arrow keys move between blocks once the caret reaches the block's edge;
+    // before that the browser's own line movement is right.
+    blockArrow(event) {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return false;
+      const moved = global.VylkZenNavigation?.moveVertical(this, event.key === 'ArrowUp' ? -1 : 1);
+      if (moved) event.preventDefault();
+      return Boolean(moved);
+    }
+
+    // Shift+arrows extend the selection across visible blocks. A table cell
+    // range is handled before this in `keyTable`; word/line keys stay native.
+    shiftArrow(event) {
+      if (!event.shiftKey || event.altKey) return false;
+      if (event.ctrlKey || event.metaKey) {
+        if (event.key === 'Home' || event.key === 'End') {
+          const moved = global.VylkZenNavigation?.extendToBound(
+            this,
+            event.key === 'Home' ? 'start' : 'end',
+          );
+          if (moved) event.preventDefault();
+          return Boolean(moved);
+        }
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return false;
+        const moved = global.VylkZenNavigation?.extendParagraph(
+          this,
+          event.key === 'ArrowUp' ? -1 : 1,
+        );
+        if (moved) event.preventDefault();
+        return Boolean(moved);
+      }
+      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return false;
+      const moved = global.VylkZenNavigation?.extendSelection(this, event.key);
+      if (moved) event.preventDefault();
+      return Boolean(moved);
+    }
+
+    navigateBlock(direction, options = {}) {
+      return global.VylkZenNavigation?.moveVertical(this, direction, options) || false;
+    }
+
+    // Escape clears a node selection, then leaves the editor. Zen mode keeps
+    // its own Escape handling, which leaves the mode.
+    escapeEditor() {
+      if (this.nodeSelection) {
+        this.clearNodeSelection();
+        return true;
+      }
+      if (this.element.closest?.('#editor')?.classList.contains('zen-mode')) return false;
+      this.element.blur();
+      this.element.dispatchEvent(new global.CustomEvent('zenescape', {bubbles: true}));
+      return true;
+    }
+
+    // Shift+Tab in code removes up to two leading spaces from the caret line.
+    outdentCode(selection) {
+      const location = this.visibleLocation(selection.start);
+      const line = this.lines[location.line];
+      if (line.fence.kind === 'open' || line.fence.kind === 'close') return false;
+      const base = this.offsets.prefix(location.line);
+      const leading = line.text.match(/^ {1,2}/)?.[0].length || 0;
+      if (!leading) return false;
+      this.replaceRange(base, base + leading, '', {inputType: 'deleteContentBackward'});
+      this.setSelection(
+        Math.max(base, selection.start - Math.min(leading, selection.start - base)),
+      );
+      return true;
+    }
+
     onPaste(event) {
       if (!this.active) return;
+      this.selectionGoalX = null;
+      if (this.pasteTable?.(event)) return;
       if (
         event.clipboardData?.types &&
         !Array.from(event.clipboardData.types).includes('text/plain')
@@ -287,6 +498,22 @@
       event.preventDefault();
       const selection = this.selection();
       const href = this.pastePlain ? null : global.VylkMarkdownLinks.inputHref(text);
+      const normalized = text.replace(/\r\n?/g, '\n');
+      let inserted = helpers.doc.expandCollapsibleFences(normalized);
+      inserted = helpers.doc.expandMathFences(inserted);
+      if (inserted !== normalized && inserted.startsWith('<details')) {
+        // A section is an HTML block: it needs its own line and a blank line
+        // before it, or CommonMark keeps it inside the surrounding paragraph.
+        const location = this.visibleLocation(selection.start);
+        const line = this.lines[location.line];
+        const visible = helpers.inline.visibleText(line.element);
+        const before = visible.slice(0, location.visible);
+        if (before) inserted = `\n\n${inserted}`;
+        else if (this.lines[location.line - 1]?.text.trim()) inserted = `\n${inserted}`;
+        const endLocation = this.visibleLocation(selection.end);
+        if (endLocation.line === location.line && visible.slice(endLocation.visible).trim())
+          inserted = `${inserted}\n\n`;
+      }
       this.pastePlain = false;
       if (
         href &&
@@ -306,7 +533,7 @@
         this.replaceRange(start, end, link, {inputType: 'insertFromPaste'});
         return;
       }
-      this.replaceVisibleRange(selection.start, selection.end, text.replace(/\r\n?/g, '\n'), {
+      this.replaceVisibleRange(selection.start, selection.end, inserted, {
         inputType: 'insertFromPaste',
       });
     }
@@ -315,21 +542,53 @@
       const spans = this.inlineSpans(start, end).filter(
         (span) => span.kind !== 'link' || (start <= span.contentStart && end >= span.contentEnd),
       );
-      return start === 0 && end === this.length
+      const bounds = this.visibleBounds();
+      return start <= bounds.start && end >= bounds.end
         ? this.value
         : helpers.inline.fragment((from, to) => this.textBetween(from, to), spans, start, end);
     }
 
+    // The exact source a copy should carry. A whole table includes its row
+    // syntax, and a boundary at the start of a block does not pull in hidden
+    // structure rows (a callout marker, a fence opener) that sit before it.
+    copySourceRange(start, end) {
+      return this.visibleSourceRange(start, end);
+    }
+
     onCopy(event) {
       if (!this.active) return;
+      const range = this.tableRangeSelection || this.rangeFromNative?.();
+      if (
+        range &&
+        (this.tableRangeSelection ||
+          range.anchorRow !== range.headRow ||
+          range.anchorCol !== range.headCol) &&
+        this.copyTable(event, range)
+      ) {
+        event.preventDefault();
+        return;
+      }
       const selection = this.selection();
       if (selection.start === selection.end) return;
       event.preventDefault();
-      event.clipboardData?.setData('text/plain', this.copyRange(selection.start, selection.end));
+      const source = this.copySourceRange(selection.start, selection.end);
+      event.clipboardData?.setData('text/plain', this.copyRange(source.start, source.end));
     }
 
     onCut(event) {
       if (!this.active) return;
+      const range = this.tableRangeSelection || this.rangeFromNative?.();
+      if (
+        range &&
+        (this.tableRangeSelection ||
+          range.anchorRow !== range.headRow ||
+          range.anchorCol !== range.headCol)
+      ) {
+        this.copyTable(event, range);
+        event.preventDefault();
+        this.clearSelectedCells(range);
+        return;
+      }
       const selection = this.selection();
       if (selection.start === selection.end) return;
       this.onCopy(event);
@@ -337,6 +596,68 @@
     }
 
     onClick(event) {
+      this.selectionGoalX = null;
+      if (this.onClickTable?.(event)) {
+        this.clearNodeSelection();
+        return;
+      }
+      // A click in the empty space below the document creates the trailing
+      // paragraph in the source, so a note may end on a table or callout.
+      if (event.target === this.element) {
+        const index = this.nearestVisibleLine(this.lines.length - 1, -1);
+        const rect = this.lines[index]?.element.getBoundingClientRect?.();
+        if (rect?.height && event.clientY > rect.bottom) {
+          const type = this.lines[index].block.type;
+          const structural =
+            this.hiddenLine(index) ||
+            ['table', 'quote', 'callout', 'code', 'math', 'divider'].includes(type) ||
+            helpers.doc.isList(type);
+          event.preventDefault?.();
+          if (structural) {
+            this.replaceRange(this.length, this.length, '\n\n', {
+              inputType: 'insertParagraph',
+            });
+            this.setSelection(this.length);
+          } else {
+            this.setSelection(
+              this.sourceForVisible(index, helpers.inline.visibleLength(this.lines[index].element)),
+            );
+          }
+          return;
+        }
+      }
+      const divider = event.target.closest?.('.zen-block-divider');
+      if (divider) {
+        const line = this.lineAt(divider);
+        if (line) {
+          const unit = this.blockUnitAt(line.index);
+          if (unit) this.selectNodeUnit(unit);
+        }
+        return;
+      }
+      this.clearNodeSelection();
+      const formula = event.target.closest?.('[data-zen-math-preview]');
+      if (formula) {
+        const line = this.lineAt(formula);
+        // A drag that selected rendered formula text keeps its selection.
+        if (line?.block.type === 'math-open' && global.getSelection?.()?.isCollapsed !== false) {
+          const next = this.nearestVisibleLine(line.index + 1, 1);
+          if (next >= 0) this.setSelection(this.offsets.prefix(next));
+        }
+        return;
+      }
+      const picker = event.target.closest?.('[data-zen-callout-picker]');
+      if (picker) {
+        const line = this.lineAt(picker);
+        if (line) this.callout?.toggle(line, picker);
+        return;
+      }
+      const toggle = event.target.closest?.('[data-zen-details-toggle]');
+      if (toggle) {
+        const line = this.lineAt(toggle);
+        if (line) this.toggleDetails(line);
+        return;
+      }
       const checkbox = event.target.closest?.('.zen-todo-checkbox');
       if (checkbox) {
         const line = this.lineAt(checkbox);
@@ -367,7 +688,10 @@
       let result = '';
       for (const child of node.childNodes) {
         if (child.nodeType === 3) result += child.data;
-        else if (child.nodeType === 1 && !child.matches('[data-zen-line], .zen-list-nested'))
+        else if (
+          child.nodeType === 1 &&
+          !child.matches('[data-zen-line], .zen-list-nested, [data-zen-caret]')
+        )
           result += child.textContent || '';
       }
       return result;
@@ -479,6 +803,14 @@
       this.activeLine?.classList.remove('is-active');
       this.activeLine = element;
       this.activeLine?.classList.add('is-active');
+      // Focus stays on the editor root, so `:focus-within` cannot see a cell.
+      // The frame carries an explicit class for its touch chrome.
+      const frame = this.activeLine?.closest?.('.zen-table-frame') || null;
+      if (frame !== this.activeFrame) {
+        this.activeFrame?.classList.remove('is-caret-active');
+        this.activeFrame = frame;
+        frame?.classList.add('is-caret-active');
+      }
     }
   }
 

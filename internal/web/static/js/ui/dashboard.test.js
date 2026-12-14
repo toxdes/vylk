@@ -365,7 +365,7 @@ describe('row text', () => {
         '# Plan\n\nGoals for **Q3**.\n\n- [ ] Ship [sync](https://x)\n| a | b |\n| --- | --- |',
         'Plan',
       ),
-    ).toBe('Goals for Q3. · Ship sync · a · b');
+    ).toBe('Goals for Q3. · Ship sync');
   });
 
   test('describes recent edits relatively and older ones by date', () => {

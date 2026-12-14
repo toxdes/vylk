@@ -90,12 +90,75 @@ test('renders one checkbox per task in loose Markdown lists', () => {
   expect(items.map((item) => item.textContent.trim())).toEqual(['Keyboard thing', 'Preference']);
 });
 
+test('renders a collapsible section as one DETAILS block with its body Markdown', () => {
+  const worker = loadPreviewWorker();
+  worker.handlers.get('message')({
+    data: {
+      id: 40,
+      source:
+        '# Heading\n\n<details open>\n<summary>Title</summary>\n\n- [ ] task\n\n<details>\n<summary>Nested</summary>\n\nInside\n</details>\n</details>\n\nAfter',
+    },
+  });
+
+  const result = worker.messages[0];
+  expect(result.incrementalSafe).toBe(true);
+  expect(result.blocks.map((block) => block.tagName)).toEqual(['H1', 'DETAILS', 'P']);
+  const rendered = result.blocks.map((block) => block.html).join('');
+  expect(rendered).toContain('<details open><summary>Title</summary>');
+  expect(rendered).toContain('<details><summary>Nested</summary>');
+  expect(rendered).toContain('type="checkbox"');
+  expect(rendered).toContain('<p>After</p>');
+  expect(worker.messages[0]).not.toHaveProperty('source');
+});
+
+test('renders a GFM table as one scroll block with alignment and breaks', () => {
+  const worker = loadPreviewWorker();
+  worker.handlers.get('message')({
+    data: {
+      id: 42,
+      source: '# Data\n\n| a | b |\n| :--- | ---: |\n| x<br>y | z |\n\nAfter',
+    },
+  });
+
+  const result = worker.messages[0];
+  expect(result.incrementalSafe).toBe(true);
+  expect(result.blocks.map((block) => block.tagName)).toEqual(['H1', 'DIV', 'P']);
+  const rendered = result.blocks.map((block) => block.html).join('');
+  expect(rendered).toContain('<th align="left">a</th>');
+  expect(rendered).toContain('<td align="right">z</td>');
+  expect(rendered).toContain('x<br>y');
+  expect(rendered).toContain('<p>After</p>');
+});
+
+test('renders a GitHub alert as one BLOCKQUOTE callout block', () => {
+  const worker = loadPreviewWorker();
+  worker.handlers.get('message')({
+    data: {
+      id: 41,
+      source: '# Callouts\n\n> [!TIP]\n> Body\n>\n> - [ ] task\n\nAfter',
+    },
+  });
+
+  const result = worker.messages[0];
+  expect(result.incrementalSafe).toBe(true);
+  expect(result.blocks.map((block) => block.tagName)).toEqual(['H1', 'BLOCKQUOTE', 'P']);
+  const rendered = result.blocks.map((block) => block.html).join('');
+  expect(rendered).toContain('class="preview-callout preview-callout-tip"');
+  expect(rendered).toContain('href="#icon-sparkles"');
+  expect(rendered).toContain('type="checkbox"');
+  expect(rendered).toContain('<p>After</p>');
+  expect(worker.messages[0]).not.toHaveProperty('source');
+});
+
 test('incremental block output matches full rendering for supported Markdown structures', () => {
   const sources = [
     '# Heading\n\nParagraph with **bold**, *emphasis*, and [a reference][ref].\n\n[ref]: https://example.com',
     '> A quote\n> over two lines\n\n```js\nconst value = 1;\n```',
     '| Name | Value |\n| --- | ---: |\n| alpha | 1 |\n\n---',
     '1. first\n2. second\n   - nested\n\n- [ ] task\n- [x] complete',
+    '<details open>\n<summary>**Section**</summary>\n\nBody *text*\n\n<details>\n<summary>In</summary>\n\nx\n</details>\n</details>\n\nAfter',
+    '> [!IMPORTANT]\n> Alert **body**\n>\n> - [ ] task\n\n> plain quote\n\n> [!FOO]\n> unknown',
+    '```math\nE = mc^2\n```\n\n```latex\nx\n```',
   ];
 
   sources.forEach((source, index) => {
@@ -103,8 +166,35 @@ test('incremental block output matches full rendering for supported Markdown str
     worker.handlers.get('message')({data: {id: index + 20, source}});
     const result = worker.messages[0];
     expect(result.incrementalSafe).toBe(true);
-    expect(result.blocks.map((block) => block.html).join('')).toBe(
-      worker.context.marked.parse(source, {breaks: true, gfm: true}),
-    );
+    const marked = worker.context.marked;
+    const options = {
+      breaks: true,
+      gfm: true,
+      extensions: worker.context.VylkPreviewMarkdown.extensions(),
+    };
+    options.renderer = new marked.Renderer();
+    options.renderer.html = (token) =>
+      String(token.text ?? token.raw ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;');
+    expect(result.blocks.map((block) => block.html).join('')).toBe(marked.parse(source, options));
   });
+});
+
+test('renders a math fence as one DIV block and keeps latex as code', () => {
+  const worker = loadPreviewWorker();
+  worker.handlers.get('message')({
+    data: {
+      id: 43,
+      source: '# Formula\n\n```math\nE = mc^2\n```\n\n```latex\nx\n```\n\nAfter',
+    },
+  });
+
+  const result = worker.messages[0];
+  expect(result.incrementalSafe).toBe(true);
+  expect(result.blocks.map((block) => block.tagName)).toEqual(['H1', 'DIV', 'PRE', 'P']);
+  expect(result.blocks[1].html).toContain('<div class="preview-math"><math display="block"');
+  expect(result.blocks[2].html).toContain('<pre><code class="language-latex">');
+  expect(result).not.toHaveProperty('source');
 });

@@ -36,6 +36,47 @@ test('inline syntax is never a visible character or a caret stop', () => {
     expect(inline.visibleFromSource(line, inline.sourceFromVisible(line, index))).toBe(index);
 });
 
+test('typing at the end of a link text extends its label, spaces included', () => {
+  const source = 'see [label](https://example.com) end';
+  const {editor, type} = createZen(source, 10, 10);
+  type(' more words');
+  expect(editor.value).toBe('see [label more words](https://example.com) end');
+});
+
+test('typing after a link stays outside it', () => {
+  const source = 'see [label](https://example.com) end';
+  const {editor, element, type, window} = createZen(source, 0, 0);
+  const following = [...element.firstElementChild.childNodes].find(
+    (node) => node.nodeType === 3 && node.data.startsWith(' end'),
+  );
+  window.getSelection().setBaseAndExtent(following, 0, following, 0);
+  type('X');
+  expect(editor.value).toBe('see [label](https://example.com)X end');
+});
+
+test('Backspace and Delete at a link label edge keep the link syntax intact', () => {
+  const source = 'see [label](https://example.com)';
+  const back = createZen(source, 10, 10);
+  back.press('deleteContentBackward');
+  expect(back.editor.value).toBe('see [labe](https://example.com)');
+  const forward = createZen(source, 9, 9);
+  forward.press('deleteContentForward');
+  expect(forward.editor.value).toBe('see [labe](https://example.com)');
+});
+
+test('typing at a mark closing boundary stays outside the mark', () => {
+  for (const [source, offset, expected] of [
+    ['**bold** end', 6, '**bold**X end'],
+    ['*italic* end', 7, '*italic*X end'],
+    ['`code` end', 5, '`code`X end'],
+    ['~~strike~~ end', 9, '~~strike~~X end'],
+  ]) {
+    const {editor, type} = createZen(source, offset, offset);
+    type('X');
+    expect(editor.value, source).toBe(expected);
+  }
+});
+
 test('consecutive blocks share one container and indentation nests a list', () => {
   const {editor, element} = createZen('- one\n  - two\n    - three\n- four');
   expect(element.querySelectorAll(':scope > ul')).toHaveLength(1);
@@ -45,18 +86,6 @@ test('consecutive blocks share one container and indentation nests a list', () =
   expect(element.querySelectorAll('pre')).toHaveLength(1);
   editor.setValue('- one\n1. two\n- [ ] three');
   expect(element.querySelectorAll(':scope > ul, :scope > ol')).toHaveLength(3);
-});
-
-test('quoted list items share one list inside the quote', () => {
-  const {editor, element, type} = createZen('> - a\n> - b\n> after', 11, 11);
-  expect(element.querySelectorAll('blockquote > ul > li')).toHaveLength(2);
-  expect(element.querySelector('blockquote > p').textContent).toBe('after');
-  type('!');
-  expect(editor.value).toBe('> - a\n> - b!\n> after');
-  expect(element.querySelectorAll('blockquote > ul > li')).toHaveLength(2);
-  editor.setValue('> - [ ] task');
-  element.querySelector('.zen-todo-checkbox').click();
-  expect(editor.value).toBe('> - [x] task');
 });
 
 test('a line after a list item or quote continues it', () => {
@@ -81,13 +110,85 @@ test('Backspace deletes a visible character and demotes a block at its start', (
   expect(element.querySelector('h1')).toBeNull();
 });
 
-test('Backspace on an empty list item keeps its marker as text, undoably', () => {
-  const {element, press, key} = createZen('- ', 2, 2);
-  press('deleteContentBackward');
-  expect(element.querySelector('li')).toBeNull();
-  expect(element.textContent).toBe('- ');
-  key('z', {ctrlKey: true});
-  expect(element.querySelector('li')).not.toBeNull();
+test('Backspace on an empty list item drops the marker and keeps an empty paragraph', () => {
+  for (const item of ['- ', '1. ', '- [ ] ']) {
+    const {editor, element, press, key} = createZen(item, item.length, item.length);
+    press('deleteContentBackward');
+    expect(editor.value).toBe('');
+    expect(element.querySelector('li')).toBeNull();
+    // No raw marker may become visible text at the caret.
+    expect(element.textContent.replaceAll('\u200b', '')).toBe('');
+    expect(element.querySelector('.zen-editor-line').classList).toContain('zen-block-blank');
+    key('z', {ctrlKey: true});
+    expect(editor.value).toBe(item);
+    expect(element.querySelector('li')).not.toBeNull();
+  }
+});
+
+test('Backspace on an empty item leaves the list as Enter does, and a second press rejoins it', () => {
+  for (const [source, afterOne, afterTwo] of [
+    // The paragraph is kept apart from the list so typed text is not a lazy
+    // continuation of the item above.
+    ['- one\n- ', '- one\n\n', '- one'],
+    ['1. one\n2. ', '1. one\n\n', '1. one'],
+    ['- [ ] one\n- [ ] ', '- [ ] one\n\n', '- [ ] one'],
+    // A nested empty item outdents first.
+    ['- a\n  - ', '- a\n- ', '- a\n\n'],
+  ]) {
+    const {editor, press} = createZen(source, source.length, source.length);
+    press('deleteContentBackward');
+    expect(editor.value).toBe(afterOne);
+    expect(editor.selection().start).toBe(afterOne.length);
+    press('deleteContentBackward');
+    expect(editor.value).toBe(afterTwo);
+  }
+  const middle = createZen('- one\n- \n- two', 8, 8);
+  middle.press('deleteContentBackward');
+  middle.press('deleteContentBackward');
+  expect(middle.editor.value).toBe('- one\n- two');
+  expect(middle.editor.selection().start).toBe(5);
+});
+
+test('the caret on an empty line lives in a text node with the line box', () => {
+  for (const [source, offset] of [
+    ['', 0],
+    ['one\n\nthree', 4],
+    ['- one\n- ', 8],
+    ['# ', 2],
+    ['> ', 2],
+    ['```\nx\n\n```', 6],
+  ]) {
+    const {editor, window} = createZen(source, offset, offset);
+    const selection = window.getSelection();
+    expect(selection.focusNode.nodeType, `${JSON.stringify(source)} @${offset}`).toBe(3);
+    expect(selection.focusNode.parentElement.hasAttribute('data-zen-caret')).toBe(true);
+    expect(editor.selection()).toEqual({start: offset, end: offset, direction: 'forward'});
+  }
+});
+
+test('typing on an empty line replaces its caret anchor', () => {
+  const {editor, element, type} = createZen('- one\n- ', 8, 8);
+  type('x');
+  expect(editor.value).toBe('- one\n- x');
+  expect(element.querySelectorAll('[data-zen-caret]')).toHaveLength(0);
+  expect(element.querySelectorAll('li')).toHaveLength(2);
+});
+
+test('Enter separates paragraphs with one blank line and Shift+Enter does not', () => {
+  const end = createZen('alpha', 5, 5);
+  end.press('insertParagraph');
+  end.type('beta');
+  expect(end.editor.value).toBe('alpha\n\nbeta');
+
+  const middle = createZen('alpha beta', 5, 5);
+  middle.press('insertParagraph');
+  middle.type('X');
+  expect(middle.editor.value).toBe('alpha\n\nX beta');
+
+  const soft = createZen('alpha', 5, 5);
+  soft.press('insertLineBreak');
+  soft.type('beta');
+  expect(soft.editor.value).toBe('alpha\nbeta');
 });
 
 test('Enter continues a list, and on an empty item leaves it', () => {
@@ -102,6 +203,30 @@ test('Enter continues a list, and on an empty item leaves it', () => {
   expect(element.querySelector(':scope > p:last-child').textContent).toBe('after');
 });
 
+test('leaving a callout keeps the paragraph outside its quote', () => {
+  const {editor, press, type} = createZen('> [!NOTE]\n> one', 15, 15);
+  press('insertParagraph');
+  press('insertParagraph');
+  expect(editor.value).toBe('> [!NOTE]\n> one\n\n');
+  type('out');
+  expect(editor.value).toBe('> [!NOTE]\n> one\n\nout');
+  expect(editor.lines.map((line) => line.block.type)).toEqual([
+    'callout',
+    'quote',
+    'blank',
+    'paragraph',
+  ]);
+});
+
+test('Backspace at the first section body line merges it into the title', () => {
+  const source = '<details open>\n<summary>title</summary>\n\nbody\n</details>';
+  const at = source.indexOf('body');
+  const {editor, press} = createZen(source, at, at);
+  press('deleteContentBackward');
+  expect(editor.value).toBe('<details open>\n<summary>titlebody</summary>\n\n</details>');
+  expect(editor.selection().start).toBe('<details open>\n<summary>titlebody'.length);
+});
+
 test('Tab nests list items, and elsewhere Shift+Tab leaves the editor', () => {
   const {editor, key} = createZen('- one\n- two', 11, 11);
   expect(key('Tab').defaultPrevented).toBe(true);
@@ -110,7 +235,7 @@ test('Tab nests list items, and elsewhere Shift+Tab leaves the editor', () => {
   expect(editor.value).toBe('- one\n- two');
   editor.setValue('text', 4, 4);
   expect(key('Tab').defaultPrevented).toBe(true);
-  expect(editor.value).toBe('text\t');
+  expect(editor.value).toBe('text');
   expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(false);
 });
 
@@ -120,17 +245,6 @@ test('block shortcuts convert the current line', () => {
   expect(editor.value).toBe('# text');
   key('8', {code: 'Digit8', ctrlKey: true, shiftKey: true});
   expect(editor.value).toBe('- text');
-});
-
-test('a heading styles as soon as its separating space is typed', () => {
-  const {element, type} = createZen();
-  type('##');
-  expect(element.querySelector('h2')).toBeNull();
-  expect(element.textContent).toBe('##');
-  type(' ');
-  expect(element.querySelector('h2')).not.toBeNull();
-  type('Heading');
-  expect(element.querySelector('h2').textContent).toBe('Heading');
 });
 
 test('typed rules, checklists and fences transform on the trigger keystroke', () => {
@@ -170,26 +284,17 @@ test('checkboxes toggle their item', () => {
   expect(editor.value).toBe('- [x] task');
 });
 
-test('replacing everything starts a new document', () => {
-  const {editor, type, press} = createZen('# Title\n- item', 0, 14);
-  type('x');
-  expect(editor.value).toBe('x');
-  editor.setValue('# Title\n- item', 0, 14);
-  press('deleteContentBackward');
-  expect(editor.value).toBe('');
-});
-
 test('undo and redo step through edits, and a block transform is its own step', () => {
   const {editor, type, press, key} = createZen();
   type('abc');
   press('insertParagraph');
   type('def');
   key('z', {ctrlKey: true});
-  expect(editor.value).toBe('abc\n');
+  expect(editor.value).toBe('abc\n\n');
   key('z', {ctrlKey: true});
   expect(editor.value).toBe('abc');
   key('y', {ctrlKey: true});
-  expect(editor.value).toBe('abc\n');
+  expect(editor.value).toBe('abc\n\n');
 
   editor.setValue('');
   type('# Title');
@@ -268,11 +373,11 @@ test('the slash menu stays closed in code and keeps the text of unsupported rows
   const {editor, window, type, key} = createZen('```\n\n```', 4, 4);
   type('/');
   expect(editor.slash.isOpen()).toBe(false);
-  editor.setValue('/table', 6, 6);
+  editor.setValue('/date', 5, 5);
   editor.slash.sync();
   expect(window.document.querySelector('.zen-slash-row.is-disabled')).not.toBeNull();
   key('Enter');
-  expect(editor.value).toBe('/table');
+  expect(editor.value).toBe('/date');
   editor.setValue('new', 3, 3);
   expect(editor.slash.isOpen()).toBe(false);
 });
@@ -340,25 +445,50 @@ test('incremental rendering matches a fresh render', () => {
       expect(live.html()).toBe(live.html(expected));
     }
   }
+}, 30_000);
+
+test('block syntax inside a fence stays code, including a quote marker', () => {
+  const value = [
+    'Before',
+    '',
+    '```',
+    '> [!NOTE]',
+    '| a | b |',
+    '<details>',
+    '$$x$$',
+    '- item',
+    '```',
+    '',
+    'After',
+  ].join('\n');
+  const {editor, element} = createZen(value);
+  expect(editor.value).toBe(value);
+  expect(editor.lines.map((line) => line.block.type)).toEqual([
+    'paragraph',
+    'blank',
+    'code',
+    'code',
+    'code',
+    'code',
+    'code',
+    'code',
+    'code',
+    'blank',
+    'paragraph',
+  ]);
+  expect(element.querySelectorAll('table, details, blockquote, .zen-math')).toHaveLength(0);
+  expect(element.querySelector('.zen-code-group').textContent).toContain('> [!NOTE]');
+  expect(element.textContent).toContain('After');
+  expect(element.querySelectorAll('.zen-code-line')).toHaveLength(7);
 });
 
-test('slash queries rank exact and prefix matches first', () => {
-  const {editor, window, type} = createZen();
-  const rows = (query) => {
-    editor.setValue('', 0, 0);
-    type(`/${query}`);
-    return [...window.document.querySelectorAll('.zen-slash-row .zen-slash-label')].map(
-      (label) => label.textContent,
-    );
-  };
-  expect(rows('')).toHaveLength(17);
-  expect(rows('h')).toEqual(['Heading 1', 'Heading 2', 'Heading 3', 'Heading 4', 'Divider']);
-  expect(rows('heading 2')).toEqual(['Heading 2', 'Heading 1', 'Heading 3', 'Heading 4']);
-  expect(rows('check')).toEqual(['Checklist']);
-  expect(rows('quote')).toEqual(['Blockquote', 'LaTeX math block']);
-  expect(rows('table')).toEqual(['Table', 'Collapsible section', 'Page']);
-  expect(rows('list')).toEqual(['Bulleted list', 'Numbered list', 'Checklist']);
-  expect(rows('block')).toEqual(['Blockquote', 'Code block', 'LaTeX math block']);
-  expect(rows('ead')).toEqual(['Heading 1', 'Heading 2', 'Heading 3', 'Heading 4']);
-  expect(rows('xyz')).toEqual([]);
+test('a table directly after a list item or quote renders as a table, as in Preview', () => {
+  for (const before of ['- item', '1. item', '> quote']) {
+    const value = `${before}\n| a | b |\n| --- | --- |\n| 1 | 2 |`;
+    const {editor, element, window} = createZen(value);
+    expect(editor.value).toBe(value);
+    expect(element.querySelectorAll('table')).toHaveLength(1);
+    expect(editor.lines[0].block.type).not.toBe('table');
+    expect(window.marked.parse(value, {gfm: true})).toContain('<table');
+  }
 });

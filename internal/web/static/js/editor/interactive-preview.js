@@ -182,14 +182,21 @@
     const withoutMoving = markdownJoin(marked.slice(0, adjustedStart), marked.slice(adjustedEnd));
     const markerIndex = withoutMoving.indexOf(marker);
     if (markerIndex < 0) return null;
-    const inserted = markdownJoin(
-      markdownJoin(withoutMoving.slice(0, markerIndex), chunk),
-      withoutMoving.slice(markerIndex + markerLength),
-    );
+    const before = markdownJoin(withoutMoving.slice(0, markerIndex), chunk);
+    const inserted = markdownJoin(before, withoutMoving.slice(markerIndex + markerLength));
     const normalized =
       source.endsWith('\n') && inserted ? `${inserted.replace(/\n+$/, '')}\n` : inserted;
     if (!normalized || normalized === source) return null;
-    return {source: normalized, start: 0, end: source.length, inserted: normalized};
+    // `destination` is where the moved chunk starts in the new source, so the
+    // caller can put the caret back inside the block it moved.
+    return {
+      source: normalized,
+      start: 0,
+      end: source.length,
+      inserted: normalized,
+      destination: before.length - chunk.length,
+      length: chunk.length,
+    };
   }
 
   function toggleTask(source, entry) {

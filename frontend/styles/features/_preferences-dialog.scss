@@ -177,6 +177,8 @@
 }
 
 .vault-info-copy {
+  display: grid;
+  gap: var(--field-gap);
   margin-block-start: var(--field-gap);
   padding: var(--panel-padding);
   border: var(--hairline) solid var(--border);
@@ -186,10 +188,6 @@
 
 .vault-info-copy p {
   margin: 0;
-}
-
-.vault-info-copy p + p {
-  margin-block-start: var(--field-gap);
 }
 
 .vault-option {

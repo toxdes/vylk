@@ -27,7 +27,7 @@ In the notes list, select **Pin note** on the note. Pinned notes appear first. T
 
 ### Choose a view
 
-Above the note, select a view in the view switcher. The current view shows its name; hold the pointer over the others to see theirs. If the view switcher is not visible, select **Details** above the editor; collapsing **Details** hides it to give the note more room.
+Above the note, select a view in the view switcher. Each view is an icon; the current one is highlighted, and holding the pointer over an icon shows its name. If the view switcher is not visible, select **Details** above the editor; collapsing **Details** hides it to give the note more room.
 
 | View         | Shows                                        | Shortcut |
 | ------------ | -------------------------------------------- | -------- |
@@ -64,27 +64,42 @@ The Rich view shows formatted text while the note stays Markdown. Type a prefix 
 | `[] ` or `- [ ] `   | To-do with a checkbox |
 | `> `                | Quote                 |
 | `---`               | Horizontal rule       |
+| `\|--`              | Table                 |
 | Three backticks     | Code block            |
 
-- Press Enter to continue a list, quote, or code block. On an empty list item or quote line, Enter leaves the block. On the last, empty line of a code block, Enter leaves the code block.
-- In a list item or quote, press `Shift+Enter` to start a new line in the same item.
+- Press Enter to start a new paragraph, or to continue a list, quote, or code block. On an empty list item or quote line, Enter leaves the block. On the last, empty line of a code block, Enter leaves the code block.
+- Press `Shift+Enter` to add a line break in the same paragraph, list item, or quote.
+- Arrow Up and Arrow Down move from block to block. A blank line between blocks is spacing and is not a stop; click it to type there. `ArrowDown` at the end of the last block stays put.
+- Hold Shift with the arrow keys to extend the selection. `Shift+Up` and `Shift+Down` move one visible block at a time and skip spacing, dividers, formulas and the hidden body of a closed section. At the start or end of a line, `Shift+Left` and `Shift+Right` cross the spacing to the previous or next block. The caret keeps its column for the whole run, so the same number of presses back returns to where you started. A divider, formula or whole table covered by the selection gets an outline. Above or below a table, the first press enters a cell and the next starts a rectangular cell selection that clears as one block when you type.
+- `Ctrl+Home` and `Ctrl+End` go to the first and last visible block. `Ctrl+Shift+Up` and `Ctrl+Shift+Down` extend by a block; `Ctrl+Shift+Home` and `Ctrl+Shift+End` select from the first to the last visible text in the note body. Copy or cut a selection to take its Markdown, with one blank line between blocks.
 - Press Backspace at the start of a block to turn it back into a paragraph. Backspace otherwise removes the character you can see, not the Markdown syntax.
-- In a list, press Tab and `Shift+Tab` to indent and outdent an item. Elsewhere, Tab types a tab character.
-- Type `/` at the start of a line or after a space to open the block menu. Type to filter it, use the arrow keys to choose an item, and press Enter to insert it. Press Escape to keep the typed text, or Tab to remove it. Menu items that vylk cannot represent as Markdown are shown but disabled.
-- Select text to open the formatting toolbar. It offers bold, italic, strikethrough, underline, links, quotes, inline code, code blocks, lists, to-dos, and dividers.
-- An empty line shows **Type / for commands…**. An empty note shows **Start writing…**.
+- At the end of a block before a table, callout, formula, divider or section, Delete selects that block. Press Delete again to remove it. Backspace after a table, callout, formula or divider selects it the same way; Backspace after a section pulls the next paragraph into the section instead.
+- In a list, press Tab and `Shift+Tab` to indent and outdent an item. In a code block, Tab inserts two spaces and `Shift+Tab` removes them. In prose, Tab does nothing; `Shift+Tab` moves focus out of the editor.
+- Hover a block to show its handle in the left gutter. Drag the handle to move the block, or click it for **Move up**, **Move down**, **Duplicate** and **Delete**. Sections and callouts use their own triangle or type picker instead. On a phone the handle follows the block with the caret, and the **⋮** button in the bottom bar opens the same menu. With the caret in a block, press `Alt+Shift+Up` or `Alt+Shift+Down` to move it, or `Alt+F10` for the same menu.
+- Press Escape to close a menu, then again to leave the editor and focus the view switch.
+- Type `/` at the start of a line or after a space to open the block menu. Type to filter it, use the arrow keys to choose an item, and press Enter to insert it. Press Escape to keep the typed text, or Tab to remove it. Menu items that vylk cannot represent as Markdown are shown but disabled. Inserting a block from a list item keeps the item and puts the block after it; an empty item is replaced by the block, so no empty bullet is left behind.
+- Select text to open the formatting toolbar. It offers bold, italic, strikethrough, underline, links, quotes, inline code, code blocks, lists, to-dos, and dividers. The link dialog takes separate text and URL fields, so a link's text can contain spaces.
+- To add a collapsible section, type `/` and choose **Collapsible section**, or press `Ctrl+Shift+6`. Type the title, then press Enter to start the body. Select the triangle to collapse or expand it. In Markdown the section is `<details>` and `<summary>` HTML, with `open` when it is open; GitHub and other Markdown tools render it.
+- To add a callout, type `/` and choose **Callout**. Select the icon and label at the top to switch between **Note**, **Tip**, **Important**, **Warning**, and **Caution**. The body works like a quote. In Markdown a callout is a GitHub alert, `> [!NOTE]` followed by `> ` lines; GitHub and other Markdown tools render it. An HTML comment line directly above an alert is kept as written and hidden in Preview.
+- To add a table, type `/` and choose **Table**, or type `|--` at the start of a line. Tab moves to the next cell; Tab in the last cell adds a row. Enter adds a line break inside a cell. The row and column menus (the ⋮ buttons) insert, delete or move them, sort, or align a column. **Table actions** at the bottom right adds rows or columns and copies or deletes the table. Press `Alt+F10` in a cell for the table menu, then choose **Row actions** or **Column actions** to reach the same commands from the keyboard. Pasting a Markdown, HTML, or tab-separated table creates a real table. On a phone the table spans the text column, and its row, column and table buttons sit in one gutter on the left.
+- To add a math block, type `/` and choose **LaTeX math block**, or type `$$` on an empty line and press Enter. Enter a formula in LaTeX; it renders above the source as you type. Pasting `$$…$$`, on one line or several, creates the same block. In Markdown a math block is a ` ```math ` fence; a ` ```latex ` fence stays an ordinary code block. If the formula is not valid LaTeX, the block shows the error and keeps the source editable.
+- An empty line shows **Type / for commands…**. The empty first line of a section shows **Add section content…**, and an empty note shows **Start writing…**.
 
 You can also change the current line with a shortcut:
 
-| Block              | Shortcut                  |
-| ------------------ | ------------------------- |
-| Heading 1, 2, or 3 | `Ctrl+Alt+1`, `2`, or `3` |
-| To-do              | `Ctrl+Shift+7`            |
-| Bulleted list      | `Ctrl+Shift+8`            |
-| Numbered list      | `Ctrl+Shift+9`            |
-| Code block         | `Ctrl+Shift+\`            |
-| Horizontal rule    | `Ctrl+Shift+-`            |
-| Quote              | `Alt+Shift+.`             |
+| Block               | Shortcut                  |
+| ------------------- | ------------------------- |
+| Heading 1, 2, or 3  | `Ctrl+Alt+1`, `2`, or `3` |
+| To-do               | `Ctrl+Shift+7`            |
+| Bulleted list       | `Ctrl+Shift+8`            |
+| Numbered list       | `Ctrl+Shift+9`            |
+| Collapsible section | `Ctrl+Shift+6`            |
+| Code block          | `Ctrl+Shift+\`            |
+| Horizontal rule     | `Ctrl+Shift+-`            |
+| Quote               | `Alt+Shift+.`             |
+| Move the block up   | `Alt+Shift+Up`            |
+| Move the block down | `Alt+Shift+Down`          |
+| Block menu          | `Alt+F10`                 |
 
 The caret moves through visible characters only. Undo restores earlier Markdown, including the syntax used to create formatting. To edit Markdown syntax directly, use the **Markdown** view.
 

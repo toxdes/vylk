@@ -1,0 +1,1128 @@
+(function (global) {
+  'use strict';
+
+  const model = global.VylkZenTableModel;
+  const inline = global.VylkZenInline;
+  const {SHOW_TEXT = 4, FILTER_ACCEPT = 1, FILTER_SKIP = 3} = global.NodeFilter || {};
+  const END = Number.MAX_SAFE_INTEGER;
+  const entities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
+  const escapeHTML = (value) => String(value || '').replace(/[&<>"']/g, (char) => entities[char]);
+
+  function inlineHTML(source) {
+    const marked = global.marked;
+    if (!marked?.parseInline || !marked.Renderer) return escapeHTML(source);
+    const renderer = new marked.Renderer();
+    renderer.html = (token) => escapeHTML(token.text ?? token.raw ?? '');
+    const extensions = global.VylkPreviewMarkdown?.extensions();
+    return marked.parseInline(source || '', {gfm: true, extensions, renderer});
+  }
+
+  function tableHTML(rows, aligns) {
+    const row = (cells, tag) =>
+      `<tr>${cells
+        .map((cell, index) => {
+          const align = aligns[index] ? ` align="${aligns[index]}"` : '';
+          return `<${tag}${align}>${inlineHTML(cell)}</${tag}>`;
+        })
+        .join('')}</tr>`;
+    const body = rows
+      .slice(1)
+      .map((cells) => row(cells, 'td'))
+      .join('');
+    return `<table><thead>${row(rows[0] || [], 'th')}</thead>${body && `<tbody>${body}</tbody>`}</table>`;
+  }
+
+  function renderCell(element, source, start, end, block) {
+    const state = inline.createState(source, block);
+    Object.assign(state, {bodyStart: start, end, map: [start], cellEscapes: true});
+    if (!inline.renderBody(element, source, state, start, end)) inline.appendCaretAnchor(element);
+    return state;
+  }
+
+  // A table row is one source line with several editable cells. Each cell owns
+  // its inline state; the row state concatenates them and maps every caret
+  // boundary through the pipes and padding between them.
+  function renderRow(element, source, block) {
+    const table = block.table;
+    const state = {
+      ...inline.createState(source, block),
+      bodyStart: 0,
+      map: [],
+      cells: [],
+    };
+    if (table.row === 'delimiter') {
+      element.classList.add('zen-table-delimiter');
+      element.setAttribute('aria-hidden', 'true');
+      const filler = document.createElement('td');
+      filler.className = 'zen-table-delimiter-cell';
+      filler.colSpan = Math.max(1, table.columns);
+      element.append(filler);
+      inline.skip(state, 0, source.length);
+      return state;
+    }
+    const header = table.row === 'header';
+    element.classList.add('zen-table-row', header ? 'zen-table-header' : 'zen-table-body');
+    element.setAttribute('aria-rowindex', String((table.visualRow ?? 0) + 1));
+    let lastEnd = 0;
+    for (let index = 0; index < table.columns; index++) {
+      const sourceCell = table.cells[index];
+      const element_ = document.createElement(header ? 'th' : 'td');
+      element_.className = 'zen-table-cell';
+      element_.dataset.column = String(index);
+      element_.setAttribute('aria-colindex', String(index + 1));
+      if (header) element_.setAttribute('scope', 'col');
+      if (table.aligns[index]) element_.dataset.align = table.aligns[index];
+      const at = source.length;
+      const cell = renderCell(
+        element_,
+        source,
+        sourceCell?.start ?? at,
+        sourceCell?.end ?? at,
+        block,
+      );
+      if (header || index === 0) {
+        const label = header ? 'Column actions' : 'Row actions';
+        const data = {zenTableMenu: header ? 'column' : 'row', column: String(index)};
+        const button = inline.iconButton('zen-table-cell-menu', label, 'dots', data, {
+          'aria-haspopup': 'menu',
+          'aria-expanded': 'false',
+        });
+        button.tabIndex = -1;
+        element_.append(button);
+      }
+      element.append(element_);
+      const visibleStart = state.visible;
+      const contentStart = cell.map[0] ?? at;
+      const contentEnd = cell.map[cell.visible] ?? at;
+      if (!state.map.length) state.map[0] = contentStart;
+      for (let visible = 0; visible < cell.visible; visible++) {
+        state.map[visibleStart + visible + 1] = cell.map[visible + 1];
+        state.chars[visibleStart + visible] = cell.chars[visible];
+      }
+      if (contentStart > lastEnd)
+        state.syntax.push({from: lastEnd, to: contentStart, visible: visibleStart});
+      state.spans.push(...cell.spans);
+      state.links.push(...cell.links);
+      state.text += cell.text;
+      state.visible += cell.visible;
+      // An empty cell shares its boundary with the next one; keep the first
+      // cell's insertion point.
+      if (cell.visible || !state.cells.length) state.map[state.visible] = contentEnd;
+      state.cells.push({
+        index,
+        element: element_,
+        state: cell,
+        start: contentStart,
+        end: contentEnd,
+        segmentStart: sourceCell?.segmentStart ?? contentStart,
+        segmentEnd: sourceCell?.segmentEnd ?? contentStart,
+        visibleStart,
+        visibleEnd: state.visible,
+        header,
+        virtual: !sourceCell,
+      });
+      lastEnd = contentEnd;
+    }
+    if (lastEnd < source.length)
+      state.syntax.push({from: lastEnd, to: source.length, visible: state.visible});
+    return state;
+  }
+
+  function cellAtVisible(element, visible) {
+    const cells = inline.state(element)?.cells;
+    if (!cells?.length) return null;
+    return cells.find((cell) => visible <= cell.visibleEnd) || cells.at(-1);
+  }
+
+  function cellPoint(cell, visible) {
+    let remaining = Math.max(0, Math.min(cell.visibleEnd, visible) - cell.visibleStart);
+    const walker = document.createTreeWalker(cell.element, SHOW_TEXT, {
+      acceptNode: (node) =>
+        node.parentElement?.closest?.('.zen-table-cell') === cell.element
+          ? FILTER_ACCEPT
+          : FILTER_SKIP,
+    });
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (remaining <= node.data.length) return {node, offset: remaining};
+      remaining -= node.data.length;
+    }
+    return {node: cell.element, offset: 0};
+  }
+
+  // The scroll box is the top-level block. It owns the table and its add-row,
+  // add-column and actions controls, none of which belong to a source line.
+  function tableContainer(first, used) {
+    const current = first.element.closest?.('.zen-table-scroll');
+    if (current && !used.has(current)) {
+      used.add(current);
+      return current;
+    }
+    const wrapper = document.createElement('div');
+    wrapper.className = 'zen-table-scroll';
+    wrapper.innerHTML =
+      '<div class="zen-table-frame"><table class="zen-table"><tbody></tbody></table>' +
+      '<div class="zen-table-controls" role="group" aria-label="Table controls"></div></div>';
+    const button = (className, action, label, icon, attributes) =>
+      inline.iconButton(className, label, icon, {zenTableAction: action}, attributes);
+    wrapper.querySelector('.zen-table-controls').append(
+      button('zen-table-actions', 'table-menu', 'Table actions', 'dots', {
+        'aria-haspopup': 'menu',
+        'aria-expanded': 'false',
+        'aria-keyshortcuts': 'Alt+F10',
+      }),
+      button('zen-table-add-row', 'add-row', 'Add row', 'plus'),
+      button('zen-table-add-column', 'add-column', 'Add column', 'plus'),
+    );
+    used.add(wrapper);
+    return wrapper;
+  }
+
+  // The scroll box, its body and the source lines it holds, for `groupLines`.
+  // Explicit counts keep assistive technology from counting the hidden
+  // delimiter row or the control strips.
+  function group(allLines, index, used) {
+    const first = allLines[index];
+    const anchor = first.block.table.anchor;
+    const root = tableContainer(first, used);
+    const members = [];
+    let cursor = index;
+    let rows = 0;
+    for (; allLines[cursor]?.block.table?.anchor === anchor; cursor++) {
+      members.push(allLines[cursor].element);
+      if (allLines[cursor].block.table.row !== 'delimiter') rows++;
+    }
+    const table = root.querySelector('.zen-table');
+    table.setAttribute('aria-rowcount', String(rows));
+    table.setAttribute('aria-colcount', String(first.block.table.columns));
+    return {root, body: table.tBodies[0], members, cursor};
+  }
+
+  const multiCell = (range) =>
+    Boolean(range && (range.anchorRow !== range.headRow || range.anchorCol !== range.headCol));
+
+  function rangeRect(range) {
+    return {
+      firstRow: Math.min(range.anchorRow, range.headRow),
+      lastRow: Math.max(range.anchorRow, range.headRow),
+      firstColumn: Math.min(range.anchorCol, range.headCol),
+      lastColumn: Math.max(range.anchorCol, range.headCol),
+    };
+  }
+
+  function cellBounds(cell) {
+    const total = cell.visibleEnd - cell.visibleStart;
+    return {total, start: cell.state.map[0] ?? cell.start, end: cell.state.map[total] ?? cell.end};
+  }
+
+  // Menu actions as [method, ...arguments after the table anchor].
+  const menuActions = {
+    'add-row': (t) => ['tableAddRow'],
+    'add-column': (t) => ['tableAddColumn'],
+    'row-above': (t) => ['tableInsertRow', t.row, 'above'],
+    'row-below': (t) => ['tableInsertRow', t.row, 'below'],
+    'row-up': (t) => ['moveRowBy', t.line, -1],
+    'row-down': (t) => ['moveRowBy', t.line, 1],
+    'row-delete': (t) => ['tableDeleteRow', t.row],
+    'column-left': (t) => ['tableInsertColumn', t.column, 'left'],
+    'column-right': (t) => ['tableInsertColumn', t.column, 'right'],
+    'column-move-left': (t) => ['moveColumnBy', t.column, -1],
+    'column-move-right': (t) => ['moveColumnBy', t.column, 1],
+    'column-delete': (t) => ['tableDeleteColumn', t.column],
+    'sort-asc': (t) => ['tableSort', t.column, 'ascending'],
+    'sort-desc': (t) => ['tableSort', t.column, 'descending'],
+    'align-default': (t) => ['tableAlignColumn', t.column, null],
+    'align-left': (t) => ['tableAlignColumn', t.column, 'left'],
+    'align-center': (t) => ['tableAlignColumn', t.column, 'center'],
+    'align-right': (t) => ['tableAlignColumn', t.column, 'right'],
+    'copy-table': () => ['copyTableToClipboard'],
+    'table-delete': () => ['tableDelete'],
+  };
+
+  class TableMethods {
+    tableRange(anchor) {
+      const start = this.lines[anchor]?.block.table?.anchor;
+      if (start === undefined || !this.lines[start]?.block.table) return null;
+      const range = {header: start, delimiter: -1, rows: [], end: start};
+      for (let index = start; this.lines[index]?.block.table?.anchor === start; index++) {
+        const row = this.lines[index].block.table.row;
+        if (row === 'delimiter') range.delimiter = index;
+        else if (row === 'body') range.rows.push(index);
+        range.end = index;
+      }
+      return range;
+    }
+
+    tableData(anchor) {
+      const range = this.tableRange(anchor);
+      if (!range) return null;
+      const rows = [range.header, ...range.rows].map((index) =>
+        this.lines[index].block.table.cells.map((cell) => cell.raw),
+      );
+      return model.padAll(rows, this.lines[range.header].block.table.aligns);
+    }
+
+    tableBodyRows(anchor) {
+      return this.tableRange(anchor)?.rows.length || 0;
+    }
+
+    visualRow(anchor, lineIndex) {
+      const range = this.tableRange(anchor);
+      if (!range) return null;
+      const row = [range.header, ...range.rows].indexOf(lineIndex);
+      return row < 0 ? null : row;
+    }
+
+    rowLine(anchor, visualRow) {
+      const range = this.tableRange(anchor);
+      return range ? ([range.header, ...range.rows][visualRow] ?? null) : null;
+    }
+
+    replaceTableLines(first, last, text, inputType = 'insertReplacementText') {
+      this.clearTableRange();
+      this.replaceRange(this.offsets.prefix(first), this.lineEnd(last), text, {inputType});
+    }
+
+    writeTable(anchor, data, inputType) {
+      const range = this.tableRange(anchor);
+      if (range)
+        this.replaceTableLines(
+          range.header,
+          range.end,
+          model.canonicalTable(data.rows, data.aligns),
+          inputType,
+        );
+    }
+
+    // Row-only edits move the original source lines, so hand-written padding
+    // in every row survives them.
+    writeBodyLines(anchor, texts) {
+      const rows = this.tableRange(anchor)?.rows || [];
+      if (rows.length) this.replaceTableLines(rows[0], rows.at(-1), texts.join('\n'));
+    }
+
+    cellCaret(lineIndex, column, visible = 0) {
+      this.tablePendingSpace = null;
+      const cell = this.lines[lineIndex]?.state.cells?.[column];
+      if (!cell) return false;
+      const local = Math.max(0, Math.min(cell.visibleEnd - cell.visibleStart, visible));
+      const point = cellPoint(cell, cell.visibleStart + local);
+      global.getSelection?.()?.setBaseAndExtent(point.node, point.offset, point.node, point.offset);
+      const source = this.offsets.prefix(lineIndex) + (cell.state.map[local] ?? cell.start);
+      this.lastSelection = {start: source, end: source, direction: 'forward'};
+      this.updateActiveLine?.();
+      return true;
+    }
+
+    cellAtPoint(node, offset) {
+      if (!node || !global.document.createRange) return null;
+      const element = node.nodeType === 1 ? node : node.parentElement;
+      const cellElement = element?.closest?.('.zen-table-cell');
+      if (!cellElement || !this.element.contains(cellElement)) return null;
+      const line = this.lineAt(cellElement);
+      if (line?.block.type !== 'table' || line.block.table.row === 'delimiter') return null;
+      const column = Number(cellElement.dataset.column);
+      const cell = line.state.cells?.[column];
+      if (!cell) return null;
+      let visible = 0;
+      try {
+        const range = global.document.createRange();
+        range.setStart(cellElement, 0);
+        range.setEnd(node, offset);
+        visible = range.toString().replaceAll('​', '').length;
+      } catch (_) {}
+      visible = Math.min(cell.visibleEnd - cell.visibleStart, visible);
+      return {line, cell, element: cellElement, column, visible};
+    }
+
+    cellAtLine(line, column) {
+      const cell = line?.state.cells?.[column];
+      return cell ? {line, cell, column, visible: 0, element: cell.element} : null;
+    }
+
+    currentCell() {
+      const selection = global.getSelection?.();
+      if (!selection?.rangeCount || !this.element.contains(selection.focusNode)) return null;
+      return this.cellAtPoint(selection.focusNode, selection.focusOffset);
+    }
+
+    cellRange(anchor, head, outsideAnchor = null) {
+      const anchorTable = anchor.line.block.table.anchor;
+      if (head.line.block.table.anchor !== anchorTable) return null;
+      const anchorRow = this.visualRow(anchorTable, anchor.line.index);
+      const headRow = this.visualRow(anchorTable, head.line.index);
+      if (anchorRow === null || headRow === null) return null;
+      const columns = {anchorCol: anchor.column, headCol: head.column};
+      return {anchorTable, anchorRow, headRow, ...columns, anchor, head, outsideAnchor};
+    }
+
+    rangeFromNative() {
+      const selection = global.getSelection?.();
+      if (!selection?.rangeCount) return null;
+      const anchor = this.cellAtPoint(selection.anchorNode, selection.anchorOffset);
+      const focus = this.cellAtPoint(selection.focusNode, selection.focusOffset);
+      return anchor && focus ? this.cellRange(anchor, focus) : null;
+    }
+
+    setTableRange(anchor, head, outsideAnchor = null) {
+      this.typingGroup = false;
+      this.clearTableRange();
+      const range = this.cellRange(anchor, head, outsideAnchor);
+      if (!range) return;
+      const rect = rangeRect(range);
+      const table = this.tableRange(range.anchorTable);
+      const lines = [table.header, ...table.rows];
+      for (let row = rect.firstRow; row <= rect.lastRow; row++)
+        for (let column = rect.firstColumn; column <= rect.lastColumn; column++)
+          this.lines[lines[row]]?.state.cells?.[column]?.element.classList.add('is-table-selected');
+      this.tableRangeSelection = range;
+      this.cellCaret(head.line.index, head.column, head.visible);
+    }
+
+    clearTableRange() {
+      this.tableRangeSelection = null;
+      for (const element of this.element.querySelectorAll('.is-table-selected'))
+        element.classList.remove('is-table-selected');
+    }
+
+    // A shortcut chord or a click ends the range; ordinary typing replaces it.
+    resetTableRange() {
+      this.tablePendingSpace = null;
+      this.typingGroup = false;
+      if (this.tableRangeSelection) this.clearTableRange();
+    }
+
+    selectionInCell(cellInfo) {
+      const {start, end} = cellBounds(cellInfo.cell);
+      const base = this.offsets.prefix(cellInfo.line.index);
+      const selection = this.selection();
+      const clamp = (offset) => Math.max(start, Math.min(end, offset - base));
+      return {start: clamp(selection.start), end: clamp(selection.end)};
+    }
+
+    visibleOffsetInCell(cell, source) {
+      const total = cell.visibleEnd - cell.visibleStart;
+      for (let visible = 0; visible <= total; visible++)
+        if ((cell.state.map[visible] ?? cell.start) >= source) return visible;
+      return total;
+    }
+
+    pendingSpaceIn(cellInfo) {
+      const pending = this.tablePendingSpace;
+      return pending?.line === cellInfo.line.index && pending.column === cellInfo.column
+        ? pending
+        : null;
+    }
+
+    replaceInCell(cellInfo, text, inputType) {
+      const {cell, line, column} = cellInfo;
+      const base = this.offsets.prefix(line.index);
+      const caret = (visible) => this.cellCaret(line.index, column, visible);
+      if (this.tableRangeSelection) this.clearTableRange();
+      if (cell.virtual) {
+        const cells = line.block.table.cells.map((entry) => entry.raw);
+        while (cells.length < column) cells.push('');
+        cells[column] = model.escapeCell(text);
+        this.replaceRange(base, this.lineEnd(line.index), model.canonicalRow(cells), {inputType});
+        return caret(text.replace(/\n/g, '').length);
+      }
+      if (!cell.state.visible) {
+        const escaped = ` ${model.escapeCell(text)} `;
+        this.replaceRange(base + cell.segmentStart, base + cell.segmentEnd, escaped, {inputType});
+        return caret(text.replace(/\n/g, '').length);
+      }
+      const selection = this.selectionInCell(cellInfo);
+      const collapsed = selection.start === selection.end;
+      let at = cellInfo.visible;
+      // GFM trims a cell's edge padding, so a space typed at the end is held
+      // and prepended to the next word. A space before the end is a no-op.
+      if (collapsed && /^\s+$/.test(text)) {
+        if (at < cell.state.visible) return true;
+        const count = (this.pendingSpaceIn(cellInfo)?.count || 0) + text.length;
+        this.tablePendingSpace = {line: line.index, column, count};
+        return true;
+      }
+      const pending = this.pendingSpaceIn(cellInfo);
+      const inserted = pending ? ' '.repeat(pending.count) + text : text;
+      this.tablePendingSpace = null;
+      const escaped = model.escapeCell(inserted);
+      let from = collapsed ? (cell.state.map[at] ?? cell.start) : selection.start;
+      let to = collapsed ? from : selection.end;
+      if (!collapsed) {
+        const source = (left, right) => this.textBetween(base + left, base + right);
+        ({start: from, end: to} = inline.visibleEdit(source, from, to, escaped, cell.state.spans));
+        at = this.visibleOffsetInCell(cell, from);
+      }
+      this.replaceRange(base + from, base + to, escaped, {
+        inputType,
+        group: inputType === 'insertText',
+      });
+      return caret(at + inserted.replace(/\n/g, '').length);
+    }
+
+    deleteInCell(cellInfo, byWord, forward) {
+      const {cell, line, column} = cellInfo;
+      const base = this.offsets.prefix(line.index);
+      const inputType = `delete${byWord ? 'Word' : 'Content'}${forward ? 'Forward' : 'Backward'}`;
+      const total = cell.visibleEnd - cell.visibleStart;
+      const selection = this.selectionInCell(cellInfo);
+      if (selection.start !== selection.end) {
+        const source = (left, right) => this.textBetween(base + left, base + right);
+        const change = inline.visibleEdit(
+          source,
+          selection.start,
+          selection.end,
+          '',
+          cell.state.spans,
+        );
+        const at = this.visibleOffsetInCell(cell, change.start);
+        this.replaceRange(base + change.start, base + change.end, '', {
+          inputType: forward ? 'deleteContentForward' : 'deleteContentBackward',
+        });
+        return this.cellCaret(line.index, column, at);
+      }
+      const local = Math.min(total, cellInfo.visible);
+      if (!forward && local >= total && this.pendingSpaceIn(cellInfo)) {
+        this.tablePendingSpace = null;
+        return true;
+      }
+      if (forward ? local >= total : local <= 0) return true;
+      let from = forward ? local : local - 1;
+      let to = from + 1;
+      if (byWord) {
+        const text = cell.state.text;
+        const word = forward
+          ? text.slice(local).match(/^\s*\S+/)?.[0]
+          : text.slice(0, local).match(/\S+\s*$/)?.[0];
+        if (word && forward) to = local + word.length;
+        else if (word) from = local - word.length;
+      }
+      const start = cell.state.chars[from]?.start ?? cell.state.map[from] ?? cell.start;
+      const end = cell.state.chars[to - 1]?.end ?? cell.state.map[to] ?? cell.end;
+      this.replaceRange(base + start, base + end, '', {inputType});
+      return this.cellCaret(line.index, column, from);
+    }
+
+    tablePayload(anchor, range = null) {
+      const data = this.tableData(anchor);
+      if (!data) return null;
+      let {rows, aligns} = data;
+      if (range) {
+        const rect = rangeRect(range);
+        const columns = (cells) => cells.slice(rect.firstColumn, rect.lastColumn + 1);
+        rows = rows.slice(rect.firstRow, rect.lastRow + 1).map(columns);
+        aligns = columns(aligns);
+      }
+      return {
+        html: tableHTML(rows, aligns),
+        text: model.tsv(rows),
+        markdown: model.canonicalTable(rows, aligns),
+      };
+    }
+
+    copyTable(event, range) {
+      const payload = this.tablePayload(
+        range?.anchorTable ?? this.tableRangeSelection?.anchorTable,
+        range,
+      );
+      if (!payload) return false;
+      event.clipboardData?.setData('text/html', payload.html);
+      event.clipboardData?.setData('text/plain', payload.text);
+      event.clipboardData?.setData('text/markdown', payload.markdown);
+      return true;
+    }
+
+    // Empties the selected cells and writes `text` into the head cell.
+    replaceSelectionWith(range, text, inputType) {
+      const rect = rangeRect(range);
+      const data = this.tableData(range.anchorTable);
+      if (!data) return false;
+      for (let row = rect.firstRow; row <= rect.lastRow; row++)
+        for (let column = rect.firstColumn; column <= rect.lastColumn; column++)
+          if (data.rows[row]) data.rows[row][column] = '';
+      const {head} = range;
+      const headRow = data.rows[this.visualRow(range.anchorTable, head.line.index)];
+      if (headRow && text) headRow[head.column] = model.escapeCell(text);
+      this.writeTable(range.anchorTable, data, inputType);
+      return this.cellCaret(head.line.index, head.column, text.replace(/\n/g, '').length);
+    }
+
+    clearSelectedCells(range) {
+      return this.replaceSelectionWith(range, '', 'deleteContentBackward');
+    }
+
+    selectCellText(cellInfo) {
+      this.typingGroup = false;
+      const {cell, line} = cellInfo;
+      const start = cellPoint(cell, cell.visibleStart);
+      const end = cellPoint(cell, cell.visibleEnd);
+      global.getSelection?.()?.setBaseAndExtent(start.node, start.offset, end.node, end.offset);
+      const base = this.offsets.prefix(line.index);
+      const bounds = cellBounds(cell);
+      this.lastSelection = {
+        start: base + bounds.start,
+        end: base + bounds.end,
+        direction: 'forward',
+      };
+      this.clearTableRange();
+      this.updateActiveLine?.();
+    }
+
+    selectTable(anchor) {
+      const range = this.tableRange(anchor);
+      if (!range) return;
+      const columns = this.lines[range.header].block.table.columns;
+      const first = this.cellAtLine(this.lines[range.header], 0);
+      const last = this.cellAtLine(this.lines[range.rows.at(-1) ?? range.header], columns - 1);
+      if (first && last) this.setTableRange(first, last);
+    }
+
+    // Ctrl+A selects the cell's text, then the table, then the document.
+    selectAllInTable() {
+      const cell = this.currentCell();
+      if (!cell) return false;
+      if (this.tableRangeSelection) {
+        this.clearTableRange();
+        const bounds = this.visibleBounds();
+        this.setSelection(bounds.start, bounds.end);
+        return true;
+      }
+      const {total, start, end} = cellBounds(cell.cell);
+      const selection = this.selectionInCell(cell);
+      if (!total || (selection.start <= start && selection.end >= end))
+        this.selectTable(cell.line.block.table.anchor);
+      else this.selectCellText(cell);
+      return true;
+    }
+
+    enterTable(anchor, visualRow, edge, x = null) {
+      this.typingGroup = false;
+      const lineIndex = this.rowLine(anchor, visualRow);
+      if (lineIndex === null) return false;
+      const columns = this.lines[lineIndex].block.table.columns;
+      const measured = global.VylkZenNavigation?.columnAtX(this, this.rowLine(anchor, 0), x);
+      const memory = this.tableColumnMemory;
+      const column = Math.min(
+        columns - 1,
+        Math.max(0, measured ?? (memory?.anchor === anchor ? memory.column : 0)),
+      );
+      return this.cellCaret(lineIndex, column, edge === 'end' ? END : 0);
+    }
+
+    leaveTable(lineIndex, direction, edge = null) {
+      const step = direction === 'up' ? -1 : 1;
+      if (this.navigateBlock(step, edge ? {force: true, edge} : {force: true})) return true;
+      const target = this.nearestVisibleLine(lineIndex + step, step);
+      if (target < 0) return false;
+      const visible = step < 0 ? inline.visibleLength(this.lines[target].element) : 0;
+      this.setSelection(this.sourceForVisible(target, visible));
+      return true;
+    }
+
+    moveCell(lineIndex, column, direction) {
+      const table = this.lines[lineIndex]?.block.table;
+      if (!table) return false;
+      const {anchor, columns} = table;
+      const row = this.visualRow(anchor, lineIndex);
+      const rows = this.tableBodyRows(anchor);
+      this.tableColumnMemory = {anchor, column};
+      if (direction === 'left') {
+        if (column > 0) return this.cellCaret(lineIndex, column - 1, END);
+        if (row > 0) return this.cellCaret(this.rowLine(anchor, row - 1), columns - 1, END);
+        return this.leaveTable(lineIndex, 'up', 'end');
+      }
+      if (direction === 'right') {
+        if (column < columns - 1) return this.cellCaret(lineIndex, column + 1, 0);
+        if (row < rows) return this.cellCaret(this.rowLine(anchor, row + 1), 0, 0);
+        return this.leaveTable(lineIndex, 'down', 'start');
+      }
+      const next = direction === 'down' ? row + 1 : row - 1;
+      if (next < 0 || next > rows) return this.leaveTable(lineIndex, direction);
+      return this.cellCaret(this.rowLine(anchor, next), column, direction === 'down' ? 0 : END);
+    }
+
+    moveRowBy(anchor, lineIndex, direction) {
+      const row = this.visualRow(anchor, lineIndex);
+      const texts = (this.tableRange(anchor)?.rows || []).map((index) => this.lines[index].text);
+      const to = row - 1 + direction;
+      if (!row || to < 0 || to >= texts.length) return false;
+      texts.splice(to, 0, ...texts.splice(row - 1, 1));
+      this.writeBodyLines(anchor, texts);
+      return this.cellCaret(this.rowLine(anchor, row + direction), 0, 0);
+    }
+
+    // Swaps two columns' cell contents while every pipe and pad stays put.
+    moveColumnBy(anchor, column, direction) {
+      const range = this.tableRange(anchor);
+      const to = column + direction;
+      if (!range || to < 0 || to >= this.lines[range.header].block.table.columns) return false;
+      const swapped = [];
+      for (let index = range.header; index <= range.end; index++) {
+        const text = this.lines[index].text;
+        const cells = model.splitRow(text).cells;
+        if (!cells[column] || !cells[to]) return false;
+        const [left, right] = [cells[column], cells[to]].sort((a, b) => a.start - b.start);
+        swapped.push(
+          text.slice(0, left.start) +
+            right.raw +
+            text.slice(left.end, right.start) +
+            left.raw +
+            text.slice(right.end),
+        );
+      }
+      const line = this.currentCell()?.line.index ?? range.header;
+      this.replaceTableLines(range.header, range.end, swapped.join('\n'));
+      return this.cellCaret(line, to, 0);
+    }
+
+    // Inserts an empty body row next to visual row `row`; row 0 is the header,
+    // so a row "below" it goes after the delimiter.
+    tableInsertRow(anchor, row, where) {
+      const range = this.tableRange(anchor);
+      const target = row ? range?.rows[row - 1] : range?.delimiter;
+      if (target === undefined || target < 0 || (where === 'above' && !row)) return false;
+      const source = model.canonicalRow(
+        new Array(this.lines[range.header].block.table.columns).fill(''),
+      );
+      const at = where === 'above' ? this.offsets.prefix(target) : this.lineEnd(target);
+      this.clearTableRange();
+      const text = where === 'above' ? `${source}\n` : `\n${source}`;
+      this.replaceRange(at, at, text, {inputType: 'insertReplacementText'});
+      return this.cellCaret(this.rowLine(anchor, where === 'above' ? row : row + 1), 0, 0);
+    }
+
+    tableAddRow(anchor) {
+      return this.tableInsertRow(anchor, this.tableBodyRows(anchor), 'below');
+    }
+
+    tableDeleteRow(anchor, row) {
+      const target = this.rowLine(anchor, row);
+      if (row < 1 || target === null) return false;
+      const start = this.offsets.prefix(target);
+      const end = this.lineEnd(target);
+      // Take one adjacent newline with the row so no hole is left behind.
+      const [from, to] = target < this.lines.length - 1 ? [start, end + 1] : [start - 1, end];
+      this.replaceRange(Math.max(0, from), Math.min(this.length, to), '', {
+        inputType: 'deleteContentBackward',
+      });
+      return this.cellCaret(this.rowLine(anchor, Math.min(row, this.tableBodyRows(anchor))), 0, 0);
+    }
+
+    // Rewrites the table with `change(data)` applied and puts the caret in the
+    // current row at `column(data)`.
+    rewriteColumns(anchor, change, column, inputType = 'insertReplacementText') {
+      const data = this.tableData(anchor);
+      if (!data) return false;
+      Object.assign(data, change(data));
+      const line = this.currentCell()?.line.index;
+      const row = line === undefined ? 0 : (this.visualRow(anchor, line) ?? 0);
+      this.writeTable(anchor, data, inputType);
+      return this.cellCaret(this.rowLine(anchor, row), column(data), 0);
+    }
+
+    tableInsertColumn(anchor, column, where) {
+      const index = where === 'left' ? column : column + 1;
+      return this.rewriteColumns(
+        anchor,
+        (data) => model.insertColumn(data.rows, data.aligns, index),
+        () => index,
+      );
+    }
+
+    // Appends after the widest row, so a ragged row keeps its extra cells.
+    tableAddColumn(anchor) {
+      return this.rewriteColumns(
+        anchor,
+        (data) => model.insertColumn(data.rows, data.aligns, data.aligns.length),
+        (data) => data.aligns.length - 1,
+      );
+    }
+
+    tableDeleteColumn(anchor, column) {
+      if ((this.lines[anchor]?.block.table?.columns ?? 0) <= 1) return this.tableDelete(anchor);
+      return this.rewriteColumns(
+        anchor,
+        (data) => model.removeColumn(data.rows, data.aligns, column),
+        (data) => Math.min(column, data.aligns.length - 1),
+        'deleteContentBackward',
+      );
+    }
+
+    tableAlignColumn(anchor, column, align) {
+      const range = this.tableRange(anchor);
+      const cell = range && this.lines[range.delimiter]?.block.table.cells[column];
+      if (!cell || (cell.align || null) === align) return false;
+      const selectionBefore = this.selection();
+      const base = this.offsets.prefix(range.delimiter);
+      this.clearTableRange();
+      this.replaceRange(base + cell.start, base + cell.end, model.marker(align), {
+        inputType: 'insertReplacementText',
+      });
+      this.setSelection(selectionBefore.start, selectionBefore.end, selectionBefore.direction);
+      this.amendLastStep(selectionBefore);
+      return true;
+    }
+
+    tableSort(anchor, column, direction) {
+      const range = this.tableRange(anchor);
+      if (!range?.rows.length) return false;
+      const sign = direction === 'descending' ? -1 : 1;
+      const key = (index) =>
+        this.lines[index].state.cells?.[column]?.state.text ??
+        model.plainCell(this.lines[index].block.table.cells[column]?.raw || '');
+      const order = range.rows.map((line, index) => ({line, index, key: key(line)}));
+      // Equal keys keep their source order in both directions.
+      order.sort(
+        (left, right) =>
+          sign *
+            left.key.localeCompare(right.key, undefined, {numeric: true, sensitivity: 'base'}) ||
+          left.index - right.index,
+      );
+      this.writeBodyLines(
+        anchor,
+        order.map((entry) => this.lines[entry.line].text),
+      );
+      return this.cellCaret(this.rowLine(anchor, 1), column, 0);
+    }
+
+    tableDelete(anchor) {
+      const range = this.tableRange(anchor);
+      if (!range) return false;
+      const start = this.offsets.prefix(range.header);
+      const end = this.lineEnd(range.end);
+      // Take the table's line breaks too, so the seam keeps one blank line.
+      const consumed = /^\n*/.exec(this.value.slice(end))[0].length;
+      const more = this.value.slice(end + consumed).trim();
+      const before = this.value.slice(0, start);
+      this.clearTableRange();
+      this.replaceRange(
+        start,
+        end + consumed,
+        more && before && !before.endsWith('\n\n') ? '\n' : '',
+        {
+          inputType: 'deleteContentBackward',
+        },
+      );
+      this.setSelection(start);
+      return true;
+    }
+
+    tableMenuAction(action, target) {
+      const anchor = this.lines[target.line]?.block.table?.anchor;
+      const [method, ...args] = menuActions[action]?.(target) || [];
+      if (anchor !== undefined && method) this[method](anchor, ...args);
+    }
+
+    copyTableToClipboard(anchor) {
+      const payload = this.tablePayload(anchor);
+      const {navigator, ClipboardItem, Blob} = global;
+      if (!payload) return;
+      if (!navigator?.clipboard?.write || !ClipboardItem || !Blob) return this.selectTable(anchor);
+      const item = new ClipboardItem({
+        'text/plain': new Blob([payload.text], {type: 'text/plain'}),
+        'text/html': new Blob([payload.html], {type: 'text/html'}),
+        'text/markdown': new Blob([payload.markdown], {type: 'text/markdown'}),
+      });
+      navigator.clipboard.write([item]).catch(() => this.selectTable(anchor));
+    }
+
+    onClickTable(event) {
+      const cellMenu = event.target.closest?.('[data-zen-table-menu]');
+      if (cellMenu) {
+        const line = this.lineAt(cellMenu);
+        if (!line) return false;
+        const row = this.visualRow(line.block.table.anchor, line.index);
+        const target = {line: line.index, row, column: Number(cellMenu.dataset.column)};
+        this.tableMenu?.toggle(cellMenu.dataset.zenTableMenu, target, cellMenu);
+        return true;
+      }
+      const button = event.target.closest?.('[data-zen-table-action]');
+      const first = button?.closest('.zen-table-scroll')?.querySelector('[data-zen-line]');
+      const table = first && this.lineAt(first)?.block.table;
+      if (!table) return false;
+      const kind = button.dataset.zenTableAction;
+      if (kind === 'add-row') return this.tableAddRow(table.anchor) || true;
+      if (kind === 'add-column') return this.tableAddColumn(table.anchor) || true;
+      if (kind !== 'table-menu') return false;
+      const current = this.currentCell();
+      const target =
+        current?.line.block.table.anchor === table.anchor
+          ? {
+              line: current.line.index,
+              row: this.visualRow(table.anchor, current.line.index),
+              column: current.column,
+            }
+          : {line: table.anchor, row: 0, column: 0};
+      this.tableMenu?.toggle('table', target, button);
+      return true;
+    }
+
+    keyTable(event) {
+      const selection = this.selection();
+      const collapsed = selection.start === selection.end;
+      const mod = event.ctrlKey || event.metaKey;
+      const plain = !mod && !event.altKey;
+      const handled = (result) => {
+        event.preventDefault();
+        return result;
+      };
+      const cell = this.currentCell();
+      if (!cell) {
+        // Entering a table vertically keeps the caret's horizontal goal column.
+        if (!collapsed || !plain || event.shiftKey) return false;
+        const index = this.visibleLocation(selection.start).line;
+        const below = this.lines[index + 1]?.block.table;
+        const above = this.lines[index - 1]?.block.table;
+        if (event.key === 'ArrowDown' && below?.row === 'header')
+          return handled(this.enterTable(below.anchor, 0, 'start', this.caretRect()?.left) || true);
+        if (event.key === 'ArrowUp' && above) {
+          const row = this.tableBodyRows(above.anchor);
+          return handled(this.enterTable(above.anchor, row, 'end', this.caretRect()?.left) || true);
+        }
+        return false;
+      }
+      const {anchor, columns} = cell.line.block.table;
+      const row = this.visualRow(anchor, cell.line.index);
+      const total = cell.cell.visibleEnd - cell.cell.visibleStart;
+      if (event.altKey && !mod && !event.shiftKey && event.key === 'F10') {
+        const trigger = cell.line.element
+          .closest('.zen-table-scroll')
+          ?.querySelector('.zen-table-actions');
+        const target = {line: cell.line.index, row, column: cell.column};
+        if (trigger) this.tableMenu?.open('table', target, trigger);
+        return handled(true);
+      }
+      if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a')
+        return handled(this.selectAllInTable());
+      if (event.key === 'Tab' && plain) {
+        event.preventDefault();
+        this.resetTableRange();
+        if (event.shiftKey)
+          return cell.column > 0 || row > 0
+            ? this.moveCell(cell.line.index, cell.column, 'left')
+            : true;
+        if (cell.column < columns - 1 || row < this.tableBodyRows(anchor))
+          return this.moveCell(cell.line.index, cell.column, 'right');
+        return this.tableAddRow(anchor);
+      }
+      const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+      if (mod && event.altKey && event.shiftKey && event.key.startsWith('Arrow')) {
+        const step = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
+        return handled(
+          vertical
+            ? this.moveRowBy(anchor, cell.line.index, step)
+            : this.moveColumnBy(anchor, cell.column, step),
+        );
+      }
+      if (!plain) return false;
+      if (event.key === 'Home' || event.key === 'End') {
+        this.resetTableRange();
+        return handled(
+          this.cellCaret(cell.line.index, cell.column, event.key === 'Home' ? 0 : total),
+        );
+      }
+      const edge =
+        vertical ||
+        (event.key === 'ArrowLeft' && cell.visible === 0) ||
+        (event.key === 'ArrowRight' && cell.visible === total);
+      if (!edge) return false;
+      if (event.shiftKey) {
+        // A selection that began outside the table keeps that anchor; this
+        // press starts the cell range and a later press extends it.
+        const outside = !this.tableRangeSelection && !collapsed;
+        if (outside && this.rangeFromNative()) return false;
+        const from = selection.direction === 'backward' ? selection.end : selection.start;
+        return handled(this.extendTableRange(event.key, outside ? from : null));
+      }
+      if (!collapsed) return false;
+      this.resetTableRange();
+      const direction = event.key.slice('Arrow'.length).toLowerCase();
+      return handled(this.moveCell(cell.line.index, cell.column, direction));
+    }
+
+    // A range that began outside the table keeps its outside anchor, so the
+    // press after the whole table is covered continues to the neighbour block.
+    leaveRange(key, anchor, outside) {
+      const range = this.tableRange(anchor);
+      const before = key === 'ArrowUp' || key === 'ArrowLeft';
+      const from = before ? range.header - 1 : range.end + 1;
+      const index = global.VylkZenNavigation?.nextTextLine(this, from, before ? -1 : 1);
+      if (index === null || index === undefined) return true;
+      const visible = before ? inline.visibleLength(this.lines[index].element) : 0;
+      const offset = this.sourceForVisible(index, visible);
+      this.clearTableRange();
+      this.setSelection(
+        Math.min(outside, offset),
+        Math.max(outside, offset),
+        offset < outside ? 'backward' : 'forward',
+      );
+      return true;
+    }
+
+    extendTableRange(key, outsideAnchor = null) {
+      const cell = this.currentCell();
+      if (!cell) return false;
+      const {anchor, columns} = cell.line.block.table;
+      const existing = this.tableRangeSelection;
+      const outside = existing?.outsideAnchor ?? outsideAnchor;
+      const step = key === 'ArrowUp' || key === 'ArrowLeft' ? -1 : 1;
+      const vertical = key === 'ArrowUp' || key === 'ArrowDown';
+      const headRow = this.visualRow(anchor, cell.line.index) + (vertical ? step : 0);
+      const headColumn = cell.column + (vertical ? 0 : step);
+      if (headColumn < 0 || headColumn >= columns || headRow < 0)
+        return outside === null || this.leaveRange(key, anchor, outside);
+      if (headRow > this.tableBodyRows(anchor))
+        return outside === null || this.leaveRange(key, anchor, outside);
+      const headLine = this.rowLine(anchor, headRow);
+      const head = this.cellAtLine(this.lines[headLine], headColumn);
+      const start = existing
+        ? this.cellAtLine(this.lines[existing.anchor.line.index], existing.anchorCol)
+        : this.cellAtLine(cell.line, cell.column);
+      if (!head || !start) return true;
+      this.setTableRange(start, head, outside);
+      return this.cellCaret(headLine, headColumn, step < 0 ? END : 0) || true;
+    }
+
+    beforeInputTable(type, selection, data) {
+      const cell = this.currentCell();
+      const range = this.tableRangeSelection || this.rangeFromNative();
+      if (!cell && !range) return false;
+      // Ctrl+A cycles to the whole document; that edit takes the generic path.
+      const bounds = this.visibleBounds();
+      if (selection.start <= bounds.start && selection.end >= bounds.end) return false;
+      // A selection crossing the table edge has no cell edit; the generic
+      // visible edit replaces the whole range.
+      if (!range) return selection.start === selection.end;
+      const enter = type === 'insertParagraph' || type === 'insertLineBreak';
+      if (multiCell(range)) {
+        if (type.startsWith('delete')) return this.clearSelectedCells(range);
+        const text = enter ? '\n' : data;
+        if (type.startsWith('insert') && typeof text === 'string')
+          this.replaceSelectionWith(range, text, type);
+        return type.startsWith('insert');
+      }
+      if (!cell) return false;
+      if (type.startsWith('delete'))
+        return this.deleteInCell(cell, type.includes('Word'), type.includes('Forward'));
+      if (enter) return this.enterInCell(cell, type);
+      if (type.startsWith('insert') && typeof data === 'string')
+        return this.replaceInCell(cell, data, type);
+      return false;
+    }
+
+    enterInCell(cellInfo, inputType) {
+      const {cell, line, column, visible} = cellInfo;
+      const empty = !line.text.slice(cell.segmentStart, cell.segmentEnd).trim();
+      if (cell.visibleEnd === cell.visibleStart && empty) return true;
+      const point = this.offsets.prefix(line.index) + (cell.state.map[visible] ?? cell.start);
+      this.replaceRange(point, point, '<br>', {inputType});
+      return this.cellCaret(line.index, column, visible);
+    }
+
+    parseTablePayload(event) {
+      const clipboard = event.clipboardData;
+      if (!clipboard || this.pastePlain) return null;
+      const types = Array.from(clipboard.types || [], (type) => type.toLowerCase());
+      const read = (type) => (types.includes(type) ? clipboard.getData(type) : '');
+      const plain = read('text/plain');
+      const markdown = model.parseMarkdownTable(read('text/markdown') || plain);
+      if (markdown) return {...markdown, source: 'markdown'};
+      const html = read('text/html') && model.parseHTMLTable(global.document, read('text/html'));
+      if (html) return {...html, source: 'html'};
+      const tsv = plain && model.parseTSV(plain);
+      return tsv ? {rows: tsv, aligns: [], source: 'tsv'} : null;
+    }
+
+    pasteTable(event) {
+      const cell = this.currentCell();
+      const payload = this.parseTablePayload(event);
+      if (!cell && !payload) return false;
+      event.preventDefault();
+      if (!cell) this.insertTableAtSelection(payload);
+      else if (!payload)
+        this.replaceInCell(
+          cell,
+          event.clipboardData?.getData('text/plain') ?? '',
+          'insertFromPaste',
+        );
+      else if (payload.rows.length === 1 && payload.rows[0].length === 1) {
+        const [[value]] = payload.rows;
+        const text = payload.source === 'markdown' ? model.plainCell(value) : value;
+        this.replaceInCell(cell, text, 'insertFromPaste');
+      } else this.fillCells(cell, payload);
+      return true;
+    }
+
+    fillCells(cell, payload) {
+      const anchor = cell.line.block.table.anchor;
+      const top = this.visualRow(anchor, cell.line.index);
+      const left = cell.column;
+      const data = this.tableData(anchor);
+      const width = Math.max(...payload.rows.map((row) => row.length));
+      while (data.rows.length < top + payload.rows.length) data.rows.push([]);
+      for (const row of data.rows) while (row.length < left + width) row.push('');
+      while (data.aligns.length < left + width) data.aligns.push(null);
+      payload.rows.forEach((values, row) =>
+        values.forEach((value, column) => {
+          data.rows[top + row][left + column] =
+            payload.source === 'markdown' ? value : model.escapeCell(value);
+        }),
+      );
+      this.writeTable(anchor, data, 'insertFromPaste');
+      this.cellCaret(this.rowLine(anchor, top + payload.rows.length - 1), left + width - 1, END);
+    }
+
+    insertTableAtSelection(payload) {
+      const selection = this.selection();
+      const first = this.visibleLocation(selection.start);
+      const last = this.visibleLocation(selection.end);
+      const firstLine = this.lines[first.line];
+      const lastLine = this.lines[last.line];
+      const bodyStart = firstLine.block.prefix.length + (firstLine.block.inner?.prefix.length || 0);
+      const before = firstLine.text
+        .slice(bodyStart, inline.sourceFromVisible(firstLine.element, first.visible))
+        .trimEnd();
+      const after = lastLine.text
+        .slice(inline.sourceFromVisible(lastLine.element, last.visible))
+        .trimStart();
+      const gap = this.lines[first.line - 1]?.text.trim() ? '\n' : '';
+      const lead = gap + (before ? `${before}\n\n` : '');
+      const table = model.canonicalTable(payload.rows, payload.aligns);
+      const start = this.offsets.prefix(first.line);
+      this.replaceRange(
+        start,
+        this.lineEnd(last.line),
+        `${lead}${table}\n${after ? `\n${after}` : ''}`,
+        {inputType: 'insertFromPaste'},
+      );
+      this.setSelection(start + lead.length + 2);
+    }
+
+    selectionTouchesTable(selection) {
+      if (!selection) return false;
+      const first = this.visibleLocation(selection.start).line;
+      const last = this.visibleLocation(selection.end).line;
+      for (let index = first; index <= last; index++)
+        if (this.lines[index]?.block.type === 'table') return true;
+      return false;
+    }
+
+    rangeBlockedForFormat(selection) {
+      if (selection.start === selection.end) return false;
+      const first = this.visibleLocation(selection.start).line;
+      const last = this.visibleLocation(selection.end).line;
+      const crosses = [first, last].some((index) => this.lines[index]?.block.type === 'table');
+      return (crosses && first !== last) || multiCell(this.rangeFromNative());
+    }
+  }
+
+  global.VylkZenTable = {
+    attach(prototype) {
+      for (const name of Object.getOwnPropertyNames(TableMethods.prototype))
+        if (name !== 'constructor') prototype[name] = TableMethods.prototype[name];
+    },
+    renderRow,
+    group,
+    cellAtVisible,
+    cellPoint,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

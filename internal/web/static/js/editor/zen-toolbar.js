@@ -21,16 +21,34 @@
 
   // Shared by the Zen toolbar and the AI selection launcher. The element's own
   // padding is the gutter; topBoundary keeps it below sticky editor chrome.
-  function placeNearSelection(window, element, rect, topBoundary = 0, gap = 6) {
+  // Menus owned by a block pass `preferBelow` so they never cover that block.
+  // The docked view bar is fixed to the bottom of a phone; a popover may not
+  // sit under it. On a desktop the same toolbar sits above the panels.
+  function dockedBarTop(window) {
+    const bar = window.document?.querySelector('#editor .editor-toolbar');
+    const box = bar?.getBoundingClientRect?.();
+    const height = window.visualViewport?.height || window.innerHeight;
+    return box && box.height > 0 && box.top > height / 2 ? box.top : null;
+  }
+
+  function placeNearSelection(
+    window,
+    element,
+    rect,
+    topBoundary = 0,
+    gap = 6,
+    preferBelow = false,
+  ) {
     const viewport = window.visualViewport;
     const left = viewport?.offsetLeft || 0;
     const top = viewport?.offsetTop || 0;
     const width = viewport?.width || window.innerWidth;
     const height = viewport?.height || window.innerHeight;
+    const limit = Math.min(top + height, dockedBarTop(window) ?? top + height);
     const gutter = parseFloat(window.getComputedStyle(element).paddingLeft) || 0;
     const origin = element.ownerDocument.body.getBoundingClientRect().left;
     element.style.maxWidth = `${Math.max(0, width - origin - gutter * 2)}px`;
-    element.style.maxHeight = `${Math.max(0, height - gutter * 2)}px`;
+    element.style.maxHeight = `${Math.max(0, limit - top - gutter * 2)}px`;
     const x = Math.max(
       left + origin + gutter,
       Math.min(
@@ -39,9 +57,14 @@
       ),
     );
     element.style.left = `${x - origin}px`;
-    let y = rect.top - element.offsetHeight - gap;
-    if (y < Math.max(top + gutter, topBoundary)) y = rect.bottom + gap;
-    element.style.top = `${Math.max(top + gutter, Math.min(y, top + height - element.offsetHeight - gutter))}px`;
+    const rectBottom = rect.bottom ?? rect.top + (rect.height || 0);
+    const minimum = Math.max(top + gutter, topBoundary);
+    const maximum = limit - element.offsetHeight - gutter;
+    const above = rect.top - element.offsetHeight - gap;
+    const below = rectBottom + gap;
+    let y = preferBelow ? below : above;
+    if (preferBelow ? y > maximum : y < minimum) y = preferBelow ? above : below;
+    element.style.top = `${Math.max(minimum, Math.min(y, maximum))}px`;
   }
 
   function create({document, window, getEditor, isLocked, onUnsupported = () => {}}) {
@@ -69,6 +92,11 @@
     popup.setAttribute('role', 'dialog');
     popup.setAttribute('aria-label', 'Edit link');
     popup.innerHTML = `<form>
+      <label for="zen-link-text" class="sr-only">Link text</label>
+      <div class="zen-link-fields">
+      <input id="zen-link-text" type="text" autocomplete="off"
+        placeholder="Text" aria-describedby="zen-link-error">
+      </div>
       <label for="zen-link-url" class="sr-only">Link URL</label>
       <div class="zen-link-fields">
       <input id="zen-link-url" type="text" inputmode="url" autocomplete="off"
@@ -79,7 +107,8 @@
       <p id="zen-link-error" role="alert" hidden></p>
       </form>`;
     document.body.append(toolbar, popup);
-    const input = popup.querySelector('input');
+    const textInput = popup.querySelector('#zen-link-text');
+    const input = popup.querySelector('#zen-link-url');
     const error = popup.querySelector('#zen-link-error');
     const listeners = new window.AbortController();
     const {signal} = listeners;
@@ -88,6 +117,12 @@
     let frame = null;
     let dismissed = null;
     let toolbarSelection = null;
+
+    // A label is plain text in the field; brackets and backslashes would end
+    // the label early, so they keep their Markdown escape.
+    function escapeLabel(text) {
+      return text.replace(/[\\[\]]/g, '\\$&');
+    }
 
     function available() {
       const editor = getEditor();
@@ -196,12 +231,24 @@
       const link = selectedLink(editor, selection);
       // Insertion is a selection action; an existing link also works at a caret.
       if (!link && selection.start === selection.end) return;
-      saved = {editor, selection, link, value: editor.value, revision: editor.documentRevision};
+      const text = link
+        ? editor.visibleTextBetween(link.labelStart, link.labelEnd)
+        : editor.visibleTextBetween(selection.start, selection.end);
+      saved = {
+        editor,
+        selection,
+        link,
+        value: editor.value,
+        revision: editor.documentRevision,
+        text,
+      };
       anchor ||= editor.caretRect();
       toolbar.hidden = true;
       popup.hidden = false;
       error.hidden = true;
       input.removeAttribute('aria-invalid');
+      textInput.removeAttribute('aria-invalid');
+      textInput.value = text;
       input.value = link?.href || '';
       if (anchor) placeNearSelection(window, popup, anchor);
       input.focus({preventScroll: true});
@@ -258,9 +305,18 @@
         state.editor.documentRevision !== state.revision
       )
         return hide();
+      const typed = textInput.value.replace(/\s*\n\s*/g, ' ');
       const unlink = !input.value.trim();
       const href = global.VylkMarkdownLinks.inputHref(input.value);
-      if (state.link && input.value === state.link.href) return closeLink();
+      if (state.link && input.value === state.link.href && typed === state.text) return closeLink();
+      if (!unlink && !typed.trim()) {
+        error.textContent = 'Enter the text the link shows.';
+        error.hidden = false;
+        textInput.setAttribute('aria-invalid', 'true');
+        textInput.focus();
+        if (anchor) placeNearSelection(window, popup, anchor);
+        return;
+      }
       if (!unlink && !href) {
         error.textContent = 'Enter a valid web, email, phone, or relative URL.';
         error.hidden = false;
@@ -278,7 +334,11 @@
       const {start, end} = link
         ? {start: rawStart, end: rawEnd}
         : editor.expandVisibleRange(rawStart, rawEnd);
-      const label = link ? value.slice(link.labelStart, link.labelEnd) : value.slice(start, end);
+      // Unchanged text keeps the source label so its inline formatting stays.
+      const label =
+        typed === state.text
+          ? value.slice(link ? link.labelStart : start, link ? link.labelEnd : end)
+          : escapeLabel(typed);
       const title = link
         ? value
             .slice(link.labelEnd, link.end)
@@ -297,7 +357,8 @@
         editor.replaceRange(start, end, insertion, {inputType: 'insertReplacementText'});
       // Select the label: a caret at the link's edge would show its raw syntax.
       const labelStart = start + (unlink ? 0 : 1);
-      restore(editor, {start: labelStart, end: labelStart + label.length});
+      const visibleLabel = typed === state.text ? state.text : typed;
+      restore(editor, {start: labelStart, end: labelStart + visibleLabel.length});
       if (insertion !== value.slice(start, end) && editor.history.length)
         editor.history.at(-1).selectionAfter = editor.selection();
     }
@@ -342,6 +403,16 @@
         if (!input.hasAttribute('aria-invalid')) return;
         if (input.value.trim() && !global.VylkMarkdownLinks.inputHref(input.value)) return;
         input.removeAttribute('aria-invalid');
+        error.hidden = true;
+        if (anchor) placeNearSelection(window, popup, anchor);
+      },
+      {signal},
+    );
+    textInput.addEventListener(
+      'input',
+      () => {
+        if (!textInput.hasAttribute('aria-invalid') || !textInput.value.trim()) return;
+        textInput.removeAttribute('aria-invalid');
         error.hidden = true;
         if (anchor) placeNearSelection(window, popup, anchor);
       },

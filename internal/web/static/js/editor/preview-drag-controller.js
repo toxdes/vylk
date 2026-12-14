@@ -1,25 +1,50 @@
 (function (global) {
   'use strict';
 
+  // One pointer-drag implementation serves the interactive preview and the Rich
+  // editor. The caller supplies the entries, the scroll surface and how a handle
+  // maps to an entry; the preview keeps its ghost copy and placeholder, while the
+  // Rich view lifts the source block and draws a drop line on the target.
   function create({
     applySource,
-    decoration,
+    autoScroll = null,
+    captureElement = null,
+    decoration = null,
     document,
+    dropAttribute = 'previewDrop',
+    draggingClass = 'preview-dragging',
+    entryFromHandle = null,
     getEntries,
     getSource,
+    ghost = true,
+    handleRoot = null,
+    handleSelector = '.preview-drag-handle',
     interactive,
     isActive,
     isCurrent,
     layout,
     onDrop,
+    onTap = null,
+    placeholder = true,
     preview,
     setLocked,
+    surface = null,
     window,
   }) {
     let activeDrag = null;
+    const root = handleRoot || preview;
+    const scrollSurface = surface || preview;
+    const capture = captureElement || root;
 
     function dragTarget(drag) {
-      return layout.target(preview, getEntries(), drag.x, drag.y, drag.sourceStart, drag.scope);
+      return layout.target(
+        scrollSurface,
+        getEntries(),
+        drag.x,
+        drag.y,
+        drag.sourceStart,
+        drag.scope,
+      );
     }
 
     function render(frameTime = window.performance.now()) {
@@ -27,38 +52,43 @@
       if (!drag) return;
       drag.frame = null;
       if (!drag.armed) return;
-      drag.ghost.style.transform = `translate3d(${drag.x - drag.startX}px,${drag.y - drag.startY}px,0)`;
+      if (drag.ghost)
+        drag.ghost.style.transform = `translate3d(${drag.x - drag.startX}px,${drag.y - drag.startY}px,0)`;
       if (!drag.hasMoved) return;
-      const previewRect = preview.getBoundingClientRect();
-      const outsidePreview =
-        drag.x < previewRect.left ||
-        drag.x > previewRect.right ||
-        drag.y < previewRect.top ||
-        drag.y > previewRect.bottom;
-      document.documentElement.classList.toggle('preview-drag-outside', outsidePreview);
+      const surfaceRect = scrollSurface.getBoundingClientRect();
+      const outside =
+        drag.x < surfaceRect.left ||
+        drag.x > surfaceRect.right ||
+        drag.y < surfaceRect.top ||
+        drag.y > surfaceRect.bottom;
+      document.documentElement.classList.toggle('preview-drag-outside', outside);
       const elapsed = drag.lastFrameAt ? frameTime - drag.lastFrameAt : 16.67;
       drag.lastFrameAt = frameTime;
-      const scrollDelta = outsidePreview ? 0 : layout.autoScrollDelta(preview, drag.y, elapsed);
-      const previousScrollTop = preview.scrollTop;
-      if (scrollDelta) preview.scrollTop += scrollDelta;
-      const didScroll = Math.abs(preview.scrollTop - previousScrollTop) > 0.1;
+      const scrollDelta = outside
+        ? 0
+        : autoScroll
+          ? autoScroll(scrollSurface, drag.y, elapsed)
+          : layout.autoScrollDelta(scrollSurface, drag.y, elapsed);
+      const previousScrollTop = scrollSurface.scrollTop;
+      if (scrollDelta) scrollSurface.scrollTop += scrollDelta;
+      const didScroll = Math.abs(scrollSurface.scrollTop - previousScrollTop) > 0.1;
       const nextTarget = dragTarget(drag);
       const previous = drag.target;
       if (
         previous?.element !== nextTarget?.element ||
         previous?.placement !== nextTarget?.placement
       ) {
-        if (previous) previous.element.removeAttribute('data-preview-drop');
-        if (nextTarget) nextTarget.element.dataset.previewDrop = nextTarget.placement;
+        if (previous) delete previous.element.dataset[dropAttribute];
+        if (nextTarget) nextTarget.element.dataset[dropAttribute] = nextTarget.placement;
         drag.target = nextTarget;
-        if (nextTarget) {
+        if (nextTarget && placeholder) {
           const parent = nextTarget.element.parentNode;
-          const placeholder = layout.placeholder(document, drag, parent);
+          const slot = layout.placeholder(document, drag, parent);
           const insertionPoint =
             nextTarget.placement === 'before' ? nextTarget.element : nextTarget.element.nextSibling;
-          if (insertionPoint !== placeholder) {
+          if (insertionPoint !== slot) {
             const before = layout.capture(parent, drag.sourceElement);
-            parent.insertBefore(placeholder, insertionPoint);
+            parent.insertBefore(slot, insertionPoint);
             layout.animate(window, before);
           }
         }
@@ -77,12 +107,12 @@
           ? layout.capture(drag.placeholder?.parentNode, drag.sourceElement)
           : null;
       if (drag.armed) {
-        drag.sourceElement?.classList.remove('preview-dragging');
-        drag.visualElement?.classList.remove('preview-dragging');
-        if (drag.sourceElement && restoreSource)
+        drag.sourceElement?.classList.remove(draggingClass);
+        drag.visualElement?.classList.remove(draggingClass);
+        if (drag.sourceElement && restoreSource && placeholder)
           drag.sourceElement.style.display = drag.sourceDisplay;
       }
-      drag.target?.element?.removeAttribute('data-preview-drop');
+      if (drag.target?.element) delete drag.target.element.dataset[dropAttribute];
       drag.placeholder?.remove();
       if (returnLayout) layout.animate(window, returnLayout);
       drag.portal?.remove();
@@ -104,56 +134,66 @@
       drag.armed = true;
       window.getSelection()?.removeAllRanges();
       try {
-        preview.setPointerCapture?.(drag.pointerID);
+        capture.setPointerCapture?.(drag.pointerID);
       } catch {
         // The pointer may have been cancelled between the hold timer and this frame.
       }
       const sourceRect = drag.sourceElement.getBoundingClientRect();
       const visualRect = drag.visualElement.getBoundingClientRect();
-      const ghost = drag.visualElement.cloneNode(true);
-      ghost.removeAttribute('data-interactive-start');
-      ghost.removeAttribute('data-interactive-scope');
-      ghost.classList.add('preview-drag-ghost');
-      ghost.style.width = `${visualRect.width}px`;
-      ghost.style.height = `${visualRect.height}px`;
       drag.sourceDisplay = drag.sourceElement.style.display;
       drag.placeholderWidth = sourceRect.width;
       drag.placeholderHeight = sourceRect.height;
       drag.placeholder = null;
-      const placeholder = layout.placeholder(document, drag, drag.sourceElement.parentNode);
-      drag.sourceElement.style.display = 'none';
-      drag.sourceElement.before(placeholder);
+      if (placeholder) {
+        drag.placeholder = layout.placeholder(document, drag, drag.sourceElement.parentNode);
+        drag.sourceElement.style.display = 'none';
+        drag.sourceElement.before(drag.placeholder);
+      }
+      if (ghost) {
+        const ghostElement = drag.visualElement.cloneNode(true);
+        ghostElement.removeAttribute('data-interactive-start');
+        ghostElement.removeAttribute('data-interactive-scope');
+        ghostElement.classList.add('preview-drag-ghost');
+        ghostElement.style.width = `${visualRect.width}px`;
+        ghostElement.style.height = `${visualRect.height}px`;
+        drag.ghost = ghostElement;
+        const portal = document.createElement('div');
+        portal.className = 'preview preview-drag-portal interactive-preview-active';
+        portal.setAttribute('aria-hidden', 'true');
+        portal.append(ghostElement);
+        drag.portal = portal;
+        document.body.append(portal);
+        const portalRect = portal.getBoundingClientRect();
+        ghostElement.style.left = `${visualRect.left - portalRect.left}px`;
+        ghostElement.style.top = `${visualRect.top - portalRect.top}px`;
+      }
       setLocked(true);
-      drag.ghost = ghost;
-      const portal = document.createElement('div');
-      portal.className = 'preview preview-drag-portal interactive-preview-active';
-      portal.setAttribute('aria-hidden', 'true');
-      portal.append(ghost);
-      drag.portal = portal;
-      document.body.append(portal);
-      const portalRect = portal.getBoundingClientRect();
-      ghost.style.left = `${visualRect.left - portalRect.left}px`;
-      ghost.style.top = `${visualRect.top - portalRect.top}px`;
-      drag.sourceElement.classList.add('preview-dragging');
-      drag.visualElement.classList.add('preview-dragging');
+      drag.sourceElement.classList.add(draggingClass);
+      drag.visualElement.classList.add(draggingClass);
       document.documentElement.classList.add('preview-drag-active');
       if (drag.frame === null) drag.frame = window.requestAnimationFrame(render);
       return true;
     }
 
-    preview.addEventListener('pointerdown', (event) => {
+    root.addEventListener('pointerdown', (event) => {
       if (!isActive() || !isCurrent() || event.button !== 0 || event.isPrimary === false) return;
-      if (!event.target.closest('.preview-drag-handle')) return;
-      const item = event.target.closest(
-        '#preview > [data-interactive-start], #preview li[data-interactive-start]',
-      );
-      if (
-        !item ||
-        (event.target.closest('a,input,button,select,textarea') &&
-          !event.target.closest('.preview-drag-handle'))
-      )
-        return;
-      const entry = decoration.entryForElement(item);
+      const handle = event.target.closest?.(handleSelector);
+      if (!handle) return;
+      let entry = null;
+      if (entryFromHandle) {
+        entry = entryFromHandle(handle, event);
+      } else {
+        const item = event.target.closest(
+          '#preview > [data-interactive-start], #preview li[data-interactive-start]',
+        );
+        if (
+          !item ||
+          (event.target.closest?.('a,input,button,select,textarea') &&
+            !event.target.closest?.(handleSelector))
+        )
+          return;
+        entry = decoration?.entryForElement(item) || null;
+      }
       if (!entry) return;
       if (activeDrag) cancel({animateReturn: false});
       const pointerType = event.pointerType || 'mouse';
@@ -161,6 +201,7 @@
       const drag = {
         pointerID: event.pointerId,
         pointerType,
+        entry,
         sourceStart: entry.start,
         scope: entry.scope,
         sourceElement: entry.element,
@@ -182,7 +223,7 @@
         event.preventDefault();
         pendingElement.classList.add('is-drag-pending');
         try {
-          preview.setPointerCapture?.(event.pointerId);
+          capture.setPointerCapture?.(event.pointerId);
         } catch {
           // Synthetic and already-cancelled pointers cannot be captured.
         }
@@ -190,16 +231,16 @@
       }
     });
 
-    preview.addEventListener(
+    root.addEventListener(
       'touchstart',
       (event) => {
-        if (event.target.closest('.preview-drag-handle')) event.preventDefault();
+        if (event.target.closest?.(handleSelector)) event.preventDefault();
       },
       {passive: false},
     );
     for (const type of ['selectstart', 'contextmenu', 'dragstart']) {
-      preview.addEventListener(type, (event) => {
-        if (event.target.closest('.preview-drag-handle')) event.preventDefault();
+      root.addEventListener(type, (event) => {
+        if (event.target.closest?.(handleSelector)) event.preventDefault();
       });
     }
     document.addEventListener('pointermove', (event) => {
@@ -223,7 +264,7 @@
     // swap back happens when the render's mutations land, before the next paint.
     function settleUntilRender(drag) {
       const standIn = drag.sourceElement.cloneNode(true);
-      standIn.classList.remove('preview-dragging');
+      standIn.classList.remove(draggingClass);
       standIn.style.display = drag.sourceDisplay;
       standIn.setAttribute('aria-hidden', 'true');
       drag.placeholder.replaceWith(standIn);
@@ -235,7 +276,7 @@
         drag.sourceElement.style.display = drag.sourceDisplay;
       };
       const observer = new window.MutationObserver(settle);
-      observer.observe(preview, {childList: true, subtree: true, characterData: true});
+      observer.observe(scrollSurface, {childList: true, subtree: true, characterData: true});
       // Settles anyway if no render follows, such as when the preview is hidden.
       const timer = window.setTimeout(settle, 1000);
     }
@@ -243,12 +284,20 @@
     function finish(event) {
       const drag = activeDrag;
       if (!drag || drag.pointerID !== event.pointerId) return;
+      if (event.type === 'pointerup' && !drag.armed && !drag.hasMoved) {
+        const entry = drag.entry;
+        cancel({animateReturn: false});
+        onTap?.(entry, event);
+        if (capture.hasPointerCapture?.(event.pointerId))
+          capture.releasePointerCapture(event.pointerId);
+        return;
+      }
       if (event.type === 'pointerup' && drag.armed && drag.target) {
         if (!isCurrent()) {
           cancel({animateReturn: false});
           onDrop?.();
-          if (preview.hasPointerCapture?.(event.pointerId))
-            preview.releasePointerCapture(event.pointerId);
+          if (capture.hasPointerCapture?.(event.pointerId))
+            capture.releasePointerCapture(event.pointerId);
           return;
         }
         const source = getSource();
@@ -261,17 +310,19 @@
           drag.target.scope,
           drag.target.placement,
         );
-        const settles = Boolean(change && drag.placeholder?.isConnected);
+        const settles = Boolean(placeholder && change && drag.placeholder?.isConnected);
         if (settles) settleUntilRender(drag);
         cancel({animateReturn: false, restoreSource: !settles});
-        onDrop?.();
-        if (preview.hasPointerCapture?.(event.pointerId))
-          preview.releasePointerCapture(event.pointerId);
+        onDrop?.(drag);
+        if (capture.hasPointerCapture?.(event.pointerId))
+          capture.releasePointerCapture(event.pointerId);
         if (change) {
           applySource(change.source, {
             start: change.start,
             removed: source.slice(change.start, change.end),
             inserted: change.inserted,
+            caret: change.destination,
+            entry: drag.entry,
           });
         }
         return;
@@ -279,13 +330,13 @@
       const wasArmed = drag.armed;
       cancel();
       if (wasArmed) onDrop?.();
-      if (preview.hasPointerCapture?.(event.pointerId))
-        preview.releasePointerCapture(event.pointerId);
+      if (capture.hasPointerCapture?.(event.pointerId))
+        capture.releasePointerCapture(event.pointerId);
     }
 
     document.addEventListener('pointerup', finish);
     document.addEventListener('pointercancel', finish);
-    preview.addEventListener('lostpointercapture', (event) => {
+    capture.addEventListener('lostpointercapture', (event) => {
       if (activeDrag?.pointerID === event.pointerId) cancel();
     });
     window.addEventListener('blur', () => cancel());

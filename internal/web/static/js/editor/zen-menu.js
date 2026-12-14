@@ -1,0 +1,211 @@
+(function (global) {
+  'use strict';
+
+  // One portalled popover serves the block menu, the table menu and its row and
+  // column menus. Items are data; the owner applies an action when one is chosen.
+  // The popover is created on first use, so notes that never open a menu pay nothing.
+  function create({document, window}) {
+    let menu = null;
+    let listeners = null;
+    let signal = null;
+    let state = null;
+
+    function ensure() {
+      if (menu) return;
+      menu = document.createElement('div');
+      menu.className = 'zen-menu';
+      menu.setAttribute('role', 'menu');
+      menu.hidden = true;
+      document.body.append(menu);
+      listeners = new window.AbortController();
+      signal = listeners.signal;
+
+      menu.addEventListener(
+        'keydown',
+        (event) => {
+          const options = [...menu.querySelectorAll('.zen-menu-item:not(:disabled)')];
+          if (!options.length) return;
+          const index = options.indexOf(document.activeElement);
+          const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+          if (step) {
+            event.preventDefault();
+            options[(index + step + options.length) % options.length].focus();
+          } else if (event.key === 'Home' || event.key === 'End') {
+            event.preventDefault();
+            options[event.key === 'Home' ? 0 : options.length - 1].focus();
+          } else if (event.key === 'Tab') {
+            event.preventDefault();
+            close({refocus: true});
+          }
+        },
+        {signal},
+      );
+
+      menu.addEventListener(
+        'click',
+        (event) => {
+          const item = event.target.closest('.zen-menu-item');
+          if (item && !item.disabled) apply(item.dataset.menuAction);
+        },
+        {signal},
+      );
+
+      document.addEventListener(
+        'keydown',
+        (event) => {
+          if (!state || event.isComposing || event.keyCode === 229) return;
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          close({refocus: true});
+        },
+        {capture: true, signal},
+      );
+
+      document.addEventListener(
+        'pointerdown',
+        (event) => {
+          if (!state || menu.contains(event.target) || state.trigger?.contains(event.target))
+            return;
+          close();
+        },
+        {capture: true, signal},
+      );
+
+      // A menu belongs to a block. Scrolling moves that block away, so the menu
+      // closes instead of tracking a trigger the person can no longer see.
+      document.addEventListener(
+        'scroll',
+        (event) => {
+          if (!state || menu.contains(event.target)) return;
+          close();
+        },
+        {capture: true, passive: true, signal},
+      );
+      window.addEventListener('resize', () => state && place(state.anchor), {signal});
+    }
+
+    function place(anchor) {
+      if (!state) return;
+      const rect = anchor?.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor;
+      if (!rect) return;
+      if (global.VylkZenToolbar?.placeNearSelection)
+        global.VylkZenToolbar.placeNearSelection(window, menu, rect, 0, 6, true);
+    }
+
+    function focusEditor(current) {
+      const editor = current?.editor;
+      if (!editor) return;
+      const selection = editor.lastSelection;
+      editor.focus();
+      if (selection) editor.setSelection(selection.start, selection.end, selection.direction);
+    }
+
+    function close({refocus = false} = {}) {
+      const current = state;
+      state = null;
+      if (menu) menu.hidden = true;
+      if (!current) return;
+      if (current.trigger?.isConnected) current.trigger.setAttribute('aria-expanded', 'false');
+      if (!refocus) {
+        if (current?.editor) current.editor.focus();
+        return;
+      }
+      if (current?.focusOnClose === 'editor' || !current?.trigger?.isConnected)
+        focusEditor(current);
+      else current.trigger.focus();
+    }
+
+    function render() {
+      menu.replaceChildren();
+      for (const item of state.items) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'zen-menu-item';
+        button.dataset.menuAction = item.action;
+        const radio = typeof item.checked === 'boolean';
+        button.setAttribute('role', radio ? 'menuitemradio' : 'menuitem');
+        if (radio) button.setAttribute('aria-checked', String(item.checked));
+        button.disabled = Boolean(item.disabled);
+        if (item.disabled) button.setAttribute('aria-disabled', 'true');
+        const icon = (name) =>
+          name ? `<svg class="icon" aria-hidden="true"><use href="#icon-${name}"></use></svg>` : '';
+        button.innerHTML = `${icon(item.icon)}<span>${item.label}</span>${icon(item.checked && 'check')}`;
+        menu.append(button);
+      }
+      (
+        menu.querySelector('[aria-checked="true"]') ||
+        menu.querySelector('.zen-menu-item:not(:disabled)')
+      )?.focus();
+    }
+
+    function apply(action) {
+      const current = state;
+      if (!current) return close();
+      if (current.editor && current.editor.documentRevision !== current.revision) return close();
+      if (action === 'back' && current.onBack) {
+        current.onBack();
+        return;
+      }
+      state = null;
+      menu.hidden = true;
+      current.trigger?.setAttribute('aria-expanded', 'false');
+      current.onChoose(action);
+      if (current.editor && document.activeElement !== current.editor.element) {
+        const selection = current.editor.selection();
+        current.editor.focus();
+        current.editor.setSelection(selection.start, selection.end, selection.direction);
+      }
+    }
+
+    // `items` is a flat list; `icon` leads an item, a boolean `checked` makes it
+    // a radio item, `disabled` blocks it. `onBack` turns the popover into a submenu with a Back row.
+    function open({
+      anchor = null,
+      editor,
+      focusOnClose = 'trigger',
+      items,
+      label,
+      onBack = null,
+      onChoose,
+      revision,
+      trigger,
+    }) {
+      ensure();
+      const previous = state;
+      state = null;
+      menu.hidden = true;
+      if (previous?.trigger?.isConnected) previous.trigger.setAttribute('aria-expanded', 'false');
+      const entries = onBack ? [{label: 'Back', action: 'back'}, ...items] : items;
+      state = {
+        anchor: anchor || trigger || editor?.caretRect?.() || null,
+        editor,
+        focusOnClose,
+        items: entries,
+        onBack,
+        onChoose,
+        revision,
+        trigger,
+      };
+      menu.hidden = false;
+      menu.setAttribute('aria-label', label);
+      render();
+      place(state.anchor);
+    }
+
+    return {
+      close,
+      destroy() {
+        close();
+        if (!menu) return;
+        listeners.abort();
+        menu.remove();
+        menu = null;
+      },
+      isOpen: () => Boolean(state),
+      open,
+    };
+  }
+
+  global.VylkZenMenu = {create};
+})(typeof window !== 'undefined' ? window : globalThis);

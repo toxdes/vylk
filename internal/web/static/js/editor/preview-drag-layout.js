@@ -16,14 +16,15 @@
     if (!source) return null;
     let best = null;
     for (const entry of entries) {
+      const visual = entry.card || entry.visualElement || entry.element;
       if (
-        !entry.card?.isConnected ||
+        !visual?.isConnected ||
         entry === source ||
         !entry.element?.isConnected ||
         (source.start < entry.end && entry.start < source.end)
       )
         continue;
-      const rect = (entry.card || entry.visualElement || entry.element).getBoundingClientRect();
+      const rect = visual.getBoundingClientRect();
       if (!rect.height) continue;
       const verticalDistance =
         clientY < rect.top ? rect.top - clientY : clientY > rect.bottom ? clientY - rect.bottom : 0;

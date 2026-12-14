@@ -27,7 +27,16 @@
       );
     }
 
+    // Formula source is plain text: a Markdown marker would change the LaTeX.
+    inMathSource(start, end = start) {
+      const first = this.offsets.locate(start).line;
+      const last = this.offsets.locate(end).line;
+      return this.lines.slice(first, last + 1).some((line) => line.block.type === 'math');
+    }
+
     inlineFormatChange(start, end, kind) {
+      if (this.rangeBlockedForFormat?.({start, end})) return {unsupported: true};
+      if (this.inMathSource(start, end)) return {unsupported: true};
       if (kind === 'underline' || kind === 'codespan')
         return this.wrapVisibleRange(
           start,
@@ -42,7 +51,7 @@
       const base = this.offsets.prefix(first);
       return {
         start: base,
-        end: this.offsets.prefix(last) + this.lines[last].text.length,
+        end: this.lineEnd(last),
         inserted: result.value,
         selection: {start: base + result.start, end: base + result.end},
       };
@@ -158,6 +167,7 @@
       this.typingGroup = false;
       const selection = this.selection();
       if (selection.start !== selection.end) return;
+      if (this.inMathSource(selection.start)) return;
       const line = this.lines[this.offsets.locate(selection.start).line];
       if (line.fence.kind !== 'none') return;
       if (this.pendingFormats?.caret !== selection.start)

@@ -12,15 +12,20 @@
     padding: 0 var(--space-3);
   }
 
-  .header-right,
   .ai-configuration-actions,
   .about-version {
     --icon-button-size: var(--control-touch-size);
   }
 
-  /* Status shows only its icon; Offline keeps its word. */
+  /* Header icons share one pitch, Rename included, with hit areas that meet. */
+  .header-right {
+    --icon-button-size: var(--control-height);
+  }
+
+  /* Status shows only its coloured icon, like the bare icons beside it; Offline keeps its word. */
   .sync-indicator {
-    padding: var(--space-1-5);
+    padding: 0;
+    background: none;
   }
 
   .sync-indicator-label {
@@ -56,9 +61,10 @@
   }
 
   .editor-rename {
-    --icon-button-size: var(--control-touch-size);
+    --icon-button-size: var(--control-height);
 
-    margin-inline: var(--space-3) var(--space-1);
+    margin-inline: var(--space-3)
+      calc(var(--control-height) - var(--icon-size-sm) - var(--space-2-5));
   }
 
   /* Dashboard */
@@ -284,13 +290,101 @@
     background: var(--card-bg);
   }
 
-  /* In the docked toolbar the views are touch targets. */
-  #editor:not(.zen-mode) .view-option {
-    height: calc(var(--icon-button-size) - 2 * var(--space-0-5));
-  }
-
   /* Side by side has no room on a phone; its shortcut still applies. */
-  .view-option[data-panel='both'] {
+  .view-control[data-panel='both'] {
     display: none;
   }
+
+  .zen-menu-item {
+    min-height: var(--control-touch-size);
+  }
+}
+
+/* Coarse pointers only: these rules must also hold in landscape, where the
+   width query above no longer applies. */
+@media (any-pointer: coarse) {
+  /* A touch screen has no hover; size the controls for a finger and keep the
+     caret's table chrome visible. */
+  .zen-slash-row,
+  .zen-menu-item {
+    min-height: var(--control-touch-size);
+  }
+
+  /* Shortcut hints are for a hardware keyboard; here they only truncate. */
+  .zen-slash-shortcut {
+    display: none;
+  }
+
+  /* No strips beside or above the table, so it sits on the text column: the
+     table menu's Row and Column actions replace the per-row and per-column
+     buttons, which only fit in reserved touch-sized strips. */
+  #editor.is-rich .zen-table-scroll {
+    --table-gutter: var(--control-touch-size);
+    --table-band: var(--control-touch-size);
+    --icon-button-size: var(--control-touch-size);
+
+    margin: 0;
+    padding: 0;
+  }
+
+  #editor.is-rich
+    .zen-table-cell-menu:is([data-zen-table-menu='column'], [data-zen-table-menu='row']) {
+    display: none;
+  }
+
+  /* The bottom strip holds add row, add column and the table menu. It takes
+     room only while the caret is in the table, so a resting table keeps the
+     document's normal gap below it. */
+  #editor.is-rich .zen-table-add-row {
+    position: static;
+    width: calc(100% - 2 * var(--control-touch-size));
+  }
+
+  #editor.is-rich .zen-table-frame:not(.is-caret-active) .zen-table-add-row {
+    display: none;
+  }
+
+  #editor.is-rich .zen-table-add-column {
+    inset: auto var(--control-touch-size) 0 auto;
+    width: var(--control-touch-size);
+    height: var(--control-touch-size);
+    border-top: 0;
+    border-right: 0;
+  }
+
+  #editor.is-rich .zen-table-actions {
+    inset: auto 0 0 auto;
+    border-top: 0;
+  }
+
+  /* A 12 px gap is a real target: 8 px of transparent padding on its top
+     edge makes a 20 px band without moving either neighbour (the negative
+     margin gives the space back). The next block paints over the bottom
+     padding, so only the top side is extended. */
+  #editor.is-rich .zen-block-blank {
+    box-sizing: content-box;
+    padding-block-start: calc(2 * var(--space-1));
+    margin-block-start: calc(-2 * var(--space-1));
+  }
+
+  /* A 16 px inline box fits a 26.4 px line at 24 px without moving the text,
+     and the label's pseudo-element carries the full 44 px target. */
+  #editor.is-rich .zen-todo-checkbox {
+    --todo-box: calc(1.5 * var(--doc-checkbox-size));
+  }
+
+  #editor.is-rich .zen-todo-hit::after {
+    position: absolute;
+    content: '';
+    inset: calc(-0.5 * (var(--control-touch-size) - 1.5 * var(--doc-checkbox-size)));
+  }
+
+  /* The caret block's actions live in the docked bar on a phone. */
+  #editor.is-rich:not(.zen-mode) .rich-block-menu {
+    display: inline-flex;
+  }
+}
+
+.rich-block-menu {
+  display: none;
 }

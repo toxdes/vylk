@@ -141,6 +141,56 @@ test('the selection toolbar formats, undoes, and edits or removes a link', async
   expect(editor.value).toBe('Hello world');
 });
 
+test('the link editor takes multi-word text and keeps it on save', async () => {
+  const {editor, window} = withToolbar('[Hello](https://example.com) world', 3, 3);
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Edit link'));
+  const text = get(window.document, 'textbox', 'Link text');
+  expect(text.value).toBe('Hello');
+  fill(text, 'Multi word text');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[Multi word text](https://example.com) world');
+  expect(window.document.querySelector('.zen-md-link').textContent).toBe('Multi word text');
+});
+
+test('a new link takes its text from the link editor', async () => {
+  const {editor, window} = withToolbar('Docs', 0, 4);
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Link'));
+  const text = get(window.document, 'textbox', 'Link text');
+  expect(text.value).toBe('Docs');
+  fill(text, 'Two words');
+  fill(get(window.document, 'textbox', 'Link URL'), '/docs');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[Two words](/docs)');
+});
+
+test('editing only a link URL keeps its formatted label', async () => {
+  const {editor, window} = withToolbar('[D**oc**s](/docs) world', 3, 3);
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Edit link'));
+  expect(get(window.document, 'textbox', 'Link text').value).toBe('Docs');
+  fill(get(window.document, 'textbox', 'Link URL'), '/new');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[D**oc**s](/new) world');
+});
+
+test('the link editor refuses empty text and unlinks to the typed text', async () => {
+  const {editor, window} = withToolbar('[Hello](https://example.com) world', 3, 3);
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Edit link'));
+  const text = get(window.document, 'textbox', 'Link text');
+  fill(text, '   ');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[Hello](https://example.com) world');
+  expect(window.document.querySelector('#zen-link-error').hidden).toBe(false);
+
+  fill(text, 'Two words');
+  fill(get(window.document, 'textbox', 'Link URL'), '');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('Two words world');
+});
+
 test('the keyboard toolbar announces mixed styles and restores a backward selection', async () => {
   const {editor, element, window, key} = withToolbar('**bold** plain');
   editor.setSelection(2, 13, 'backward');

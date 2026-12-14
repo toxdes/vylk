@@ -104,6 +104,11 @@ const navigationControllerSource = fs.readFileSync(
   'utf8',
 );
 const markedSource = fs.readFileSync(path.join(staticDirectory, 'vendor', 'marked.min.js'), 'utf8');
+const temmlSource = fs.readFileSync(path.join(staticDirectory, 'vendor', 'temml.min.js'), 'utf8');
+const mathRenderSource = fs.readFileSync(
+  path.join(staticDirectory, 'js', 'editor', 'math-render.js'),
+  'utf8',
+);
 const mergeSource = fs.readFileSync(path.join(staticDirectory, 'js', 'editor', 'merge.js'), 'utf8');
 const httpSource = fs.readFileSync(path.join(staticDirectory, 'js', 'core', 'http.js'), 'utf8');
 const apiClientSource = fs.readFileSync(
@@ -197,6 +202,10 @@ const interactivePreviewSessionSource = fs.readFileSync(
 );
 const previewContentSource = fs.readFileSync(
   path.join(staticDirectory, 'js', 'editor', 'preview-content.js'),
+  'utf8',
+);
+const previewMarkdownSource = fs.readFileSync(
+  path.join(staticDirectory, 'js', 'editor', 'preview-markdown.js'),
   'utf8',
 );
 const previewDOMSource = fs.readFileSync(
@@ -619,6 +628,8 @@ export async function createApp({
   window.eval(syncLeadershipSource);
   window.eval(remoteNotesSource);
   window.eval(syncCoordinatorSource);
+  window.eval(mathRenderSource);
+  window.eval(previewMarkdownSource);
   window.eval(previewContentSource);
   window.eval(previewDOMSource);
   window.eval(previewNavigationSource);
@@ -692,6 +703,7 @@ export async function createApp({
   window.eval(navigationControllerSource);
   if (realMerge) window.eval(mergeSource);
   window.eval(markedSource);
+  window.eval(temmlSource);
   if (!realMarked) window.marked = {...window.marked, parse: () => ''};
   window.matchMedia = (query) => ({
     matches: media(query),

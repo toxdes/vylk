@@ -59,6 +59,9 @@ test('pre-caches the interactive preview helper with the app shell', () => {
   expect(serviceWorkerSource).toContain("'/js/ui/conflict-resolver.js'");
   expect(serviceWorkerSource).toContain("'/js/ui/feedback.js'");
   expect(serviceWorkerSource).toContain("'/js/workers/preview-worker.js'");
+  expect(serviceWorkerSource).toContain("'/js/editor/math-render.js'");
+  expect(serviceWorkerSource).toContain("'/js/editor/zen-math.js'");
+  expect(serviceWorkerSource).toContain("'/vendor/temml.min.js'");
 });
 
 test('rejects an update shell served from a different deployment revision', async () => {

@@ -12,8 +12,18 @@ test('selection scrolling ramps gently and stays capped outside either edge', ()
   expect(velocity(0, 0, 0)).toBe(0);
 });
 
+test('selection scrolling ramps across a horizontal edge the same way', () => {
+  const {horizontalVelocity} = globalThis.VylkZenSelection;
+  expect(horizontalVelocity(400, 100, 700)).toBe(0);
+  expect(horizontalVelocity(682, 100, 700)).toBe(60);
+  expect(horizontalVelocity(118, 100, 700)).toBe(-60);
+  expect(horizontalVelocity(700, 100, 700)).toBe(240);
+  expect(horizontalVelocity(9000, 100, 700)).toBe(240);
+  expect(horizontalVelocity(0, 0, 0)).toBe(0);
+});
+
 // jsdom has no layout or pointer input, so the pane and its frames are explicit.
-function selectionHarness({scrollHeight = 2000, clientHeight = 400} = {}) {
+function selectionHarness({scrollHeight = 2000, clientHeight = 400, wide = null} = {}) {
   const frames = new Map();
   const listeners = new Map();
   let nextFrame = 1;
@@ -47,6 +57,7 @@ function selectionHarness({scrollHeight = 2000, clientHeight = 400} = {}) {
     dispatchEvent() {},
     addEventListener() {},
     caretPositionFromPoint: () => ({offsetNode: element, offset: 0}),
+    elementFromPoint: () => wide || element,
   };
   const window = {
     AbortController,
@@ -137,4 +148,30 @@ test('selection scrolling stops as soon as the pointer is released', () => {
   context.release();
   context.runFrames();
   expect(context.element.scrollTop).toBe(released);
+});
+
+test('a drag scrolls a wide box sideways instead of leaving it clipped', () => {
+  const box = {
+    scrollWidth: 600,
+    clientWidth: 200,
+    scrollLeft: 0,
+    getBoundingClientRect: () => ({
+      top: 100,
+      bottom: 500,
+      left: 100,
+      right: 300,
+      width: 200,
+      height: 400,
+    }),
+  };
+  const context = selectionHarness({wide: box});
+  context.start(150, 300);
+  context.move(295, 300);
+  context.runFrames(2);
+  expect(box.scrollLeft).toBeGreaterThan(0);
+  expect(box.scrollLeft).toBeLessThanOrEqual(7.68);
+  context.release();
+  const stopped = box.scrollLeft;
+  context.runFrames();
+  expect(box.scrollLeft).toBe(stopped);
 });

@@ -68,6 +68,7 @@
   let previewDecoration = null;
   let interactivePreviewSession = null;
   let previewDrag = null;
+  let richDrag = null;
   let currentRevision = 0;
   let currentBaseRevision = null;
   let syncNetworkRequestsInFlight = 0;
@@ -1778,6 +1779,7 @@
     },
     cancelDrag: () => {
       if (previewDrag?.active()) cancelPreviewDrag({animateReturn: false});
+      if (richDrag?.active()) richDrag.cancel({animateReturn: false});
     },
     cancelZenCaret: cancelScheduledZenCaretCenter,
     cancelZenWordCount: cancelScheduledZenWordCount,
@@ -2274,6 +2276,95 @@
   });
   const cancelPreviewDrag = previewDrag.cancel;
 
+  // --- Rich block moves ---
+  // The Rich view reuses the preview's pointer-drag mechanics with the editor's
+  // own entry list: blocks are source ranges, and a drop is one local edit.
+  const richEditorElement = document.querySelector('#zen-source-editor');
+  const richEditorWrap = richEditorElement?.closest('.editor-source-wrap');
+
+  function richBlockEntries() {
+    const editor = editorSource.zenEditor();
+    const navigation = window.VylkZenNavigation;
+    if (!editor || !navigation) return [];
+    return navigation.blockUnits(editor).map((unit) => {
+      const range = navigation.sourceRange(editor, unit.first, unit.last);
+      const element = unit.element || editor.lines[unit.first].element;
+      return {
+        start: range.start,
+        end: range.end,
+        kind: 'block',
+        scope: 'rich',
+        indent: 0,
+        parent: null,
+        element,
+        visualElement: element,
+        label: unit.label,
+      };
+    });
+  }
+
+  function applyRichBlockMove(source, transaction) {
+    const editor = editorSource.zenEditor();
+    if (!editor?.active || source === editor.value) return false;
+    const change = window.VylkZenDocument.changedRange(editor.value, source);
+    editor.replaceRange(change.start, change.end, change.inserted, {
+      inputType: 'insertReplacementText',
+    });
+    editor.setSelection(Math.max(0, Math.min(editor.length, transaction?.caret ?? change.start)));
+    editor.announce(`Moved ${transaction?.entry?.label || 'block'}`);
+    return true;
+  }
+
+  function richAutoScroll(element, y, elapsed) {
+    const rect = element.getBoundingClientRect();
+    return (
+      (window.VylkZenSelection.velocity(y, rect.top, rect.bottom) * Math.min(32, elapsed)) / 1000
+    );
+  }
+
+  if (richEditorElement && richEditorWrap && window.VylkPreviewDragController) {
+    richDrag = window.VylkPreviewDragController.create({
+      applySource: applyRichBlockMove,
+      autoScroll: richAutoScroll,
+      document,
+      dropAttribute: 'zenDrop',
+      draggingClass: 'is-block-dragging',
+      entryFromHandle: (handle) => {
+        const start = Number(handle.dataset.unitStart);
+        return richBlockEntries().find((entry) => entry.start === start) || null;
+      },
+      getEntries: richBlockEntries,
+      getSource: editorSourceValue,
+      ghost: false,
+      handleRoot: richEditorWrap,
+      handleSelector: '.zen-block-drag',
+      interactive: window.VylkInteractive,
+      isActive: () => panelController.view() === 'rich',
+      isCurrent: () => Boolean(editorSource.zenEditor()?.active),
+      layout: previewDragLayout,
+      onTap: () => editorSource.zenEditor()?.chrome?.onTap(),
+      placeholder: false,
+      preview: richEditorElement,
+      setLocked: () => {},
+      surface: richEditorElement,
+      window,
+    });
+  }
+
+  // The docked bar opens the caret block's actions on a touch screen, where
+  // there is no hover handle to find.
+  document.querySelector('[data-rich-block-menu]')?.addEventListener('click', () => {
+    const editor = editorSource.zenEditor();
+    if (!editor) return;
+    if (!editor.active) editor.focus();
+    editor.openBlockMenu();
+  });
+
+  // Escape leaves the Rich editor and puts focus on the view switch.
+  document.addEventListener('zenescape', () => {
+    document.querySelector('[data-view-switch] .view-control[aria-pressed="true"]')?.focus();
+  });
+
   function targetUsesNativeUndo(target) {
     const editable = target?.closest?.('textarea, input, [contenteditable="true"]');
     if (!editable || editable === $('#note-content')) return false;
@@ -2342,6 +2433,13 @@
     onRender: renderPreviewHTML,
     setBusy: setPreviewBusy,
     window,
+  });
+
+  // Math is rendered from a lazily loaded script. The in-thread fallback paints
+  // a pending block first; repaint it once the script has settled.
+  document.addEventListener('vylkmathready', () => {
+    previewRenderer.invalidate();
+    requestPreviewRender();
   });
 
   function primePreviewMetadata(md) {
@@ -2596,9 +2694,15 @@
     return editorIsVisible() && !interactivePreviewSession.locked();
   }
 
+  // Dialogs live directly in #app or body. Scanning only those keeps this off
+  // the editor's subtree, which it would otherwise walk on every keystroke.
   function hasOpenModal() {
-    if (document.querySelector('dialog[open]')) return true;
-    return [...$$('.modal')].some((modal) => !modal.classList.contains('hidden'));
+    const open = (node) =>
+      (node.classList.contains('modal') && !node.classList.contains('hidden')) ||
+      (node.localName === 'dialog' && node.open);
+    return [...document.body.children, ...(document.getElementById('app')?.children || [])].some(
+      open,
+    );
   }
 
   const shortcutController = window.VylkShortcutController.create({

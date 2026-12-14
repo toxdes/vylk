@@ -26,7 +26,7 @@ test('names every view and marks the current one pressed', () => {
   ]);
   expect(option('editor').getAttribute('aria-pressed')).toBe('true');
   expect(option('rich').getAttribute('aria-pressed')).toBe('false');
-  expect(option('editor').textContent.trim()).toBe('Markdown');
+  expect(option('editor').textContent.trim()).toBe('');
 });
 
 test('choosing another view reports it; the current one is ignored', () => {

@@ -4,18 +4,17 @@
   function create({contentPolicy, document, preview, syncTaskCheckbox}) {
     function elementFromBlock(block) {
       if (!block?.html || !block.tagName) return null;
-      const template = document.createElement('template');
-      template.innerHTML = block.html;
-      contentPolicy.sanitize(template.content);
-      contentPolicy.linkifyWikiLinks(template.content);
+      const fragment = contentPolicy.parseHTML(block.html);
+      contentPolicy.sanitize(fragment);
+      contentPolicy.linkifyWikiLinks(fragment);
       const nodeType = document.defaultView?.Node || root.Node;
       if (
-        [...template.content.childNodes].some(
+        [...fragment.childNodes].some(
           (node) => node.nodeType === nodeType.TEXT_NODE && node.textContent.trim(),
         )
       )
         return null;
-      const elements = [...template.content.children];
+      const elements = [...fragment.children];
       return elements.length === 1 && elements[0].tagName === block.tagName ? elements[0] : null;
     }
 

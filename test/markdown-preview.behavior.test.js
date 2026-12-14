@@ -985,7 +985,7 @@ describe('markdown preview policy', () => {
     const textarea = app.window.document.querySelector('#note-content');
     const preview = app.window.document.querySelector('#preview');
     const blocks = [...preview.children];
-    expect(blocks.map((block) => block.tagName)).toEqual(['BLOCKQUOTE', 'H2', 'HR', 'TABLE']);
+    expect(blocks.map((block) => block.tagName)).toEqual(['BLOCKQUOTE', 'H2', 'HR', 'DIV']);
     for (const [index, marker] of ['quoted', 'heading', '---', '| 1'].entries()) {
       textarea.selectionStart = textarea.selectionEnd = content.indexOf(marker);
       app.hooks.highlightBlock();
@@ -1027,6 +1027,196 @@ describe('markdown preview policy', () => {
     expect(styleSource).not.toMatch(/\.preview \.highlight\{[^}]*\bpadding:/);
   });
 
+  test('renders collapsible sections with their Markdown body and nested blocks', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Sections',
+      content: [
+        '# Sections',
+        '',
+        '<details open>',
+        '<summary>**Plan**</summary>',
+        '',
+        'Intro text',
+        '',
+        '- [ ] task',
+        '',
+        '<details>',
+        '<summary>Nested</summary>',
+        '',
+        'Inside',
+        '</details>',
+        '</details>',
+        '',
+        '<details>',
+        '<summary>Closed</summary>',
+        '',
+        'Hidden body',
+        '</details>',
+      ].join('\n'),
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    const details = [...preview.querySelectorAll('details')];
+    expect(details).toHaveLength(3);
+    expect(details[0].hasAttribute('open')).toBe(true);
+    expect(details[0].querySelector('summary strong').textContent).toBe('Plan');
+    expect(details[0].querySelectorAll(':scope > p')[0].textContent).toBe('Intro text');
+    expect(details[0].querySelector('input[type="checkbox"]')).not.toBeNull();
+    expect(details[1].hasAttribute('open')).toBe(false);
+    expect(details[2].hasAttribute('open')).toBe(false);
+    expect(preview.textContent).not.toContain('<details>');
+    expect(preview.textContent).not.toContain('<summary>');
+  });
+
+  test('a collapsible section keeps checkboxes and dragging usable in interactive preview', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Sections',
+      content: 'Before\n\n<details open>\n<summary>Tasks</summary>\n\n- [ ] inside\n</details>',
+    });
+    await app.hooks.savePref('interactivePreview', true);
+
+    const preview = app.window.document.querySelector('#preview');
+    const checkbox = preview.querySelector('details input[type="checkbox"]');
+    expect(checkbox).not.toBeNull();
+    expect(checkbox.disabled).toBe(false);
+    checkbox.click();
+    expect(app.window.document.querySelector('#note-content').value).toContain('- [x] inside');
+
+    const card = preview.querySelector('details').closest('.interactive-preview-block-card');
+    expect(card).not.toBeNull();
+    expect(card.querySelector(':scope > .preview-drag-handle')).not.toBeNull();
+  });
+
+  test('a details block without a summary stays escaped text', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Sections',
+      content: '<details>\n\nBody\n</details>',
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    expect(preview.querySelector('details')).toBeNull();
+    expect(preview.textContent).toContain('<details>');
+  });
+
+  test('a table renders aligned cells, breaks and one interactive card', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Table',
+      content: 'Before\n\n| a | b |\n| :--- | ---: |\n| x<br>y | z |',
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    const table = preview.querySelector('table');
+    expect(table).not.toBeNull();
+    expect(table.querySelector('th[align="left"]').textContent).toBe('a');
+    expect(table.querySelector('th[align="right"]').textContent).toBe('b');
+    expect(table.querySelector('td[align="right"]').textContent).toBe('z');
+    expect(table.querySelector('td[align="left"] br')).not.toBeNull();
+
+    await app.hooks.savePref('interactivePreview', true);
+    const decorated = preview.querySelector('table');
+    const card = decorated.closest('.interactive-preview-block-card');
+    expect(card).not.toBeNull();
+    expect(card.querySelector(':scope > .preview-drag-handle')).not.toBeNull();
+  });
+
+  test('renders GitHub alerts as tinted callouts and leaves other quotes alone', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Callouts',
+      content: [
+        '# Callouts',
+        '',
+        '> [!NOTE]',
+        '> Note body',
+        '',
+        '> [!CAUTION]',
+        '> Caution body',
+        '>',
+        '> - [ ] task',
+        '',
+        '> plain quote',
+        '',
+        '> [!FOO]',
+        '> unknown body',
+      ].join('\n'),
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    const callouts = [...preview.querySelectorAll('blockquote.preview-callout')];
+    expect(callouts).toHaveLength(2);
+    expect(callouts[0].classList.contains('preview-callout-note')).toBe(true);
+    expect(callouts[0].querySelector('.preview-callout-title').textContent).toBe('Note');
+    expect(callouts[0].querySelector('svg use').getAttribute('href')).toBe('#icon-info-circle');
+    expect(callouts[0].textContent).toContain('Note body');
+    expect(callouts[1].classList.contains('preview-callout-caution')).toBe(true);
+    expect(callouts[1].querySelector('.preview-callout-title').textContent).toBe('Caution');
+    expect(callouts[1].querySelector('input[type="checkbox"]')).not.toBeNull();
+    expect(preview.querySelectorAll('blockquote:not(.preview-callout)')).toHaveLength(2);
+    expect(preview.textContent).toContain('[!FOO]');
+    expect(preview.textContent).not.toContain('[!NOTE]');
+  });
+
+  test('hides a comment above an alert instead of printing it', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Callout',
+      content: '<!-- callout icon=Heart -->\n> [!TIP]\n> Body',
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    expect(preview.querySelector('.preview-callout-tip')).not.toBeNull();
+    expect(preview.textContent).toContain('Body');
+    expect(preview.textContent).not.toContain('icon=Heart');
+  });
+
+  test('a callout is one interactive card whose task toggles the source', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Callout',
+      content: 'Before\n\n> [!TIP]\n> - [ ] inside\n\nAfter',
+    });
+    await app.hooks.savePref('interactivePreview', true);
+
+    const preview = app.window.document.querySelector('#preview');
+    const checkbox = preview.querySelector('.preview-callout input[type="checkbox"]');
+    expect(checkbox).not.toBeNull();
+    expect(checkbox.disabled).toBe(false);
+    checkbox.click();
+    expect(app.window.document.querySelector('#note-content').value).toContain('> - [x] inside');
+
+    const card = preview
+      .querySelector('.preview-callout')
+      .closest('.interactive-preview-block-card');
+    expect(card).not.toBeNull();
+    expect(card.querySelector(':scope > .preview-drag-handle')).not.toBeNull();
+  });
+
+  test('callout and math cards span the preview column and carry no left stripe', () => {
+    expect(styleSource).toContain(
+      '.interactive-preview-block-card:has(>.preview-block-content>.preview-callout)',
+    );
+    expect(styleSource).toContain(
+      '.interactive-preview-block-card:has(>.preview-block-content>.preview-math)',
+    );
+    expect(styleSource).toContain('{width:100%}');
+    expect(styleSource).toContain('.preview .preview-callout{');
+    expect(styleSource).not.toMatch(/\.preview \.preview-callout\{[^}]*border-left/);
+    expect(styleSource).toContain(
+      '#editor.is-rich .zen-quote-group[data-callout="warning"]{--callout-tone:var(--warning)}',
+    );
+  });
+
   test('escapes raw HTML, rejects unsafe resource URLs, and lazy-loads images', async () => {
     const app = track(await createApp());
     app.window.marked = {
@@ -1052,5 +1242,76 @@ describe('markdown preview policy', () => {
     expect(remoteImage.getAttribute('loading')).toBe('lazy');
     expect(remoteImage.getAttribute('decoding')).toBe('async');
     expect(preview.querySelector('img[src^="data:"]')).toBeNull();
+  });
+});
+
+describe('markdown preview math', () => {
+  test('renders a math fence as MathML and leaves the Markdown source', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-math',
+      title: 'Formula',
+      content: '# Formula\n\n```math\nE = mc^2\n```\n\nAfter',
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    const block = preview.querySelector('.preview-math');
+    expect(block).not.toBeNull();
+    expect(block.querySelector('math[display="block"]')).not.toBeNull();
+    expect(block.querySelector('msup')).not.toBeNull();
+    expect(preview.textContent).toContain('After');
+    expect(app.window.document.querySelector('#note-content').value).toBe(
+      '# Formula\n\n```math\nE = mc^2\n```\n\nAfter',
+    );
+  });
+
+  test('renders invalid LaTeX as an error without breaking the note', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-math',
+      title: 'Formula',
+      content: '```math\n\\frac{\n```\n\nAfter',
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    expect(preview.querySelector('.preview-math-error')).not.toBeNull();
+    expect(preview.querySelector('math')).toBeNull();
+    expect(preview.textContent).toContain('Unexpected end of input');
+    expect(preview.textContent).toContain('After');
+    expect(app.window.document.querySelector('#toast-region').children).toHaveLength(0);
+  });
+
+  test('interactive preview treats a math block as one card', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-math',
+      title: 'Formula',
+      content: '# Formula\n\n```math\nE = mc^2\n```\n\nAfter',
+    });
+    await app.hooks.savePref('interactivePreview', true);
+
+    const preview = app.window.document.querySelector('#preview');
+    const cards = [...preview.querySelectorAll('.interactive-preview-block-card')];
+    expect(cards).toHaveLength(3);
+    const formula = cards.find((card) => card.querySelector('.preview-math'));
+    expect(formula).not.toBeNull();
+    expect(formula.querySelectorAll('math')).toHaveLength(1);
+    expect(formula.querySelector('.preview-math').dataset).not.toHaveProperty(
+      'previewDragIndicator',
+    );
+    await app.hooks.savePref('interactivePreview', false);
+  });
+
+  test('a latex fence stays a code block in Preview', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-math',
+      title: 'Formula',
+      content: '```latex\nE = mc^2\n```',
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    expect(preview.querySelector('.preview-math')).toBeNull();
+    expect(preview.querySelector('pre code.language-latex')).not.toBeNull();
   });
 });

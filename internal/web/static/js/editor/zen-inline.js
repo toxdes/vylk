@@ -47,6 +47,7 @@
       spans: [],
       links: [],
       bodyStart: block.prefix.length,
+      end: source.length,
       map: [block.prefix.length],
       chars: [],
       syntax: [],
@@ -59,6 +60,12 @@
     if (to <= from) return;
     state.map[state.visible] = to;
     state.syntax.push({from, to, visible: state.visible});
+  }
+
+  // Hidden syntax after the visible text maps to the end of that text without
+  // moving the caret past it, so edits stay inside the wrapper.
+  function skipSyntax(state, from, to) {
+    if (to > from) state.syntax.push({from, to, visible: state.visible});
   }
 
   function text(state, parent, raw, start) {
@@ -113,8 +120,29 @@
         continue;
       }
       const target = underline?.element || parent;
+      // `<br>` is the only raw HTML the editor renders: a cell needs a visible
+      // line break and GFM has no other spelling for one.
+      if (token.type === 'html' && /^<br\s*\/?>$/i.test(token.raw)) {
+        target.append(document.createElement('br'));
+        skip(state, offset, offset + token.raw.length);
+        offset += token.raw.length;
+        continue;
+      }
       // A backslash escape shows only its character, e.g. a demoted `\- `.
       if (token.type === 'escape') {
+        if (state.cellEscapes) {
+          // In a cell the backslash belongs to the character: deleting the
+          // visible pipe must not leave a stray `\` before the next space.
+          const character = token.raw.slice(1);
+          target.append(document.createTextNode(character));
+          state.chars[state.visible] = {start: offset, end: offset + token.raw.length};
+          state.map[state.visible] = offset;
+          state.map[state.visible + 1] = offset + token.raw.length;
+          state.visible++;
+          state.text += character;
+          offset += token.raw.length;
+          continue;
+        }
         skip(state, offset, offset + 1);
         text(state, target, token.raw.slice(1), offset + 1);
         offset += token.raw.length;
@@ -127,8 +155,7 @@
         continue;
       }
       const {contentStart, contentEnd, end, kind, link, className} = span;
-      skip(state, offset, contentStart);
-      state.spans.push({
+      const entry = {
         start: offset,
         end,
         contentStart,
@@ -137,7 +164,9 @@
         shown: false,
         link,
         className,
-      });
+      };
+      state.spans.push(entry);
+      skip(state, offset, contentStart);
       const content = document.createElement(tags[kind] || 'span');
       content.className = className;
       if (link) {
@@ -151,6 +180,28 @@
       skip(state, contentEnd, end);
       offset = end;
     }
+  }
+
+  // An empty line holds a zero-width character so the native caret lives in a
+  // text node and takes the text line's box. At an element offset before the
+  // `<br>`, Chrome puts the caret on the next line box instead.
+  function appendCaretAnchor(element) {
+    const anchor = document.createElement('span');
+    anchor.dataset.zenCaret = '';
+    anchor.setAttribute('aria-hidden', 'true');
+    anchor.textContent = '\u200b';
+    element.append(anchor, document.createElement('br'));
+  }
+
+  // A non-editable icon button inside a line.
+  function iconButton(className, label, icon, data = {}, attributes = {}) {
+    const button = document.createElement('button');
+    Object.assign(button, {type: 'button', className, contentEditable: 'false', title: label});
+    Object.assign(button.dataset, data);
+    for (const [name, value] of Object.entries({'aria-label': label, ...attributes}))
+      button.setAttribute(name, value);
+    button.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#icon-${icon}"></use></svg>`;
+    return button;
   }
 
   // Rebuilds a line's visible content. The element is created by `build` with
@@ -167,6 +218,17 @@
       }
       if (block.closer) element.classList.add('zen-code-last');
     }
+    if (block.details) {
+      const {depth, hidden, firstBody} = block.details;
+      // Ordinary notes have no section state; leave their lines byte-identical
+      // to a render without the collapsible block.
+      if (depth) {
+        element.dataset.detailsDepth = String(depth);
+        element.style.setProperty('--zen-details-depth', String(depth));
+      }
+      if (hidden) element.classList.add('zen-details-hidden');
+      if (firstBody) element.dataset.detailsBodyStart = '';
+    }
     // A list item inside a quote is an <li>; `groupLines` puts it in a list.
     const item = block.inner || block;
     if (item.type === 'todo') {
@@ -175,8 +237,31 @@
     }
     if (listTypes.includes(item.type)) element.dataset.indent = item.indent || 0;
     element.replaceChildren();
+    if (block.type === 'table') {
+      const state = global.VylkZenTable.renderRow(element, source, block);
+      lines.set(element, state);
+      return state;
+    }
     const state = createState(source, block);
     lines.set(element, state);
+    // The opener row holds the rendered formula; the source lines follow it.
+    // It is structural: the caret maps to the first source line.
+    if (block.type === 'math-open') {
+      const preview = document.createElement('div');
+      preview.className = 'zen-math-preview';
+      preview.contentEditable = 'false';
+      preview.setAttribute('data-zen-math-preview', '');
+      preview.setAttribute('aria-busy', 'true');
+      element.append(preview);
+      skip(state, 0, source.length);
+      return state;
+    }
+    if (block.type === 'math-close') {
+      element.setAttribute('aria-hidden', 'true');
+      skip(state, 0, source.length);
+      return state;
+    }
+    if (block.type === 'math') element.dataset.mathEmpty = String(!block.body);
     if (item.type === 'todo') {
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
@@ -185,7 +270,12 @@
       checkbox.tabIndex = -1;
       checkbox.contentEditable = 'false';
       checkbox.setAttribute('aria-label', 'Toggle to-do');
-      element.append(checkbox);
+      // The label carries the touch hit area; a tap anywhere in it toggles.
+      const hit = document.createElement('label');
+      hit.className = 'zen-todo-hit';
+      hit.contentEditable = 'false';
+      hit.append(checkbox);
+      element.append(hit);
     }
     if (block.type === 'divider') {
       const hr = document.createElement('hr');
@@ -194,22 +284,68 @@
       skip(state, 0, source.length);
       return state;
     }
-    const start = block.prefix.length + (block.inner?.prefix.length || 0);
-    const body = source.slice(start);
-    state.bodyStart = start;
-    if (start) skip(state, 0, start);
-    if (!body) {
-      element.append(document.createElement('br'));
+    // Structural tags own no visible row and no caret stop.
+    if (block.type === 'details-open' || block.type === 'details-close') {
+      skip(state, 0, source.length);
       return state;
     }
-    if (block.type === 'code') {
-      text(state, element, body, start);
+    if (block.type === 'callout') {
+      const type = global.VylkZenDocument.calloutType(block.callout?.kind) || {
+        label: 'Note',
+        icon: 'info-circle',
+      };
+      const picker = iconButton(
+        'zen-callout-picker',
+        `Callout type: ${type.label}`,
+        type.icon,
+        {zenCalloutPicker: ''},
+        {'aria-haspopup': 'menu', 'aria-expanded': 'false'},
+      );
+      picker.title = 'Change callout type';
+      picker.insertAdjacentHTML('beforeend', `<span>${type.label}</span>`);
+      element.append(picker);
+      skip(state, 0, source.length);
       return state;
+    }
+    if (block.type === 'details-summary') {
+      const label = block.open ? 'Collapse section' : 'Expand section';
+      element.append(
+        iconButton(
+          'zen-details-toggle',
+          label,
+          'chevron-right',
+          {zenDetailsToggle: ''},
+          {
+            'aria-expanded': String(block.open),
+          },
+        ),
+      );
+      element.dataset.empty = String(!block.body);
+    }
+    const suffix = block.suffix?.length || 0;
+    const end = source.length - suffix;
+    const start = block.prefix.length + (block.inner?.prefix.length || 0);
+    state.bodyStart = start;
+    state.end = Math.max(start, end);
+    if (start) skip(state, 0, start);
+    if (!renderBody(element, source, state, start, state.end)) appendCaretAnchor(element);
+    if (suffix) skipSyntax(state, state.end, source.length);
+    return state;
+  }
+
+  // Fills an element with the inline Markdown in `source[start, end]`. Returns
+  // false when the range is empty, so the caller can add a caret placeholder.
+  function renderBody(element, source, state, start, end) {
+    const body = source.slice(start, Math.max(start, end));
+    if (!body) return false;
+    if (state.block.type === 'code' || state.block.type === 'math') {
+      text(state, element, body, start);
+      return true;
     }
     const tokens = /[*_~`[\\]|</.test(body) ? global.marked.Lexer.lexInline(body) : null;
     if (!tokens || partialCloser(tokens)) {
       text(state, element, body, start);
-      return state;
+      return true;
     }
     const ranges = global.VylkMarkdownLinks.ranges(body, tokens);
     state.links = ranges
@@ -229,7 +365,7 @@
       source,
       new Map(state.links.map((link) => [link.start, link])),
     );
-    return state;
+    return true;
   }
 
   // `build` creates only the line's own editable element. Containers that
@@ -252,6 +388,9 @@
     const element = document.createElement(tag);
     const state = render(element, source, {block});
     if (block.type === 'continuation') element.prepend(document.createElement('br'));
+    // A table row's cells own state that must match the live DOM; replacing the
+    // row is cheaper than reconciling cell contents and avoids stale references.
+    if (block.type === 'table') return {element, state};
     if (!previous) return {element, state};
     const attached = [...previous.children].filter((child) => child.matches(generated));
     if (previous.localName !== tag) {
@@ -342,6 +481,11 @@
   // containers are reused and only misplaced nodes move.
   function groupLines(allLines) {
     const boxes = [];
+    const boxLines = [];
+    const pushBox = (node, line) => {
+      boxes.push(node);
+      boxLines.push(line);
+    };
     const used = new Set();
     const children = new Map();
     const tails = new Map();
@@ -368,6 +512,7 @@
       const first = allLines[index];
       const {type, indent = 0} = itemOf(first, quoted);
       const root = listContainer(type, itemOf(first, quoted), false, first.element, used);
+      if (quoted) global.VylkZenBlocks.clearDetails(root);
       children.set(root, []);
       const stack = [{indent, list: root}];
       let previousItem = null;
@@ -379,6 +524,7 @@
         while (stack.length > 1 && stack.at(-1).indent > depth) stack.pop();
         if (depth > stack.at(-1).indent && previousItem) {
           const nested = listContainer(type, block, true, item.element, used);
+          global.VylkZenBlocks.clearDetails(nested);
           children.set(nested, []);
           tail(previousItem).push(nested);
           stack.push({indent: depth, list: nested});
@@ -389,43 +535,114 @@
       }
       return {root, cursor};
     };
+    // A code fence keeps one pre; a fence inside a callout stays in that callout.
+    const codeGroup = (index) => {
+      const first = allLines[index];
+      const anchor = first.block.callout?.anchor ?? null;
+      const root = container('pre', 'zen-code-group', first.element, used);
+      const members = [];
+      children.set(root, members);
+      let cursor = index;
+      while (cursor < allLines.length) {
+        const block = allLines[cursor].block;
+        if (block.type !== 'code' || (block.callout?.anchor ?? null) !== anchor) break;
+        members.push(allLines[cursor].element);
+        cursor++;
+      }
+      return {root, cursor};
+    };
+    const mathGroup = (index) => {
+      const first = allLines[index];
+      const anchor = first.block.math.anchor;
+      const root = container('div', 'zen-math', first.element, used);
+      const members = [];
+      children.set(root, members);
+      let cursor = index;
+      while (cursor < allLines.length && allLines[cursor].block.math?.anchor === anchor) {
+        members.push(allLines[cursor].element);
+        cursor++;
+      }
+      return {root, cursor};
+    };
     let index = 0;
     while (index < allLines.length) {
       const line = allLines[index];
       const type = line.block.type;
       if (continues(line)) {
-        boxes.push(line.element);
+        pushBox(line.element, line);
         index++;
         continue;
       }
       if (listTypes.includes(type)) {
         const {root, cursor} = list(index, false);
-        boxes.push(root);
+        pushBox(root, line);
         index = cursor;
         continue;
       }
-      if (type === 'quote' || type === 'code') {
-        const group =
-          type === 'quote'
-            ? container('blockquote', 'zen-quote-group', line.element, used)
-            : container('pre', 'zen-code-group', line.element, used);
+      if (type === 'table') {
+        const run = global.VylkZenTable.group(allLines, index, used);
+        pushBox(run.root, line);
+        children.set(run.body, run.members);
+        index = run.cursor;
+        continue;
+      }
+      if (type === 'math-open') {
+        const {root, cursor} = mathGroup(index);
+        pushBox(root, line);
+        index = cursor;
+        continue;
+      }
+      if (type === 'code') {
+        const {root, cursor} = codeGroup(index);
+        pushBox(root, line);
+        index = cursor;
+        continue;
+      }
+      if (type === 'quote' || type === 'callout') {
+        const callout = type === 'callout' ? line.block.callout : null;
+        const group = container(
+          'blockquote',
+          callout ? 'zen-quote-group zen-callout' : 'zen-quote-group',
+          line.element,
+          used,
+        );
+        pushBox(group, line);
         children.set(group, []);
         let cursor = index;
-        while (cursor < allLines.length && allLines[cursor].block.type === type) {
-          if (allLines[cursor].block.inner) {
+        const member = (candidate, first) => {
+          const block = candidate.block;
+          if (first) return true;
+          if (callout) return block.callout?.anchor === callout.anchor;
+          return block.type === 'quote';
+        };
+        while (cursor < allLines.length) {
+          const candidate = allLines[cursor];
+          if (!member(candidate, cursor === index)) break;
+          if (candidate.block.type === 'code') {
+            const run = codeGroup(cursor);
+            children.get(group).push(run.root);
+            cursor = run.cursor;
+            continue;
+          }
+          if (candidate.block.type === 'math-open') {
+            const run = mathGroup(cursor);
+            children.get(group).push(run.root);
+            cursor = run.cursor;
+            continue;
+          }
+          if (candidate.block.inner) {
             const run = list(cursor, true);
             children.get(group).push(run.root);
             cursor = run.cursor;
             continue;
           }
-          children.get(group).push(allLines[cursor].element);
-          cursor = attach(allLines[cursor].element, cursor + 1);
+          children.get(group).push(candidate.element);
+          cursor = attach(candidate.element, cursor + 1);
         }
-        boxes.push(group);
         index = cursor;
         continue;
       }
-      boxes.push(line.element);
+      pushBox(line.element, line);
       index = attach(line.element, index + 1);
     }
     for (const [owner, desired] of tails) {
@@ -433,6 +650,7 @@
       reconcile(owner, desired, own < 0 ? owner.childNodes.length : own);
     }
     for (const [group, desired] of children) reconcile(group, desired);
+    boxes.forEach((box, position) => global.VylkZenBlocks.applyDetails(box, boxLines[position]));
     return boxes;
   }
 
@@ -446,18 +664,31 @@
       while (node && node.parentNode !== root) node = node.parentNode;
       return node;
     };
-    // Mirrors `groupLines`: a continuation joins its owner, and a list, quote
-    // or code line joins the run before it when the types match.
+    // Mirrors `groupLines`: a continuation joins its owner, and a list, quote,
+    // code or callout line joins the run before it when the containers match.
     const startsBox = (index) => {
-      const type = allLines[index].block.type;
+      const block = allLines[index].block;
+      const type = block.type;
       if (type === 'continuation') return false;
       let owner = index - 1;
       while (owner >= 0 && allLines[owner].block.type === 'continuation') owner--;
-      const previous = allLines[owner]?.block.type;
-      return !(
-        previous === type &&
-        (listTypes.includes(type) || type === 'quote' || type === 'code')
-      );
+      const previous = allLines[owner]?.block;
+      if (type === 'quote' || type === 'callout') {
+        const quoteish = previous?.type === 'quote' || previous?.type === 'callout';
+        if (!quoteish) return true;
+        const key = (entry) => (entry.callout ? entry.callout.anchor : 'quote');
+        return key(previous) !== key(block);
+      }
+      if (type === 'table') {
+        if (previous?.type !== 'table') return true;
+        return previous.table.anchor !== block.table.anchor;
+      }
+      if (type === 'math-open') return true;
+      if (type === 'math' || type === 'math-close')
+        return allLines[index - 1]?.block.math?.anchor !== block.math.anchor;
+      if (type === 'code')
+        return !(previous?.type === 'code' && previous.callout?.anchor === block.callout?.anchor);
+      return !(previous?.type === type && listTypes.includes(type));
     };
     // A box the line still starts: nothing, not even a container emptied by
     // the edit, comes before the line in it.
@@ -556,14 +787,16 @@
   // delimiters cannot tell us which styles are inherited from surrounding text.
   // This allocation and serialization happens only on a formatting command.
   function formatRuns({element, source, start, end, whole = false}) {
-    const {spans, bodyStart} = lines.get(element);
+    const state = lines.get(element);
+    const {spans, bodyStart} = state;
+    const visibleEnd = state.end ?? source.length;
     start = Math.max(start, bodyStart);
-    end = Math.min(end, source.length);
+    end = Math.min(end, visibleEnd);
     if (start >= end) return {source, runs: [], from: start, to: start};
     let from = start;
     let to = end;
     while (from > bodyStart && /\s/.test(source[from - 1])) from--;
-    while (to < source.length && /\s/.test(source[to])) to++;
+    while (to < visibleEnd && /\s/.test(source[to])) to++;
     const include = (span) => {
       if (span.start <= to && span.end >= from) {
         from = Math.min(from, span.start);
@@ -576,7 +809,7 @@
     for (const span of spans) include(span);
     if (whole) {
       from = bodyStart;
-      to = source.length;
+      to = visibleEnd;
     }
     const root = {contentStart: from, contentEnd: to, children: []};
     const stack = [root];
@@ -632,8 +865,8 @@
     return {source, runs, from, to};
   }
 
-  function sameFormatting(expected, source, bodyStart) {
-    const text = source.slice(bodyStart);
+  function sameFormatting(expected, source, bodyStart, end = source.length) {
+    const text = source.slice(bodyStart, end);
     const tokens = global.marked.Lexer.lexInline(text);
     const links = global.VylkMarkdownLinks.ranges(text, tokens);
     const state = {linkStarts: new Map(links.map((link) => [link.start, link]))};
@@ -808,7 +1041,9 @@
         const expected = formatRuns({...selections[index], whole: true});
         for (const run of expected.runs)
           if (run.selected && !run.code) run.mask = removing ? run.mask & ~bit : run.mask | bit;
-        if (!sameFormatting(expected, next, lines.get(selections[index].element).bodyStart))
+        const entry = lines.get(selections[index].element);
+        const suffix = part.source.length - entry.end;
+        if (!sameFormatting(expected, next, entry.bodyStart, next.length - suffix))
           return {unsupported: true};
       }
     }
@@ -897,6 +1132,11 @@
     charRange,
     visibleLength,
     visibleText,
+    createState,
+    renderBody,
+    appendCaretAnchor,
+    iconButton,
+    skip,
     fragment,
     visibleEdit,
     formatStates,

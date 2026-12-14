@@ -123,7 +123,7 @@ test('Zen restores a backward selection after Preview', async () => {
   ]).toEqual([80, 80, 16, 2]);
 });
 
-test('a caret inside a link URL enters Zen outside the link', async () => {
+test('a caret inside a link URL enters Zen at the label edge', async () => {
   const session = await open(server);
   const {document} = session;
   const source = await newNote(document, '[Docs](/docs) tail');
@@ -134,7 +134,7 @@ test('a caret inside a link URL enters Zen outside the link', async () => {
   typeInto(zen, '!');
   await click(viewControl(document, 'Exit Zen mode'));
   await chooseView(document, 'Markdown');
-  expect(source.value).toBe('[Docs](/docs)! tail');
+  expect(source.value).toBe('[Docs!](/docs) tail');
 });
 
 test('Zen exposes which writing view is active and returns focus on exit', async () => {
@@ -227,7 +227,7 @@ test('Backspace before a link deletes a visible character and Enter splits it', 
   key('z', {ctrlKey: true});
   editor.setSelection(4);
   press('insertParagraph');
-  expect(editor.value).toBe('x[Do](/docs)\n[cs](/docs)y');
+  expect(editor.value).toBe('x[Do](/docs)\n\n[cs](/docs)y');
   key('z', {ctrlKey: true});
   expect(editor.value).toBe('x[Docs](/docs)y');
 });
@@ -298,14 +298,15 @@ test('a typed link renders, and nearby edits keep their offsets', () => {
   const {editor, element, type, press} = createZen('Before ', 7, 7);
   type('[label](https://example.com)');
   expect(element.querySelector('a').textContent).toBe('label');
+  // The caret sits at the label edge, so typed text stays in the link.
   type(' after');
-  expect(editor.value).toBe('Before [label](https://example.com) after');
+  expect(editor.value).toBe('Before [label after](https://example.com)');
 
   editor.setSelection(10);
   type('X');
-  expect(editor.value).toBe('Before [laXbel](https://example.com) after');
+  expect(editor.value).toBe('Before [laXbel after](https://example.com)');
   press('deleteContentBackward');
-  expect(editor.value).toBe('Before [label](https://example.com) after');
+  expect(editor.value).toBe('Before [label after](https://example.com)');
 
   // A destination typed at the caret completes the link in place.
   const completing = createZen();
@@ -314,7 +315,7 @@ test('a typed link renders, and nearby edits keep their offsets', () => {
   completing.type('s');
   expect(completing.element.querySelector('a').textContent).toBe('lol');
   completing.type(' after');
-  expect(completing.editor.value).toBe('[lol](s) after');
+  expect(completing.editor.value).toBe('[lol after](s)');
   expect(completing.element.textContent).toBe('lol after');
 });
 
@@ -449,4 +450,28 @@ test('editing a large note keeps untouched line elements', () => {
   for (let index = 0; index < 30; index++) editor.replaceSelection('x');
   expect(element.querySelectorAll('[data-zen-line]')[4000]).toBe(untouched);
   expect(element.querySelectorAll('[data-zen-line]')).toHaveLength(5001);
+});
+
+test('the docked block button opens the actions for the caret block', async () => {
+  const session = await open(server);
+  const {document} = session;
+  await newNote(document, 'One\n\nTwo\n\nThree');
+  await chooseView(document, 'Rich');
+  const zen = document.querySelector('#zen-source-editor');
+  const paragraph = [...zen.querySelectorAll('[data-zen-line]')].find(
+    (line) => line.textContent === 'Two',
+  );
+  document.defaultView
+    .getSelection()
+    .setBaseAndExtent(paragraph.firstChild, 1, paragraph.firstChild, 1);
+  document.dispatchEvent(new document.defaultView.Event('selectionchange'));
+  await click(document.querySelector('[data-rich-block-menu]'));
+  const menu = await until(() => {
+    const node = document.querySelector('.zen-menu');
+    expect(node.hidden).toBe(false);
+    return node;
+  });
+  expect(
+    [...menu.querySelectorAll('.zen-menu-item')].map((item) => item.textContent.trim()),
+  ).toEqual(['Move up', 'Move down', 'Duplicate', 'Delete']);
 });

@@ -39,6 +39,7 @@ var revisionFiles = []string{
 	"static/index.html",
 	"static/style.css",
 	"static/vendor/marked.min.js",
+	"static/vendor/temml.min.js",
 	"static/vendor/libsodium-sumo.min.js",
 	"static/vendor/bip39.min.js",
 	"static/vendor/zxcvbn.js",
@@ -215,7 +216,7 @@ func (a *Assets) Handler(isAppPath func(string) bool) http.Handler {
 func CacheMiddleware(next http.Handler, isAppPath func(string) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/", "/index.html", "/sw.js", "/manifest.json", "/js/app.js", "/js/core/http.js", "/js/core/routes.js", "/js/core/indexeddb.js", "/js/core/offline-store.js", "/js/editor/shortcuts.js", "/js/editor/interactive-preview.js", "/js/editor/markdown-formatting.js", "/js/editor/zen-editor.js", "/js/workers/preview-worker.js", "/style.css", "/js/ui/themes.js", "/js/editor/merge.js", "/vendor/marked.min.js":
+		case "/", "/index.html", "/sw.js", "/manifest.json", "/js/app.js", "/js/core/http.js", "/js/core/routes.js", "/js/core/indexeddb.js", "/js/core/offline-store.js", "/js/editor/shortcuts.js", "/js/editor/interactive-preview.js", "/js/editor/markdown-formatting.js", "/js/editor/zen-editor.js", "/js/workers/preview-worker.js", "/style.css", "/js/ui/themes.js", "/js/editor/merge.js", "/vendor/marked.min.js", "/vendor/temml.min.js":
 			w.Header().Set("Cache-Control", "no-cache, no-transform")
 		default:
 			if isAppPath(r.URL.Path) {
