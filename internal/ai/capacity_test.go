@@ -113,7 +113,7 @@ func TestPlanningFitsCompleteInputAndReplyForSmallWindows(t *testing.T) {
 		for i, r := range p.ranges {
 			combined += shared[r.Start:r.End]
 			input := estimatedInputTokens(p.messages(i))
-			output := estimatedReplyTokens(p.blocks[i])
+			output, _ := estimatedReplyBudget(p.blocks[i])
 			if input+max(outputReserve(capacity), output) > capacity.Tokens {
 				t.Fatal("input plus reply exceeds window", capacity, input, output)
 			}
@@ -153,7 +153,8 @@ func TestKnownCapacityPacksAFittingNoteWithoutTheOldSourceTarget(t *testing.T) {
 	if p.Sections != 1 || p.ranges[0] != (Section{0, len(source)}) || sectionText(p.messages(0)) != source {
 		t.Fatal("fitting note was split or changed", p.ranges)
 	}
-	if estimatedInputTokens(p.messages(0))+max(outputReserve(capacity), estimatedReplyTokens(p.blocks[0])) > capacity.Tokens {
+	output, _ := estimatedReplyBudget(p.blocks[0])
+	if estimatedInputTokens(p.messages(0))+max(outputReserve(capacity), output) > capacity.Tokens {
 		t.Fatal("packing exceeded complete request capacity")
 	}
 	unknown := Plan{neighbourBytes: 768, source: source, scope: "note", prompt: "Fix grammar"}
@@ -254,6 +255,31 @@ func TestConfigurationLimitsValidateAndCapConcurrency(t *testing.T) {
 	for configured, want := range map[int]int{0: 4, 2: 2, 8: 4} {
 		if got := m.parallel(Configuration{Concurrency: configured}); got != want {
 			t.Fatalf("configured %d: got %d, want %d", configured, got, want)
+		}
+	}
+}
+
+func TestFindingBatchesMatchFullRequestSize(t *testing.T) {
+	p := &Plan{scope: "note", prompt: "Summarize"}
+	findings := make([]finding, 32)
+	for i := range findings {
+		findings[i] = finding{Part: i + 1, Text: strings.Repeat("雪\n<\"&", 50+i)}
+	}
+	for _, window := range []int{0, 4500, 15639, 32000} {
+		capacity := modelContext{Tokens: window}
+		start := 0
+		for _, batch := range batchFindings(p, findings, capacity) {
+			end := min(len(findings), start+2)
+			for end < len(findings) && fitsWindow(p.combineMessages(findings[start:end+1], nil, true), capacity) {
+				end++
+			}
+			if len(batch) != end-start || batch[0] != findings[start] {
+				t.Fatalf("window %d at %d: got %d findings, want %d", window, start, len(batch), end-start)
+			}
+			start = end
+		}
+		if start != len(findings) {
+			t.Fatalf("dropped findings at %d", start)
 		}
 	}
 }

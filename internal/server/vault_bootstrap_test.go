@@ -4,21 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	"vylk/internal/store"
 )
 
 func TestVaultBootstrapExposesDatabaseIdentityWithoutAuthentication(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "vylk.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatal(err)
-	}
+	db := testDatabase(t)
 	id, err := store.InstanceID(db)
 	if err != nil {
 		t.Fatal(err)

@@ -23,13 +23,13 @@ func TestAdvertisedThinkingRequiresExplicitOptionalControl(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			catalog := `{"data":[{"id":"other"},{"id":"model",` + tc.fields + `}]}`
-			if got := advertisedThinking(strings.NewReader(catalog), "model"); got != tc.want {
+			if got := advertisedCapabilities(strings.NewReader(catalog), "model").Controllable; got != tc.want {
 				t.Fatalf("got %v", got)
 			}
 		})
 	}
 	for _, input := range []string{`{`, `{"data":{}}`, `{"data":[{"id":"model","reasoning":false}]}`} {
-		if advertisedThinking(strings.NewReader(input), "model") {
+		if advertisedCapabilities(strings.NewReader(input), "model").Controllable {
 			t.Fatal("accepted invalid metadata")
 		}
 	}

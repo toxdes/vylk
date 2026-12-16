@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -32,7 +31,16 @@ func TestCompressJSONGzipsLargeResponses(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-Custom", "kept")
 		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, body)
+		for _, chunk := range []string{body[:10], body[10:apiGzipMinBytes], body[apiGzipMinBytes:]} {
+			_, _ = io.WriteString(w, chunk)
+		}
+	}
+	head := httptest.NewRequest(http.MethodHead, "/api/notes", nil)
+	head.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	compressJSON(handler)(rec, head)
+	if rec.Body.Len() != 0 || rec.Code != http.StatusCreated || rec.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatal("invalid HEAD response")
 	}
 	response := serveCompressed(t, handler, "gzip, deflate, br")
 	if response.Code != http.StatusCreated || response.Header().Get("Content-Encoding") != "gzip" {
@@ -74,14 +82,7 @@ func TestCompressJSONLeavesSmallOrUnacceptedResponsesPlain(t *testing.T) {
 
 // Wrapped routes compress; routes left unwrapped (vault, events, small lists) do not.
 func TestRouterCompressesOnlyMeasuredRoutes(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "vylk.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatal(err)
-	}
+	db := testDatabase(t)
 	sessions := auth.NewSessionStore(db)
 	token, err := sessions.CreateDevice("", "Test browser")
 	if err != nil {

@@ -1,10 +1,9 @@
 package server
 
 import (
-	"bytes"
 	"compress/gzip"
+	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 )
@@ -26,26 +25,58 @@ var apiGzipWriters = sync.Pool{New: func() any {
 	return writer
 }}
 
-// bufferedResponse holds a handler's response so its size can decide the encoding.
-type bufferedResponse struct {
-	header http.Header
-	status int
-	body   bytes.Buffer
+// Delay the encoding decision until the response reaches the threshold.
+type gzipResponse struct {
+	http.ResponseWriter
+	status     int
+	head       bool
+	prefix     []byte
+	stream     io.Writer
+	compressor *gzip.Writer
 }
 
-func (b *bufferedResponse) Header() http.Header { return b.header }
-
-func (b *bufferedResponse) WriteHeader(status int) {
-	if b.status == 0 {
-		b.status = status
+func (w *gzipResponse) WriteHeader(status int) {
+	if w.status == 0 {
+		w.status = status
 	}
 }
 
-func (b *bufferedResponse) Write(data []byte) (int, error) {
-	if b.status == 0 {
-		b.status = http.StatusOK
+func (w *gzipResponse) Write(data []byte) (int, error) {
+	if w.stream != nil {
+		return w.stream.Write(data)
 	}
-	return b.body.Write(data)
+	w.WriteHeader(http.StatusOK)
+	if len(w.prefix)+len(data) < apiGzipMinBytes {
+		w.prefix = append(w.prefix, data...)
+		return len(data), nil
+	}
+	if err := w.start(true); err != nil {
+		return 0, err
+	}
+	return w.stream.Write(data)
+}
+
+func (w *gzipResponse) start(large bool) error {
+	w.WriteHeader(http.StatusOK)
+	w.stream = w.ResponseWriter
+	if w.head {
+		w.stream = io.Discard
+	}
+	if large && w.Header().Get("Content-Encoding") == "" {
+		w.Header().Del("Content-Length")
+		w.Header().Set("Content-Encoding", "gzip")
+		if !w.head {
+			w.compressor = apiGzipWriters.Get().(*gzip.Writer)
+			w.compressor.Reset(w.ResponseWriter)
+			w.stream = w.compressor
+		}
+	}
+	w.ResponseWriter.WriteHeader(w.status)
+	if len(w.prefix) == 0 {
+		return nil
+	}
+	_, err := w.stream.Write(w.prefix)
+	return err
 }
 
 func acceptsGzip(header string) bool {
@@ -68,29 +99,14 @@ func compressJSON(next http.HandlerFunc) http.HandlerFunc {
 			next(w, r)
 			return
 		}
-		buffered := &bufferedResponse{header: w.Header()}
-		next(buffered, r)
-		status := buffered.status
-		if status == 0 {
-			status = http.StatusOK
-		}
-		body := buffered.body.Bytes()
-		if len(body) < apiGzipMinBytes || w.Header().Get("Content-Encoding") != "" {
-			w.WriteHeader(status)
-			_, _ = w.Write(body)
-			return
-		}
-		var compressed bytes.Buffer
-		writer := apiGzipWriters.Get().(*gzip.Writer)
-		writer.Reset(&compressed)
-		_, _ = writer.Write(body)
-		_ = writer.Close()
-		apiGzipWriters.Put(writer)
-		w.Header().Set("Content-Encoding", "gzip")
-		w.Header().Set("Content-Length", strconv.Itoa(compressed.Len()))
-		w.WriteHeader(status)
-		if r.Method != http.MethodHead {
-			_, _ = w.Write(compressed.Bytes())
+		response := &gzipResponse{ResponseWriter: w, head: r.Method == http.MethodHead}
+		next(response, r)
+		if response.stream == nil {
+			_ = response.start(false)
+		} else if writer := response.compressor; writer != nil {
+			_ = writer.Close()
+			writer.Reset(io.Discard)
+			apiGzipWriters.Put(writer)
 		}
 	}
 }

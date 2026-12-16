@@ -62,7 +62,8 @@ type Assets struct {
 }
 
 func New(name string) (*Assets, error) {
-	shell, err := RenderAppShell(name)
+	revision := Revision(name)
+	shell, err := renderAppShell(name, revision)
 	if err != nil {
 		return nil, err
 	}
@@ -72,10 +73,10 @@ func New(name string) (*Assets, error) {
 	}
 	return &Assets{
 		name:      name,
-		revision:  Revision(name),
+		revision:  revision,
 		shell:     shell,
 		shellGzip: gzipBytes(shell),
-		static:    &staticFiles{files: files},
+		static:    &staticFiles{files: files, revision: revision},
 	}, nil
 }
 
@@ -143,7 +144,7 @@ func revisionOf(files fs.FS, name string) string {
 	return fmt.Sprintf("%x", hash.Sum(nil)[:8])
 }
 
-func RenderAppShell(name string) ([]byte, error) {
+func renderAppShell(name, revision string) ([]byte, error) {
 	shell, err := embedded.ReadFile("static/index.html")
 	if err != nil {
 		return nil, err
@@ -152,24 +153,24 @@ func RenderAppShell(name string) ([]byte, error) {
 		return nil, fmt.Errorf("static app shell is missing the app name placeholder")
 	}
 	shell = bytes.ReplaceAll(shell, []byte(AppNamePlaceholder), []byte(html.EscapeString(name)))
-	shell = bytes.ReplaceAll(shell, []byte(RevisionPlaceholder), []byte(Revision(name)))
+	shell = bytes.ReplaceAll(shell, []byte(RevisionPlaceholder), []byte(revision))
 	return bytes.ReplaceAll(shell, []byte(DocsURLPlaceholder), []byte(DocsURL)), nil
 }
 
-func ServeAppShell(w http.ResponseWriter, r *http.Request, shell []byte) {
-	serveShell(w, r, shell, nil)
-}
-
-// serveShell sends the shell gzipped when the client accepts it and a copy exists.
-func serveShell(w http.ResponseWriter, r *http.Request, shell, shellGzip []byte) {
+func (a *Assets) serveShell(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Add("Vary", "Accept-Encoding")
-	if shellGzip != nil && accepts(r.Header.Get("Accept-Encoding"), "gzip") {
-		writeEncoded(w, r, "text/html; charset=utf-8", "gzip", shellGzip)
+	if accepts(r.Header.Get("Accept-Encoding"), "gzip") {
+		if !unchanged(w, r, a.revision, "gzip") {
+			writeEncoded(w, r, "text/html; charset=utf-8", "gzip", a.shellGzip)
+		}
+		return
+	}
+	if unchanged(w, r, a.revision, "identity") {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	http.ServeContent(w, r, "index.html", zeroTime, bytes.NewReader(shell))
+	http.ServeContent(w, r, "index.html", zeroTime, bytes.NewReader(a.shell))
 }
 
 func (a *Assets) Manifest(w http.ResponseWriter, _ *http.Request) {
@@ -206,7 +207,7 @@ func (a *Assets) Handler(isAppPath func(string) bool) http.Handler {
 	fileServer := CacheMiddleware(http.HandlerFunc(a.static.serve), isAppPath)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" || isAppPath(r.URL.Path) {
-			serveShell(w, r, a.shell, a.shellGzip)
+			a.serveShell(w, r)
 			return
 		}
 		fileServer.ServeHTTP(w, r)
@@ -215,19 +216,16 @@ func (a *Assets) Handler(isAppPath func(string) bool) http.Handler {
 
 func CacheMiddleware(next http.Handler, isAppPath func(string) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/", "/index.html", "/sw.js", "/manifest.json", "/js/app.js", "/js/core/http.js", "/js/core/routes.js", "/js/core/indexeddb.js", "/js/core/offline-store.js", "/js/editor/shortcuts.js", "/js/editor/interactive-preview.js", "/js/editor/markdown-formatting.js", "/js/editor/zen-editor.js", "/js/workers/preview-worker.js", "/style.css", "/js/ui/themes.js", "/js/editor/merge.js", "/vendor/marked.min.js", "/vendor/temml.min.js":
-			w.Header().Set("Cache-Control", "no-cache, no-transform")
+		path := r.URL.Path
+		cache := "no-cache, no-transform"
+		switch path {
+		case "/", "/index.html", "/sw.js", "/manifest.json", "/style.css", "/vendor/marked.min.js", "/vendor/temml.min.js":
 		default:
-			if isAppPath(r.URL.Path) {
-				w.Header().Set("Cache-Control", "no-cache, no-transform")
-				break
+			if !strings.HasPrefix(path, "/js/") && !isAppPath(path) {
+				cache = "public, max-age=86400, no-transform"
 			}
-			w.Header().Set("Cache-Control", "public, max-age=86400, no-transform")
 		}
-		if strings.HasPrefix(r.URL.Path, "/js/") || r.URL.Path == "/sw.js" {
-			w.Header().Set("Cache-Control", "no-cache, no-transform")
-		}
+		w.Header().Set("Cache-Control", cache)
 		next.ServeHTTP(w, r)
 	})
 }

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"strconv"
-	"strings"
 
 	"vylk/internal/httpx"
 	notepkg "vylk/internal/note"
@@ -43,6 +42,10 @@ func (a *app) readVaultNote(id string) (vaultNoteWire, error) {
 	if err != nil {
 		return vaultNoteWire{}, err
 	}
+	return a.readVaultContent(n)
+}
+
+func (a *app) readVaultContent(n store.VaultNote) (vaultNoteWire, error) {
 	path, err := notepkg.SanitizePath(a.notesDir, n.Filename)
 	if err != nil {
 		return vaultNoteWire{}, err
@@ -135,39 +138,7 @@ func (a *app) handleVaultGetNote(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) handleVaultBulkGetNotes(w http.ResponseWriter, r *http.Request) {
-	rawIDs := strings.Split(r.URL.Query().Get("ids"), ",")
-	if len(rawIDs) == 1 && rawIDs[0] == "" {
-		httpx.WriteJSON(w, map[string]any{"notes": []vaultNoteWire{}, "missing": []string{}})
-		return
-	}
-	if len(rawIDs) > 25 {
-		httpx.WriteAPIError(w, http.StatusBadRequest, "too_many_note_ids", "too many note ids")
-		return
-	}
-	result := make([]vaultNoteWire, 0, len(rawIDs))
-	missing := make([]string, 0)
-	seen := make(map[string]bool, len(rawIDs))
-	for _, id := range rawIDs {
-		if !notepkg.ValidID(id) {
-			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_note_id", "invalid note id")
-			return
-		}
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		n, err := a.readVaultNote(id)
-		if errors.Is(err, sql.ErrNoRows) {
-			missing = append(missing, id)
-			continue
-		}
-		if err != nil {
-			httpx.WriteAPIError(w, http.StatusInternalServerError, "load_notes_failed", "could not load encrypted notes")
-			return
-		}
-		result = append(result, n)
-	}
-	httpx.WriteJSON(w, map[string]any{"notes": result, "missing": missing})
+	a.bulkNotes(w, r, true)
 }
 
 type vaultSaveRequest struct {

@@ -24,14 +24,7 @@ type tagSettingsClient struct {
 
 func newTagSettingsClient(t *testing.T, encrypted bool) *tagSettingsClient {
 	t.Helper()
-	db, err := openDB(filepath.Join(t.TempDir(), "vylk.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := initDB(db); err != nil {
-		t.Fatal(err)
-	}
+	db := testDatabase(t)
 	if encrypted {
 		if _, err := db.Exec(`INSERT INTO vault_config (id, mode, vault_id, kdf_salt, kdf_memory_kib, kdf_iterations,
 			auth_hash, recovery_hash, wrapped_key, wrapped_recovery_key, epoch)

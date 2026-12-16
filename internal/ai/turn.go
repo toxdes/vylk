@@ -270,7 +270,11 @@ func (m *Manager) combine(ctx context.Context, c Configuration, p *Plan, j *jobS
 }
 
 func fitsWindow(messages []Message, capacity modelContext) bool {
-	return capacity.Tokens == 0 || estimatedInputTokens(messages)+outputReserve(capacity)+1024 <= capacity.Tokens
+	return fitsMerge(messageWeight(messages), capacity)
+}
+
+func fitsMerge(weight tokenWeight, capacity modelContext) bool {
+	return capacity.Tokens == 0 || weight.tokens()+outputReserve(capacity)+1024 <= capacity.Tokens
 }
 
 // Consecutive findings that fit one merge request; every batch takes at least
@@ -279,7 +283,15 @@ func batchFindings(p *Plan, findings []finding, capacity modelContext) [][]findi
 	batches := [][]finding{}
 	for start := 0; start < len(findings); {
 		end := min(start+2, len(findings))
-		for end < len(findings) && fitsWindow(p.combineMessages(findings[start:end+1], nil, true), capacity) {
+		// The findings array is already nonempty. Extending it adds one
+		// comma and the JSON encoding of the next finding.
+		weight := messageWeight(p.combineMessages(findings[start:end], nil, true))
+		for end < len(findings) {
+			data, _ := json.Marshal(findings[end])
+			weight += 1 + textWeight(string(data))
+			if !fitsMerge(weight, capacity) {
+				break
+			}
 			end++
 		}
 		batches = append(batches, findings[start:end])

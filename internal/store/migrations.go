@@ -68,6 +68,14 @@ var Migrations = []Migration{
 	{Version: 27, Up: migrateRetirePurpleTagColor},
 	{Version: 28, Up: migrateTagBarPosition},
 	{Version: 29, Up: migrateRenameNoteView},
+	{Version: 30, Up: migrateNoteIndexes},
+}
+
+func migrateNoteIndexes(tx *sql.Tx) error {
+	_, err := tx.Exec(`CREATE INDEX idx_sync_note_revision ON sync_changes(note_id, revision);
+		CREATE INDEX idx_notes_updated_id ON notes(updated_at DESC, id DESC);
+		CREATE INDEX idx_vault_pinned_order ON vault_notes(pinned, pin_order);`)
+	return err
 }
 
 func migrateSessionDevices(tx *sql.Tx) error {

@@ -105,10 +105,6 @@ func (p *Provider) discoverCapabilities(ctx context.Context, c Configuration, re
 
 // Decode one catalog entry at a time to avoid retaining the whole model catalog.
 // A missing mandatory flag is unknown, not evidence that thinking can be off.
-func advertisedThinking(reader io.Reader, model string) bool {
-	return advertisedCapabilities(reader, model).Controllable
-}
-
 func advertisedCapabilities(reader io.Reader, model string) Capabilities {
 	if model == "openrouter/free" || model == "openrouter/auto" {
 		return Capabilities{}

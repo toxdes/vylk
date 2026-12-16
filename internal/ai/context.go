@@ -102,10 +102,6 @@ func (p *Provider) modelCapacity(ctx context.Context, c Configuration, refresh b
 	return capacity
 }
 
-func advertisedContext(data []byte, model string) int {
-	return advertisedCapacity(data, model).Tokens
-}
-
 func advertisedCapacity(data []byte, model string) modelContext {
 	type limits struct {
 		Context       int `json:"context_length"`
@@ -159,22 +155,31 @@ func validContext(context, fallback int) int {
 	return 0
 }
 
-// Estimate rather than claim exact counts across unrelated tokenizers. ASCII
-// prose averages several characters per token; non-ASCII bytes are budgeted
-// conservatively. The provider remains authoritative when its tokenizer differs.
-func estimatedInputTokens(messages []Message) int {
-	ascii, other := 0, 0
-	for _, message := range messages {
-		for i := range len(message.Content) {
-			if message.Content[i] < 128 {
-				ascii++
-			} else {
-				other++
-			}
+// Keep thirds of a token until the full request is known. Rounding each
+// Markdown block separately changes section boundaries.
+type tokenWeight int
+
+func textWeight(text string) tokenWeight {
+	weight := tokenWeight(len(text))
+	for i := range len(text) {
+		if text[i] >= 128 {
+			weight += 2
 		}
 	}
-	return (ascii+2)/3 + other + 32*len(messages)
+	return weight
 }
+
+func (w tokenWeight) tokens() int { return int(w+2) / 3 }
+
+func messageWeight(messages []Message) tokenWeight {
+	weight := tokenWeight(32 * 3 * len(messages))
+	for _, message := range messages {
+		weight += textWeight(message.Content)
+	}
+	return weight
+}
+
+func estimatedInputTokens(messages []Message) int { return messageWeight(messages).tokens() }
 
 func (p *Provider) Preflight(ctx context.Context, c Configuration, messages []Message) error {
 	capacity := p.planningCapacity(ctx, c)

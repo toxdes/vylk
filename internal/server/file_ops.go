@@ -217,7 +217,7 @@ func (a *app) saveNoteWithFileOperation(id, title, tags, content string, expecte
 		}
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	if err := store.UpsertNoteTx(tx, id, title, id+".md", notepkg.NormalizeTags(tags), now); err != nil {
+	if _, err := store.UpsertNoteTx(tx, id, title, id+".md", notepkg.NormalizeTags(tags), now); err != nil {
 		return nil, err
 	}
 	operationID, err := randID()

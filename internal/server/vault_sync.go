@@ -1,7 +1,6 @@
 package server
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -99,57 +98,13 @@ func (a *app) handleVaultSyncPush(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusServiceUnavailable, "note_file_recovery_blocked", "encrypted file recovery is pending")
 		return
 	}
-	lastSequence, err := syncDeviceSequence(a.db, request.DeviceID)
-	if err != nil {
-		httpx.WriteAPIError(w, http.StatusInternalServerError, "read_sync_state_failed", "could not read sync state")
-		return
-	}
-	response := syncPushResponse{Acknowledged: make([]syncOperationResult, 0, len(request.Operations)), ExpectedSequence: lastSequence + 1}
-	var notesChanged, prefsChanged bool
-	// Earlier operations remain committed if a later one fails or has a gap.
-	defer func() {
-		if notesChanged {
-			a.publishChange("notes")
-		}
-		if prefsChanged {
-			a.publishChange("preferences")
-		}
-	}()
-	for _, operation := range request.Operations {
-		if operation.ClientSequence <= lastSequence {
-			stored, err := storedSyncOperation(a.db, request.DeviceID, operation.ClientSequence, operation.OpID)
-			if errors.Is(err, sql.ErrNoRows) {
-				response.Acknowledged = append(response.Acknowledged, syncOperationResult{ClientSequence: operation.ClientSequence, OpID: operation.OpID, Status: "compacted"})
-				continue
-			}
-			if err != nil {
-				httpx.WriteAPIError(w, http.StatusConflict, "invalid_replayed_operation", "invalid replayed operation")
-				return
-			}
-			response.Acknowledged = append(response.Acknowledged, stored)
-			continue
-		}
-		if operation.ClientSequence != lastSequence+1 {
-			httpx.WriteJSONStatus(w, http.StatusConflict, response)
-			return
-		}
-		result, err := a.applyVaultSyncOperation(request.DeviceID, operation, config.Epoch)
-		if err != nil {
-			httpx.WriteAPIError(w, http.StatusInternalServerError, "apply_sync_operation_failed", "could not apply encrypted sync operation")
-			return
-		}
-		if result.Status == "applied" {
-			if operation.Type == "prefs.save" {
-				prefsChanged = true
-			} else if operation.Type != "noop" {
-				notesChanged = true
-			}
-		}
-		response.Acknowledged = append(response.Acknowledged, result)
-		lastSequence = operation.ClientSequence
-		response.ExpectedSequence = lastSequence + 1
-	}
-	httpx.WriteJSON(w, response)
+	applyBatch(a, w, request.DeviceID, request.Operations, true,
+		func(op vaultSyncOperation) operationIdentity {
+			return operationIdentity{op.ClientSequence, op.OpID, op.Type}
+		},
+		func(op vaultSyncOperation) (syncOperationResult, error) {
+			return a.applyVaultSyncOperation(request.DeviceID, op, config.Epoch)
+		})
 }
 
 func (a *app) applyVaultSyncOperation(deviceID string, operation vaultSyncOperation, epoch int64) (syncOperationResult, error) {
@@ -252,39 +207,9 @@ func (a *app) applyVaultSyncOperation(deviceID string, operation vaultSyncOperat
 				NoteID: operation.NoteID, TargetName: filename}
 		}
 	case "prefs.save":
-		current, err := store.GetPrefsTx(tx)
-		if err != nil {
+		if err := applyPreferences(tx, operation.Prefs, operation.BaseRevision, &result); err != nil {
 			return result, err
 		}
-		if len(operation.Prefs.SyncPatch) > 0 {
-			if operation.BaseRevision != nil && *operation.BaseRevision != current.Revision {
-				conflict, err := preference.PatchConflicts(current, operation.Prefs)
-				if err != nil {
-					return result, err
-				}
-				if conflict {
-					result.Status, result.CurrentRevision = "conflict", current.Revision
-					break
-				}
-			}
-			next, err := preference.ApplyPatch(current, operation.Prefs.SyncPatch)
-			if err != nil {
-				return result, err
-			}
-			if err := store.SavePrefsTx(tx, next, nil); err != nil {
-				return result, err
-			}
-			result.Revision = next.Revision
-			break
-		}
-		if operation.BaseRevision != nil && *operation.BaseRevision != current.Revision {
-			result.Status, result.CurrentRevision = "conflict", current.Revision
-			break
-		}
-		if err := store.SavePrefsTx(tx, operation.Prefs, nil); err != nil {
-			return result, err
-		}
-		result.Revision = operation.Prefs.Revision
 	}
 	if fileOperation != nil {
 		if err := recordVaultFileOperation(tx, *fileOperation); err != nil {

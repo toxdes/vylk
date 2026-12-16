@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"vylk/internal/store"
 
@@ -19,14 +20,20 @@ import (
 	"vylk/internal/preference"
 )
 
-func apiReference(t *testing.T) map[string]any {
-	t.Helper()
+var loadReference = sync.OnceValues(func() (map[string]any, error) {
 	data, err := os.ReadFile("../../docs/api/openapi.json")
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	var document map[string]any
-	if err := json.Unmarshal(data, &document); err != nil {
+	err = json.Unmarshal(data, &document)
+	return document, err
+})
+
+func apiReference(t *testing.T) map[string]any {
+	t.Helper()
+	document, err := loadReference()
+	if err != nil {
 		t.Fatal(err)
 	}
 	return document
@@ -66,29 +73,25 @@ func TestAPIReferenceRoutes(t *testing.T) {
 	})
 	documented := map[string]bool{}
 	operationIDs := map[string]bool{}
-	for path, item := range document["paths"].(map[string]any) {
-		for method, value := range item.(map[string]any) {
-			operation := value.(map[string]any)
-			pattern := strings.ToUpper(method) + " " + path
-			documented[pattern] = true
-			id, _ := operation["operationId"].(string)
-			if id == "" || operationIDs[id] {
-				t.Errorf("%s: missing or duplicate operationId %q", pattern, id)
+	for pattern, operation := range operations(document) {
+		documented[pattern] = true
+		id, _ := operation["operationId"].(string)
+		if id == "" || operationIDs[id] {
+			t.Errorf("%s: missing or duplicate operationId %q", pattern, id)
+		}
+		operationIDs[id] = true
+		if operation["summary"] == nil || operation["responses"] == nil {
+			t.Errorf("%s: summary and responses required", pattern)
+			continue
+		}
+		success := false
+		for status := range operation["responses"].(map[string]any) {
+			if strings.HasPrefix(status, "2") {
+				success = true
 			}
-			operationIDs[id] = true
-			if operation["summary"] == nil || operation["responses"] == nil {
-				t.Errorf("%s: summary and responses required", pattern)
-				continue
-			}
-			success := false
-			for status := range operation["responses"].(map[string]any) {
-				if strings.HasPrefix(status, "2") {
-					success = true
-				}
-			}
-			if !success {
-				t.Errorf("%s: no success response", pattern)
-			}
+		}
+		if !success {
+			t.Errorf("%s: no success response", pattern)
 		}
 	}
 	for pattern := range registered {

@@ -94,7 +94,7 @@ func (a *app) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
-	var changes chan event.Change
+	var changes chan struct{}
 	if a.events != nil {
 		changes = a.events.Subscribe()
 		defer a.events.Unsubscribe(changes)
@@ -130,7 +130,8 @@ func (a *app) handleEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			flusher.Flush()
-		case event := <-changes:
+		case <-changes:
+			batch := a.events.Take(changes)
 			if !a.sessions.Valid(sessionToken(r)) {
 				expireSession()
 				return
@@ -138,8 +139,10 @@ func (a *app) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if err := setSSEWriteDeadline(w); err != nil {
 				return
 			}
-			if err := writeSSEChange(w, event); err != nil {
-				return
+			for _, change := range batch.Changes() {
+				if err := writeSSEChange(w, change); err != nil {
+					return
+				}
 			}
 			flusher.Flush()
 		}
