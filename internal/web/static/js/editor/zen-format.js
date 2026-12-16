@@ -6,6 +6,8 @@
   const pendingKinds = ['codespan', 'underline', 'strong', 'em', 'del'];
   // Marks written as literal wrappers rather than through the emphasis engine.
   const wrappers = {codespan: ['`', '`'], underline: ['<u>', '</u>']};
+  // Emphasis that cannot close right after whitespace; code spans and <u> can.
+  const closesOnText = ['strong', 'em', 'del'];
 
   // Literal characters typed inside a mark must not close or open syntax.
   function escapeMarkdown(text) {
@@ -266,6 +268,32 @@
         });
         return helpers.inline.spans(element);
       };
+      // `**a **` is not bold: emphasis cannot close after whitespace. A blank
+      // typed at the end of a continuing run goes past its closers, and the
+      // next text pulls them back over it, so the run grows as one.
+      const flanked = (span) => active.has(span.kind) && closesOnText.includes(span.kind);
+      if (blank) {
+        const source0 = source.slice(0, offset) + source.slice(end);
+        source = source0;
+        let after = offset;
+        for (let span; (span = spans().find((s) => flanked(s) && s.contentEnd === after));)
+          after = span.end;
+        source = source0.slice(0, after) + typed + source0.slice(after);
+        start = after;
+        end = after + typed.length;
+      } else {
+        const gap = /\s+$/.exec(source.slice(0, start))?.[0].length ?? 0;
+        for (let span; gap && (span = spans().find((s) => flanked(s) && s.end === start - gap));) {
+          const closer = source.slice(span.contentEnd, span.end);
+          source =
+            source.slice(0, span.contentEnd) +
+            source.slice(span.end, end) +
+            closer +
+            source.slice(end);
+          start -= closer.length;
+          end -= closer.length;
+        }
+      }
       for (const kind of pendingKinds) {
         const inside = spans().find(
           (span) => span.kind === kind && start >= span.contentStart && end <= span.contentEnd,

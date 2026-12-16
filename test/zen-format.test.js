@@ -46,6 +46,24 @@ test('a mark toggled at the caret applies to the text typed next', () => {
   expect(em.querySelector('strong').textContent).toBe('ab');
 });
 
+test('a space typed in a pending mark never shows its syntax', () => {
+  for (const [kind, result] of [
+    ['strong', '**ab cd** '],
+    ['em', '*ab cd* '],
+    ['del', '~~ab cd~~ '],
+  ]) {
+    const {editor, element, type} = createZen();
+    editor.togglePendingFormat(kind);
+    for (const character of 'ab cd ') {
+      type(character);
+      expect(element.textContent, `${kind} after ${JSON.stringify(editor.value)}`).toBe(
+        'ab cd '.slice(0, element.textContent.length),
+      );
+    }
+    expect(editor.value).toBe(result);
+  }
+});
+
 test('whitespace never opens a mark', () => {
   const {editor, type} = createZen('a', 1, 1);
   editor.togglePendingFormat('strong');
