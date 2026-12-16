@@ -319,32 +319,3 @@ body.is-zen #toast-region .toast {
 body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   display: flex;
 }
-
-.zen-controls.is-minimal .view-switch {
-  display: none;
-}
-
-#editor.zen-mode {
-  position: relative;
-}
-
-#editor.zen-mode .panels-single .panel-preview {
-  position: relative;
-  flex: 1 1 auto;
-  width: 100%;
-  border: 0;
-  border-radius: 0;
-  background: var(--card-bg);
-  box-shadow: none;
-}
-
-#editor.zen-mode .panel-preview .preview {
-  width: var(--zen-page-width);
-  margin: 0 auto;
-  padding: var(--zen-writing-top) var(--zen-writing-gutter) max(var(--zen-writing-bottom), 50dvh);
-  background: transparent;
-  scroll-padding-block: 0 50dvh;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}

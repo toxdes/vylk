@@ -47,7 +47,7 @@ To choose the view that opens with each note, open **Preferences**, select **Edi
 Zen hides everything around the note and shows it as one page. It works with every view.
 
 - To turn Zen on or off, select **Zen** next to the view switcher, or press `Ctrl+5`.
-- In Zen, the view switcher is at the top right of the page.
+- In Zen, the title, word count and view switcher sit in one row above the text. They fade while you type and come back when you move the pointer.
 - To leave Zen, select **Exit Zen mode** or press Escape. The note stays in the same view.
 
 To open every note in Zen, open **Preferences**, select **Editor**, and turn on **Start in Zen**.
@@ -107,8 +107,8 @@ The caret moves through visible characters only. Undo restores earlier Markdown,
 
 1. Select **Preferences**.
 2. Select **Appearance** to change the theme, the accent color, the interface font, and the content width.
-3. Select **Editor** to change the editor and preview fonts and how this device syncs. The Rich view uses the preview font.
-4. Select **Zen mode** to change the font in Zen, the page width, and the word count.
+3. Select **Editor** to change the Markdown font, the font for Rich and Preview, and how this device syncs.
+4. Select **Zen mode** to change the page width, the font Rich and Preview use in Zen, and what shows above the text.
 
 vylk saves each change at once and applies it to all your devices. The **Sync** setting applies only to the device where you change it. To undo all changes, select **Account**, select **Restore default settings**, and then select **Restore settings**. Your notes do not change.
 

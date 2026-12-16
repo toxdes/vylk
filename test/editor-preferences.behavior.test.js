@@ -243,6 +243,28 @@ describe('keyboard shortcuts', () => {
     expect([hidden('#editor-panel'), hidden('#preview-panel')]).toEqual([false, false]);
   });
 
+  test('Zen chrome fades while typing and returns when the pointer moves', async () => {
+    const app = track(await createApp());
+    const {document} = app.window;
+    app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', tags: '', content: 'one'});
+    app.hooks.setPanelState({view: 'editor', zen: true});
+    const editor = document.querySelector('#editor');
+    expect(document.documentElement.classList.contains('is-zen')).toBe(true);
+
+    document
+      .querySelector('#note-content')
+      .dispatchEvent(new app.window.Event('input', {bubbles: true}));
+    expect(editor.classList.contains('is-quiet')).toBe(true);
+    // A pointermove without movement, as a scroll or layout change sends, keeps it quiet.
+    document.dispatchEvent(new app.window.MouseEvent('pointermove', {bubbles: true}));
+    expect(editor.classList.contains('is-quiet')).toBe(true);
+    document.dispatchEvent(new app.window.MouseEvent('pointermove', {bubbles: true, movementX: 3}));
+    expect(editor.classList.contains('is-quiet')).toBe(false);
+
+    app.hooks.setPanelState({zen: false});
+    expect(document.documentElement.classList.contains('is-zen')).toBe(false);
+  });
+
   test('Zen hides the app around the view, and Escape leaves it', async () => {
     const app = track(await createApp());
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', tags: '', content: 'one two'});
@@ -680,9 +702,9 @@ describe('font preferences', () => {
     const app = track(await createApp());
     const labels = [
       ['#pref-font-size', 'Interface font size'],
-      ['#pref-editor-font-size', 'Editor font size'],
-      ['#pref-preview-font-size', 'Preview font size'],
-      ['#pref-zen-font-size', 'Zen mode editor font size'],
+      ['#pref-editor-font-size', 'Markdown font size'],
+      ['#pref-preview-font-size', 'Rich and Preview font size'],
+      ['#pref-zen-font-size', 'Zen font size'],
     ];
 
     expect(app.window.document.querySelectorAll('.font-size-label')).toHaveLength(0);

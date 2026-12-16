@@ -1270,7 +1270,7 @@ SOFTWARE.
                             aria-describedby="pref-editor-font-error"
                           />
                           <label class="label-input__label" for="pref-editor-font"
-                            >Editor font</label
+                            >Markdown font</label
                           >
                         </div>
                         <div class="font-size-control">
@@ -1278,7 +1278,7 @@ SOFTWARE.
                           ><span class="select"
                             ><select
                               id="pref-editor-font-size"
-                              aria-label="Editor font size"
+                              aria-label="Markdown font size"
                             ></select
                             ><svg class="icon select-chevron" aria-hidden="true">
                               <use href="#icon-chevron-down"></use></svg
@@ -1325,7 +1325,7 @@ SOFTWARE.
                             aria-describedby="pref-preview-font-error"
                           />
                           <label class="label-input__label" for="pref-preview-font"
-                            >Preview font</label
+                            >Rich and Preview font</label
                           >
                         </div>
                         <div class="font-size-control">
@@ -1333,7 +1333,7 @@ SOFTWARE.
                           ><span class="select"
                             ><select
                               id="pref-preview-font-size"
-                              aria-label="Preview font size"
+                              aria-label="Rich and Preview font size"
                             ></select
                             ><svg class="icon select-chevron" aria-hidden="true">
                               <use href="#icon-chevron-down"></use></svg
@@ -1367,10 +1367,14 @@ SOFTWARE.
                     </div>
                   </div>
                   <label class="pref-row"
-                    ><span><strong>Hide cursor position preview</strong></span
+                    ><span
+                      ><strong>Hide the caret highlight in Split</strong
+                      ><small>Split marks the Preview block the caret is in.</small></span
                     ><input type="checkbox" id="pref-hidecursor" /></label
                   ><label class="pref-row"
-                    ><span><strong>Interactive preview</strong></span
+                    ><span
+                      ><strong>Edit blocks in Preview</strong
+                      ><small>Click a Preview block to edit its Markdown in place.</small></span
                     ><input type="checkbox" id="pref-interactive-preview"
                   /></label>
                 </section>
@@ -1425,15 +1429,12 @@ SOFTWARE.
                           spellcheck="false"
                           aria-describedby="pref-zen-font-error"
                         />
-                        <label class="label-input__label" for="pref-zen-font">Editor font</label>
+                        <label class="label-input__label" for="pref-zen-font">Zen font</label>
                       </div>
                       <div class="font-size-control">
                         <label for="pref-zen-font-size">Size</label>
                         <span class="select"
-                          ><select
-                            id="pref-zen-font-size"
-                            aria-label="Zen mode editor font size"
-                          ></select
+                          ><select id="pref-zen-font-size" aria-label="Zen font size"></select
                           ><svg class="icon select-chevron" aria-hidden="true">
                             <use href="#icon-chevron-down"></use></svg
                         ></span>

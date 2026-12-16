@@ -89,6 +89,7 @@
       body.classList.toggle('is-single-panel', wrap.classList.contains('panels-single'));
       body.classList.toggle('is-preview-only', view === 'preview');
       document.body.classList.toggle('is-zen', zen);
+      document.documentElement.classList.toggle('is-zen', zen);
       const root = query('#editor');
       root.classList.toggle('is-rich', view === 'rich');
       root.classList.toggle('zen-mode', zen);

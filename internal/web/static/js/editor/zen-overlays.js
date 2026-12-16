@@ -11,6 +11,29 @@
   function create({document, getPreferences, getSource, getWordCount, isZen, window}) {
     let wordCountHandle = null;
 
+    // Zen chrome fades while the writer types and returns when the pointer
+    // moves, is pressed, or focus reaches the chrome.
+    function setQuiet(quiet) {
+      document.querySelector('#editor')?.classList.toggle('is-quiet', quiet);
+    }
+    // Rich handles beforeinput itself, so no input event follows its edits.
+    for (const type of ['beforeinput', 'input']) {
+      document.addEventListener(
+        type,
+        (event) => {
+          if (isZen() && event.target?.closest?.('#editor')) setQuiet(true);
+        },
+        true,
+      );
+    }
+    document.addEventListener('pointermove', (event) => {
+      if (event.movementX || event.movementY) setQuiet(false);
+    });
+    document.addEventListener('pointerdown', () => setQuiet(false));
+    document.addEventListener('focusin', (event) => {
+      if (event.target?.closest?.('.zen-overlays')) setQuiet(false);
+    });
+
     function cancelWordCount() {
       if (!wordCountHandle) return;
       if (wordCountHandle.idle) window.cancelIdleCallback(wordCountHandle.id);
@@ -56,6 +79,7 @@
       const controls = document.querySelector('.zen-controls');
       if (!title || !count || !controls) return;
       const preferences = getPreferences();
+      setQuiet(false);
       updateTitle();
       cancelWordCount();
       updateWordCount();

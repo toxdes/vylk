@@ -112,20 +112,25 @@
 #editor.zen-mode {
   --zen-page-width: min(100%, var(--zen-content-max-width));
   --zen-writing-gutter: clamp(var(--space-10), 6vw, var(--space-16));
-  --zen-writing-top: clamp(calc(var(--space-16) + var(--space-2)), 11vh, calc(2 * var(--space-16)));
+  --zen-writing-top: clamp(var(--space-10), 8vh, var(--space-16));
   --zen-writing-bottom: var(--space-16);
-  --zen-overlay-inline: var(--zen-writing-gutter);
   --zen-control-size: var(--icon-button-size);
-  --zen-overlay-block: clamp(var(--space-10), 6.25vh, calc(var(--space-12) + var(--space-3)));
-  background: var(--surface);
+  --zen-overlay-block: clamp(var(--space-5), 3vh, var(--space-8));
+
+  position: relative;
+  background: var(--card-bg);
+}
+
+/* Zen fills the window: no page gutter, frame or card edges around the text. */
+html.is-zen {
+  scrollbar-gutter: auto;
 }
 
 #editor.zen-mode .editor-body {
   width: 100%;
   max-width: none;
   gap: 0;
-  padding: clamp(var(--space-3), 2vh, var(--space-6)) 0;
-  background: var(--card-bg);
+  padding: 0;
 }
 
 #editor.zen-mode .meta-pane,
@@ -154,26 +159,49 @@
   justify-content: stretch;
 }
 
-#editor.zen-mode .panels-single .panel-editor {
+/* Split panes meet at a hairline: the panel gap shows the border colour. */
+#editor.zen-mode .editor-panels:not(.panels-single) {
+  gap: var(--hairline);
+  background: var(--border);
+}
+
+#editor.zen-mode .panel {
   position: relative;
-  flex: 1 1 auto;
-  width: 100%;
   border: 0;
   border-radius: 0;
   background: var(--card-bg);
   box-shadow: none;
 }
 
+#editor.zen-mode .panels-single .panel {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+#editor.zen-mode .panel-preview .preview {
+  width: var(--zen-page-width);
+  margin: 0 auto;
+  padding: var(--zen-writing-top) var(--zen-writing-gutter) max(var(--zen-writing-bottom), 50dvh);
+  background: transparent;
+  font-family: var(--zen-font);
+  font-size: var(--zen-font-size);
+  scroll-padding-block: 0 50dvh;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
 #editor.zen-mode .editor-source-wrap {
   width: var(--zen-page-width);
   margin: 0 auto;
-  padding: var(--zen-writing-top) var(--zen-writing-gutter) var(--zen-writing-bottom);
+  padding: 0 var(--zen-writing-gutter);
   background: transparent;
 }
 
-/* Markdown in Zen sits on the same page as Rich: the wrap holds the gutters. */
+/* Markdown in Zen sits on the same page as Rich: the wrap holds the gutters and
+   the scroller holds the top and bottom space, so text scrolls to the window edge. */
 #editor.zen-mode #note-content {
-  padding: 0 0 max(var(--space-6), 50dvh);
+  padding: var(--zen-writing-top) 0 max(var(--zen-writing-bottom), 50dvh);
   background: transparent;
   scrollbar-gutter: auto;
   scrollbar-width: none;
@@ -183,7 +211,7 @@
   display: none;
 }
 
-/* Rich edits rendered Markdown, so outside Zen it uses the preview font. */
+/* Rich edits rendered Markdown, so it uses the preview font, and the Zen font in Zen. */
 #editor.is-rich {
   --rich-font: var(--preview-font);
   --rich-font-size: var(--preview-font-size);
@@ -221,7 +249,7 @@
 
 /* In Zen the page wrap holds the gutters, and scrollbars are hidden. */
 #editor.is-rich.zen-mode .zen-source-editor {
-  padding: 0 0 max(var(--space-6), 50dvh);
+  padding: var(--zen-writing-top) 0 max(var(--zen-writing-bottom), 50dvh);
   scrollbar-gutter: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -997,43 +1025,45 @@
 }
 
 .zen-overlays {
-  position: absolute;
-  z-index: 4;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: var(--zen-page-width);
   display: none;
-  pointer-events: none;
-  transform: translateX(-50%);
 }
 
+/* One quiet row above the text, aligned to the page column; the panes scroll
+   below it. It fades while the writer types (`is-quiet`, set by zen-overlays.js). */
 #editor.zen-mode .zen-overlays {
-  display: block;
-  animation: zen-chrome-enter var(--overlay-exit-duration) var(--overlay-enter-ease);
+  order: -1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  width: var(--zen-page-width);
+  min-height: var(--zen-control-size);
+  margin-inline: auto;
+  padding: var(--zen-overlay-block) var(--zen-writing-gutter) 0;
+  transition: opacity var(--overlay-enter-duration) var(--overlay-enter-ease);
 }
 
-@keyframes zen-chrome-enter {
-  from {
-    opacity: 0.65;
-  }
-
-  to {
-    opacity: 1;
-  }
+#editor.zen-mode .editor-body:not(.is-single-panel) .zen-overlays {
+  width: 100%;
 }
 
-/* Glyphs sit on the overlay edge; hit areas centre on them and meet without overlapping. */
+#editor.zen-mode.is-quiet .zen-overlays:not(:focus-within) {
+  opacity: 0;
+  transition-duration: var(--motion-duration);
+}
+
+/* Glyphs sit on the column edge; hit areas centre on them and meet without overlapping. */
 .zen-controls {
   --icon-button-size: var(--zen-control-size);
 
-  position: absolute;
-  top: calc(var(--zen-overlay-block) + (var(--zen-control-size) - var(--icon-size-sm)) / 2);
-  right: var(--zen-overlay-inline);
   display: flex;
   align-items: center;
   gap: calc(var(--zen-control-size) - var(--icon-size-sm));
-  pointer-events: auto;
+}
+
+.zen-controls.is-minimal .view-switch {
+  display: none;
 }
 
 .zen-controls > button {
@@ -1050,9 +1080,6 @@
 
 .zen-note-title,
 .zen-word-count {
-  position: absolute;
-  bottom: var(--zen-overlay-block);
-  max-width: calc(50% - var(--space-6));
   overflow: hidden;
   color: var(--muted);
   font-size: var(--text-xs);
@@ -1063,26 +1090,22 @@
 }
 
 .zen-note-title {
-  left: var(--zen-overlay-inline);
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .zen-word-count {
-  right: var(--zen-overlay-inline);
+  flex: none;
   font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 40em) {
   #editor.zen-mode {
     --zen-writing-gutter: max(var(--writing-gutter-min), var(--doc-block-gutter));
-  }
-
-  #editor.zen-mode .editor-body {
-    padding: 0;
-  }
-
-  #editor.zen-mode .editor-source-wrap {
-    --zen-writing-top: var(--space-16);
+    --zen-writing-top: var(--space-6);
     --zen-writing-bottom: var(--space-8);
+    --zen-control-size: var(--control-touch-size);
+    --zen-overlay-block: max(var(--space-2), env(safe-area-inset-top));
   }
 
   #editor.is-rich .zen-source-editor {
@@ -1096,26 +1119,14 @@
     border-radius: var(--radius-card);
   }
 
-  .zen-controls {
-    --zen-control-size: var(--control-touch-size);
-    --zen-controls-edge: max(var(--space-2), env(safe-area-inset-top));
-
-    top: calc(var(--zen-controls-edge) + (var(--zen-control-size) - var(--icon-size-sm)) / 2);
-    right: max(var(--zen-writing-gutter), env(safe-area-inset-right));
+  #editor.zen-mode .zen-overlays {
+    padding-inline: max(var(--zen-writing-gutter), env(safe-area-inset-left))
+      max(var(--zen-writing-gutter), env(safe-area-inset-right));
   }
 
   .zen-note-title,
   .zen-word-count {
-    bottom: max(var(--space-4), env(safe-area-inset-bottom));
     font-size: var(--text-2xs);
-  }
-
-  .zen-note-title {
-    left: max(var(--zen-writing-gutter), env(safe-area-inset-left));
-  }
-
-  .zen-word-count {
-    right: max(var(--zen-writing-gutter), env(safe-area-inset-right));
   }
 }
 
