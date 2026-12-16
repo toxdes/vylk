@@ -569,7 +569,6 @@ button,
 summary,
 .label-input__toggle,
 .label-input__action,
-.shortcut-clear,
 .view-control,
 .zen-selection-toolbar,
 .zen-link-popup,
@@ -774,7 +773,6 @@ textarea,
   .note-pin,
   .ai-launch,
   .view-control,
-  .shortcut-clear,
   .zen-controls > button,
   .zen-selection-toolbar button,
   .prefs-back
@@ -798,7 +796,6 @@ textarea,
   .note-pin,
   .ai-launch,
   .view-control,
-  .shortcut-clear,
   .zen-controls > button,
   .zen-selection-toolbar button,
   .prefs-back,
@@ -827,7 +824,6 @@ textarea,
   .note-pin,
   .ai-launch,
   .view-control,
-  .shortcut-clear,
   .zen-controls > button,
   .zen-selection-toolbar button,
   .prefs-back,
@@ -851,7 +847,6 @@ textarea,
       .note-pin,
       .ai-launch,
       .view-control,
-      .shortcut-clear,
       .zen-controls > button,
       .zen-selection-toolbar button,
       .prefs-back,
@@ -867,7 +862,6 @@ textarea,
       .note-pin,
       .ai-launch,
       .view-control,
-      .shortcut-clear,
       .zen-controls > button,
       .zen-selection-toolbar button,
       .prefs-back
@@ -882,7 +876,6 @@ textarea,
     .note-pin,
     .ai-launch,
     .view-control,
-    .shortcut-clear,
     .zen-controls > button,
     .zen-selection-toolbar button,
     .prefs-back,
@@ -899,7 +892,6 @@ textarea,
     .note-pin,
     .ai-launch,
     .view-control,
-    .shortcut-clear,
     .zen-controls > button,
     .zen-selection-toolbar button,
     .prefs-back
@@ -4724,11 +4716,6 @@ header .prefs-btn {
   margin-top: var(--space-3);
 }
 
-.conflict-actions-top {
-  justify-content: flex-end;
-  margin-top: 0;
-}
-
 .conflict-actions-spacer {
   flex: 1;
 }
@@ -6903,10 +6890,6 @@ header .prefs-btn {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--field-bg));
   color: var(--accent);
-}
-
-.shortcut-clear {
-  color: var(--muted);
 }
 
 .shortcut-recorder-status {

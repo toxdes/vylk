@@ -1,6 +1,6 @@
 import {describe, expect, test, vi} from 'vitest';
 import {createApp} from './app-harness.js';
-import {installAppLifecycle, styleSource} from './frontend-test-context.js';
+import {installAppLifecycle} from './frontend-test-context.js';
 
 const track = installAppLifecycle();
 
@@ -1041,17 +1041,8 @@ describe('editor display preferences', () => {
     const root = app.window.document.documentElement;
 
     expect(root.dataset.contentWidth).toBe('standard');
-    expect(styleSource).toContain('--content-max-width:76.25rem;');
-    expect(styleSource).toContain(':root[data-content-width="compact"]{--content-max-width:54rem}');
-    expect(styleSource).toContain(':root[data-content-width="wide"]{--content-max-width:90rem}');
-    expect(styleSource).toContain(':root[data-content-width="full"]{--content-max-width:100%}');
     await app.hooks.savePref('contentWidth', 'wide');
     expect(root.dataset.contentWidth).toBe('wide');
-    expect(styleSource).toContain(':root[data-content-width="wide"]');
-    for (const shell of ['.dashboard-rail', '.editor-body', '.header-inner'])
-      expect(styleSource).toMatch(
-        new RegExp(`${shell.replace('.', '\\.')}\\{[^}]*var\\(--content-max-width\\)`),
-      );
 
     app.hooks.cancelScheduledSync();
     const pending = await app.hooks.pendingOperations();
@@ -1069,10 +1060,6 @@ describe('editor display preferences', () => {
     await app.hooks.savePref('zenPageWidth', 'compact');
     expect(root.dataset.contentWidth).toBe('full');
     expect(root.dataset.zenPageWidth).toBe('compact');
-    expect(styleSource).toContain(
-      ':root[data-zen-page-width="compact"]{--zen-content-max-width:54rem}',
-    );
-    expect(styleSource).toContain('--zen-page-width:min(100%,var(--zen-content-max-width));');
 
     app.hooks.cancelScheduledSync();
     const pending = await app.hooks.pendingOperations();

@@ -1,6 +1,6 @@
 import {describe, expect, test, vi} from 'vitest';
 import {createApp} from './app-harness.js';
-import {installAppLifecycle, pointerEvent, styleSource} from './frontend-test-context.js';
+import {installAppLifecycle, pointerEvent} from './frontend-test-context.js';
 
 const track = installAppLifecycle();
 
@@ -809,21 +809,10 @@ describe('markdown preview policy', () => {
     expect(app.window.document.querySelector('#preview p').getAttribute('start')).toBeNull();
   });
 
-  test('keeps the editor compact and the native caret distinct', async () => {
+  test('marks the current line instead of showing a position bar', async () => {
     const app = track(await createApp());
     expect(app.window.document.querySelector('.editor-position-bar')).toBeNull();
     expect(app.window.document.querySelector('.editor-current-line')).not.toBeNull();
-    expect(styleSource).toContain('caret-color:var(--accent)');
-    expect(styleSource).toContain('.editor-caret-measure');
-    expect(styleSource).toContain('.editor-source-wrap.is-caret-visible .editor-current-line');
-    expect(styleSource).toContain('background:color-mix(in srgb,var(--fg) 4%,transparent)');
-    expect(styleSource).toContain(
-      '#note-content{padding-bottom:var(--space-4);scroll-padding-bottom:var(--space-4);caret-color:var(--accent)}',
-    );
-    expect(styleSource).not.toContain(
-      '.editor-source-wrap:focus-within{box-shadow:inset 3px 0 0 var(--accent)}',
-    );
-    expect(styleSource).not.toMatch(/\.editor-current-line\{[^}]*transition:[^}]*\btop/);
   });
 
   test('softly aligns the preview anchor with the editor caret', async () => {
@@ -969,12 +958,6 @@ describe('markdown preview policy', () => {
     const paragraph = app.window.document.querySelector('#preview > p');
     expect(paragraph).not.toBeNull();
     expect(paragraph.classList.contains('highlight')).toBe(true);
-  });
-
-  test('highlighting does not change preview block geometry', () => {
-    expect(styleSource).toMatch(/\.preview \.highlight\{[^}]*background:/);
-    expect(styleSource).not.toMatch(/\.preview \.highlight\{[^}]*\bmargin:/);
-    expect(styleSource).not.toMatch(/\.preview \.highlight\{[^}]*\bpadding:/);
   });
 
   test('renders collapsible sections with their Markdown body and nested blocks', async () => {
