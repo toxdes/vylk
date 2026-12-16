@@ -1,129 +1,142 @@
+yesb = "0.3.2"
+
 [project]
 id = "vylk"
 name = "Vylk"
 version_file = "VERSION"
-description = "Lightweight, low-resource single-binary markdown notes editor"
-homepage = "https://github.com/toxdes/vylk"
+homepage = "https://vylk.app"
 repository = "https://github.com/toxdes/vylk"
 license = "MIT"
+license_file = "LICENSE"
 maintainer = "toxdes <hi@toxdes.com>"
 
 [build]
-dockerfile = "Dockerfile"
-context = "."
-output_dir = "dist"
+dockerfile = "Dockerfile.package"
+context = "artifacts"
 platforms = ["linux/amd64", "linux/arm64"]
 
-[build.args]
-INCLUDE_APPIMAGE = "0"
+[packages.vylk]
+stage = "vylk"
+description = "Lightweight, low-resource single-binary markdown notes editor"
+long_description = """
+Vylk is a self-hosted Markdown notes editor with an embedded web
+interface. It runs as a single binary and stores notes locally."""
+
+[packages.vylk.deb]
+
+[packages.vylk.rpm]
+
+[packages.vylk.archive]
 
 [docker]
 image = "docker.io/toxdes/vylk"
-dockerfile = "Dockerfile.runtime"
-context = "."
-platforms = ["linux/amd64", "linux/arm64"]
 target = "runtime"
 publish_latest = true
 
-[release]
-[[release.artifacts]]
-name = "vylk_{version}_amd64.tar.gz"
-platform = "linux"
-architecture = "x86_64"
+[artifacts.macos_amd64]
+file = "vylk-{version}-macos-amd64.zip"
+source = "artifacts/macos-amd64.zip"
 
-[[release.artifacts]]
-name = "vylk_{version}_arm64.tar.gz"
-platform = "linux"
-architecture = "arm64"
+[artifacts.macos_arm64]
+file = "vylk-{version}-macos-arm64.zip"
+source = "artifacts/macos-arm64.zip"
 
-[[release.artifacts]]
-name = "vylk_linux_amd64_{version}"
-platform = "linux"
-architecture = "x86_64"
+[artifacts.windows_amd64]
+file = "vylk_windows_amd64_{version}.exe"
+source = "artifacts/windows-amd64.exe"
 
-[[release.artifacts]]
-name = "vylk_linux_arm64_{version}"
-platform = "linux"
-architecture = "arm64"
+[artifacts.windows_zip]
+file = "vylk-{version}-windows-amd64.zip"
+source = "artifacts/windows-amd64.zip"
 
-[[release.artifacts]]
-name = "vylk-{version}-macos-amd64.zip"
-platform = "macos"
-architecture = "x86_64"
+[artifacts.linux_amd64]
+file = "vylk_linux_amd64_{version}"
+source = "artifacts/linux-amd64"
 
-[[release.artifacts]]
-name = "vylk-{version}-macos-arm64.zip"
-platform = "macos"
-architecture = "arm64"
+[artifacts.linux_arm64]
+file = "vylk_linux_arm64_{version}"
+source = "artifacts/linux-arm64"
 
-[[release.artifacts]]
-name = "vylk_windows_amd64_{version}.exe"
-platform = "windows"
-architecture = "x86_64"
+[bucket]
+url = "https://packages.toxdes.com"
+origin = "toxdes"
+label = "Toxdes"
+artifacts = [
+    "archive",
+    "linux_amd64",
+    "linux_arm64",
+    "macos_amd64",
+    "macos_arm64",
+    "windows_amd64",
+]
 
-[artifacts]
-deb = ["*.deb"]
-rpm = ["*.rpm"]
-archive = ["*.tar.gz"]
+[repositories.apt]
+from = "bucket"
+history = "github"
 
-[package]
-binary = "vylk"
+[repositories.rpm]
+from = "bucket"
+history = "github"
 
-[homebrew]
+[packages.vylk.aur.source]
+recipe = "PKGBUILD.source"
+
+[packages.vylk.aur.git]
+recipe = "PKGBUILD"
+
+[packages.vylk.aur.bin]
+from = "bucket"
+
+[packages.vylk.homebrew]
 tap = "toxdes/tap"
-remote = "git@github.com:toxdes/homebrew-tap.git"
-branch = "main"
+from = "bucket"
 formula = "vylk"
 binary = "vylk"
 
-[[homebrew.archives]]
-artifact = "vylk-{version}-macos-amd64.zip"
-architecture = "x86_64"
-url = "https://packages.toxdes.com/releases/vylk-{version}-macos-amd64.zip"
+[packages.vylk.homebrew.archives]
+macos_amd64 = "macos_amd64"
+macos_arm64 = "macos_arm64"
 
-[[homebrew.archives]]
-artifact = "vylk-{version}-macos-arm64.zip"
-architecture = "arm64"
-url = "https://packages.toxdes.com/releases/vylk-{version}-macos-arm64.zip"
+[github]
+tag = "v{version}"
+artifacts = [
+  "deb",
+  "rpm",
+  "archive",
+  "linux_amd64",
+  "linux_arm64",
+  "macos_amd64",
+  "macos_arm64",
+  "windows_amd64",
+  "windows_zip",
+  ]
 
-[deb]
-helper_image = "docker.io/toxdes/yesb-apt-helper@sha256:ec2452ba31dcec97924f061352ed84626ee890d3b88f33bddf6eb22fe8eb635f"
-package_name = "vylk"
-section = "utils"
-priority = "optional"
-architectures = ["amd64", "arm64"]
+[[lint.overrides]]
+tool = "lintian"
+tag = "statically-linked-binary"
+reason = "Vylk is a statically linked Go binary for distribution portability."
 
-[rpm]
-helper_image = "docker.io/toxdes/yesb-rpm-helper@sha256:ee8caaff1fd1434b1414e09b5fce00572d3199b622f6ba39f73a3934117e221c"
-package_name = "vylk"
-release = "1"
-architectures = ["x86_64", "aarch64"]
+[[lint.overrides]]
+tool = "rpmlint"
+tag = "statically-linked-binary"
+reason = "Vylk is a statically linked Go binary for distribution portability."
 
-[aur]
-binary_package = "vylk-bin"
-git_package = "vylk-git"
-srcinfo_helper_image = "docker.io/toxdes/yesb-aur-helper@sha256:e0b511b58baf4d1e281b154a50fd15125f886472dc7166a4aa578cb7a40435ea"
-architectures = ["x86_64", "aarch64"]
-source_pkgbuild = "PKGBUILD.source"
-git_pkgbuild = "PKGBUILD"
+[[lint.overrides]]
+tool = "rpmlint"
+tag = "position-independent-executable-suggested"
+reason = "Preserve the existing static Go build during migration."
 
-[hosting]
-public_base_url = "https://packages.toxdes.com"
-apt_prefix = "apt"
-rpm_prefix = "rpm"
-release_prefix = "releases"
+[[lint.overrides]]
+tool = "lintian"
+tag = "no-manual-page"
+reason = "Vylk maintains its CLI reference online."
 
-[hosting.apt]
-suite = "stable"
-component = "main"
-origin = "toxdes"
-label = "Toxdes"
+[[lint.overrides]]
+tool = "rpmlint"
+tag = "no-manual-page-for-binary"
+reason = "Vylk maintains its CLI reference online."
 
-[hosting.signing]
-gpg_key_env = "GPG_KEY_ID"
-gpg_passphrase_env = "GPG_PASSPHRASE"
-
-[hosting.aur]
-host = "aur.archlinux.org"
-ssh_user = "aur"
-maintainer = "toxdes <hi@toxdes.com>"
+[[lint.overrides]]
+tool = "rpmlint"
+tag = "no-documentation"
+reason = "Vylk distributes documentation through its website."

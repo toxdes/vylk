@@ -23,15 +23,20 @@ RUN VERSION="${VERSION}" python3 build.py \
     --target-arch "${TARGETARCH}" \
     --output /build/vylk
 
-FROM gcr.io/distroless/static-debian12 AS runtime
+FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2 AS runtime-base
 
 ENV PORT=8080 \
     VYLK_DIR=/data/notes \
     VYLK_DB=/data/vylk.db
 
-COPY --from=build /build/vylk /vylk
-
 VOLUME ["/data"]
 EXPOSE 8080
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/vylk"]
+
+FROM runtime-base AS prebuilt
+ARG TARGETARCH
+COPY linux-${TARGETARCH} /vylk
+
+FROM runtime-base AS runtime
+COPY --from=build /build/vylk /vylk

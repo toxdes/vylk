@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import concurrent.futures
 import json
 import logging
@@ -12,10 +13,13 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable, Iterable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
+
+from check_release_notes import ReleaseNotesError, check_release_notes, parse_releases
 
 TAG_PATTERN = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 HOOK_PREFIX = "VYLK_DEPLOY_HOOK_"
@@ -168,7 +172,7 @@ def validate_tag(
 class GitHubAPI:
     def __init__(self, token: str, repository: str, api_url: str) -> None:
         self._token = token
-        self._repository = repository
+        self.repository = repository
         self._api_url = api_url.rstrip("/")
 
     def request(self, method: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
@@ -176,7 +180,7 @@ class GitHubAPI:
         request = Request(
             urljoin(
                 f"{self._api_url}/",
-                f"repos/{self._repository}/{path.lstrip('/')}"
+                f"repos/{self.repository}/{path.lstrip('/')}"
             ),
             data=body,
             method=method,
@@ -208,15 +212,6 @@ class GitHubAPI:
             return None
         return body
 
-    def generate_notes(self, tag: str, commit: str, previous_tag: str | None) -> dict:
-        payload = {"tag_name": tag, "target_commitish": commit}
-        if previous_tag:
-            payload["previous_tag_name"] = previous_tag
-        status, body = self.request("POST", "releases/generate-notes", payload)
-        if status != 200:
-            raise ReleaseError(f"GitHub generated-notes API returned HTTP {status}")
-        return body
-
     def create_release(self, tag: str, commit: str, name: str, body: str) -> dict:
         status, response = self.request(
             "POST",
@@ -237,6 +232,21 @@ class GitHubAPI:
         return response
 
 
+def render_release_notes(
+    markdown: str, tag: str, previous_tag: str | None, repository: str
+) -> str:
+    entry = parse_releases(markdown.rstrip() + "\n").get(tag)
+    if not entry or not entry.description.strip():
+        raise ReleaseNotesError(f"Missing release description for {tag}")
+    body = f"{INSTALLATION_NOTES}\n## What's Changed\n\n{entry.description}\n"
+    if previous_tag:
+        body += (
+            f"\n**Full Changelog**: https://github.com/{repository}/compare/"
+            f"{previous_tag}...{tag}\n"
+        )
+    return body
+
+
 def ensure_release(
     api: GitHubAPI, tag: str, commit: str, previous_tag: str | None
 ) -> dict:
@@ -244,9 +254,9 @@ def ensure_release(
     if existing:
         logger.info("release %s already exists; reusing it", tag)
         return existing
-    notes = api.generate_notes(tag, commit, previous_tag)
-    body = f"{INSTALLATION_NOTES}\n{notes.get('body', '').lstrip()}"
-    return api.create_release(tag, commit, notes.get("name") or tag, body)
+    markdown = run_git("show", f"{commit}:releases.md")
+    body = render_release_notes(markdown, tag, previous_tag, api.repository)
+    return api.create_release(tag, commit, tag, body)
 
 
 def configured_hooks(environment: dict[str, str] | None = None) -> list[Hook]:
@@ -341,6 +351,8 @@ def dispatch_hooks(
 def release_target(environment: dict[str, str]) -> tuple[str, str, bool]:
     event_name = environment.get("GITHUB_EVENT_NAME", "push")
     if event_name == "workflow_dispatch":
+        if environment.get("VYLK_MODE") != "rollback":
+            raise ReleaseError("manual deployment requires rollback mode")
         if environment.get("GITHUB_REF") != "refs/heads/main":
             raise ReleaseError("manual rollback must be dispatched from main")
         tag = environment.get("VYLK_ROLLBACK_TAG", "").strip()
@@ -361,32 +373,65 @@ def release_target(environment: dict[str, str]) -> tuple[str, str, bool]:
     raise ReleaseError(f"unsupported release event {event_name}")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=("validate", "release", "deploy"))
+    args = parser.parse_args(argv)
+
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    try:
-        tag, commit, allow_rollback = release_target(os.environ)
-    except ReleaseError as error:
-        logger.error("%s", error)
-        return 1
-
-    token = os.environ.get("GITHUB_TOKEN", "")
-    repository = os.environ.get("GITHUB_REPOSITORY", "")
-    if not tag or not commit or not token or not repository:
-        logger.error("GitHub tag, commit, repository, and token context are required")
-        return 1
 
     try:
-        version, previous_tag = validate_tag(tag, commit, allow_rollback=allow_rollback)
+        if os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" and os.getenv("VYLK_MODE") == "validate":
+            if args.command != "validate" or os.getenv("VYLK_ROLLBACK_TAG") or os.getenv("VYLK_ROLLBACK_CONFIRMATION"):
+                raise ReleaseError("validation cannot deploy, publish or accept rollback inputs")
+            tag = "v" + Path("VERSION").read_text().strip()
+            parse_release_tag(tag)
+            check_release_notes(Path("releases.md").read_text(), tag)
+            logger.info("validated release candidate %s", tag)
+            return 0
+
+        tag, commit, rollback = release_target(os.environ)
+        repository = os.environ.get("GITHUB_REPOSITORY", "")
+
+        if not tag or not commit or not repository:
+            raise ReleaseError("GitHub tag, commit and repository are required")
+
+        version, previous_tag = validate_tag(
+            tag, commit, allow_rollback=rollback
+        )
         ensure_release_notes(tag)
+
+        if args.command == "validate":
+            logger.info("validated %s at %s", tag, commit)
+            return 0
+
+        if args.command == "release":
+            if rollback:
+                raise ReleaseError("rollback cannot create releases")
+
+            token = os.environ.get("GITHUB_TOKEN", "")
+            if not token:
+                raise ReleaseError("GITHUB_TOKEN is required")
+
+            api = GitHubAPI(
+                token,
+                repository,
+                os.environ.get("GITHUB_API_URL", "https://api.github.com"),
+            )
+            ensure_release(api, tag, commit, previous_tag)
+            return 0
+
         hooks = configured_hooks()
         if not hooks:
             raise ReleaseError("no VYLK_DEPLOY_HOOK_<NAME>_URL secrets are configured")
-        api = GitHubAPI(
-            token,
-            repository,
-            os.environ.get("GITHUB_API_URL", "https://api.github.com"),
-        )
-        ensure_release(api, tag, commit, previous_tag)
+
+        key = f"release:{tag}:{commit}"
+        if rollback:
+            run_id = os.getenv("GITHUB_RUN_ID")
+            if not run_id:
+                raise ReleaseError("GITHUB_RUN_ID is required for rollback")
+            key = f"rollback:{tag}:{commit}:{run_id}"
+
         dispatch_hooks(
             hooks,
             {
@@ -396,10 +441,10 @@ def main() -> int:
                 "commit": commit,
                 "repository": repository,
                 "ref": f"refs/tags/{tag}",
-                "idempotency_key": f"release:{tag}:{commit}",
+                "idempotency_key": key,
             },
         )
-    except (ReleaseError, HookError) as error:
+    except (ReleaseError, HookError, ReleaseNotesError) as error:
         logger.error("%s", error)
         return 1
     return 0
