@@ -16,3 +16,5 @@ playwright-report/
 .impeccable
 *.pid
 __pycache__/
+
+/artifacts/

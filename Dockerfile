@@ -1,9 +1,9 @@
-# Build Vylk and package it for the selected Linux architecture.
+# Build Vylk release packages and downloadable binaries.
 
 # Bun minifies and precompresses the web assets during build.py; it stays in this stage.
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine AS bun
 
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS base
 
 ARG TARGETOS=linux
 ARG TARGETARCH
@@ -18,46 +18,15 @@ COPY . .
 RUN apk add --no-cache python3 libstdc++ libgcc
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 
-RUN mkdir -p /build/release \
-    && if [ "${TARGETARCH}" = "amd64" ]; then \
-        VERSION="${VERSION}" python3 build.py --all --output-dir /build/release \
-        && cp "/build/release/vylk_${TARGETOS}_${TARGETARCH}_${VERSION}" /build/vylk; \
-    else \
-        VERSION="${VERSION}" python3 build.py \
-            --target-os "${TARGETOS}" \
-            --target-arch "${TARGETARCH}" \
-            --output /build/vylk; \
-    fi
+FROM base AS cross
 
-FROM debian:bookworm AS package
+RUN VERSION="${VERSION}" python3 build.py --all --output-dir /release
 
-ARG VERSION
-ARG TARGETARCH
-ARG INCLUDE_APPIMAGE=0
+FROM scratch AS downloads
 
-ENV VERSION="${VERSION}" \
-    TARGETARCH="${TARGETARCH}" \
-    INCLUDE_APPIMAGE="${INCLUDE_APPIMAGE}" \
-    PACKAGE_ROOT=/build \
-    OUTPUT_DIR=/output
-
-RUN apt-get update \
-    && apt-get install --no-install-recommends -y \
-       dpkg-dev \
-       python3 \
-       rpm \
-       tar \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /build
-COPY --from=build /build/vylk ./vylk
-COPY --from=build /build/release ./release
-COPY VERSION release.toml ./
-COPY yesb/package.py ./yesb/package.py
-
-RUN python3 yesb/package.py \
-    && cp -a /build/release/. /output/
-
-FROM scratch
-
-COPY --from=package /output /
+COPY --from=cross /release/vylk-*-macos-amd64.zip /macos-amd64.zip
+COPY --from=cross /release/vylk-*-macos-arm64.zip /macos-arm64.zip
+COPY --from=cross /release/vylk_windows_amd64_*.exe /windows-amd64.exe
+COPY --from=cross /release/vylk-*-windows-amd64.zip /windows-amd64.zip
+COPY --from=cross /release/vylk_linux_amd64_* /linux-amd64
+COPY --from=cross /release/vylk_linux_arm64_* /linux-arm64

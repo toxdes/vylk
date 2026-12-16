@@ -98,8 +98,14 @@ def archive_binary(binary, platform, arch, member, version, output_dir):
     """Place one binary in a Homebrew/direct-download-friendly ZIP."""
     archive = output_dir / f"vylk-{version}-{platform}-{arch}.zip"
     print(f"archiving {archive.name}...", end=" ", flush=True)
-    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as file:
-        file.write(binary, arcname=member)
+    # Keep the ZIP epoch and Unix executable mode stable across release retries.
+    entry = zipfile.ZipInfo(member)
+    entry.create_system = 3
+    entry.external_attr = 0o100755 << 16
+    entry.compress_type = zipfile.ZIP_DEFLATED
+    with zipfile.ZipFile(archive, "w") as file:
+        with binary.open("rb") as source, file.open(entry, "w") as target:
+            shutil.copyfileobj(source, target)
     print("ok")
 
 

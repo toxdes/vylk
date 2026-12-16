@@ -18,7 +18,6 @@ export default [
       'playwright-report/**',
       'internal/web/static/vendor/marked.min.js',
       'test-results/**',
-      'yesb/**',
     ],
   },
   {

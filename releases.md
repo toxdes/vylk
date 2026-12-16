@@ -1,7 +1,7 @@
 # Releases
 
-Release descriptions are copied verbatim from their linked sources. Dates below
-identify PR merges or GitHub Release publication, as labelled.
+Entries link to the release pull request or summarize changes between tags.
+Dates identify PR merges or GitHub Release publication, as labelled.
 
 <!-- prettier-ignore-start -->
 
@@ -94,15 +94,42 @@ Source: [Pull request #23](https://github.com/toxdes/vylk/pull/23)
 ## v3.0.4
 
 Published: 2026-09-23
-Source: [GitHub Release v3.0.4](https://github.com/toxdes/vylk/releases/tag/v3.0.4)
+Source: [Changes since v3.0.3](https://github.com/toxdes/vylk/compare/v3.0.3...v3.0.4)
 
-## Installation 
-Check [install instructions](https://vylk.app/docs/#install).
-## What's Changed
-* refactor: human friendly code; UI elements touch-up by @toxdes in https://github.com/toxdes/vylk/pull/16
-* release: v3.0.4 by @toxdes in https://github.com/toxdes/vylk/pull/17
+1. fix(auth): Complete the sign-out flow.
+2. ui: Polish the application interface.
+3. refactor: Split the frontend and backend into smaller modules.
 
+## v3.0.3
 
-**Full Changelog**: https://github.com/toxdes/vylk/compare/v3.0.3...v3.0.4
+Published: 2026-09-23
+Source: [Changes since v3.0.2](https://github.com/toxdes/vylk/compare/v3.0.2...v3.0.3)
+
+1. feat(server): Open the local server in the browser by default.
+2. feat(zen): Style Markdown in the editor and preserve scroll position during navigation.
+3. perf(editor): Keep editing responsive in large documents with long lines.
+4. fix(preview): Improve touch controls in the interactive preview.
+5. fix(sync): Keep conflict bases local.
+6. fix(ui): Preserve dashboard note controls during refresh.
+
+## v3.0.2
+
+Published: 2026-09-18
+Source: [Changes since v3.0.1](https://github.com/toxdes/vylk/compare/v3.0.1...v3.0.2)
+
+1. feat(editor): Add Zen mode, keyboard shortcuts and an interactive preview.
+2. feat(preferences): Customize the app name, content width and font sizes.
+3. ui: Make Preferences responsive and refine the editor title bar actions.
+4. ci: Add continuous integration and nightly builds.
+5. build: Distribute macOS binaries in archives.
+
+## v3.0.1
+
+Published: 2026-09-16
+Source: [Changes since v3.0.0](https://github.com/toxdes/vylk/compare/v3.0.0...v3.0.1)
+
+1. feat(ui): Refine editor controls and update Vylk branding.
+2. build: Add Linux packaging, cross-platform downloads and Homebrew support.
+3. docs: Document Docker and landing page deployment.
 
 <!-- prettier-ignore-end -->

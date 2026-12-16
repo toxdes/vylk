@@ -78,7 +78,7 @@ VYLK_PASSWORD='replace-with-your-password' vylk
 2. Download vylk and install it to `/usr/bin/vylk`. For an ARM processor, replace `amd64` with `arm64`.
 
 ```sh
-curl -fsSL https://packages.toxdes.com/releases/vylk___VYLK_VERSION___amd64.tar.gz | sudo tar xzC /
+curl -fsSL https://packages.toxdes.com/releases/vylk___VYLK_VERSION___linux_amd64.tar.gz | sudo tar xzC /
 ```
 
 3. Start vylk.
