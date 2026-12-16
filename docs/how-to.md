@@ -135,6 +135,7 @@ Some shortcuts are a key combination. Others are a sequence: press the prefix `C
 | Sync your changes now                          | `Ctrl+S`                      |
 | Bold                                           | `Ctrl+B`                      |
 | Italic                                         | `Ctrl+I`                      |
+| Add or edit a link                             | `Ctrl+K`                      |
 | Underline in the Rich view                     | `Ctrl+U`                      |
 | Inline code in the Rich view, with a selection | `Ctrl+E`                      |
 | Inline code in the Rich view                   | `Ctrl+Shift+E` or ``Ctrl+` `` |

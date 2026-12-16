@@ -97,6 +97,10 @@
   // The smallest moveable block that owns a line, so a table inside a section
   // moves on its own and a section title moves the section.
   function blockUnitForLine(editor, index) {
+    const box = unitForLine(editor, index);
+    const type = editor.lines[box?.first]?.block.type;
+    if (box && !unlisted.has(type) && type !== 'details-summary')
+      return {...box, label: unitLabels[type] || 'paragraph'};
     let found = null;
     for (const unit of blockUnits(editor)) {
       if (index < unit.first || index > unit.last) continue;

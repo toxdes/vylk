@@ -1,25 +1,18 @@
 import {expect, test} from 'bun:test';
 await import('./zen-selection.js');
 
-test('selection scrolling ramps gently and stays capped outside either edge', () => {
+test.each([500, 700])('scroll ramp is bounded at both edges of 100..%i', (end) => {
   const {velocity} = globalThis.VylkZenSelection;
-  expect(velocity(300, 100, 500)).toBe(0);
-  expect(velocity(482, 100, 500)).toBe(60);
-  expect(velocity(118, 100, 500)).toBe(-60);
-  expect(velocity(500, 100, 500)).toBe(240);
-  expect(velocity(9000, 100, 500)).toBe(240);
-  expect(velocity(-9000, 100, 500)).toBe(-240);
+  for (const [position, speed] of [
+    [300, 0],
+    [end - 18, 60],
+    [118, -60],
+    [end, 240],
+    [9000, 240],
+    [-9000, -240],
+  ])
+    expect(velocity(position, 100, end)).toBe(speed);
   expect(velocity(0, 0, 0)).toBe(0);
-});
-
-test('selection scrolling ramps across a horizontal edge the same way', () => {
-  const {horizontalVelocity} = globalThis.VylkZenSelection;
-  expect(horizontalVelocity(400, 100, 700)).toBe(0);
-  expect(horizontalVelocity(682, 100, 700)).toBe(60);
-  expect(horizontalVelocity(118, 100, 700)).toBe(-60);
-  expect(horizontalVelocity(700, 100, 700)).toBe(240);
-  expect(horizontalVelocity(9000, 100, 700)).toBe(240);
-  expect(horizontalVelocity(0, 0, 0)).toBe(0);
 });
 
 // jsdom has no layout or pointer input, so the pane and its frames are explicit.

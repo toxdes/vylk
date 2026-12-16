@@ -1,5 +1,5 @@
 import {expect, test} from 'vitest';
-import {createZen} from './zen-fixture.js';
+import {createZen, checkEdits} from './zen-fixture.js';
 
 const source = '```math\nE = mc^2\n```';
 
@@ -20,6 +20,10 @@ test('a math fence renders a preview and editable source without its fences', ()
   expect(mathml(element)).not.toBeNull();
   expect(mathml(element).getAttribute('display')).toBe('block');
   expect(mathml(element).textContent).toContain('E');
+  const ready = mathml(element);
+  const {ownerDocument} = element;
+  ownerDocument.dispatchEvent(new ownerDocument.defaultView.Event('vylkmathready'));
+  expect(mathml(element)).toBe(ready);
   expect(element.querySelector('.zen-block-math').textContent).toBe('E = mc^2');
   expect(element.querySelector('.zen-block-math-open')).not.toBeNull();
   expect(element.querySelector('.zen-block-math-close')).not.toBeNull();
@@ -204,30 +208,5 @@ test('incremental rendering matches a fresh render around math', () => {
     '```latex',
     'x',
   ];
-  let seed = 29;
-  const random = (limit) => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    return seed % limit;
-  };
-  const live = createZen();
-  for (let round = 0; round < 24; round++) {
-    live.editor.setValue(
-      Array.from(
-        {length: 3 + random(6)},
-        () => pieces[random(pieces.length)] + (random(2) ? '\n' : ''),
-      ).join('\n'),
-    );
-    for (let step = 0; step < 6; step++) {
-      const length = live.editor.value.length;
-      const start = random(length + 1);
-      live.editor.replaceRange(
-        start,
-        Math.min(length, start + random(3)),
-        pieces[random(pieces.length)],
-      );
-      const expected = live.window.document.createElement('div');
-      new live.window.VylkZenEditor(expected).setValue(live.editor.value);
-      expect(live.html()).toBe(live.html(expected));
-    }
-  }
+  checkEdits(pieces, {seed: 29, rounds: 24, steps: 6, lines: true});
 });

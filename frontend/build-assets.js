@@ -52,14 +52,18 @@ const workerImports = new Set(
 );
 const removed = bundled.filter((name) => !workerImports.has(name));
 
-// The service worker precaches the bundle instead of the files it replaces.
+// Worker dependencies that were bundled also need their standalone URLs offline.
+const precache = [BUNDLE, ...bundled.filter((name) => workerImports.has(name))].map(
+  (name) => '/' + name,
+);
 const workerPath = join(output, 'sw.js');
-let workerSource = readFileSync(workerPath, 'utf8');
-for (const name of removed) workerSource = workerSource.replace(`  '/${name}',\n`, '');
-workerSource = workerSource.replace("  '/style.css',\n", `  '/style.css',\n  '/${BUNDLE}',\n`);
-if (!workerSource.includes(`'/${BUNDLE}'`))
-  throw new Error('sw.js: could not add the bundle to the precached assets');
-writeFileSync(workerPath, workerSource);
+const workerSource = readFileSync(workerPath, 'utf8');
+const marker = 'const SHELL_SCRIPTS = [];';
+if (!workerSource.includes(marker)) throw new Error('sw.js: missing shell script list');
+writeFileSync(
+  workerPath,
+  workerSource.replace(marker, 'const SHELL_SCRIPTS = ' + JSON.stringify(precache) + ';'),
+);
 
 let lastTag = '';
 for (const match of shellSource.matchAll(scriptTag))

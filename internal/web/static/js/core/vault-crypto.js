@@ -42,6 +42,8 @@
   }
 
   function toBase64(bytes) {
+    if (typeof bytes.toBase64 === 'function')
+      return bytes.toBase64({alphabet: 'base64url', omitPadding: true});
     const chunks = [];
     for (let offset = 0; offset < bytes.length; offset += 32766) {
       chunks.push(btoa(String.fromCharCode(...bytes.subarray(offset, offset + 32766))));
@@ -52,6 +54,8 @@
   function fromBase64(value) {
     if (typeof value !== 'string' || !/^[A-Za-z0-9_-]*$/.test(value))
       throw new Error('invalid base64url value');
+    if (typeof Uint8Array.fromBase64 === 'function')
+      return Uint8Array.fromBase64(value, {alphabet: 'base64url'});
     const padded = value.replace(/-/g, '+').replace(/_/g, '/');
     const bytes = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4));
     return Uint8Array.from(bytes, (character) => character.charCodeAt(0));
@@ -158,10 +162,10 @@
   }
 
   async function noteKeys(rootKey, vaultID) {
-    const [summary, body, local] = await Promise.all(
-      ['summary', 'body', 'local'].map((label) => aesKey(rootKey, vaultID, label)),
+    const [summary, body] = await Promise.all(
+      ['summary', 'body'].map((label) => aesKey(rootKey, vaultID, label)),
     );
-    return {summary, body, local};
+    return {summary, body};
   }
 
   async function encryptNote(note, keys, vaultID, epoch) {

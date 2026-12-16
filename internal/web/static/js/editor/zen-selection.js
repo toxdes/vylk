@@ -12,16 +12,6 @@
     return 0;
   }
 
-  // The same ramp across a horizontal edge, used by boxes that scroll sideways
-  // on their own, such as a wide table.
-  function horizontalVelocity(x, left, right) {
-    const zone = Math.min(edge, (right - left) / 3);
-    if (zone <= 0) return 0;
-    if (x < left + zone) return -maximumSpeed * Math.min(1, (left + zone - x) / zone) ** 2;
-    if (x > right - zone) return maximumSpeed * Math.min(1, (x - right + zone) / zone) ** 2;
-    return 0;
-  }
-
   function create({editor, document, window}) {
     const element = editor.element;
     const listeners = new window.AbortController();
@@ -69,7 +59,7 @@
       while (node && node !== element && node !== document.body) {
         if (node.scrollWidth > node.clientWidth + 1) {
           const rect = node.getBoundingClientRect();
-          const speed = horizontalVelocity(x, rect.left, rect.right);
+          const speed = velocity(x, rect.left, rect.right);
           return speed ? {node, speed} : null;
         }
         node = node.parentElement;
@@ -200,5 +190,5 @@
     };
   }
 
-  global.VylkZenSelection = {create, velocity, horizontalVelocity};
+  global.VylkZenSelection = {create, velocity};
 })(typeof window !== 'undefined' ? window : globalThis);

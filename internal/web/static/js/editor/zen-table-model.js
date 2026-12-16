@@ -313,7 +313,9 @@
     if (!source) return null;
     const parsed = new document.defaultView.DOMParser().parseFromString(source, 'text/html');
     const table = parsed.querySelector('table');
-    if (!table) return null;
+    // Copied prose that merely contains a table pastes as text, not as the table alone.
+    const outside = (parsed.body.textContent || '').replace(table?.textContent || '', '');
+    if (!table || outside.trim()) return null;
     const rows = [...table.rows].map((row) =>
       [...row.cells].map((cell) => {
         const copy = cell.cloneNode(true);

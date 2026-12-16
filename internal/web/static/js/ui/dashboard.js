@@ -30,13 +30,12 @@
     return date.toLocaleDateString(undefined, options);
   }
 
-  const {excerpt, matches, searchTerms, snippet} = root.VylkNoteSummary;
+  const {matches, searchTerms, snippet} = root.VylkNoteSummary;
 
   /**
    * Notes arrive as summaries (no body). Bodies are read on demand:
    * loadNote(id) for the split reader, searchNotes(terms, {within, signal}) for search,
    * which resolves to a Map of matching ids to the body line that matched.
-   * Both default to the bodies of the notes passed to render(), when they carry them.
    */
   function create({
     document,
@@ -52,7 +51,7 @@
     deviceState,
     tagColors,
     loadNote = null,
-    searchNotes = null,
+    searchNotes,
     now = () => new Date(),
     // Typing waits this long before filtering, so a burst of keys filters once.
     searchDelay = 100,
@@ -78,6 +77,9 @@
     let layout = readLayout();
     sort.value = readSort();
     let selectedID = null;
+    let currentButton = null;
+    let mounted = new Map();
+    let ranked = [];
     let shownNotes = [];
     let activeTag = null;
     let scope = 'all';
@@ -156,11 +158,14 @@
       return `<span class="${className}" data-color="${color}"><span class="tag-dot" aria-hidden="true"></span>${escapeHTML(tag)}</span>`;
     }
 
+    function inScope(note) {
+      return (scope === 'all' || note.pinned) && (!activeTag || noteHasTag(note, activeTag));
+    }
+
     function visibleNotes(notes) {
       const shown = notes.filter(
         (note) =>
-          (scope === 'all' || note.pinned) &&
-          (!activeTag || noteHasTag(note, activeTag)) &&
+          inScope(note) &&
           (!terms.length || matches(note, terms) || Boolean(bodyMatches?.has(note.id))),
       );
       if (sort.value !== 'title') return shown;
@@ -272,22 +277,31 @@
       applyLayout();
     }
 
+    function refreshTimes() {
+      const time = now();
+      for (let i = 0; i < mounted.size; i++) {
+        const note = shownNotes[i];
+        const value = relativeTime(note.updated_at, time);
+        const meta = mounted.get(note.id).querySelector('.note-meta');
+        if (meta.textContent !== value) meta.textContent = value;
+      }
+    }
+
     function renderReader() {
       if (!reader) return;
       const splitting = activeLayout() === 'split' && shownNotes.length > 0;
       reader.hidden = !splitting;
-      for (const button of list.querySelectorAll(':scope > .note-item-row > .note-item')) {
-        if (splitting && button.dataset.id === selectedID)
-          button.setAttribute('aria-current', 'true');
-        else button.removeAttribute('aria-current');
+      const note = splitting
+        ? shownNotes.find((item) => item.id === selectedID) || shownNotes[0]
+        : null;
+      if (note) selectedID = note.id;
+      const button = note ? mounted.get(note.id)?.querySelector('.note-item') : null;
+      if (currentButton !== button) {
+        currentButton?.removeAttribute('aria-current');
+        button?.setAttribute('aria-current', 'true');
+        currentButton = button;
       }
-      if (!splitting) return;
-      const note = shownNotes.find((item) => item.id === selectedID) || shownNotes[0];
-      if (note.id !== selectedID) {
-        selectedID = note.id;
-        renderReader();
-        return;
-      }
+      if (!note) return;
       const key = JSON.stringify([note.id, note.updated_at, note.title, note.tags, titleOnly]);
       if (reader.dataset.key === key) return;
       reader.dataset.key = key;
@@ -393,6 +407,7 @@
 
     function reconcileRows(notes) {
       if (notes.length === 0) {
+        mounted.clear();
         const content = emptyContent();
         const existing = list.querySelector(':scope > .note-empty');
         if (
@@ -404,17 +419,13 @@
         return;
       }
 
-      const existing = new Map(
-        [...list.querySelectorAll(':scope > .note-item-row')].map((row) => [
-          row.dataset.noteId,
-          row,
-        ]),
-      );
+      const existing = mounted;
+      mounted = new Map();
       // Without an observer to page in more, every row renders.
       const paged = moreObserver ? notes.slice(0, rowLimit) : notes;
       const rows = paged.map((note) => {
         const row = existing.get(note.id) || createRow(note);
-        existing.delete(note.id);
+        mounted.set(note.id, row);
         updateRow(row, note);
         return row;
       });
@@ -445,8 +456,7 @@
         menuList.innerHTML = `<li class="tag-menu-empty">${ranked.length ? 'No matching tags' : 'No tags on notes yet'}</li>`;
     }
 
-    function renderTags(notes) {
-      const ranked = root.VylkTags.rank(notes);
+    function renderTags() {
       tagColors?.assign(ranked.map(([tag]) => tag));
       if (activeTag && !ranked.some(([tag]) => tag === activeTag)) activeTag = null;
       const used = new Set(ranked.map(([tag]) => tag));
@@ -471,17 +481,19 @@
     }
 
     function refresh() {
-      renderTags(currentNotes);
+      renderTags();
       reconcileNotes(visibleNotes(currentNotes));
     }
 
     function render(notes, conflicts) {
       currentNotes = notes;
+      ranked = root.VylkTags.rank(root.VylkTags.count(notes));
+      clearMissingActiveTag(notes);
       currentConflicts = conflicts;
       renderCount(notes);
       // Notes changed, so earlier body matches may be stale: search again in place.
       lastScan = null;
-      if (terms.length) scanBodies();
+      if (terms.length) void scanBodies();
       refresh();
     }
 
@@ -494,7 +506,7 @@
       more.setAttribute('aria-expanded', String(open));
       if (!open) return;
       menuSearch.value = '';
-      renderMenu(root.VylkTags.rank(currentNotes));
+      renderMenu(ranked);
       menuSearch.focus();
     }
 
@@ -505,7 +517,7 @@
       terms = next;
       bodyMatches = null;
       if (!terms.length) stopScan();
-      else scanBodies();
+      else void scanBodies();
       if (scan && partialDelay > 0) {
         document.defaultView.clearTimeout(partialTimer);
         partialTimer = document.defaultView.setTimeout(showPartial, partialDelay);
@@ -524,12 +536,10 @@
       return previous.every((term) => next.some((candidate) => candidate.includes(term)));
     }
 
-    function fallbackSearch(query) {
-      return new Map(
-        currentNotes
-          .filter((note) => matches(note, query, note.content))
-          .map((note) => [note.id, excerpt(note.content, query)]),
-      );
+    function changeScope() {
+      if (!terms.length) return;
+      bodyMatches = null;
+      void scanBodies();
     }
 
     function stopScan() {
@@ -540,27 +550,22 @@
       list.removeAttribute('aria-busy');
     }
 
-    // Without a store to scan, bodies come from the notes passed to render(), at once.
-    function scanBodies() {
-      if (searchNotes) {
-        void scanStoredBodies();
-        return;
-      }
-      bodyMatches = fallbackSearch(terms);
-    }
-
-    async function scanStoredBodies() {
+    async function scanBodies() {
       scan?.abort();
       const controller = new AbortController();
       scan = controller;
       const query = terms;
-      const within = lastScan && narrows(lastScan.terms, query) ? lastScan.found : null;
+      const scopeKey = JSON.stringify([scope, activeTag]);
+      const within =
+        lastScan?.scopeKey === scopeKey && narrows(lastScan.terms, query)
+          ? lastScan.found
+          : scope === 'all' && !activeTag
+            ? null
+            : new Set(currentNotes.filter(inScope).map((note) => note.id));
       list.setAttribute('aria-busy', 'true');
       let found = null;
       try {
-        found = searchNotes
-          ? await searchNotes(query, {within, signal: controller.signal})
-          : fallbackSearch(query);
+        found = await searchNotes(query, {within, signal: controller.signal});
       } catch (error) {
         console.warn('note search failed; showing title and tag matches', error);
       }
@@ -570,7 +575,7 @@
       stopScan();
       if (found) {
         bodyMatches = found;
-        lastScan = {terms: query, found};
+        lastScan = {terms: query, found, scopeKey};
       }
       // Otherwise keep the page and scroll position the reader already has.
       reconcileNotes(visibleNotes(currentNotes), {resetPage: fresh});
@@ -609,6 +614,7 @@
       const button = event.target.closest('[data-scope]');
       if (!button) return;
       scope = button.dataset.scope;
+      changeScope();
       for (const option of scopeGroup.querySelectorAll('[data-scope]'))
         option.setAttribute('aria-pressed', String(option === button));
       reconcileNotes(visibleNotes(currentNotes), {resetPage: true});
@@ -617,14 +623,16 @@
       const chip = event.target.closest('.tag-chip');
       if (!chip) return;
       activeTag = chip.dataset.tag === activeTag ? null : chip.dataset.tag;
+      changeScope();
       refresh();
     });
     more.addEventListener('click', () => setMenuOpen(menu.hidden));
-    menuSearch.addEventListener('input', () => renderMenu(root.VylkTags.rank(currentNotes)));
+    menuSearch.addEventListener('input', () => renderMenu(ranked));
     menu.addEventListener('click', (event) => {
       const pick = event.target.closest('.tag-option-pick');
       if (!pick) return;
       activeTag = pick.dataset.tag === activeTag ? null : pick.dataset.tag;
+      changeScope();
       setMenuOpen(false);
       refresh();
     });
@@ -700,6 +708,7 @@
     return {
       applyDeviceState,
       clearMissingActiveTag,
+      refreshTimes,
       render,
       setDefaultLayout,
       setTitleOnly,

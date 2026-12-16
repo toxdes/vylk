@@ -1,17 +1,16 @@
 (function (root) {
   'use strict';
 
+  const byName = new Intl.Collator(undefined, {sensitivity: 'base'});
+
   // Every tag a note uses or the registry holds: the tag bar's tags in bar order, then the
   // rest alphabetically so rows stay put while editing.
   function listTags(notes, registered, arranged = null) {
     const counts = root.VylkTags.count(notes);
+    const ranked = arranged ? [] : root.VylkTags.rank(counts);
     for (const name of registered) if (!counts.has(name)) counts.set(name, 0);
-    const bar = root.VylkTags.bar(root.VylkTags.rank(notes), arranged).filter((name) =>
-      counts.has(name),
-    );
-    const hidden = [...counts.keys()]
-      .filter((name) => !bar.includes(name))
-      .sort((left, right) => left.localeCompare(right, undefined, {sensitivity: 'base'}));
+    const bar = root.VylkTags.bar(ranked, arranged).filter((name) => counts.has(name));
+    const hidden = [...counts.keys()].filter((name) => !bar.includes(name)).sort(byName.compare);
     return [
       ...bar.map((name) => ({name, count: counts.get(name), shown: true})),
       ...hidden.map((name) => ({name, count: counts.get(name), shown: false})),
@@ -209,7 +208,10 @@
           : []),
       );
       list.setAttribute('aria-busy', String(busy));
-      if (!focus) return;
+      if (focus) focusRow(focus);
+    }
+
+    function focusRow(focus) {
       const target = [...list.querySelectorAll('.tag-row')].find(
         (item) => item.dataset.tag === focus.tag,
       );
@@ -337,12 +339,29 @@
         tagColors.set(tag, button.dataset.swatch);
         paletteFor = null;
         confirmDone(`“${tag}” is now ${colorLabel(button.dataset.swatch).toLocaleLowerCase()}.`);
-        render({tag, part: 'color'});
+        const palette = button.closest('.tag-palette');
+        const current = palette.previousElementSibling;
+        current.replaceWith(row(tags.find((item) => item.name === tag)));
+        palette.remove();
+        focusRow({tag, part: 'color'});
         onChange();
       } else if (action === 'color') {
         paletteFor = paletteFor === tag ? null : tag;
-        confirming = null;
-        render({tag, part: paletteFor ? 'swatch' : 'color'});
+        const focus = {tag, part: paletteFor ? 'swatch' : 'color'};
+        if (confirming) {
+          confirming = null;
+          render(focus);
+          return;
+        }
+        list.querySelector('.tag-palette')?.remove();
+        list
+          .querySelector('.tag-row-color[aria-expanded="true"]')
+          ?.setAttribute('aria-expanded', 'false');
+        if (paletteFor) {
+          button.setAttribute('aria-expanded', 'true');
+          button.closest('.tag-row').after(paletteRow(tag));
+        }
+        focusRow(focus);
       } else if (action === 'delete') {
         const count = tags.find((entry) => entry.name === tag)?.count || 0;
         if (!count) {

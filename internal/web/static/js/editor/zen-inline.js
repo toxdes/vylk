@@ -16,6 +16,7 @@
     codespan: 'code',
     link: 'a',
   };
+  const inlineSyntax = /[*_~`[\\<]|:\/\/|www\./;
   const listTypes = ['bullet', 'ordered', 'todo'];
 
   function tokenSpan(token, offset, state) {
@@ -70,7 +71,7 @@
 
   function text(state, parent, raw, start) {
     if (!raw) return;
-    parent.append(document.createTextNode(raw));
+    if (parent) parent.append(document.createTextNode(raw));
     for (let index = 0; index < raw.length; index++) {
       state.chars[state.visible + index] = {start: start + index, end: start + index + 1};
       state.map[state.visible + index] = start + index;
@@ -342,7 +343,7 @@
       text(state, element, body, start);
       return true;
     }
-    const tokens = /[*_~`[\\]|</.test(body) ? global.marked.Lexer.lexInline(body) : null;
+    const tokens = inlineSyntax.test(body) ? global.marked.Lexer.lexInline(body) : null;
     if (!tokens || partialCloser(tokens)) {
       text(state, element, body, start);
       return true;
@@ -375,6 +376,33 @@
   // patched to match, keeping what grouping attached to it. Inserting nodes
   // makes the browser restyle the document, so unchanged nodes are kept.
   function build(source, block, previous = null) {
+    const previousState = previous && lines.get(previous);
+    const prior = previousState?.block;
+    if (prior?.type === 'table' && block.type === 'table') {
+      const state = global.VylkZenTable.patchRow(previous, source, block, previousState);
+      if (state) {
+        lines.set(previous, state);
+        return {element: previous, state};
+      }
+    }
+    if (
+      prior?.type === 'paragraph' &&
+      block.type === 'paragraph' &&
+      !prior.details &&
+      !block.details &&
+      !prior.callout &&
+      !block.callout &&
+      previous.childNodes.length === 1 &&
+      previous.firstChild.nodeType === 3 &&
+      source &&
+      !inlineSyntax.test(source)
+    ) {
+      const state = createState(source, block);
+      text(state, null, source, 0);
+      previous.firstChild.data = source;
+      lines.set(previous, state);
+      return {element: previous, state};
+    }
     const tag =
       block.type === 'continuation'
         ? 'span'
@@ -388,8 +416,6 @@
     const element = document.createElement(tag);
     const state = render(element, source, {block});
     if (block.type === 'continuation') element.prepend(document.createElement('br'));
-    // A table row's cells own state that must match the live DOM; replacing the
-    // row is cheaper than reconciling cell contents and avoids stale references.
     if (block.type === 'table') return {element, state};
     if (!previous) return {element, state};
     const attached = [...previous.children].filter((child) => child.matches(generated));
@@ -397,6 +423,7 @@
       element.append(...attached);
       return {element, state};
     }
+    if (previous.classList.contains('is-active')) element.classList.add('is-active');
     morph(previous, element, attached);
     lines.set(previous, state);
     return {element: previous, state};
@@ -507,27 +534,38 @@
       quoted
         ? line.block.type === 'quote' && line.block.inner
         : listTypes.includes(line.block.type) && line.block;
-    // Groups the run of same-type items from `index` into one list.
+    // As in Markdown, bullets and to-dos share a list and numbered items start
+    // their own; a deeper item of either family nests in the item before it.
+    const family = (type) => (type === 'ordered' ? 'ordered' : 'unordered');
+    // Groups the run of items from `index` into one list.
     const list = (index, quoted) => {
       const first = allLines[index];
       const {type, indent = 0} = itemOf(first, quoted);
       const root = listContainer(type, itemOf(first, quoted), false, first.element, used);
       if (quoted) global.VylkZenBlocks.clearDetails(root);
       children.set(root, []);
-      const stack = [{indent, list: root}];
+      const stack = [{indent, list: root, family: family(type), owner: null}];
+      const nest = (block, element, owner) => {
+        const nested = listContainer(block.type, block, true, element, used);
+        global.VylkZenBlocks.clearDetails(nested);
+        children.set(nested, []);
+        tail(owner).push(nested);
+        stack.push({indent: block.indent || 0, list: nested, family: family(block.type), owner});
+      };
       let previousItem = null;
       let cursor = index;
-      while (cursor < allLines.length && itemOf(allLines[cursor], quoted)?.type === type) {
+      while (cursor < allLines.length) {
         const item = allLines[cursor];
         const block = itemOf(item, quoted);
+        if (!block) break;
         const depth = block.indent || 0;
         while (stack.length > 1 && stack.at(-1).indent > depth) stack.pop();
-        if (depth > stack.at(-1).indent && previousItem) {
-          const nested = listContainer(type, block, true, item.element, used);
-          global.VylkZenBlocks.clearDetails(nested);
-          children.set(nested, []);
-          tail(previousItem).push(nested);
-          stack.push({indent: depth, list: nested});
+        const top = stack.at(-1);
+        if (depth > top.indent && previousItem) nest(block, item.element, previousItem);
+        else if (top.family !== family(block.type)) {
+          if (!top.owner) break;
+          stack.pop();
+          nest(block, item.element, top.owner);
         }
         children.get(stack.at(-1).list).push(item.element);
         previousItem = item.element;
@@ -1119,6 +1157,11 @@
     };
   }
 
+  // The element matching `selector` at or around a DOM node, text nodes included.
+  function closest(node, selector) {
+    return (node?.nodeType === 1 ? node : node?.parentElement)?.closest?.(selector) ?? null;
+  }
+
   global.VylkZenInline = {
     build,
     render,
@@ -1141,5 +1184,6 @@
     visibleEdit,
     formatStates,
     formatSelection,
+    closest,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -6,7 +6,7 @@ import {JSDOM} from 'jsdom';
 import {indexedDB, IDBKeyRange} from 'fake-indexeddb';
 import {vi} from 'vitest';
 import {markOperationAttempted} from './offline-store-fixture.js';
-import {zenScripts} from './zen-scripts.js';
+import {reflectContentEditable, shell, shellScripts} from './zen-scripts.js';
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const staticDirectory = path.join(testDirectory, '..', 'internal', 'web', 'static');
@@ -29,260 +29,19 @@ function moduleScript(urlPath) {
   return moduleScripts.get(urlPath);
 }
 const moduleImport = /\bimport\('(\/js\/[^']+\.js)'\)/g;
-const appSource = fs.readFileSync(path.join(staticDirectory, 'js', 'app.js'), 'utf8');
-const themesSource = fs.readFileSync(path.join(staticDirectory, 'js', 'ui', 'themes.js'), 'utf8');
-const dashboardSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'dashboard.js'),
-  'utf8',
+const scripts = new Map(
+  [...shellScripts, 'vendor/temml.min.js'].map((file) => [
+    file,
+    fs.readFileSync(path.join(staticDirectory, file), 'utf8'),
+  ]),
 );
-const dashboardControllerSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'dashboard-controller.js'),
-  'utf8',
-);
-const deviceStateSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'device-state.js'),
-  'utf8',
-);
-const tagColorsSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'tag-colors.js'),
-  'utf8',
-);
-const tagSources = ['tags.js', 'tag-input.js', 'tag-manager.js'].map((file) =>
-  fs.readFileSync(path.join(staticDirectory, 'js', 'ui', file), 'utf8'),
-);
-const authSource = fs.readFileSync(path.join(staticDirectory, 'js', 'ui', 'auth.js'), 'utf8');
-const motionSource = fs.readFileSync(path.join(staticDirectory, 'js', 'core', 'motion.js'), 'utf8');
-const datasetSwitchSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'dataset-switch.js'),
-  'utf8',
-);
-const devicesSource = fs.readFileSync(path.join(staticDirectory, 'js', 'ui', 'devices.js'), 'utf8');
-const recoveryEntrySource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'recovery-entry.js'),
-  'utf8',
-);
-const labeledInputSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'labeled-input.js'),
-  'utf8',
-);
-const preferencesSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'preferences.js'),
-  'utf8',
-);
-const preferencesDialogSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'preferences-dialog.js'),
-  'utf8',
-);
-const preferencesStoreSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'preferences-store.js'),
-  'utf8',
-);
-const appearanceSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'appearance.js'),
-  'utf8',
-);
-const modalSource = fs.readFileSync(path.join(staticDirectory, 'js', 'ui', 'modal.js'), 'utf8');
-const errorsSource = fs.readFileSync(path.join(staticDirectory, 'js', 'ui', 'errors.js'), 'utf8');
-const conflictResolverSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'conflict-resolver.js'),
-  'utf8',
-);
-const feedbackSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'feedback.js'),
-  'utf8',
-);
-const viewSwitchSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'view-switch.js'),
-  'utf8',
-);
-const panelControllerSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'panel-controller.js'),
-  'utf8',
-);
-const navigationControllerSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'navigation-controller.js'),
-  'utf8',
-);
-const markedSource = fs.readFileSync(path.join(staticDirectory, 'vendor', 'marked.min.js'), 'utf8');
-const temmlSource = fs.readFileSync(path.join(staticDirectory, 'vendor', 'temml.min.js'), 'utf8');
-const mathRenderSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'math-render.js'),
-  'utf8',
-);
-const mergeSource = fs.readFileSync(path.join(staticDirectory, 'js', 'editor', 'merge.js'), 'utf8');
-const httpSource = fs.readFileSync(path.join(staticDirectory, 'js', 'core', 'http.js'), 'utf8');
-const apiClientSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'core', 'api-client.js'),
-  'utf8',
-);
-const routesSource = fs.readFileSync(path.join(staticDirectory, 'js', 'core', 'routes.js'), 'utf8');
-const indexedDBSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'core', 'indexeddb.js'),
-  'utf8',
-);
-const noteSummarySource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'core', 'note-summary.js'),
-  'utf8',
-);
-const offlineStoreSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'core', 'offline-store.js'),
-  'utf8',
-);
-const vaultCryptoSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'core', 'vault-crypto.js'),
-  'utf8',
-);
-const vaultLocalSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'core', 'vault-local.js'),
-  'utf8',
-);
-const vaultSessionSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'core', 'vault-session.js'),
-  'utf8',
-);
-const vaultSetupSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'vault-setup.js'),
-  'utf8',
-);
-const encryptionStatusSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'ui', 'encryption-status.js'),
-  'utf8',
-);
-const syncBatchSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'core', 'sync-batch.js'),
-  'utf8',
-);
-const serverEventsSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'sync', 'server-events.js'),
-  'utf8',
-);
-const conflictActionsSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'sync', 'conflict-actions.js'),
-  'utf8',
-);
-const compactedOperationsSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'sync', 'compacted-operations.js'),
-  'utf8',
-);
-const conflictWorkflowSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'sync', 'conflict-workflow.js'),
-  'utf8',
-);
-const acknowledgementsSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'sync', 'acknowledgements.js'),
-  'utf8',
-);
-const syncPusherSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'sync', 'pusher.js'),
-  'utf8',
-);
-const preferenceConflictsSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'sync', 'preference-conflicts.js'),
-  'utf8',
-);
-const syncLeadershipSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'sync', 'leadership.js'),
-  'utf8',
-);
-const remoteNotesSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'sync', 'remote-notes.js'),
-  'utf8',
-);
-const syncCoordinatorSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'sync', 'coordinator.js'),
-  'utf8',
-);
-const interactivePreviewSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'interactive-preview.js'),
-  'utf8',
-);
-const interactivePreviewSessionSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'interactive-preview-session.js'),
-  'utf8',
-);
-const previewContentSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'preview-content.js'),
-  'utf8',
-);
-const previewMarkdownSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'preview-markdown.js'),
-  'utf8',
-);
-const previewDOMSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'preview-dom.js'),
-  'utf8',
-);
-const previewNavigationSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'preview-navigation.js'),
-  'utf8',
-);
-const previewWorkerClientSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'preview-worker-client.js'),
-  'utf8',
-);
-const previewHighlighterSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'preview-highlighter.js'),
-  'utf8',
-);
-const previewRendererSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'preview-renderer.js'),
-  'utf8',
-);
-const previewDecorationSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'preview-decoration.js'),
-  'utf8',
-);
-const previewModelSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'preview-model.js'),
-  'utf8',
-);
-const previewDragLayoutSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'preview-drag-layout.js'),
-  'utf8',
-);
-const previewDragControllerSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'preview-drag-controller.js'),
-  'utf8',
-);
-const markdownFormattingSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'markdown-formatting.js'),
-  'utf8',
-);
-const noteSaverSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'note-saver.js'),
-  'utf8',
-);
-const shortcutsSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'shortcuts.js'),
-  'utf8',
-);
-const shortcutControllerSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'shortcut-controller.js'),
-  'utf8',
-);
-const defaultCommandsSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'default-commands.js'),
-  'utf8',
-);
-const editorSourceAdapterSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'source-adapter.js'),
-  'utf8',
-);
-const zenOverlaysSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'zen-overlays.js'),
-  'utf8',
-);
-const caretControllerSource = fs.readFileSync(
-  path.join(staticDirectory, 'js', 'editor', 'caret-controller.js'),
-  'utf8',
-);
+const appSource = scripts.get('js/app.js');
 
 const testHookSource = `
 globalThis.__vylkTestHooks = {
   saveCurrentNote,
   queueOperation,
   flushPendingChanges,
-  quarantineQueueOperation,
   saveLocalNoteAndQueue,
   toggleNotePin,
   getNoteSummaries,
@@ -350,7 +109,6 @@ globalThis.__vylkTestHooks = {
   getShortcutBinding: id => shortcutController.bindingFor(shortcutController.commandsByID.get(id)),
   getShortcutPrefix: shortcutController.prefixBinding,
   shortcutCommands: () => shortcutController.commands.map(command => command.id),
-  undoInteractivePreview,
   setInteractiveSourceLocked,
   getInteractivePreviewState: () => ({
     pending: Boolean(previewDrag.active()),
@@ -506,7 +264,7 @@ export async function createApp({
     zenWordCount: false,
   },
 } = {}) {
-  const dom = new JSDOM(fs.readFileSync(path.join(staticDirectory, 'index.html'), 'utf8'), {
+  const dom = new JSDOM(shell, {
     url,
     pretendToBeVisual: true,
     runScripts: 'outside-only',
@@ -560,19 +318,7 @@ export async function createApp({
       });
     }
   }
-  // jsdom stores `contentEditable` as a plain property and does not reflect it to the
-  // attribute that makes an element focusable. Browsers reflect it.
-  if (!Object.getOwnPropertyDescriptor(window.HTMLElement.prototype, 'contentEditable')) {
-    Object.defineProperty(window.HTMLElement.prototype, 'contentEditable', {
-      configurable: true,
-      get() {
-        return this.getAttribute('contenteditable') ?? 'inherit';
-      },
-      set(value) {
-        this.setAttribute('contenteditable', String(value));
-      },
-    });
-  }
+  reflectContentEditable(window);
   // jsdom collapses the document selection when focus moves; a browser keeps a text
   // selection that lives in a contenteditable.
   const focusElement = window.HTMLElement.prototype.focus;
@@ -605,71 +351,10 @@ export async function createApp({
       value: serviceWorker,
       configurable: true,
     });
-  window.eval(themesSource);
-  window.eval(motionSource);
-  window.eval(httpSource);
-  window.eval(apiClientSource);
-  window.eval(routesSource);
-  window.eval(indexedDBSource);
-  window.eval(noteSummarySource);
-  window.eval(offlineStoreSource);
-  window.eval(vaultCryptoSource);
-  window.eval(vaultLocalSource);
-  window.eval(vaultSessionSource);
-  window.eval(datasetSwitchSource);
-  window.eval(syncBatchSource);
-  window.eval(serverEventsSource);
-  window.eval(conflictActionsSource);
-  window.eval(compactedOperationsSource);
-  window.eval(conflictWorkflowSource);
-  window.eval(acknowledgementsSource);
-  window.eval(syncPusherSource);
-  window.eval(preferenceConflictsSource);
-  window.eval(syncLeadershipSource);
-  window.eval(remoteNotesSource);
-  window.eval(syncCoordinatorSource);
-  window.eval(mathRenderSource);
-  window.eval(previewMarkdownSource);
-  window.eval(previewContentSource);
-  window.eval(previewDOMSource);
-  window.eval(previewNavigationSource);
-  window.eval(previewHighlighterSource);
-  window.eval(previewWorkerClientSource);
-  window.eval(previewRendererSource);
-  window.eval(previewDecorationSource);
-  window.eval(previewModelSource);
-  window.eval(previewDragLayoutSource);
-  window.eval(previewDragControllerSource);
-  window.eval(interactivePreviewSource);
-  window.eval(interactivePreviewSessionSource);
-  window.eval(markdownFormattingSource);
-  window.eval(noteSaverSource);
-  window.eval(shortcutsSource);
-  window.eval(shortcutControllerSource);
-  window.eval(defaultCommandsSource);
-  window.eval(
-    fs.readFileSync(path.join(staticDirectory, 'js', 'editor', 'markdown-links.js'), 'utf8'),
-  );
-  for (const script of zenScripts)
-    window.eval(fs.readFileSync(path.join(staticDirectory, script), 'utf8'));
-  window.eval(editorSourceAdapterSource);
-  window.eval(zenOverlaysSource);
-  window.eval(caretControllerSource);
-  window.eval(dashboardSource);
-  window.eval(dashboardControllerSource);
-  window.eval(deviceStateSource);
-  window.eval(tagColorsSource);
-  tagSources.forEach((source) => window.eval(source));
-  window.eval(recoveryEntrySource);
-  window.eval(authSource);
-  window.eval(devicesSource);
-  window.eval(labeledInputSource);
-  window.eval(vaultSetupSource);
-  window.eval(encryptionStatusSource);
-  window.eval(preferencesSource);
-  window.eval(preferencesDialogSource);
-  window.eval(preferencesStoreSource);
-  window.eval(appearanceSource);
+  for (const [file, source] of scripts) {
+    if (file === 'js/app.js' || (!realMerge && file === 'js/editor/merge.js')) continue;
+    window.eval(source);
+  }
   // Observe asynchronous preference work in the fixture, without shipping
   // test lifecycle bookkeeping in the application.
   for (const [module, methods] of [
@@ -694,16 +379,6 @@ export async function createApp({
       return instance;
     };
   }
-  window.eval(modalSource);
-  window.eval(errorsSource);
-  window.eval(conflictResolverSource);
-  window.eval(feedbackSource);
-  window.eval(viewSwitchSource);
-  window.eval(panelControllerSource);
-  window.eval(navigationControllerSource);
-  if (realMerge) window.eval(mergeSource);
-  window.eval(markedSource);
-  window.eval(temmlSource);
   if (!realMarked) window.marked = {...window.marked, parse: () => ''};
   window.matchMedia = (query) => ({
     matches: media(query),

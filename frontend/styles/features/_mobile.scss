@@ -295,7 +295,7 @@
     display: none;
   }
 
-  .zen-menu-item {
+  .menu-item {
     min-height: var(--control-touch-size);
   }
 }
@@ -305,13 +305,12 @@
 @media (any-pointer: coarse) {
   /* A touch screen has no hover; size the controls for a finger and keep the
      caret's table chrome visible. */
-  .zen-slash-row,
-  .zen-menu-item {
+  .menu-item {
     min-height: var(--control-touch-size);
   }
 
   /* Shortcut hints are for a hardware keyboard; here they only truncate. */
-  .zen-slash-shortcut {
+  .zen-slash-row .zen-slash-shortcut {
     display: none;
   }
 

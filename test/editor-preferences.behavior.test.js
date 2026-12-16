@@ -4,7 +4,34 @@ import {installAppLifecycle, styleSource} from './frontend-test-context.js';
 
 const track = installAppLifecycle();
 
+function mockGoogleFonts(window, event) {
+  const {head, fonts} = window.document;
+  const append = head.append.bind(head);
+  head.append = (...nodes) => {
+    append(...nodes);
+    for (const node of nodes)
+      if (node.rel === 'stylesheet' && node.dataset.vylkFont)
+        setTimeout(() => node.dispatchEvent(new window.Event(event)), 0);
+  };
+  fonts.load = async () => [{}];
+}
+
 describe('keyboard shortcuts', () => {
+  test('only choosing a different view invokes the callback', async () => {
+    const {window} = track(await createApp());
+    const anchor = window.document.createElement('div');
+    const onChoose = vi.fn();
+    const views = window.VylkViewSwitch.create({anchor, onChoose});
+    const [rich, editor] = anchor.children;
+    views.update('editor');
+    expect([editor.ariaPressed, rich.ariaPressed]).toEqual(['true', 'false']);
+    editor.click();
+    rich.click();
+    expect(onChoose.mock.calls).toEqual([['rich']]);
+    views.update('rich');
+    expect([editor.ariaPressed, rich.ariaPressed]).toEqual(['false', 'true']);
+  });
+
   test('maps direct view shortcuts to the editor button order without intercepting the dashboard', async () => {
     const app = track(await createApp());
     const document = app.window.document;
@@ -18,11 +45,20 @@ describe('keyboard shortcuts', () => {
     document.dispatchEvent(dashboardKey);
     expect(dashboardKey.defaultPrevented).toBe(false);
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', tags: '', content: 'body'});
-    expect(
-      [...document.querySelectorAll('#view-controls [data-panel]')].map(
-        (button) => button.dataset.panel,
-      ),
-    ).toEqual(['rich', 'editor', 'preview', 'both']);
+    const buttons = [...document.querySelectorAll('#view-controls [data-panel]')];
+    expect(buttons.map((button) => button.dataset.panel)).toEqual([
+      'rich',
+      'editor',
+      'preview',
+      'both',
+    ]);
+    expect(buttons.map((button) => button.ariaLabel)).toEqual([
+      'Rich',
+      'Markdown',
+      'Preview',
+      'Split',
+    ]);
+    expect(buttons[1].textContent.trim()).toBe('');
     for (const [key, command, button, state] of [
       ['1', 'view.rich', '#view-controls [data-panel="rich"]', 'aria-pressed'],
       ['2', 'view.write', '#view-controls [data-panel="editor"]', 'aria-pressed'],
@@ -75,7 +111,9 @@ describe('keyboard shortcuts', () => {
       {key: 'e', modifiers: ['Mod']},
       {key: 't', modifiers: []},
     ]);
-    expect(app.hooks.getShortcutBinding('format.link')).toBeNull();
+    expect(app.hooks.getShortcutBinding('format.link')).toEqual({
+      steps: [{key: 'k', modifiers: ['Mod']}],
+    });
   });
 
   test('uses the configurable Mod+E sequence to open the rename dialog and rename the note', async () => {
@@ -155,7 +193,7 @@ describe('keyboard shortcuts', () => {
     ).toBe('Prefix, T');
     expect(
       app.window.document.querySelector('[data-shortcut-command="format.link"]').textContent,
-    ).toBe('Not set');
+    ).toBe('Ctrl + K');
     const viewGroup = [...app.window.document.querySelectorAll('.shortcut-group')].find(
       (group) => group.querySelector('h3').textContent === 'View',
     );
@@ -233,6 +271,15 @@ describe('keyboard shortcuts', () => {
     await app.hooks.savePref('zenWordCount', true);
     expect(app.window.document.querySelector('#zen-word-count').textContent).toBe('2 words');
     expect(app.window.document.querySelector('#zen-word-count').hidden).toBe(false);
+    for (const [content, label] of [
+      ['', '0 words'],
+      ['word', '1 word'],
+      ['one two\nthree', '3 words'],
+    ]) {
+      app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', tags: '', content});
+      app.hooks.setPanelState({view: 'rich', zen: true});
+      expect(app.window.document.querySelector('#zen-word-count').textContent).toBe(label);
+    }
     await app.hooks.savePref('zenShowTitle', false);
     expect(app.window.document.querySelector('#zen-note-title').hidden).toBe(true);
     await app.hooks.savePref('zenShowControls', false);
@@ -749,16 +796,7 @@ describe('font preferences', () => {
   test('shows a font error when opt-in Google loading fails', async () => {
     const app = track(await createApp());
     app.window.console.warn = () => {};
-    const head = app.window.document.head;
-    const append = head.append.bind(head);
-    head.append = (...nodes) => {
-      append(...nodes);
-      nodes
-        .filter((node) => node.rel === 'stylesheet' && node.dataset.vylkFont)
-        .forEach((node) => {
-          setTimeout(() => node.dispatchEvent(new app.window.Event('error')), 0);
-        });
-    };
+    mockGoogleFonts(app.window, 'error');
 
     const fetchFonts = app.window.document.querySelector('#pref-font-google');
     fetchFonts.checked = true;
@@ -776,19 +814,7 @@ describe('font preferences', () => {
 
   test('requests every UI weight in upright and italic from Google', async () => {
     const app = track(await createApp());
-    const head = app.window.document.head;
-    const append = head.append.bind(head);
-    let stylesheet;
-    head.append = (...nodes) => {
-      append(...nodes);
-      stylesheet ||= nodes.find((node) => node.rel === 'stylesheet' && node.dataset.vylkFont);
-      nodes
-        .filter((node) => node.rel === 'stylesheet' && node.dataset.vylkFont)
-        .forEach((node) => {
-          setTimeout(() => node.dispatchEvent(new app.window.Event('load')), 0);
-        });
-    };
-    app.window.document.fonts.load = async () => [{}];
+    mockGoogleFonts(app.window, 'load');
 
     const fetchFonts = app.window.document.querySelector('#pref-font-google');
     fetchFonts.checked = true;
@@ -796,24 +822,14 @@ describe('font preferences', () => {
     await app.hooks.savePref('fontFamily', 'Crimson Pro');
     await app.hooks.applyFonts();
 
-    expect(stylesheet.href).toBe(
+    expect(app.window.document.head.querySelector('[data-vylk-font]').href).toBe(
       'https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600;1,700&display=swap',
     );
   });
 
   test('keeps Google fetching independent for each font slot', async () => {
     const app = track(await createApp());
-    const head = app.window.document.head;
-    const append = head.append.bind(head);
-    head.append = (...nodes) => {
-      append(...nodes);
-      nodes
-        .filter((node) => node.rel === 'stylesheet' && node.dataset.vylkFont)
-        .forEach((node) => {
-          setTimeout(() => node.dispatchEvent(new app.window.Event('load')), 0);
-        });
-    };
-    app.window.document.fonts.load = async () => [{}];
+    mockGoogleFonts(app.window, 'load');
 
     await app.hooks.savePref('editorFontFamily', 'Fira Code');
     const editorFetch = app.window.document.querySelector('#pref-editor-font-google');
@@ -824,6 +840,8 @@ describe('font preferences', () => {
 
     const requested = [...app.window.document.querySelectorAll('[data-vylk-font]')];
     expect(requested).toHaveLength(1);
+    await app.hooks.applyFonts();
+    expect(app.window.document.head.querySelector('[data-vylk-font]')).toBe(requested[0]);
     expect(requested[0].href).toContain('family=Fira+Code:');
     expect(app.window.document.querySelector('#pref-font-google').checked).toBe(false);
     expect(app.window.document.querySelector('#pref-preview-font-google').checked).toBe(false);

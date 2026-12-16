@@ -250,10 +250,21 @@
       if (!unlocked()) throw new Error('vault is locked');
       if (note.epoch !== config.epoch) throw new Error('note uses an unavailable vault key epoch');
       const {summary, body, ...routing} = note;
-      const metadata = await cryptography.decryptSummary(note, keys, config.vault_id, note.epoch);
+      const [metadata, content] = await Promise.all([
+        cryptography.decryptSummary(note, keys, config.vault_id, note.epoch),
+        body === undefined
+          ? undefined
+          : cryptography.decryptBody(note, keys, config.vault_id, note.epoch),
+      ]);
       if (body === undefined) return {...routing, ...metadata};
-      const content = await cryptography.decryptBody(note, keys, config.vault_id, note.epoch);
       return {...routing, ...metadata, content};
+    }
+
+    async function decryptNotes(notes) {
+      const result = [];
+      for (let i = 0; i < notes.length; i += 25)
+        result.push(...(await Promise.all(notes.slice(i, i + 25).map(decryptWire))));
+      return result;
     }
 
     // Tag settings travel sealed in encrypted vaults: {epoch, envelope} on the wire.
@@ -295,20 +306,21 @@
       }
       const result = await apiClient.request(path, routed);
       if (path.startsWith('/api/sync/notes?')) {
-        return {...result, notes: await Promise.all(result.notes.map(decryptWire))};
+        return {...result, notes: await decryptNotes(result.notes)};
       }
-      if (path === '/api/notes' && Array.isArray(result))
-        return Promise.all(result.map(decryptWire));
+      if (path === '/api/notes' && Array.isArray(result)) return decryptNotes(result);
       if (path.startsWith('/api/notes?') && Array.isArray(result.notes))
-        return {...result, notes: await Promise.all(result.notes.map(decryptWire))};
+        return {...result, notes: await decryptNotes(result.notes)};
       if (path.startsWith('/api/notes/') && result?.summary) return decryptWire(result);
       return result;
     }
 
     async function syncFetch(path, options = {}) {
-      if (!encrypted() || path !== '/api/sync/push') return apiClient.syncFetch(path, options);
+      if (path !== '/api/sync/push') return apiClient.syncFetch(path, options);
+      if (!encrypted())
+        return apiClient.syncFetch(path, {...options, body: JSON.stringify(options.body)});
       if (!unlocked()) throw new Error('vault is locked');
-      const outgoing = JSON.parse(options.body);
+      const outgoing = {...options.body};
       outgoing.operations = await Promise.all(
         outgoing.operations.map(async (operation) => {
           const {title, tags, content, ...routing} = operation;

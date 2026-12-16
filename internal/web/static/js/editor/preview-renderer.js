@@ -29,9 +29,10 @@
       preview?.removeAttribute('aria-busy');
     }
 
-    function renderBlocksProgressively(source, metadata) {
+    function renderProgressively(source, metadata, chunks = false) {
       const generation = getGeneration();
-      const elements = [];
+      const elements = chunks ? null : [];
+      const items = chunks ? metadata.htmlChunks : metadata.blocks;
       let index = 0;
       disconnectDecorations();
       preview.replaceChildren();
@@ -48,11 +49,20 @@
         const started = window.performance.now();
         let batchSize = 0;
         while (
-          index < metadata.blocks.length &&
-          batchSize < 12 &&
-          window.performance.now() - started < 5
+          index < items.length &&
+          batchSize < 48 &&
+          (batchSize === 0 || window.performance.now() - started < 5)
         ) {
-          const element = dom.elementFromBlock(metadata.blocks[index++]);
+          batchSize++;
+          const item = items[index++];
+          if (chunks) {
+            const chunk = contentPolicy.parseHTML(item);
+            contentPolicy.sanitize(chunk);
+            contentPolicy.linkifyWikiLinks(chunk);
+            fragment.append(chunk);
+            continue;
+          }
+          const element = dom.elementFromBlock(item);
           if (!element) {
             preview.removeAttribute('aria-busy');
             render(source, metadata.blocks.map((block) => block.html || '').join(''), {
@@ -63,56 +73,17 @@
           }
           elements.push(element);
           fragment.append(element);
-          batchSize++;
         }
         preview.append(fragment);
-        if (index < metadata.blocks.length) {
+        if (index < items.length) {
           domHandle = window.setTimeout(process, 0);
           return;
         }
         preview.removeAttribute('aria-busy');
         renderedSource = source;
-        renderedMetadata = metadata;
+        renderedMetadata = chunks ? {...metadata, htmlChunks: null} : metadata;
         setHighlightPending(false);
-        cacheBlocks(metadata, elements, {defer: true});
-      };
-      process();
-    }
-
-    function renderChunksProgressively(source, metadata) {
-      const generation = getGeneration();
-      const chunks = metadata.htmlChunks;
-      let index = 0;
-      disconnectDecorations();
-      preview.replaceChildren();
-      preview.setAttribute('aria-busy', 'true');
-      resetPreviewModel();
-
-      const process = () => {
-        domHandle = null;
-        if (generation !== getGeneration() || getSource() !== source || !isVisible()) {
-          preview.removeAttribute('aria-busy');
-          return;
-        }
-        const fragment = document.createDocumentFragment();
-        const started = window.performance.now();
-        while (index < chunks.length && window.performance.now() - started < 5) {
-          const chunk = contentPolicy.parseHTML(chunks[index++]);
-          contentPolicy.sanitize(chunk);
-          contentPolicy.linkifyWikiLinks(chunk);
-          fragment.append(chunk);
-        }
-        preview.append(fragment);
-        if (index < chunks.length) {
-          domHandle = window.setTimeout(process, 0);
-          return;
-        }
-        preview.removeAttribute('aria-busy');
-        const cachedMetadata = {...metadata, htmlChunks: null};
-        renderedSource = source;
-        renderedMetadata = cachedMetadata;
-        setHighlightPending(false);
-        cacheBlocks(cachedMetadata, null, {defer: true});
+        cacheBlocks(renderedMetadata, elements, {defer: true});
       };
       process();
     }
@@ -184,11 +155,11 @@
       if (!isVisible() || getSource() !== source) return;
       const patchedBlocks = patchBlocks(metadata);
       if (patchedBlocks === null && metadata?.htmlChunks?.length) {
-        renderChunksProgressively(source, metadata);
+        renderProgressively(source, metadata, true);
         return;
       }
       if (patchedBlocks === null && metadata?.incrementalSafe && metadata.blocks.length > 80) {
-        renderBlocksProgressively(source, metadata);
+        renderProgressively(source, metadata);
         return;
       }
       cancelDOMRender();

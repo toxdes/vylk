@@ -1,7 +1,8 @@
 // A real Vylk server for jsdom tests: the app's requests reach the Go handlers, so client
 // tests exercise the actual API contract instead of a hand-written fake.
 import {execFileSync, spawn} from 'node:child_process';
-import {existsSync, mkdtempSync, rmSync, statSync} from 'node:fs';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -9,12 +10,19 @@ import {fileURLToPath} from 'node:url';
 
 export const PASSWORD = 'test-password';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const binary = path.join(tmpdir(), 'vylk-test-bin', 'vylk');
+const binary = path.join(
+  tmpdir(),
+  'vylk-test-bin',
+  createHash('sha256').update(root).digest('hex'),
+  'vylk',
+);
 
 // Go's build cache makes repeat builds near-instant; parallel test files share one output.
+let built = false;
 function build() {
-  if (existsSync(binary) && Date.now() - statSync(binary).mtimeMs < 5000) return;
+  if (built) return;
   execFileSync('go', ['build', '-o', binary, './cmd/vylk'], {cwd: root, stdio: 'inherit'});
+  built = true;
 }
 
 function freePort() {

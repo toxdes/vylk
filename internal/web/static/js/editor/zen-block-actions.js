@@ -44,17 +44,22 @@
       return navigation().blockUnits(this);
     }
 
-    // Moves `moving` next to `target` through the shared Markdown mover, as one
-    // local edit. `within` keeps the caret's place in the block.
-    moveUnit(moving, target, place, within = 0) {
-      const list = this.blockUnits();
-      const entries = list.map((unit) => ({
+    blockEntries() {
+      return this.blockUnits().map((unit) => ({
         ...unitRange(this, unit),
         kind: 'block',
         scope: 'rich',
         indent: 0,
         parent: null,
+        element: unit.element || this.lines[unit.first].element,
+        label: unit.label,
       }));
+    }
+
+    // Moves `moving` next to `target` through the shared Markdown mover, as one
+    // local edit. `within` keeps the caret's place in the block.
+    moveUnit(moving, target, place, within = 0) {
+      const entries = this.blockEntries();
       const change = global.VylkInteractive?.moveMarkdownUnit(
         this.value,
         entries,
@@ -214,15 +219,6 @@
       if (!state) return false;
       this.clearNodeSelection();
       this.removeUnit(state, state, `${state.label} removed`);
-      return true;
-    }
-
-    replaceNodeSelection(text, inputType = 'insertText') {
-      const state = this.nodeSelection;
-      if (!state) return false;
-      this.clearNodeSelection();
-      this.replaceRange(state.start, state.end, text, {inputType});
-      this.setSelection(state.start + text.length);
       return true;
     }
 

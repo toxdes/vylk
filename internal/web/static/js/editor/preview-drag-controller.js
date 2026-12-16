@@ -16,6 +16,7 @@
     entryFromHandle = null,
     getEntries,
     getSource,
+    getRevision = getSource,
     ghost = true,
     handleRoot = null,
     handleSelector = '.preview-drag-handle',
@@ -32,18 +33,30 @@
     window,
   }) {
     let activeDrag = null;
+    const listeners = new window.AbortController();
+    const {signal} = listeners;
+    const invalidate = () => {
+      if (activeDrag) activeDrag.geometry = null;
+    };
+    window.addEventListener('resize', invalidate, {signal});
     const root = handleRoot || preview;
     const scrollSurface = surface || preview;
     const capture = captureElement || root;
 
     function dragTarget(drag) {
+      if (drag.revision !== getRevision()) return null;
+      // A moving preview placeholder can animate its neighbours. Measure those
+      // live, and cache stable Rich geometry relative to the scroll surface.
+      if (!placeholder && !drag.geometry)
+        drag.geometry = layout.snapshot(scrollSurface, getEntries(), drag.sourceStart, drag.scope);
       return layout.target(
         scrollSurface,
-        getEntries(),
+        drag.geometry ? null : getEntries(),
         drag.x,
         drag.y,
         drag.sourceStart,
         drag.scope,
+        drag.geometry,
       );
     }
 
@@ -100,6 +113,7 @@
       const drag = activeDrag;
       if (!drag) return;
       if (drag.holdTimer !== null) window.clearTimeout(drag.holdTimer);
+      drag.observer?.disconnect();
       if (drag.frame !== null) window.cancelAnimationFrame(drag.frame);
       drag.pendingElement?.classList.remove('is-drag-pending');
       const returnLayout =
@@ -132,6 +146,11 @@
       drag.holdTimer = null;
       drag.pendingElement?.classList.remove('is-drag-pending');
       drag.armed = true;
+      drag.revision = getRevision();
+      if (!placeholder && window.ResizeObserver) {
+        drag.observer = new window.ResizeObserver(invalidate);
+        drag.observer.observe(scrollSurface);
+      }
       window.getSelection()?.removeAllRanges();
       try {
         capture.setPointerCapture?.(drag.pointerID);
@@ -175,89 +194,101 @@
       return true;
     }
 
-    root.addEventListener('pointerdown', (event) => {
-      if (!isActive() || !isCurrent() || event.button !== 0 || event.isPrimary === false) return;
-      const handle = event.target.closest?.(handleSelector);
-      if (!handle) return;
-      let entry = null;
-      if (entryFromHandle) {
-        entry = entryFromHandle(handle, event);
-      } else {
-        const item = event.target.closest(
-          '#preview > [data-interactive-start], #preview li[data-interactive-start]',
-        );
-        if (
-          !item ||
-          (event.target.closest?.('a,input,button,select,textarea') &&
-            !event.target.closest?.(handleSelector))
-        )
-          return;
-        entry = decoration?.entryForElement(item) || null;
-      }
-      if (!entry) return;
-      if (activeDrag) cancel({animateReturn: false});
-      const pointerType = event.pointerType || 'mouse';
-      const pendingElement = entry.card || entry.visualElement || entry.element;
-      const drag = {
-        pointerID: event.pointerId,
-        pointerType,
-        entry,
-        sourceStart: entry.start,
-        scope: entry.scope,
-        sourceElement: entry.element,
-        visualElement: entry.visualElement || entry.element,
-        pendingElement,
-        startX: event.clientX,
-        startY: event.clientY,
-        x: event.clientX,
-        y: event.clientY,
-        hasMoved: false,
-        armed: false,
-        holdTimer: null,
-        frame: null,
-        lastFrameAt: null,
-        target: null,
-      };
-      activeDrag = drag;
-      if (pointerType === 'touch') {
-        event.preventDefault();
-        pendingElement.classList.add('is-drag-pending');
-        try {
-          capture.setPointerCapture?.(event.pointerId);
-        } catch {
-          // Synthetic and already-cancelled pointers cannot be captured.
+    root.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (!isActive() || !isCurrent() || event.button !== 0 || event.isPrimary === false) return;
+        const handle = event.target.closest?.(handleSelector);
+        if (!handle) return;
+        let entry = null;
+        if (entryFromHandle) {
+          entry = entryFromHandle(handle, event);
+        } else {
+          const item = event.target.closest(
+            '#preview > [data-interactive-start], #preview li[data-interactive-start]',
+          );
+          if (
+            !item ||
+            (event.target.closest?.('a,input,button,select,textarea') &&
+              !event.target.closest?.(handleSelector))
+          )
+            return;
+          entry = decoration?.entryForElement(item) || null;
         }
-        drag.holdTimer = window.setTimeout(() => arm(drag), 220);
-      }
-    });
+        if (!entry) return;
+        if (activeDrag) cancel({animateReturn: false});
+        const pointerType = event.pointerType || 'mouse';
+        const pendingElement = entry.card || entry.visualElement || entry.element;
+        const drag = {
+          pointerID: event.pointerId,
+          pointerType,
+          entry,
+          sourceStart: entry.start,
+          scope: entry.scope,
+          sourceElement: entry.element,
+          visualElement: entry.visualElement || entry.element,
+          pendingElement,
+          startX: event.clientX,
+          startY: event.clientY,
+          x: event.clientX,
+          y: event.clientY,
+          hasMoved: false,
+          armed: false,
+          holdTimer: null,
+          frame: null,
+          lastFrameAt: null,
+          target: null,
+        };
+        activeDrag = drag;
+        if (pointerType === 'touch') {
+          event.preventDefault();
+          pendingElement.classList.add('is-drag-pending');
+          try {
+            capture.setPointerCapture?.(event.pointerId);
+          } catch {
+            // Synthetic and already-cancelled pointers cannot be captured.
+          }
+          drag.holdTimer = window.setTimeout(() => arm(drag), 220);
+        }
+      },
+      {signal},
+    );
 
     root.addEventListener(
       'touchstart',
       (event) => {
         if (event.target.closest?.(handleSelector)) event.preventDefault();
       },
-      {passive: false},
+      {passive: false, signal},
     );
     for (const type of ['selectstart', 'contextmenu', 'dragstart']) {
-      root.addEventListener(type, (event) => {
-        if (event.target.closest?.(handleSelector)) event.preventDefault();
-      });
+      root.addEventListener(
+        type,
+        (event) => {
+          if (event.target.closest?.(handleSelector)) event.preventDefault();
+        },
+        {signal},
+      );
     }
-    document.addEventListener('pointermove', (event) => {
-      const drag = activeDrag;
-      if (!drag || drag.pointerID !== event.pointerId) return;
-      if (drag.pointerType === 'touch') event.preventDefault();
-      drag.x = event.clientX;
-      drag.y = event.clientY;
-      const moved = Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 6;
-      if (moved) drag.hasMoved = true;
-      if (!drag.armed) {
-        if (drag.pointerType === 'touch' || !moved) return;
-        event.preventDefault();
-        if (!arm(drag)) return;
-      }
-      if (drag.frame === null) drag.frame = window.requestAnimationFrame(render);
-    });
+    document.addEventListener(
+      'pointermove',
+      (event) => {
+        const drag = activeDrag;
+        if (!drag || drag.pointerID !== event.pointerId) return;
+        if (drag.pointerType === 'touch') event.preventDefault();
+        drag.x = event.clientX;
+        drag.y = event.clientY;
+        const moved = Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 6;
+        if (moved) drag.hasMoved = true;
+        if (!drag.armed) {
+          if (drag.pointerType === 'touch' || !moved) return;
+          event.preventDefault();
+          if (!arm(drag)) return;
+        }
+        if (drag.frame === null) drag.frame = window.requestAnimationFrame(render);
+      },
+      {signal},
+    );
 
     // The preview re-renders asynchronously and patches blocks in their previous DOM order, so
     // the dragged element stays hidden in place while a static copy fills the drop slot. The
@@ -270,11 +301,13 @@
       drag.placeholder.replaceWith(standIn);
       drag.placeholder = null;
       const settle = () => {
+        signal.removeEventListener('abort', settle);
         observer.disconnect();
         window.clearTimeout(timer);
         standIn.remove();
         drag.sourceElement.style.display = drag.sourceDisplay;
       };
+      signal.addEventListener('abort', settle, {once: true});
       const observer = new window.MutationObserver(settle);
       observer.observe(scrollSurface, {childList: true, subtree: true, characterData: true});
       // Settles anyway if no render follows, such as when the preview is hidden.
@@ -291,6 +324,10 @@
         if (capture.hasPointerCapture?.(event.pointerId))
           capture.releasePointerCapture(event.pointerId);
         return;
+      }
+      if (event.type === 'pointerup' && drag.armed && drag.target && !placeholder) {
+        drag.geometry = null;
+        drag.target = dragTarget(drag);
       }
       if (event.type === 'pointerup' && drag.armed && drag.target) {
         if (!isCurrent()) {
@@ -334,14 +371,22 @@
         capture.releasePointerCapture(event.pointerId);
     }
 
-    document.addEventListener('pointerup', finish);
-    document.addEventListener('pointercancel', finish);
-    capture.addEventListener('lostpointercapture', (event) => {
-      if (activeDrag?.pointerID === event.pointerId) cancel();
-    });
-    window.addEventListener('blur', () => cancel());
+    document.addEventListener('pointerup', finish, {signal});
+    document.addEventListener('pointercancel', finish, {signal});
+    capture.addEventListener(
+      'lostpointercapture',
+      (event) => {
+        if (activeDrag?.pointerID === event.pointerId) cancel();
+      },
+      {signal},
+    );
+    window.addEventListener('blur', () => cancel(), {signal});
 
     return {
+      destroy() {
+        cancel({animateReturn: false});
+        listeners.abort();
+      },
       active: () => activeDrag,
       cancel,
       isDraggingEntry: (entry) =>

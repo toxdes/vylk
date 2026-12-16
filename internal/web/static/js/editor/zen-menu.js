@@ -13,7 +13,7 @@
     function ensure() {
       if (menu) return;
       menu = document.createElement('div');
-      menu.className = 'zen-menu';
+      menu.className = 'popover zen-menu';
       menu.setAttribute('role', 'menu');
       menu.hidden = true;
       document.body.append(menu);
@@ -121,7 +121,7 @@
       for (const item of state.items) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'zen-menu-item';
+        button.className = `menu-item zen-menu-item${item.danger ? ' danger' : ''}`;
         button.dataset.menuAction = item.action;
         const radio = typeof item.checked === 'boolean';
         button.setAttribute('role', radio ? 'menuitemradio' : 'menuitem');
@@ -130,7 +130,8 @@
         if (item.disabled) button.setAttribute('aria-disabled', 'true');
         const icon = (name) =>
           name ? `<svg class="icon" aria-hidden="true"><use href="#icon-${name}"></use></svg>` : '';
-        button.innerHTML = `${icon(item.icon)}<span>${item.label}</span>${icon(item.checked && 'check')}`;
+        const trailing = item.checked ? 'check' : item.submenu && 'chevron-right';
+        button.innerHTML = `${icon(item.icon)}<span>${item.label}</span>${icon(trailing)}`;
         menu.append(button);
       }
       (

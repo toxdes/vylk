@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
-import {afterEach} from 'vitest';
-import {zenScripts} from './zen-scripts.js';
+import {afterEach, expect} from 'vitest';
+import {reflectContentEditable, zenScripts} from './zen-scripts.js';
 
 const staticRoot = new URL('../internal/web/static/', import.meta.url);
 const files = [
@@ -17,10 +17,13 @@ const files = [
   ...zenScripts,
 ];
 const sources = files.map((file) => readFileSync(new URL(file, staticRoot), 'utf8'));
-const windows = new Set();
+const windows = new Map();
 
 afterEach(() => {
-  for (const window of windows) window.close();
+  for (const [window, editor] of windows) {
+    editor.destroy();
+    window.close();
+  }
   windows.clear();
 });
 
@@ -37,7 +40,6 @@ export function createZen(
     pretendToBeVisual: true,
   });
   const {window} = dom;
-  windows.add(window);
   // A phone has no hover; tests ask for that pointer instead of faking a drag.
   if (coarse)
     window.matchMedia = (query) => ({
@@ -50,17 +52,7 @@ export function createZen(
       removeEventListener() {},
       dispatchEvent: () => false,
     });
-  // jsdom does not reflect contentEditable to the attribute that makes an element
-  // focusable; browsers do.
-  Object.defineProperty(window.HTMLElement.prototype, 'contentEditable', {
-    configurable: true,
-    get() {
-      return this.getAttribute('contenteditable') ?? 'inherit';
-    },
-    set(value) {
-      this.setAttribute('contenteditable', String(value));
-    },
-  });
+  reflectContentEditable(window);
   window.requestAnimationFrame = (callback) => window.setTimeout(callback, 0);
   window.cancelAnimationFrame = (id) => window.clearTimeout(id);
   window.Range.prototype.getClientRects = () => [
@@ -80,6 +72,7 @@ export function createZen(
     y: 0,
   });
   const editor = new window.VylkZenEditor(element);
+  windows.set(window, editor);
   editor.active = true;
   // Focus first: focusing a contenteditable moves the caret to the start.
   editor.focus();
@@ -140,6 +133,7 @@ export function createZen(
           ? JSON.stringify(node.data)
           : `<${node.localName} ${node
               .getAttributeNames()
+              .filter((name) => name !== 'data-zen-caret-gap')
               .sort()
               .map((name) => {
                 const value = node.getAttribute(name);
@@ -157,4 +151,34 @@ export function createZen(
       return [...root.childNodes].map(canon).join('');
     },
   };
+}
+
+export function checkEdits(pieces, {seed, rounds, steps, span = 3, lines = false}) {
+  const random = (limit) => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed % limit;
+  };
+  const piece = () => pieces[random(pieces.length)];
+  const live = createZen();
+  const expected = live.window.document.createElement('div');
+  const oracle = new live.window.VylkZenEditor(expected);
+  try {
+    for (let round = 0; round < rounds; round++) {
+      live.editor.setValue(
+        Array.from(
+          {length: (lines ? 3 : 2) + random(6)},
+          () => piece() + (lines ? (random(2) ? '\n' : '') : piece()),
+        ).join('\n'),
+      );
+      for (let step = 0; step < steps; step++) {
+        const length = live.editor.length;
+        const start = random(length + 1);
+        live.editor.replaceRange(start, Math.min(length, start + random(span)), piece());
+        oracle.setValue(live.editor.value);
+        expect(live.html(), `round ${round}, edit ${step}`).toBe(live.html(expected));
+      }
+    }
+  } finally {
+    oracle.destroy();
+  }
 }

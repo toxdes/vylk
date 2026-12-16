@@ -140,7 +140,7 @@
       ['format.italic', 'Italic', 'Make selected text italic.', 'italic', directShortcut('i')],
       ['format.strike', 'Strikethrough', 'Strike through selected text.', 'strike'],
       ['format.code', 'Inline code', 'Format selected text as code.', 'code'],
-      ['format.link', 'Link', 'Insert or format a link.', 'link'],
+      ['format.link', 'Link', 'Insert or format a link.', 'link', directShortcut('k')],
       ['format.ul', 'Bulleted list', 'Turn text into a bulleted list.', 'ul'],
       ['format.ol', 'Numbered list', 'Turn text into a numbered list.', 'ol'],
       ['format.task', 'Task list', 'Turn text into a task list.', 'task'],

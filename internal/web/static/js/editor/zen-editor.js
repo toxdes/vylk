@@ -5,6 +5,7 @@
   const inline = global.VylkZenInline;
   const tableModule = global.VylkZenTable;
   const {changedRange, graphemeBoundary, FenwickTree} = doc;
+  const pendingParagraph = {type: 'paragraph'};
   const {SHOW_TEXT = 4, FILTER_ACCEPT = 1, FILTER_SKIP = 3} = global.NodeFilter || {};
 
   // What `groupLines` reads from a line. While it is unchanged, a
@@ -65,11 +66,15 @@
       );
       element.setAttribute('autocapitalize', 'sentences');
       element.setAttribute('enterkeyhint', 'enter');
-      element.addEventListener('beforeinput', (event) => this.onBeforeInput(event));
+      this.listeners = new global.AbortController();
+      const {signal} = this.listeners;
+      const listen = (type, fn, options) =>
+        element.addEventListener(type, fn, {...options, signal});
+      listen('beforeinput', (event) => this.onBeforeInput(event));
       // Non-cancelable browser replacements provide no data in beforeinput.
       // The native input event is the only record of what the browser wrote.
-      element.addEventListener('input', () => this.onNativeInput());
-      element.addEventListener('pointerdown', (event) => {
+      listen('input', () => this.onNativeInput());
+      listen('pointerdown', (event) => {
         // The triangle toggles and the callout picker opens without moving the caret.
         if (
           event.target.closest?.(
@@ -80,41 +85,46 @@
         else this.resetTableRange?.();
         if (event.button === 0 && event.isPrimary !== false) this.pointerSelecting = true;
       });
-      element.addEventListener('wheel', () => this.cancelTypingAnchor(), {passive: true});
-      element.addEventListener('touchstart', () => this.cancelTypingAnchor(), {passive: true});
-      element.addEventListener('blur', () => {
+      listen('wheel', () => this.cancelTypingAnchor(), {passive: true});
+      listen('touchstart', () => this.cancelTypingAnchor(), {passive: true});
+      listen('blur', () => {
         this.pastePlain = false;
         this.cancelTypingAnchor();
       });
-      element.addEventListener('keydown', (event) => this.onKeyDown(event));
-      element.addEventListener('keyup', (event) => this.onKeyUp(event));
-      element.addEventListener('paste', (event) => this.onPaste(event));
+      listen('keydown', (event) => this.onKeyDown(event));
+      listen('keyup', (event) => this.onKeyUp(event));
+      listen('paste', (event) => this.onPaste(event));
       // A drag inside the note is a move. The drop applies it as one edit.
-      element.addEventListener('dragstart', () => {
+      listen('dragstart', () => {
         const selection = this.selection();
         this.dragSource =
           selection.start === selection.end
             ? null
             : {...selection, value: this.value, revision: this.documentRevision};
       });
-      element.addEventListener('drop', () => {
+      listen('drop', () => {
         this.internalDrop = this.dragSource;
       });
-      element.addEventListener('dragend', () => {
+      listen('dragend', () => {
         this.dragSource = null;
         this.internalDrop = null;
       });
-      element.addEventListener('copy', (event) => this.onCopy(event));
-      element.addEventListener('cut', (event) => this.onCut(event));
-      element.addEventListener('click', (event) => this.onClick(event));
-      element.addEventListener('compositionstart', () => this.onCompositionStart());
-      element.addEventListener('compositionend', () => this.finishComposition());
-      document.addEventListener('selectionchange', () => {
-        this.updateActiveLine();
-        this.syncRangeSelection?.();
-      });
+      listen('copy', (event) => this.onCopy(event));
+      listen('cut', (event) => this.onCut(event));
+      listen('click', (event) => this.onClick(event));
+      listen('compositionstart', () => this.onCompositionStart());
+      listen('compositionend', () => this.finishComposition());
+      document.addEventListener(
+        'selectionchange',
+        () => {
+          this.leaveTodoBox();
+          this.updateActiveLine();
+          this.syncRangeSelection?.();
+        },
+        {signal},
+      );
       for (const type of ['pointerup', 'pointercancel'])
-        document.addEventListener(type, () => this.finishPointerSelection());
+        document.addEventListener(type, () => this.finishPointerSelection(), {signal});
       this.setValue('');
       this.selectionController = global.VylkZenSelection?.create({
         editor: this,
@@ -148,6 +158,27 @@
         getEditor: () => this,
         window: global,
       });
+    }
+
+    destroy() {
+      this.listeners.abort();
+      this.resetSession();
+      for (const controller of [
+        this.selectionController,
+        this.slash,
+        this.callout,
+        this.tableMenu,
+        this.math,
+        this.blockMenu,
+        this.chrome,
+      ])
+        controller?.destroy();
+    }
+
+    wordCount() {
+      const countWords = global.VylkZenOverlays.countWords;
+      this.words ??= this.lines.reduce((total, line) => total + countWords(line.text), 0);
+      return this.words;
     }
 
     get value() {
@@ -273,9 +304,7 @@
     }
 
     lineAt(node) {
-      const element = (node?.nodeType === 1 ? node : node?.parentElement)?.closest?.(
-        '[data-zen-line]',
-      );
+      const element = inline.closest(node, '[data-zen-line]');
       return element && this.element.contains(element) ? this.lineOf.get(element) || null : null;
     }
 
@@ -287,6 +316,8 @@
       this.composition = null;
       const source = String(value ?? '');
       this.lines = [];
+      this.unitCache = this.blockUnitCache = null;
+      this.words = null;
       const texts = source.split('\n');
       for (const [index, text] of texts.entries()) {
         const previous = this.lines[index - 1];
@@ -368,7 +399,9 @@
           low = Math.min(low, index);
           high = Math.max(high, index);
         }
+        const oldElement = line.element;
         this.renderLine(line, block);
+        if (line.element !== oldElement) this.structureVersion++;
         line.details = details;
         line.callout = callout;
         line.table = table;
@@ -379,7 +412,7 @@
       // A changed line can change the gap of the blank line before or after it.
       const gapFrom = Math.max(0, Math.min(from, regroup?.[0] ?? from) - 1);
       const gapTo = Math.min(this.lines.length - 1, Math.max(visited, regroup?.[1] ?? through) + 1);
-      this.structureVersion++;
+      if (low <= high) this.structureVersion++;
       this.applyGaps(gapFrom, gapTo);
       this.syncSectionPlaceholders();
       // A changed formula body repaints its opener's preview, so the sync window
@@ -419,11 +452,37 @@
       for (let index = Math.max(0, from); index <= last; index++) {
         const line = this.lines[index];
         if (line.block.type !== 'blank') continue;
-        const gap = doc.blankGap(this.lines[index - 1]?.block, this.lines[index + 1]?.block, {
-          first: index === 0,
-          afterBlank: index > 0 && this.lines[index - 1].block.type === 'blank',
-        });
+        const gap = this.gapAt(index);
         if (line.element.dataset.zenGap !== gap) line.element.dataset.zenGap = gap;
+      }
+      this.syncCaretGaps();
+    }
+
+    // The spacing of the blank line at `index`, from the blocks `blockAt` puts around it.
+    gapAt(index, blockAt = (i) => this.lines[i]?.block) {
+      const before = blockAt(index - 1);
+      return doc.blankGap(before, blockAt(index + 1), {
+        first: index === 0,
+        afterBlank: before?.type === 'blank',
+      });
+    }
+
+    // A blank line holding the caret is spaced as the paragraph it is about to
+    // become; its blank neighbours carry that spacing until the caret leaves.
+    syncCaretGaps() {
+      for (const element of this.caretGaps || []) delete element.dataset.zenCaretGap;
+      this.caretGaps = [];
+      const active = this.lineAt(this.activeLine);
+      if (active?.block.type !== 'blank') return;
+      const block = (index) =>
+        index === active.index ? pendingParagraph : this.lines[index]?.block;
+      for (const index of [active.index - 1, active.index + 1]) {
+        const element = this.lines[index]?.block.type === 'blank' && this.lines[index].element;
+        if (!element) continue;
+        const gap = this.gapAt(index, block);
+        if (gap === element.dataset.zenGap) continue;
+        element.dataset.zenCaretGap = gap;
+        this.caretGaps.push(element);
       }
     }
 
@@ -431,7 +490,6 @@
       const old = line.element;
       const built = inline.build(line.text, block, old);
       if (built.element !== old) old.parentNode?.replaceChild(built.element, old);
-      else if (old === this.activeLine) old.classList.add('is-active');
       line.element = built.element;
       line.state = built.state;
       line.block = block;
@@ -522,8 +580,9 @@
       const mapped = line.state.map[visible] ?? line.text.length;
       // A caret at the end of a link label sits before the hidden closing
       // bracket. The visible boundary alone cannot tell it from the caret after
-      // the link, so keep typing inside the label while the DOM caret is there.
-      const anchor = (node.nodeType === 1 ? node : node.parentElement)?.closest?.('.zen-md-link');
+      // the link, so the selection names the label end while the DOM caret is
+      // there; typing still goes outside the link (`outsideLink`).
+      const anchor = inline.closest(node, '.zen-md-link');
       const link = anchor
         ? line.state.spans.find(
             (entry) =>
@@ -749,8 +808,8 @@
     }
 
     // A collapsed caret at a wrapper boundary keeps the source offset the DOM
-    // caret names, so typing at the end of a link stays inside its label. Only
-    // a caret strictly inside hidden syntax snaps to the visible boundary.
+    // caret names. Only a caret strictly inside hidden syntax snaps to the
+    // visible boundary.
     collapsedSource(location) {
       const line = this.lines[location.line];
       const base = this.offsets.prefix(location.line);
@@ -787,9 +846,7 @@
       const range = document.createRange();
       range.setStart(selection.focusNode, selection.focusOffset);
       range.collapse(true);
-      const lineElement = (
-        selection.focusNode.nodeType === 1 ? selection.focusNode : selection.focusNode.parentElement
-      )?.closest?.('[data-zen-line]');
+      const lineElement = inline.closest(selection.focusNode, '[data-zen-line]');
       return range.getClientRects?.()[0] || lineElement?.getBoundingClientRect() || null;
     }
 
@@ -880,6 +937,11 @@
         this.lines[last.line].text.slice(last.offset);
       const nextTexts = combined.split('\n');
       const oldLines = this.lines.slice(first.line, last.line + 1);
+      if (this.words !== null) {
+        const count = global.VylkZenOverlays.countWords;
+        for (const line of oldLines) this.words -= count(line.text);
+        for (const text of nextTexts) this.words += count(text);
+      }
       const caret = safeStart + replacement.length;
       const oldType = oldLines[0].block.type;
       const countChanged = nextTexts.length !== oldLines.length;

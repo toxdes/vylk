@@ -17,10 +17,13 @@
   }) {
     let renderGeneration = 0;
 
-    async function refresh() {
+    async function refresh(onLoaded) {
       const generation = ++renderGeneration;
       const [notes, conflicts] = await Promise.all([getNoteSummaries(), getConflictIDs()]);
-      if (generation === renderGeneration) view.render(notes, conflicts);
+      if (generation !== renderGeneration) return;
+      onLoaded?.(notes);
+      view.render(notes, conflicts);
+      return {notes, conflicts};
     }
 
     async function refreshFromStorage() {
@@ -33,10 +36,11 @@
       void setIdleStatus();
     }
 
-    async function load({sync = true} = {}) {
+    async function load({sync = true, onLoaded} = {}) {
       showDashboard();
-      await refresh();
+      const result = await refresh(onLoaded);
       if (sync) scheduleSync();
+      return result;
     }
 
     return {load, refresh, refreshFromStorage, view};

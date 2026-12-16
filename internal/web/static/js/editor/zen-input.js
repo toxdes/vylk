@@ -16,26 +16,15 @@
       if (!this.active || this.composing || event.defaultPrevented) return;
       this.selectionGoalX = null;
       const type = event.inputType || '';
+      // A selected block is removed only by Delete or Backspace; typing goes
+      // to the caret and leaves the block alone.
       if (this.nodeSelection) {
         if (type.startsWith('delete')) {
           event.preventDefault();
           this.deleteNodeSelection();
           return;
         }
-        if (type === 'insertParagraph' || type === 'insertLineBreak') {
-          event.preventDefault();
-          this.replaceNodeSelection('\n', type);
-          return;
-        }
-        if (type.startsWith('insert')) {
-          const data =
-            typeof event.data === 'string' ? event.data : event.dataTransfer?.getData('text/plain');
-          if (typeof data === 'string') {
-            event.preventDefault();
-            this.replaceNodeSelection(data, type);
-            return;
-          }
-        }
+        this.clearNodeSelection();
       }
       let selection = this.selection();
       if (
@@ -180,6 +169,7 @@
     }
 
     insertText(selection, data, inputType) {
+      selection = this.outsideLink(selection);
       if (this.insertWithPendingFormats(selection, data, inputType)) return;
       this.pendingFormats = null;
       // Typing in a gap keeps the paragraph its own source block: the old blank
@@ -246,9 +236,26 @@
       if (!data.includes('\n')) this.keepMarks(change.caret);
     }
 
+    // A link is closed at both ends: text typed at the start or end of its
+    // label goes outside it, so a space after a link is plain text.
+    outsideLink(selection) {
+      if (selection.start !== selection.end) return selection;
+      const at = selection.start;
+      const link = this.inlineSpans(at).find(
+        (span) =>
+          span.kind === 'link' &&
+          span.contentStart < span.contentEnd &&
+          (at === span.contentEnd || at === span.contentStart),
+      );
+      if (!link) return selection;
+      const outside = at === link.contentEnd ? link.end : link.start;
+      return {...selection, start: outside, end: outside};
+    }
+
     onKeyDown(event) {
       this.flushPointerReveal();
       if (!this.active || this.composing || event.isComposing || event.keyCode === 229) return;
+      this.leaveTodoBox();
       const shiftArrowKey =
         event.shiftKey &&
         !event.ctrlKey &&
@@ -499,7 +506,9 @@
       const selection = this.selection();
       const href = this.pastePlain ? null : global.VylkMarkdownLinks.inputHref(text);
       const normalized = text.replace(/\r\n?/g, '\n');
-      let inserted = helpers.doc.expandCollapsibleFences(normalized);
+      let inserted = helpers.doc.expandCollapsibleFences(
+        helpers.doc.normalizePastedBlocks(normalized),
+      );
       inserted = helpers.doc.expandMathFences(inserted);
       if (inserted !== normalized && inserted.startsWith('<details')) {
         // A section is an HTML block: it needs its own line and a blank line
@@ -531,6 +540,7 @@
         const {start, end} = this.expandVisibleRange(selection.start, selection.end);
         const link = `[${this.textBetween(start, end)}](${global.VylkMarkdownLinks.destination(href)})`;
         this.replaceRange(start, end, link, {inputType: 'insertFromPaste'});
+        this.setSelection(start + link.length);
         return;
       }
       this.replaceVisibleRange(selection.start, selection.end, inserted, {
@@ -790,19 +800,27 @@
       this.pointerSelecting = false;
     }
 
+    // Native Home puts a caret inside a to-do's box, where the browser drops
+    // typing. The box is the item's marker, so that caret belongs at the text
+    // start. Key handling runs this before the browser acts on the key.
+    leaveTodoBox() {
+      const selection = global.getSelection?.();
+      if (!selection?.isCollapsed || !this.element.contains(selection.focusNode)) return;
+      const box = helpers.inline.closest(selection.focusNode, '.zen-todo-hit');
+      if (!box) return;
+      selection.collapse(box.parentNode, [...box.parentNode.childNodes].indexOf(box) + 1);
+    }
+
     updateActiveLine() {
       const selection = global.getSelection?.();
-      const element =
-        selection?.focusNode && this.element.contains(selection.focusNode)
-          ? (selection.focusNode.nodeType === 1
-              ? selection.focusNode
-              : selection.focusNode.parentElement
-            )?.closest?.('[data-zen-line]')
-          : null;
+      const element = this.element.contains(selection?.focusNode)
+        ? helpers.inline.closest(selection.focusNode, '[data-zen-line]')
+        : null;
       if (element === this.activeLine) return;
       this.activeLine?.classList.remove('is-active');
       this.activeLine = element;
       this.activeLine?.classList.add('is-active');
+      this.syncCaretGaps();
       // Focus stays on the editor root, so `:focus-within` cannot see a cell.
       // The frame carries an explicit class for its touch chrome.
       const frame = this.activeLine?.closest?.('.zen-table-frame') || null;

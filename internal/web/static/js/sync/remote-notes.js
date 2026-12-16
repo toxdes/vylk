@@ -20,18 +20,33 @@
       return getCurrentNoteID() === noteID && isDirty();
     }
 
-    function collectGuards(operations, records) {
-      const guarded = new Set(operations.map((operation) => operation.note_id).filter(Boolean));
-      records.forEach((record) => {
-        if (
-          record.key.startsWith('unresolvedConflict:') ||
-          record.key.startsWith('rejectedSync:')
-        ) {
-          const noteID = record.value?.note_id || record.key.split(':').slice(1).join(':');
-          if (noteID) guarded.add(noteID);
-        }
+    async function guardsIn(stores) {
+      const guarded = new Set();
+      const queued = new Promise((resolve, reject) => {
+        const request = stores.queue.index('note_id').openKeyCursor(null, 'nextunique');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) return resolve();
+          guarded.add(cursor.key);
+          cursor.continue();
+        };
       });
+      const [keys] = await Promise.all([requestValue(stores.state.getAllKeys()), queued]);
+      const conflicts = keys.filter(
+        (key) => key.startsWith('unresolvedConflict:') || key.startsWith('rejectedSync:'),
+      );
+      await Promise.all(
+        conflicts.map(async (key) => {
+          const record = await requestValue(stores.state.get(key));
+          guarded.add(record?.value?.note_id || key.slice(key.indexOf(':') + 1));
+        }),
+      );
       return guarded;
+    }
+
+    function loadGuards() {
+      return withOfflineStore(['queue', 'state'], 'readonly', guardsIn);
     }
 
     async function download(noteIDs) {
@@ -44,94 +59,48 @@
         });
         if (!response || !Array.isArray(response.notes) || !Array.isArray(response.missing))
           throw new Error('could not download changed notes');
-        response.notes.forEach((note) => notes.set(note.id, note));
-        response.missing.forEach((id) => notes.set(id, null));
+        response.notes.forEach((note) => {
+          if (batch.includes(note.id)) notes.set(note.id, note);
+        });
+        response.missing.forEach((id) => {
+          if (batch.includes(id)) notes.set(id, null);
+        });
       }
       return notes;
     }
 
-    async function loadGuards() {
-      return withOfflineStore(['queue', 'state'], 'readonly', async (stores) => {
-        const [operations, records] = await Promise.all([
-          requestValue(stores.queue.getAll()),
-          requestValue(stores.state.getAll()),
-        ]);
-        return collectGuards(operations, records);
-      });
-    }
-
-    async function applyChangePage(changes, downloaded, nextSequence) {
-      const incoming = changes.find((change) => change.note_id === getCurrentNoteID());
-      if (incoming) onActiveChange(incoming.deleted ? null : downloaded.get(incoming.note_id));
-      let activeNote = null;
-      let activeDeleted = false;
-      await withOfflineStore(['notes', 'queue', 'state'], 'readwrite', async (stores) => {
-        const [operations, records] = await Promise.all([
-          requestValue(stores.queue.getAll()),
-          requestValue(stores.state.getAll()),
-        ]);
-        const guarded = collectGuards(operations, records);
-        for (const change of changes) {
-          if (guarded.has(change.note_id)) continue;
-          const remote = change.deleted ? null : downloaded.get(change.note_id);
-          const local = await requestValue(stores.notes.get(change.note_id));
-          if (local?.pending || isCurrentDirty(change.note_id)) continue;
-          if (!remote) {
-            await requestValue(stores.notes.delete(change.note_id));
-            if (getCurrentNoteID() === change.note_id) activeDeleted = true;
-            continue;
-          }
-          const next = {
-            ...local,
-            ...remote,
-            pending: false,
-            base_revision: null,
-            base_content: null,
-            base_title: null,
-            base_tags: null,
-          };
-          await requestValue(stores.notes.put(next));
-          if (getCurrentNoteID() === change.note_id && !isDirty()) activeNote = next;
-        }
-        await requestValue(stores.state.put({key: 'syncSequence', value: nextSequence}));
-      });
-      if (activeNote) updateOpenNote(activeNote);
-      if (activeDeleted && getCurrentNoteID() && !isDirty()) await handleActiveDeletion();
-    }
-
-    async function applySnapshot(remoteNotes, remoteIDs, sequence = null, instanceID = null) {
+    async function apply(downloaded, remoteIDs, sequence, instanceID) {
       const current = getCurrentNoteID();
-      if (current) onActiveChange(remoteIDs.has(current) ? remoteNotes.get(current) : null);
-      let activeNote = null;
-      let activeDeleted = false;
+      if (current && (downloaded.has(current) || (remoteIDs && !remoteIDs.has(current))))
+        onActiveChange(downloaded.get(current) ?? null);
+      const changed = new Set();
+      let active;
       await withOfflineStore(['notes', 'queue', 'state'], 'readwrite', async (stores) => {
-        const [operations, records, locals] = await Promise.all([
-          requestValue(stores.queue.getAll()),
-          requestValue(stores.state.getAll()),
-          requestValue(stores.notes.getAll()),
-        ]);
-        const localByID = new Map(locals.map((note) => [note.id, note]));
-        const guarded = collectGuards(operations, records);
-        for (const [id, remote] of remoteNotes) {
-          if (guarded.has(id)) continue;
-          const local = localByID.get(id);
-          if (local?.pending || isCurrentDirty(id)) continue;
-          const next = {
-            ...local,
-            ...remote,
-            pending: false,
-            base_revision: null,
-            base_content: null,
-            base_title: null,
-            base_tags: null,
-          };
-          await requestValue(stores.notes.put(next));
-          if (getCurrentNoteID() === id && !isDirty()) activeNote = next;
+        const guarded = await guardsIn(stores);
+        const updates = new Map(downloaded);
+        if (remoteIDs) {
+          const keys = await requestValue(stores.notes.getAllKeys());
+          for (const id of keys) if (!remoteIDs.has(id)) updates.set(id, null);
         }
-        for (const local of locals) {
-          if (remoteIDs.has(local.id) || guarded.has(local.id)) continue;
-          await requestValue(stores.notes.delete(local.id));
-          if (getCurrentNoteID() === local.id) activeDeleted = true;
+        for (const [id, remote] of updates) {
+          if (guarded.has(id) || isCurrentDirty(id)) continue;
+          const local = await requestValue(stores.notes.get(id));
+          if (local?.pending || isCurrentDirty(id)) continue;
+          const next = remote
+            ? {
+                ...local,
+                ...remote,
+                pending: false,
+                base_revision: null,
+                base_content: null,
+                base_title: null,
+                base_tags: null,
+              }
+            : null;
+          if (next) await requestValue(stores.notes.put(next));
+          else await requestValue(stores.notes.delete(id));
+          changed.add(id);
+          if (getCurrentNoteID() === id) active = {id, next};
         }
         if (sequence !== null)
           await requestValue(stores.state.put({key: 'syncSequence', value: sequence}));
@@ -141,50 +110,61 @@
         )
           await requestValue(stores.state.delete('serverReconciliationRequired'));
       });
-      if (activeNote) updateOpenNote(activeNote);
-      if (activeDeleted && getCurrentNoteID() && !isDirty()) await handleActiveDeletion();
+      if (active && active.id === getCurrentNoteID() && !isDirty()) {
+        if (active.next) updateOpenNote(active.next);
+        else await handleActiveDeletion();
+      }
+      return changed;
     }
 
-    async function reset(sequence, instanceID = null) {
-      const summaries = await api('/api/notes', {syncRequest: true});
-      if (!Array.isArray(summaries))
-        throw new Error('could not refresh notes after sync compaction');
-      const remoteIDs = new Set(summaries.map((note) => note.id));
-      const guards = await loadGuards();
-      const downloadIDs = summaries.filter((note) => !guards.has(note.id)).map((note) => note.id);
-      const remoteNotes = new Map();
-      for (let index = 0; index < downloadIDs.length; index += 100) {
-        const page = await download(downloadIDs.slice(index, index + 100));
-        page.forEach((remote, id) => remoteNotes.set(id, remote));
+    function applyChangePage(changes, downloaded, sequence) {
+      const updates = new Map();
+      for (const change of changes) {
+        if (change.deleted) updates.set(change.note_id, null);
+        else if (downloaded.has(change.note_id))
+          updates.set(change.note_id, downloaded.get(change.note_id));
       }
-      for (const id of downloadIDs)
-        if (!remoteNotes.get(id)) throw new Error('could not download refreshed note');
-      await applySnapshot(remoteNotes, remoteIDs, sequence, instanceID);
+      return apply(updates, null, sequence);
+    }
+
+    function applySnapshot(notes, ids, sequence = null, instanceID = null) {
+      return apply(notes, ids, sequence, instanceID);
+    }
+
+    async function reconcile(sequence = null, instanceID = null) {
+      const summaries = await api('/api/notes', {syncRequest: true});
+      if (!Array.isArray(summaries)) throw new Error('could not reconcile local notes');
+      const guards = await loadGuards();
+      const locals = sequence === null ? await getAllNoteSummaries() : [];
+      const revisions = new Map(locals.filter((n) => !n.deleted).map((n) => [n.id, n.revision]));
+      const ids = new Set(summaries.map((note) => note.id));
+      const wanted = summaries
+        .filter(
+          (note) =>
+            !guards.has(note.id) &&
+            (!revisions.has(note.id) || revisions.get(note.id) !== note.revision),
+        )
+        .map((note) => note.id);
+      const notes = await download(wanted);
+      for (const id of wanted)
+        if (!notes.get(id)) throw new Error('could not download reconciled note');
+      return applySnapshot(notes, ids, sequence, instanceID);
     }
 
     async function pull() {
       let since = Number((await getOfflineState('syncSequence')) || 0);
-      const fetchedNotes = new Map();
-      const guards = await loadGuards();
+      let changed = false;
       for (;;) {
         const page = await api(`/api/sync?since=${since}&limit=100`, {syncRequest: true});
         if (!page) throw new Error('could not fetch sync changes');
-        if (await handleServerIdentity(page.instance_id)) {
-          await reset(0, page.instance_id);
-          return;
+        const replaced = await handleServerIdentity(page.instance_id);
+        if (replaced || page.resetRequired) {
+          await reconcile(
+            replaced ? 0 : Number(page.nextSequence || 0),
+            replaced ? page.instance_id : null,
+          );
+          return {snapshot: true, changed: true};
         }
-        if (page.resetRequired) {
-          await reset(Number(page.nextSequence || 0));
-          return;
-        }
-        const downloadIDs = page.changes
-          .filter(
-            (change) =>
-              !change.deleted && !fetchedNotes.has(change.note_id) && !guards.has(change.note_id),
-          )
-          .map((change) => change.note_id);
-        const downloaded = await download([...new Set(downloadIDs)]);
-        downloaded.forEach((remote, id) => fetchedNotes.set(id, remote));
         const nextSince = Number(page.nextSequence ?? since);
         if (
           !Number.isSafeInteger(nextSince) ||
@@ -197,34 +177,22 @@
             ),
             {code: 'sync_no_progress'},
           );
-        await applyChangePage(page.changes, fetchedNotes, nextSince);
+        if (page.changes.length || nextSince !== since) {
+          const guards = await loadGuards();
+          const latest = new Map(page.changes.map((change) => [change.note_id, change]));
+          const changes = [...latest.values()].filter(
+            (change) => change.deleted || !guards.has(change.note_id),
+          );
+          const ids = changes.filter((change) => !change.deleted).map((change) => change.note_id);
+          const downloaded = await download(ids);
+          for (const id of ids)
+            if (!downloaded.has(id)) throw new Error('could not download changed notes');
+          const applied = await applyChangePage(changes, downloaded, nextSince);
+          if (applied.size) changed = true;
+        }
         since = nextSince;
-        if (!page.hasMore) return;
+        if (!page.hasMore) return {changed};
       }
-    }
-
-    async function reconcile() {
-      const summaries = await api('/api/notes', {syncRequest: true});
-      if (!Array.isArray(summaries)) throw new Error('could not reconcile local notes');
-      const remoteIDs = new Set(summaries.map((note) => note.id));
-      const guards = await loadGuards();
-      const locals = await getAllNoteSummaries();
-      const localByID = new Map(locals.map((note) => [note.id, note]));
-      const downloadIDs = summaries
-        .filter((summary) => {
-          if (guards.has(summary.id)) return false;
-          const local = localByID.get(summary.id);
-          return !local || local.revision !== summary.revision;
-        })
-        .map((summary) => summary.id);
-      const remoteNotes = new Map();
-      for (let index = 0; index < downloadIDs.length; index += 100) {
-        const page = await download(downloadIDs.slice(index, index + 100));
-        page.forEach((remote, id) => remoteNotes.set(id, remote));
-      }
-      for (const id of downloadIDs)
-        if (!remoteNotes.get(id)) throw new Error('could not download reconciled note');
-      await applySnapshot(remoteNotes, remoteIDs);
     }
 
     return {applyChangePage, applySnapshot, pull, reconcile};

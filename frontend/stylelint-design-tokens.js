@@ -1,4 +1,4 @@
-// Scale values come from settings/_tokens.scss. A raw number here is a one-off: use the
+// Scale values come from settings/_tokens.scss and settings/_document.scss. A raw number here is a one-off: use the
 // nearest token, add a token when the scale lacks the value, or explain the exception.
 import stylelint from 'stylelint';
 
@@ -35,7 +35,8 @@ function rawTokens(value) {
 
 function rule(enabled) {
   return (root, result) => {
-    if (!enabled || /settings\/_tokens\.scss$/.test(root.source?.input.file || '')) return;
+    if (!enabled || /settings\/_(tokens|document)\.scss$/.test(root.source?.input.file || ''))
+      return;
     root.walkDecls((decl) => {
       if (decl.parent?.parent?.type === 'atrule' && /keyframes$/.test(decl.parent.parent.name))
         return;

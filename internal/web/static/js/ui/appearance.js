@@ -71,6 +71,7 @@
     const select = (selector) => document.querySelector(selector);
     const themeByID = new Map(themes.map((theme) => [theme.id, theme]));
     let fontApplyQueue = Promise.resolve();
+    let queuedFonts;
 
     // Text on a filled colour: white when it meets WCAG AA (4.5:1), otherwise dark ink.
     function readableOn(hex) {
@@ -88,8 +89,12 @@
       return value.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
     }
 
+    let appliedTheme;
     function applyTheme(themeID = getPrefs().theme) {
       const prefs = getPrefs();
+      const settings = JSON.stringify([themeID, prefs.accentColor, prefs.reduceMotion]);
+      if (appliedTheme === settings) return;
+      appliedTheme = settings;
       document.documentElement.dataset.reduceMotion = prefs.reduceMotion;
       const theme = themeByID.get(themeID) || themeByID.get('default-light');
       const documentRoot = document.documentElement;
@@ -140,18 +145,6 @@
       }
     }
 
-    function removeLoadedFonts() {
-      const prefs = getPrefs();
-      document.querySelectorAll('[data-vylk-font]').forEach((link) => link.remove());
-      fontSlots.forEach((slot) => {
-        document.documentElement.style.setProperty(
-          slot.variable,
-          fontCSSValue(prefs[slot.preference], slot.fallback),
-        );
-        if (validFont(select(slot.input)?.value)) setFontError(slot);
-      });
-    }
-
     function waitForStylesheet(link, timeoutMs) {
       return new Promise((resolve, reject) => {
         const finish = (error) => {
@@ -169,9 +162,8 @@
       });
     }
 
-    async function applyFontsNow(clearCache = false) {
-      if (clearCache && 'caches' in root) await root.caches.delete(FONT_CACHE_NAME).catch(() => {});
-      removeLoadedFonts();
+    async function applyFontsNow() {
+      queuedFonts = null;
       const prefs = getPrefs();
       const families = [
         ...new Set(
@@ -182,9 +174,22 @@
         ),
       ];
       const loaded = new Set();
+      for (const link of document.querySelectorAll('[data-vylk-font]')) {
+        const family = link.dataset.vylkFont;
+        if (families.includes(family)) loaded.add(family);
+        else {
+          link.remove();
+          if ('caches' in root)
+            void root.caches
+              .open(FONT_CACHE_NAME)
+              .then((cache) => cache.delete(link.href))
+              .catch(() => {});
+        }
+      }
       const failed = new Set();
       await Promise.all(
         families.map(async (fontFamily) => {
+          if (loaded.has(fontFamily)) return;
           const link = document.createElement('link');
           link.rel = 'stylesheet';
           link.dataset.vylkFont = fontFamily;
@@ -205,6 +210,7 @@
       );
       fontSlots.forEach((slot) => {
         const fontFamily = prefs[slot.preference];
+        if (validFont(select(slot.input)?.value)) setFontError(slot);
         document.documentElement.style.setProperty(
           slot.variable,
           fontCSSValue(fontFamily, slot.fallback),
@@ -220,10 +226,12 @@
       onLayoutChange();
     }
 
-    function applyFonts(clearCache = false) {
-      const run = fontApplyQueue.then(() => applyFontsNow(clearCache));
-      fontApplyQueue = run.catch(() => {});
-      return run;
+    function applyFonts() {
+      if (!queuedFonts) {
+        queuedFonts = fontApplyQueue.then(applyFontsNow);
+        fontApplyQueue = queuedFonts.catch(() => {});
+      }
+      return queuedFonts;
     }
 
     function applyFontSizes() {
@@ -237,20 +245,22 @@
     function renderOptions() {
       const prefs = getPrefs();
       const themeSelect = select('#pref-theme');
-      themeSelect.innerHTML = themes
-        .map(
-          (theme) => `<option value="${escapeHTML(theme.id)}">${escapeHTML(theme.name)}</option>`,
-        )
-        .join('');
+      if (!themeSelect.options.length)
+        themeSelect.innerHTML = themes
+          .map(
+            (theme) => `<option value="${escapeHTML(theme.id)}">${escapeHTML(theme.name)}</option>`,
+          )
+          .join('');
       themeSelect.value = prefs.theme;
       fontSlots.forEach((slot) => {
         const input = select(slot.input);
         if (input) input.value = prefs[slot.preference];
         const sizeSelect = select(slot.sizeInput);
         if (sizeSelect) {
-          sizeSelect.innerHTML = fontSizeOptions
-            .map((option) => `<option value="${option.value}">${option.label}</option>`)
-            .join('');
+          if (!sizeSelect.options.length)
+            sizeSelect.innerHTML = fontSizeOptions
+              .map((option) => `<option value="${option.value}">${option.label}</option>`)
+              .join('');
           sizeSelect.value = prefs[slot.sizePreference];
         }
         const fetchToggle = select(slot.fetch);

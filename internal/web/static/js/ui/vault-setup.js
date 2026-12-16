@@ -275,20 +275,18 @@
       resetAck.required = resetMode;
     }
 
-    async function assessStrength() {
-      if (!master.value) {
-        const element = document.querySelector('#vault-strength');
+    async function showStrength(input, previous, element, row, confirm) {
+      if (!input.value) {
         element.textContent = '';
         delete element.dataset.score;
-        weakConfirmRow.hidden = true;
-        weakConfirm.checked = false;
+        row.hidden = true;
+        confirm.checked = false;
         return 0;
       }
-      const element = document.querySelector('#vault-strength');
       let score = 0;
       try {
         const estimator = await loadEstimator();
-        const result = estimator(master.value, [oldPassword.value, 'vylk']);
+        const result = estimator(input.value, [previous, 'vylk']);
         score = result.score;
         element.textContent =
           score === 4
@@ -298,10 +296,19 @@
         element.textContent = 'Password strength could not be checked.';
       }
       element.dataset.score = String(score);
-      weakConfirmRow.hidden =
-        score === 4 || vaultSession.config()?.require_strong_passwords === true;
-      if (weakConfirmRow.hidden) weakConfirm.checked = false;
+      row.hidden = score === 4 || vaultSession.config()?.require_strong_passwords === true;
+      if (row.hidden) confirm.checked = false;
       return score;
+    }
+
+    function assessStrength() {
+      return showStrength(
+        master,
+        oldPassword.value,
+        document.querySelector('#vault-strength'),
+        weakConfirmRow,
+        weakConfirm,
+      );
     }
 
     function showSetupStep(step) {
@@ -456,33 +463,14 @@
       progress.textContent = '';
     }
 
-    async function assessNewMaster() {
-      if (!newMaster.value) {
-        const element = document.querySelector('#vault-new-master-strength');
-        element.textContent = '';
-        delete element.dataset.score;
-        newWeakConfirmRow.hidden = true;
-        newWeakConfirm.checked = false;
-        return 0;
-      }
-      const element = document.querySelector('#vault-new-master-strength');
-      let score = 0;
-      try {
-        const estimator = await loadEstimator();
-        const result = estimator(newMaster.value, [verifiedMasterSecret, 'vylk']);
-        score = result.score;
-        element.textContent =
-          score === 4
-            ? 'Strong password'
-            : result.feedback?.warning || result.feedback?.suggestions?.[0] || 'Easy to guess';
-      } catch (_) {
-        element.textContent = 'Password strength could not be checked.';
-      }
-      element.dataset.score = String(score);
-      newWeakConfirmRow.hidden =
-        score === 4 || vaultSession.config()?.require_strong_passwords === true;
-      if (newWeakConfirmRow.hidden) newWeakConfirm.checked = false;
-      return score;
+    function assessNewMaster() {
+      return showStrength(
+        newMaster,
+        verifiedMasterSecret,
+        document.querySelector('#vault-new-master-strength'),
+        newWeakConfirmRow,
+        newWeakConfirm,
+      );
     }
 
     async function openMaster() {

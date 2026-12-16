@@ -22,7 +22,7 @@ and radii. All values are relative to the selected interface font size (16px by 
 - Opacity: `--opacity-disabled`, `--opacity-dimmed` (busy or secondary), `--opacity-drag` (drag ghosts).
 - Stacking: `--layer-*`, from `--layer-sticky` up to `--layer-alert`. Values below 10 only order siblings
   inside one component.
-- Note typography (preview and Zen) uses the `--doc-*` tokens in em, so it follows the note font size.
+- Note text follows its own tokens; see [Documents](#documents).
 
 Every scale value comes from `settings/_tokens.scss`; `bun run lint` rejects raw sizes, weights,
 durations, layers, and opacities elsewhere (`vylk/design-tokens`, plus inline styles in HTML and JS).
@@ -48,6 +48,27 @@ negative margins or positioning offsets to compensate for inconsistent component
 Positioned overlays, caret geometry, floating labels, safe-area insets, and document
 rhythm retain their own functional constraints. Markdown typography uses em units
 independently of interface density.
+
+## Documents
+
+A note reads like a published page, not a form. Note text has its own tokens in
+`settings/_document.scss`, scoped to the plain editor, both previews (dashboard and editor) and
+Rich, so interface chrome cannot use them. They are in em, so they follow the note font size,
+not interface density.
+
+- Rhythm: `--doc-gap-block` between blocks, `--doc-gap-heading` before a heading, `--doc-gap-item`
+  between list items and before a nested list. Items sit closer than paragraphs so a list reads as one block.
+- Lists: every item holds its marker (dot, number or to-do box) in one `--doc-list-gutter`, a box
+  and its gap wide, so bullet and to-do text align, mixed or nested. A done to-do is muted and
+  struck through.
+- Quotes take a neutral `--doc-quote-tone` bar; links underline in `--doc-link-underline`, full
+  colour on hover. Code and formulas span the text column.
+- Editing chrome stays out of the text: Rich shows the caret, and controls appear only where the
+  pointer asks for them, such as the block handle in the gutter.
+- How each element looks (headings, code, links, quotes, rules, to-dos, tables, callouts) is one
+  rule in `components/_document-elements.scss`, listing the Preview and Rich selectors together.
+  Each view keeps only its own layout and rhythm. The dashboard and editor previews share the
+  `.preview` rules; the editor's interactive cards add controls without changing the rhythm.
 
 ## Feedback
 

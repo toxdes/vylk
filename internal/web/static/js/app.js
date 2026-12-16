@@ -45,6 +45,7 @@
   let aiOpening = false;
   let aiSelectionFrame = null;
   let aiConfigurationGeneration = 0;
+  let aiListRequest = null;
   let aiDefault = null;
   let noteSaver = null;
   let navigationController = null;
@@ -131,6 +132,7 @@
     searchNotes,
     getUnresolvedConflict,
     hasPendingOperation,
+    hasPendingOperations,
     latestLaterOperation,
     nextLocalPinOrder,
     pendingOperations,
@@ -160,8 +162,14 @@
       syncCoordinationChannel = new BroadcastChannel('vylk-sync');
       syncCoordinationChannel.addEventListener('message', (event) => {
         if (!event.data || event.data.sender === syncTabID) return;
-        if (event.data.type === 'sync-request') scheduleSync({}, 0);
-        if (event.data.type === 'sync-complete') void refreshLocalStateFromStorage();
+        if (event.data.type === 'sync-request') {
+          void refreshLocalStateFromStorage();
+          scheduleSync({}, 0);
+        }
+        if (event.data.type === 'sync-complete') {
+          if (event.data.changed === false) void setIdleSyncStatus();
+          else void refreshLocalStateFromStorage();
+        }
         if (event.data.type === 'logout') {
           vaultSession.lock();
           void closeOfflineDatabaseConnection().finally(() => window.location.reload());
@@ -189,11 +197,12 @@
     } catch (_) {}
   }
 
-  function notifySyncCompleted() {
+  function notifySyncCompleted(changed) {
+    if (!changed && !screens.dashboard.classList.contains('hidden')) dashboardView.refreshTimes();
     updateAIButton();
     if (!aiDefault && prefs.aiEnabled && aiOnline()) void refreshAIUI();
     try {
-      syncCoordinationChannel?.postMessage({type: 'sync-complete', sender: syncTabID});
+      syncCoordinationChannel?.postMessage({type: 'sync-complete', changed, sender: syncTabID});
     } catch (_) {}
   }
 
@@ -358,6 +367,7 @@
     document,
     getPreferences: () => prefs,
     getSource: editorSourceValue,
+    getWordCount: () => (editorSource.zenActive() ? editorSource.zenEditor().wordCount() : null),
     isZen: () => Boolean(panelController?.zen()),
     window,
   });
@@ -617,6 +627,8 @@
     offlineStore,
     onBootstrap: (config) => datasetSwitch.inspect(config),
     onLock: () => {
+      invalidateAIList();
+      aiConfigurationGeneration++;
       zenToolbar?.hide();
       editorSource.resetZenSession();
     },
@@ -643,7 +655,7 @@
     if (syncNetworkRequestsInFlight > 0 || syncCoordinator?.inFlight()) return;
     const generation = feedback.beginStatusCheck();
     try {
-      const operations = await pendingOperations();
+      const pending = await hasPendingOperations();
       if (
         !feedback.statusCheckIsCurrent(generation) ||
         syncNetworkRequestsInFlight > 0 ||
@@ -654,7 +666,7 @@
       setSyncStatus(
         syncCoordinator?.failed()
           ? 'offline'
-          : !operations.length
+          : !pending
             ? 'online'
             : manualSync()
               ? 'unsynced'
@@ -991,6 +1003,7 @@
     getCursor: () => getOfflineState('syncSequence'),
     getHydrationState: () => dashboardHydrationState,
     getPendingOperations: pendingOperations,
+    hasPendingOperations,
     hideSyncPaused,
     showSyncPaused,
     isDashboardVisible: () => !screens.dashboard.classList.contains('hidden'),
@@ -1467,8 +1480,6 @@
     updateEditorCrumb();
     tagInput.setValue('');
     setEditorSourceValue('');
-    $('#preview').innerHTML = '';
-    previewRenderer?.invalidate();
     setIdleSyncStatus();
     cachePreviewBlocks();
     applyEditorPrefs();
@@ -1492,8 +1503,6 @@
     updateEditorCrumb();
     tagInput.setValue(data.tags || '');
     setEditorSourceValue(data.content || '');
-    $('#preview').replaceChildren();
-    previewRenderer?.invalidate({metadata: true});
     setIdleSyncStatus();
     applyEditorPrefs();
     show(screens.editor);
@@ -1646,7 +1655,7 @@
     loadDashboard,
     noteSaver,
     openPreferences,
-    pendingOperations,
+    hasPendingOperations,
     putLocalNote,
     routes,
     saveCurrentNote,
@@ -1658,7 +1667,6 @@
     showNoteInEditor,
     showToast,
     startNewNote,
-    unresolvedConflictIDs,
     window,
   });
 
@@ -1808,7 +1816,11 @@
   let previewModel = null;
   let previewState = {blocks: [], ranges: [], source: null, blockItems: [], listItems: []};
   function resetInteractivePreviewSession() {
+    cancelPendingPreviewRender();
     interactivePreviewSession.reset();
+    previewModel.reset();
+    $('#preview').replaceChildren();
+    previewRenderer.invalidate({metadata: true});
   }
 
   function syncInteractivePreviewUI() {
@@ -1841,7 +1853,6 @@
   const previewNavigation = window.VylkPreviewNavigation;
   const previewEditPosition = (entry, source = editorSourceValue()) =>
     previewNavigation.editPosition(entry, source);
-  const previewTokenTag = previewNavigation.tokenTag;
 
   function isPreviewVisible() {
     return previewHighlighter.isVisible();
@@ -2087,7 +2098,6 @@
     scheduleHighlight,
     syncTaskCheckbox: syncPreviewTaskCheckbox,
     syncUI: syncInteractivePreviewUI,
-    tokenTag: previewTokenTag,
     window,
   });
   previewState = previewModel.state;
@@ -2282,26 +2292,7 @@
   const richEditorElement = document.querySelector('#zen-source-editor');
   const richEditorWrap = richEditorElement?.closest('.editor-source-wrap');
 
-  function richBlockEntries() {
-    const editor = editorSource.zenEditor();
-    const navigation = window.VylkZenNavigation;
-    if (!editor || !navigation) return [];
-    return navigation.blockUnits(editor).map((unit) => {
-      const range = navigation.sourceRange(editor, unit.first, unit.last);
-      const element = unit.element || editor.lines[unit.first].element;
-      return {
-        start: range.start,
-        end: range.end,
-        kind: 'block',
-        scope: 'rich',
-        indent: 0,
-        parent: null,
-        element,
-        visualElement: element,
-        label: unit.label,
-      };
-    });
-  }
+  const richBlockEntries = () => editorSource.zenEditor()?.blockEntries() || [];
 
   function applyRichBlockMove(source, transaction) {
     const editor = editorSource.zenEditor();
@@ -2334,6 +2325,7 @@
         return richBlockEntries().find((entry) => entry.start === start) || null;
       },
       getEntries: richBlockEntries,
+      getRevision: () => editorSource.zenEditor()?.documentRevision,
       getSource: editorSourceValue,
       ghost: false,
       handleRoot: richEditorWrap,
@@ -2438,13 +2430,10 @@
   // Math is rendered from a lazily loaded script. The in-thread fallback paints
   // a pending block first; repaint it once the script has settled.
   document.addEventListener('vylkmathready', () => {
+    if (!$('#preview .preview-math-pending') && !$('#preview').hasAttribute('aria-busy')) return;
     previewRenderer.invalidate();
     requestPreviewRender();
   });
-
-  function primePreviewMetadata(md) {
-    previewWorkerClient.prime(md);
-  }
 
   function requestPreviewRender({announceBusy = false} = {}) {
     previewTimer = null;
@@ -2468,7 +2457,6 @@
     cancelPendingPreviewRender();
     if (typeof marked !== 'undefined' && marked.parse) {
       renderPreviewHTML(md, marked.parse(md, markdownRenderOptions()));
-      primePreviewMetadata(md);
     } else {
       $('#preview').innerHTML = '<p><em>loading parser...</em></p>';
       previewRenderer.setState(md, previewRenderer.metadata());
@@ -2520,18 +2508,12 @@
     void refreshAIUI();
   }
 
-  appearance.renderOptions();
-  applyPrefs();
-
-  // Apply cached preferences immediately, then the server's preferences later.
   try {
-    const cached = JSON.parse(localStorage.getItem('vylk-prefs') || '{}');
-    prefs = normalizePrefs(cached);
-    applyPrefs();
+    prefs = normalizePrefs(JSON.parse(localStorage.getItem('vylk-prefs') || '{}'));
   } catch (_) {
     prefs = normalizePrefs();
-    applyPrefs();
   }
+  applyPrefs();
 
   function openPreferences({route = 'push', section, detail} = {}) {
     preferencesDialog.open({route, section, detail});
@@ -2565,7 +2547,7 @@
           'zenFontFamilyGoogle',
         ].some((key) => changed.has(key))
       )
-        void appearance.applyFonts(true);
+        void appearance.applyFonts();
       appearance.applyFontSizes();
       applyContentWidth();
       applyEditorPrefs();
@@ -2838,6 +2820,37 @@
     const confirmed = await current.confirmDiscard();
     return confirmed && (!aiController || aiController === current);
   }
+  function invalidateAIList() {
+    if (aiListRequest) aiListRequest.invalid = true;
+    aiListRequest = null;
+  }
+
+  async function aiAPI(path, options = {}) {
+    const list = '/api/ai/configurations';
+    if (!path.startsWith(list)) return api(path, options);
+    if (path !== list || (options.method && options.method !== 'GET')) {
+      try {
+        return await api(path, options);
+      } finally {
+        invalidateAIList();
+      }
+    }
+    // Each caller owns its own lifetime. Closing the picker must not cancel settings.
+    const revision = apiClient.authenticationRevision();
+    options.signal?.throwIfAborted();
+    if (aiListRequest?.revision !== revision) aiListRequest = {revision, promise: api(list)};
+    const current = aiListRequest;
+    try {
+      const configurations = await current.promise;
+      options.signal?.throwIfAborted();
+      if (revision !== apiClient.authenticationRevision() || current.invalid)
+        throw new DOMException('Session changed', 'AbortError');
+      return configurations;
+    } finally {
+      if (aiListRequest === current) aiListRequest = null;
+    }
+  }
+
   async function refreshAIUI() {
     const generation = ++aiConfigurationGeneration;
     aiSettings?.syncEnabled();
@@ -2851,7 +2864,7 @@
     updateAIButton();
     if (!aiOnline()) return;
     try {
-      const configurations = await api('/api/ai/configurations');
+      const configurations = await aiAPI('/api/ai/configurations');
       if (generation !== aiConfigurationGeneration || !prefs.aiEnabled) return;
       aiDefault =
         configurations.find((configuration) => configuration.is_default && configuration.checked) ||
@@ -2901,7 +2914,7 @@
       aiController = module.create({
         deviceState,
         document,
-        api,
+        api: aiAPI,
         online: aiOnline(),
         snapshot: () => (aiController ? aiSnapshot() : captured),
         modal: modalController,
@@ -2964,7 +2977,7 @@
         .then((module) => {
           aiSettings = module.create({
             document,
-            api,
+            api: aiAPI,
             errors,
             showToast,
             enabled: () => prefs.aiEnabled,
@@ -3195,6 +3208,7 @@
 
   window.addEventListener('offline', updateAIButton);
   window.addEventListener('online', async () => {
+    invalidateAIList();
     updateAIButton();
     void refreshAIUI();
     if (window.isSecureContext === false) {
@@ -3224,7 +3238,7 @@
   setInterval(async () => {
     if (document.visibilityState !== 'visible' || syncCoordinator.inFlight()) return;
     try {
-      const pending = (await pendingOperations()).length > 0;
+      const pending = await hasPendingOperations();
       const sseHealthy = isServerEventsHealthy();
       const fallbackAge = sseHealthy ? healthySseFallbackSyncAgeMs : unhealthySseFallbackSyncAgeMs;
       const lastSuccessfulAt = syncCoordinator.lastSuccessfulAt();

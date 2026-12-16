@@ -18,7 +18,8 @@ function plugin(name, message, check) {
   const ruleName = `vylk/${name}`;
   const messages = stylelint.utils.ruleMessages(ruleName, {rejected: message});
   const rule = (enabled) => (root, result) => {
-    if (!enabled || /settings\/_tokens\.scss$/.test(root.source?.input.file || '')) return;
+    if (!enabled || /settings\/_(tokens|document)\.scss$/.test(root.source?.input.file || ''))
+      return;
     root.walkDecls((decl) => {
       const selector = context(decl);
       if (!selector || DOCUMENT.test(selector) || !check(decl, selector)) return;

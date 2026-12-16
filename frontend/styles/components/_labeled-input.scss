@@ -83,6 +83,21 @@
   transform: translateY(calc(-0.5 * var(--control-height) - 50%)) scale(0.8);
 }
 
+.label-input__control[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.label-input__control[aria-invalid='true'] + .label-input__label {
+  color: var(--danger);
+}
+
+.label-input__error {
+  margin: var(--space-1-5) 0 0;
+  color: var(--danger);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
 .label-input__toggle,
 .label-input__action {
   position: absolute;

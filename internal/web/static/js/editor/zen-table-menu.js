@@ -15,7 +15,7 @@
     }
 
     const labels = {row: 'Row actions', column: 'Column actions', table: 'Table actions'};
-    const item = (label, action, options = {}) => ({label, action, ...options});
+    const item = (label, action, icon, options = {}) => ({label, action, icon, ...options});
 
     function items(kind, target) {
       const editor = getEditor();
@@ -28,34 +28,41 @@
       const align = header.aligns[column] || null;
       if (kind === 'row')
         return [
-          item('Insert row above', 'row-above'),
-          item('Insert row below', 'row-below'),
-          item('Move row up', 'row-up', {disabled: row <= 1}),
-          item('Move row down', 'row-down', {disabled: row >= rows}),
-          item('Delete row', 'row-delete'),
+          item('Insert row above', 'row-above', 'plus'),
+          item('Insert row below', 'row-below', 'plus'),
+          item('Move row up', 'row-up', 'arrow-up', {disabled: row <= 1}),
+          item('Move row down', 'row-down', 'arrow-down', {disabled: row >= rows}),
+          item('Delete row', 'row-delete', 'trash', {danger: true}),
         ];
       if (kind === 'column')
         return [
-          item('Insert column left', 'column-left'),
-          item('Insert column right', 'column-right'),
-          item('Move column left', 'column-move-left', {disabled: column <= 0}),
-          item('Move column right', 'column-move-right', {disabled: column >= header.columns - 1}),
-          item('Sort ascending', 'sort-asc', {disabled: !rows}),
-          item('Sort descending', 'sort-desc', {disabled: !rows}),
+          item('Insert column left', 'column-left', 'plus'),
+          item('Insert column right', 'column-right', 'plus'),
+          item('Move column left', 'column-move-left', 'arrow-left', {disabled: column <= 0}),
+          item('Move column right', 'column-move-right', 'arrow-right', {
+            disabled: column >= header.columns - 1,
+          }),
+          item('Sort ascending', 'sort-asc', 'sort-ascending', {disabled: !rows}),
+          item('Sort descending', 'sort-desc', 'sort', {disabled: !rows}),
           ...[null, 'left', 'center', 'right'].map((value) =>
-            item(`Align ${value || 'default'}`, `align-${value || 'default'}`, {
-              checked: align === value,
-            }),
+            item(
+              `Align ${value || 'default'}`,
+              `align-${value || 'default'}`,
+              value ? `align-${value}` : 'minus',
+              {
+                checked: align === value,
+              },
+            ),
           ),
-          item('Delete column', 'column-delete'),
+          item('Delete column', 'column-delete', 'trash', {danger: true}),
         ];
       return [
-        item('Add row', 'add-row'),
-        item('Add column', 'add-column'),
-        item('Row actions', 'row-menu', {disabled: rows === 0}),
-        item('Column actions', 'column-menu'),
-        item('Copy table', 'copy-table'),
-        item('Delete table', 'table-delete'),
+        item('Add row', 'add-row', 'plus'),
+        item('Add column', 'add-column', 'plus'),
+        item('Row actions', 'row-menu', 'table', {disabled: rows === 0, submenu: true}),
+        item('Column actions', 'column-menu', 'layout-columns', {submenu: true}),
+        item('Copy table', 'copy-table', 'copy'),
+        item('Delete table', 'table-delete', 'trash', {danger: true}),
       ];
     }
 

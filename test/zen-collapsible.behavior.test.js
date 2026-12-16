@@ -1,5 +1,5 @@
 import {expect, test} from 'vitest';
-import {createZen} from './zen-fixture.js';
+import {createZen, checkEdits} from './zen-fixture.js';
 
 const section =
   '<details open>\n<summary>My section</summary>\n\nBody line one\n\nBody line two\n</details>';
@@ -197,32 +197,7 @@ test('incremental rendering matches a fresh render around sections', () => {
     '```',
     '**b**',
   ];
-  let seed = 11;
-  const random = (limit) => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    return seed % limit;
-  };
-  const live = createZen();
-  for (let round = 0; round < 40; round++) {
-    live.editor.setValue(
-      Array.from(
-        {length: 2 + random(6)},
-        () => pieces[random(pieces.length)] + pieces[random(pieces.length)],
-      ).join('\n'),
-    );
-    for (let step = 0; step < 8; step++) {
-      const length = live.editor.value.length;
-      const start = random(length + 1);
-      live.editor.replaceRange(
-        start,
-        Math.min(length, start + random(3)),
-        pieces[random(pieces.length)],
-      );
-      const expected = live.window.document.createElement('div');
-      new live.window.VylkZenEditor(expected).setValue(live.editor.value);
-      expect(live.html()).toBe(live.html(expected));
-    }
-  }
+  checkEdits(pieces, {seed: 11, rounds: 40, steps: 8});
 });
 
 test('a section without a closer still merges its first body line into the title', () => {

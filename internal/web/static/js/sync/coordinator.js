@@ -17,6 +17,7 @@
     getCursor,
     getHydrationState,
     getPendingOperations,
+    hasPendingOperations = async () => (await getPendingOperations()).length > 0,
     hideSyncPaused,
     isDashboardVisible,
     isEditorDirty,
@@ -141,15 +142,25 @@
       scheduleOptions = {};
       startStatus();
       const wasOffline = failed;
+      let changed = getHydrationState() !== 'ready';
+      let flushing = false;
       try {
         let previousProgress = null;
         for (;;) {
           if (!canSync()) return false;
           if (isEditorVisible() && isEditorDirty()) await saveCurrentNote(false);
-          await pull();
+          const page = await pull();
+          if (page?.changed) changed = true;
           if (!canSync()) return false;
-          if (reconcile) await reconcileLocal();
-          if (upload && (await flush())) await pull();
+          if (reconcile && !page?.snapshot && (await reconcileLocal())?.size) changed = true;
+          if (upload) {
+            flushing = true;
+            if (await flush()) {
+              changed = true;
+              await pull();
+            }
+            flushing = false;
+          }
           const pendingOptions = takePendingIntent();
           upload = Boolean(upload || pendingOptions.upload);
           const work = await remainingWork(pendingOptions, upload);
@@ -170,15 +181,16 @@
         lastSuccessfulAt = Date.now();
         retryDelay = 0;
         setHydrationState('ready');
-        if (isDashboardVisible()) await refreshDashboard();
-        finishStatus(!upload && (await getPendingOperations()).length ? 'unsynced' : 'online');
+        if (changed && isDashboardVisible()) await refreshDashboard();
+        finishStatus(!upload && (await hasPendingOperations()) ? 'unsynced' : 'online');
         if (!serverEventsConnected()) connectEvents();
-        notifyCompleted();
+        notifyCompleted(changed);
         if (wasOffline && !preserveSnackbar) feedback.showBackOnline();
         else if (!preserveSnackbar) hideSyncPaused();
         return true;
       } catch (error) {
         console.warn('sync failed', error);
+        if ((flushing || changed) && isDashboardVisible()) await refreshDashboard().catch(() => {});
         if (error?.code === 'server_instance_changed') {
           progressPaused = true;
           failed = false;
@@ -193,7 +205,7 @@
           failed = false;
           cancelScheduled();
           setDiagnostic(error.message);
-          finishStatus((await getPendingOperations()).length ? 'local' : 'online');
+          finishStatus((await hasPendingOperations()) ? 'local' : 'online');
           hideSyncPaused();
           showToast(error.message, 'warning');
           return false;

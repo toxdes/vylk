@@ -15,6 +15,7 @@
     let unavailable = false;
     let generation = 0;
     let request = null;
+    let posted = null;
     let postFrame = null;
     let applyHandle = null;
 
@@ -47,6 +48,8 @@
 
     function fail() {
       unavailable = true;
+      request = null;
+      posted = null;
       worker?.terminate();
       worker = null;
     }
@@ -57,6 +60,9 @@
         worker = new window.Worker('/js/workers/preview-worker.js');
         worker.addEventListener('message', (event) => {
           const result = event.data || {};
+          if (result.id !== posted) return;
+          posted = null;
+          if (request && result.id !== request.id && postFrame === null) postLatest();
           const activeRequest = request;
           if (!activeRequest || result.id !== activeRequest.id || result.id !== generation) return;
           if (activeRequest.source !== getSource() || !isVisible()) {
@@ -109,12 +115,16 @@
       cancelApply();
     }
 
-    function prime(source) {
-      const renderWorker = ensureWorker();
-      if (!renderWorker || !source) return;
-      const id = ++generation;
-      request = {id, source};
-      renderWorker.postMessage({id, source});
+    function postLatest() {
+      postFrame = null;
+      if (!request || posted !== null) return;
+      if (getSource() !== request.source || !isVisible()) {
+        request = null;
+        setBusy(false);
+        return;
+      }
+      posted = request.id;
+      worker.postMessage(request);
     }
 
     function render(source, {announceBusy = false} = {}) {
@@ -127,21 +137,12 @@
       if (request?.source === source) return;
       const id = ++generation;
       request = {id, source};
-      const post = () => {
-        postFrame = null;
-        if (request?.id !== id) return;
-        if (getSource() !== source || !isVisible()) {
-          request = null;
-          setBusy(false);
-          return;
-        }
-        renderWorker.postMessage({id, source});
-      };
-      if (announceBusy) postFrame = window.requestAnimationFrame(post);
-      else post();
+      if (postFrame !== null) window.cancelAnimationFrame(postFrame);
+      if (announceBusy) postFrame = window.requestAnimationFrame(postLatest);
+      else postLatest();
     }
 
-    return {cancel, generation: () => generation, prime, render};
+    return {cancel, generation: () => generation, render};
   }
 
   global.VylkPreviewWorkerClient = {create};

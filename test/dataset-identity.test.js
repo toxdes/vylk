@@ -21,6 +21,19 @@ function create(databaseName = crypto.randomUUID()) {
   return store;
 }
 
+function pairedStores() {
+  const name = crypto.randomUUID();
+  return [create(name), create(name)];
+}
+
+async function vaultIdentity() {
+  const vaultID = globalThis.VylkVaultCrypto.toBase64(crypto.getRandomValues(new Uint8Array(16)));
+  const key = await globalThis.VylkVaultCrypto.importRoot(
+    crypto.getRandomValues(new Uint8Array(32)),
+  );
+  return {key, vaultID};
+}
+
 afterEach(async () => {
   await Promise.all(stores.splice(0).map((store) => store.closeOfflineDatabaseConnection()));
 });
@@ -40,9 +53,7 @@ test('detects the existing plaintext identity before binding a replacement datas
 });
 
 test('an offline tab adopts the first identity assigned by another tab without losing edits', async () => {
-  const name = crypto.randomUUID();
-  const offline = create(name);
-  const online = create(name);
+  const [offline, online] = pairedStores();
   await offline.setOfflineState('serverInstanceID', 'original');
   await offline.putLocalNote({id: 'pending', content: 'Offline edits'});
   expect(await online.inspectDataset({instance_id: 'original', mode: 'legacy'})).toEqual({
@@ -57,9 +68,7 @@ test('an offline tab adopts the first identity assigned by another tab without l
 });
 
 test('first-use adoption does not adopt an explicitly switched replacement', async () => {
-  const name = crypto.randomUUID();
-  const offline = create(name);
-  const online = create(name);
+  const [offline, online] = pairedStores();
   await offline.getNoteSummaries();
   await online.inspectDataset({instance_id: 'original', mode: 'legacy'});
   await online.switchDataset({instance_id: 'replacement', mode: 'legacy'});
@@ -72,13 +81,8 @@ test('first-use adoption does not adopt an explicitly switched replacement', asy
 });
 
 test('an encrypted offline tab adopts the first public identity without losing its key or edits', async () => {
-  const name = crypto.randomUUID();
-  const offline = create(name);
-  const online = create(name);
-  const vaultID = globalThis.VylkVaultCrypto.toBase64(crypto.getRandomValues(new Uint8Array(16)));
-  const key = await globalThis.VylkVaultCrypto.importRoot(
-    crypto.getRandomValues(new Uint8Array(32)),
-  );
+  const [offline, online] = pairedStores();
+  const {key, vaultID} = await vaultIdentity();
   await offline.putLocalNote({id: 'pending', content: 'Private offline edits'});
   await offline.unlockVaultLocal(key, vaultID, true, 1);
   const config = {instance_id: 'original', mode: 'encrypted', vault_id: vaultID, epoch: 1};
@@ -94,10 +98,7 @@ test('detects a locked encrypted cache without decrypting it and switches only e
   const name = crypto.randomUUID();
   const store = create(name);
   const stale = create(name);
-  const vaultID = globalThis.VylkVaultCrypto.toBase64(crypto.getRandomValues(new Uint8Array(16)));
-  const key = await globalThis.VylkVaultCrypto.importRoot(
-    crypto.getRandomValues(new Uint8Array(32)),
-  );
+  const {key, vaultID} = await vaultIdentity();
   const original = {instance_id: 'old', mode: 'encrypted', vault_id: vaultID, epoch: 1};
   await store.inspectDataset(original);
   await store.putLocalNote({id: 'note', content: 'Private pending edits'});

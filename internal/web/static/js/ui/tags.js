@@ -57,8 +57,8 @@
   }
 
   // Most used first, then by name.
-  function rank(notes) {
-    return [...count(notes)].sort(
+  function rank(counts) {
+    return [...counts].sort(
       ([left, leftCount], [right, rightCount]) =>
         rightCount - leftCount || left.localeCompare(right),
     );

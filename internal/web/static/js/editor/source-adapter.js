@@ -57,7 +57,7 @@
         zenEditor.setValue(source, selectionStart, selectionEnd);
         zenElement.scrollTop = 0;
       } else if (zenEditor) {
-        zenEditor.resetSession();
+        if (!zenStale) zenEditor.setValue('');
         zenStale = true;
       }
       onLengthChange(source.length);

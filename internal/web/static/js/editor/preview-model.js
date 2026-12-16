@@ -13,45 +13,23 @@
     scheduleHighlight,
     syncTaskCheckbox,
     syncUI,
-    tokenTag,
     window,
   }) {
     const state = {blocks: [], ranges: [], source: null, blockItems: [], listItems: []};
     let cacheHandle = null;
     let cacheGeneration = 0;
 
-    function gapDoesNotRender(source) {
-      if (!source) return true;
-      return getMarked()
-        .lexer(source, getRenderOptions())
-        .every((token) => token.type === 'space');
-    }
-
     function blockDescriptors(source, metadata) {
       if (metadata?.source === source && Array.isArray(metadata.blocks)) return metadata.blocks;
-      const descriptors = [];
-      let offset = 0;
-      for (const token of getMarked().lexer(source, getRenderOptions())) {
-        const raw = typeof token.raw === 'string' ? token.raw : '';
-        if (!raw) continue;
-        const start = source.indexOf(raw, offset);
-        if (start < offset || !gapDoesNotRender(source.slice(offset, start))) return null;
-        offset = start + raw.length;
-        const tagName = tokenTag(token);
-        if (!tagName) continue;
-        descriptors.push({
-          start,
-          end: Math.max(start, start + raw.replace(/[\s\r\n]+$/, '').length),
-          tagName,
-          type: token.type,
-          listItems:
-            token.type === 'list' && listItemRanges
-              ? listItemRanges(raw, start, `list:${start}`)
-              : [],
-        });
-      }
-      if (!gapDoesNotRender(source.slice(offset))) return null;
-      return descriptors;
+      const parser = getMarked();
+      const options = getRenderOptions();
+      return global.VylkPreviewMarkdown.describe(
+        source,
+        parser,
+        options,
+        parser.lexer(source, options),
+        listItemRanges,
+      );
     }
 
     function contentBlocks(patchedBlocks) {

@@ -49,18 +49,20 @@
     const origin = element.ownerDocument.body.getBoundingClientRect().left;
     element.style.maxWidth = `${Math.max(0, width - origin - gutter * 2)}px`;
     element.style.maxHeight = `${Math.max(0, limit - top - gutter * 2)}px`;
+    const barWidth = element.offsetWidth;
+    const barHeight = element.offsetHeight;
     const x = Math.max(
       left + origin + gutter,
       Math.min(
-        rect.left + rect.width / 2 - element.offsetWidth / 2,
-        left + width - origin - element.offsetWidth - gutter,
+        rect.left + rect.width / 2 - barWidth / 2,
+        left + width - origin - barWidth - gutter,
       ),
     );
     element.style.left = `${x - origin}px`;
     const rectBottom = rect.bottom ?? rect.top + (rect.height || 0);
     const minimum = Math.max(top + gutter, topBoundary);
-    const maximum = limit - element.offsetHeight - gutter;
-    const above = rect.top - element.offsetHeight - gap;
+    const maximum = limit - barHeight - gutter;
+    const above = rect.top - barHeight - gap;
     const below = rectBottom + gap;
     let y = preferBelow ? below : above;
     if (preferBelow ? y > maximum : y < minimum) y = preferBelow ? above : below;
@@ -70,7 +72,7 @@
   function create({document, window, getEditor, isLocked, onUnsupported = () => {}}) {
     const toolbar = document.createElement('div');
     toolbar.id = 'zen-selection-toolbar';
-    toolbar.className = 'zen-selection-toolbar';
+    toolbar.className = 'popover zen-selection-toolbar';
     toolbar.hidden = true;
     toolbar.setAttribute('role', 'toolbar');
     toolbar.setAttribute('aria-label', 'Format selected text');
@@ -87,24 +89,26 @@
     }
     const popup = document.createElement('div');
     popup.id = 'zen-link-popup';
-    popup.className = 'zen-link-popup';
+    popup.className = 'popover zen-link-popup';
     popup.hidden = true;
     popup.setAttribute('role', 'dialog');
     popup.setAttribute('aria-label', 'Edit link');
     popup.innerHTML = `<form>
-      <label for="zen-link-text" class="sr-only">Link text</label>
-      <div class="zen-link-fields">
-      <input id="zen-link-text" type="text" autocomplete="off"
-        placeholder="Text" aria-describedby="zen-link-error">
+      <div class="label-input">
+        <input id="zen-link-text" class="label-input__control" type="text" autocomplete="off"
+          placeholder=" " aria-label="Link text" aria-describedby="zen-link-error">
+        <label class="label-input__label" for="zen-link-text">Text</label>
       </div>
-      <label for="zen-link-url" class="sr-only">Link URL</label>
-      <div class="zen-link-fields">
-      <input id="zen-link-url" type="text" inputmode="url" autocomplete="off"
-        spellcheck="false" placeholder="https://example.com" aria-describedby="zen-link-error">
-      <button type="submit" aria-label="Apply link" title="Apply link">
-        <svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>
-      </button></div>
-      <p id="zen-link-error" role="alert" hidden></p>
+      <div class="label-input">
+        <input id="zen-link-url" class="label-input__control" type="text" inputmode="url"
+          autocomplete="off" spellcheck="false" placeholder=" " aria-label="Link URL"
+          aria-describedby="zen-link-error">
+        <label class="label-input__label" for="zen-link-url">Link</label>
+        <button type="submit" class="label-input__action" aria-label="Apply link" title="Apply link">
+          <svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>
+        </button>
+      </div>
+      <p id="zen-link-error" class="label-input__error" role="alert" hidden></p>
       </form>`;
     document.body.append(toolbar, popup);
     const textInput = popup.querySelector('#zen-link-text');
@@ -355,10 +359,9 @@
       hide();
       if (insertion !== value.slice(start, end))
         editor.replaceRange(start, end, insertion, {inputType: 'insertReplacementText'});
-      // Select the label: a caret at the link's edge would show its raw syntax.
-      const labelStart = start + (unlink ? 0 : 1);
-      const visibleLabel = typed === state.text ? state.text : typed;
-      restore(editor, {start: labelStart, end: labelStart + visibleLabel.length});
+      // The caret lands after the link, so typing goes on in plain text.
+      const after = start + insertion.length;
+      restore(editor, {start: after, end: after});
       if (insertion !== value.slice(start, end) && editor.history.length)
         editor.history.at(-1).selectionAfter = editor.selection();
     }

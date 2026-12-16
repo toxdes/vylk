@@ -107,40 +107,8 @@
   /* Reading measures for running text. */
   --measure: 60ch;
   --measure-narrow: 34ch;
-  /* Note typography, shared by the preview and Zen. Em units follow the note's font size,
-     independently of interface density. */
-  --doc-leading: 1.65;
-  --doc-text-h1: 2em;
-  --doc-text-h2: 1.625em;
-  --doc-text-h3: 1.3125em;
-  --doc-text-h4: 1.125em;
-  --doc-text-h5: 1em;
-  --doc-text-sm: 0.875em;
-  --doc-text-label: 0.75em;
-  --doc-space-1: 0.25em;
-  --doc-space-1-5: 0.375em;
-  --doc-space-2: 0.5em;
-  --doc-space-2-5: 0.625em;
-  --doc-space-3: 0.75em;
-  --doc-space-4: 1em;
-  --doc-space-5: 1.25em;
-  --doc-space-6: 1.5em;
-  /* Vertical rhythm between Rich blocks. Em units follow the note's font size. */
-  --doc-gap-block: 1em;
-  --doc-gap-heading: 1.5em;
-  --doc-block-gutter: 1.5em;
-  --doc-line: calc(var(--doc-leading) * 1em);
-  --doc-heading-space-before: 1.65em;
-  --doc-code-padding: 0.125em 0.375em;
-  --doc-bullet-size: 0.3em;
-  --doc-gutter: 2em;
-  --doc-checkbox-size: 1em;
-  --doc-quote-bar: 0.1875rem;
-  --doc-table-cell-min: 4em;
   /* Narrow screens keep at least this much side space around the note. */
   --writing-gutter-min: 1.25rem;
-  /* Room below the last line, so it can scroll clear of floating controls. */
-  --doc-end-space: 4.95em;
   /* Overlay widths: popover, dialog and toast, standard dialog, wide dialog. */
   --overlay-width-sm: 20rem;
   --overlay-width-md: 28rem;
@@ -317,6 +285,54 @@
     --page-gutter: var(--space-4);
   }
 }
+/* Document tokens: note text in the plain editor, both previews and Rich. They are scoped to
+   those surfaces, so interface chrome cannot use them. Em units follow the note's font size,
+   independently of interface density. See DESIGN.md, "Documents". */
+#note-content,
+#editor,
+.preview {
+  /* Type. */
+  --doc-leading: 1.65;
+  --doc-line: calc(var(--doc-leading) * 1em);
+  --doc-text-h1: 2em;
+  --doc-text-h2: 1.625em;
+  --doc-text-h3: 1.3125em;
+  --doc-text-h4: 1.125em;
+  --doc-text-h5: 1em;
+  --doc-text-sm: 0.875em;
+  --doc-text-label: 0.75em;
+  /* Spacing scale. */
+  --doc-space-1: 0.25em;
+  --doc-space-1-5: 0.375em;
+  --doc-space-2: 0.5em;
+  --doc-space-2-5: 0.625em;
+  --doc-space-3: 0.75em;
+  --doc-space-4: 1em;
+  --doc-space-5: 1.25em;
+  --doc-space-6: 1.5em;
+  /* Rhythm: between blocks, before a heading, between list items. */
+  --doc-gap-block: 1em;
+  --doc-gap-heading: 2em;
+  --doc-gap-item: 0.25em;
+  /* Lists. Every item, nested or not, holds its marker (dot, number or to-do box) in a gutter
+     as wide as a box and its gap, so bullet and to-do text start on one line. */
+  --doc-bullet-size: 0.35em;
+  --doc-checkbox-size: 1em;
+  --doc-checkbox-gap: 0.5em;
+  --doc-list-gutter: calc(var(--doc-checkbox-size) + var(--doc-checkbox-gap));
+  /* Elements. */
+  --doc-code-padding: 0.125em 0.375em;
+  --doc-quote-bar: 0.1875rem;
+  --doc-quote-tone: color-mix(in srgb, var(--fg) 24%, transparent);
+  --doc-link-underline: color-mix(in srgb, var(--accent) 45%, transparent);
+  --doc-table-cell-min: 4em;
+  /* Margins: Rich's block-handle gutter, the side gutter, and room below the last line so it
+     can scroll clear of floating controls. */
+  --doc-block-gutter: 1.5em;
+  --doc-gutter: 2em;
+  --doc-end-space: 4.95em;
+}
+
 /* `hidden` always wins: component rules such as `.btn-primary { display: inline-flex }`
    otherwise override the browser's own `display: none`. */
 [hidden] {
@@ -761,7 +777,6 @@ textarea,
   .shortcut-clear,
   .zen-controls > button,
   .zen-selection-toolbar button,
-  .zen-link-popup button,
   .prefs-back
 ) {
   position: relative;
@@ -786,7 +801,6 @@ textarea,
   .shortcut-clear,
   .zen-controls > button,
   .zen-selection-toolbar button,
-  .zen-link-popup button,
   .prefs-back,
   .preview-drag-handle,
   .preview-edit-button
@@ -816,7 +830,6 @@ textarea,
   .shortcut-clear,
   .zen-controls > button,
   .zen-selection-toolbar button,
-  .zen-link-popup button,
   .prefs-back,
   .preview-drag-handle,
   .preview-edit-button
@@ -841,7 +854,6 @@ textarea,
       .shortcut-clear,
       .zen-controls > button,
       .zen-selection-toolbar button,
-      .zen-link-popup button,
       .prefs-back,
       .preview-drag-handle,
       .preview-edit-button
@@ -858,7 +870,6 @@ textarea,
       .shortcut-clear,
       .zen-controls > button,
       .zen-selection-toolbar button,
-      .zen-link-popup button,
       .prefs-back
     ):enabled:hover[aria-pressed='true'] {
     color: var(--accent-hover);
@@ -874,7 +885,6 @@ textarea,
     .shortcut-clear,
     .zen-controls > button,
     .zen-selection-toolbar button,
-    .zen-link-popup button,
     .prefs-back,
     .preview-drag-handle,
     .preview-edit-button
@@ -892,7 +902,6 @@ textarea,
     .shortcut-clear,
     .zen-controls > button,
     .zen-selection-toolbar button,
-    .zen-link-popup button,
     .prefs-back
   ):enabled:active[aria-pressed='true'] {
   color: var(--accent-active);
@@ -1484,6 +1493,20 @@ input[type='checkbox']:disabled {
   z-index: var(--layer-alert);
 }
 
+/* Floating panels (menus, pickers, popovers, toolbars) share one surface. */
+.menu,
+.popover {
+  --icon-size: var(--icon-size-sm);
+  padding: var(--space-1-5);
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-menu);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
 /* Action menus: a ⋯ button opening a short list, styled like the tag picker. */
 .menu-anchor {
   position: relative;
@@ -1501,10 +1524,6 @@ input[type='checkbox']:disabled {
   right: 0;
   display: grid;
   min-width: calc(10 * var(--font-size));
-  padding: var(--space-1-5);
-  border-radius: var(--radius-overlay);
-  background: var(--card-bg);
-  box-shadow: var(--shadow-menu);
 }
 
 .menu[hidden] {
@@ -1513,14 +1532,43 @@ input[type='checkbox']:disabled {
 
 .menu-item {
   display: flex;
+  gap: var(--space-2);
   align-items: center;
+  width: 100%;
   min-height: var(--control-compact-height);
   padding: 0 var(--space-2);
+  border: 0;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--fg);
+  font: inherit;
   font-size: var(--text-sm);
-  text-align: left;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* A leading icon is muted; the label fills the row; a trailing check or
+   chevron sits on the far edge. */
+.menu-item > .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.menu-item > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-item[aria-checked='true'],
+.menu-item[aria-checked='true'] > .icon {
+  color: var(--accent);
+}
+
+.menu-item.danger > .icon {
+  color: inherit;
 }
 
 .menu-item:disabled {
@@ -3292,59 +3340,63 @@ header .prefs-btn {
 .preview h4,
 .preview h5,
 .preview h6 {
-  margin: var(--doc-heading-space-before) 0 var(--doc-space-2-5);
-  color: var(--fg);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-display);
-  line-height: var(--leading-tight);
-}
-
-.preview h1 {
-  font-size: var(--doc-text-h1);
-}
-
-.preview h2 {
-  font-size: var(--doc-text-h2);
-}
-
-.preview h3 {
-  font-size: var(--doc-text-h3);
-}
-
-.preview h4 {
-  font-size: var(--doc-text-h4);
-}
-
-.preview h5 {
-  font-size: var(--doc-text-h5);
-}
-
-.preview h6 {
-  font-size: var(--doc-text-sm);
-  letter-spacing: 0;
-  text-transform: uppercase;
+  /* As in Rich: a heading's line keeps the note's leading, so the slack under its text is
+     the space after it. The space before it belongs to the block above. */
+  min-height: var(--doc-line);
+  margin: 0;
 }
 
 .preview p {
-  margin: 0 0 var(--doc-space-4);
+  margin: 0 0 var(--doc-gap-block);
 }
 
 .preview ul,
 .preview ol {
-  margin: 0 0 var(--doc-space-4);
-  padding-left: var(--doc-space-6);
+  margin: 0 0 var(--doc-gap-block);
+  padding-left: var(--doc-list-gutter);
 }
 
 .preview li + li {
-  margin-top: var(--doc-space-1);
+  margin-top: var(--doc-gap-item);
 }
 
-.preview code {
-  padding: var(--doc-code-padding);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--fg) 9%, transparent);
-  font-family: var(--mono);
-  font-size: var(--doc-text-sm);
+.preview li > :is(ul, ol) {
+  margin: var(--doc-gap-item) 0 0;
+}
+
+/* A to-do item's box replaces its bullet in the list gutter. It floats there, so wrapped text
+   and the strike on a done item start at the text, not at the space after the box. */
+.preview li:has(> input[type='checkbox'], > p:first-child > input[type='checkbox']) {
+  list-style: none;
+}
+
+.preview-list-item-body:has(> input[type='checkbox']) {
+  padding-left: var(--doc-list-gutter);
+}
+
+/* The space before a heading is the block above's bottom margin, in body text ems. */
+.preview
+  > :is(p, ul, ol, pre, blockquote, hr, details, div, .preview-table-scroll):has(
+    + :is(h1, h2, h3, h4, h5, h6)
+  ) {
+  margin-bottom: var(--doc-gap-heading);
+}
+
+/* A to-do box is document type, not a form control: it scales with the text. */
+.preview input[type='checkbox'] {
+  float: left;
+  margin: calc((var(--doc-line) - var(--doc-checkbox-size)) / 2) var(--doc-checkbox-gap) 0
+    calc(-1 * var(--doc-list-gutter));
+}
+
+/* A read-only note's boxes are disabled, but they show state, not an unavailable control. */
+.preview input[type='checkbox']:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.preview li::marker {
+  color: var(--muted);
 }
 
 .preview pre {
@@ -3398,11 +3450,8 @@ header .prefs-btn {
 }
 
 .preview blockquote {
-  margin: 0 0 var(--doc-space-4);
-  padding: 0 0 0 var(--doc-space-3);
-  border-left: var(--doc-quote-bar) solid var(--accent);
-  border-radius: var(--radius-sm);
-  color: var(--muted);
+  margin: 0 0 var(--doc-gap-block);
+  padding: 0;
 }
 
 .preview blockquote > :last-child {
@@ -3410,13 +3459,11 @@ header .prefs-btn {
 }
 
 .preview a {
-  color: var(--accent);
-  text-decoration-thickness: 0.0625rem;
-  text-underline-offset: var(--underline-offset);
+  transition: text-decoration-color var(--control-duration) var(--control-ease);
 }
 
 .preview a:hover {
-  text-decoration-thickness: 0.125rem;
+  text-decoration-color: currentcolor;
 }
 
 .preview img {
@@ -3426,8 +3473,6 @@ header .prefs-btn {
 
 .preview hr {
   margin: var(--doc-space-6) 0;
-  border: 0;
-  border-top: var(--hairline) solid var(--border);
 }
 
 .preview details {
@@ -3442,7 +3487,7 @@ header .prefs-btn {
 }
 
 .preview summary:focus-visible {
-  outline: var(--ring-width) solid var(--accent);
+  outline: var(--focus-outline);
   outline-offset: var(--focus-offset);
 }
 
@@ -3452,15 +3497,6 @@ header .prefs-btn {
 
 .preview details > :not(summary) {
   margin-inline-start: var(--doc-space-4);
-}
-
-/* GitHub alerts render as tinted callouts with a title and no left stripe. */
-.preview .preview-callout {
-  padding: var(--doc-space-3);
-  border: 0;
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--callout-tone) 10%, var(--card-bg));
-  color: var(--fg);
 }
 
 .preview .preview-callout-title {
@@ -3485,26 +3521,6 @@ header .prefs-btn {
   margin-bottom: 0;
 }
 
-.preview .preview-callout-note {
-  --callout-tone: var(--status-info);
-}
-
-.preview .preview-callout-tip {
-  --callout-tone: var(--success);
-}
-
-.preview .preview-callout-important {
-  --callout-tone: var(--tag-violet);
-}
-
-.preview .preview-callout-warning {
-  --callout-tone: var(--warning);
-}
-
-.preview .preview-callout-caution {
-  --callout-tone: var(--danger);
-}
-
 .preview .preview-table-scroll {
   max-width: 100%;
   margin: 0 0 var(--doc-space-4);
@@ -3515,18 +3531,10 @@ header .prefs-btn {
 .preview .preview-table-scroll table {
   display: table;
   width: max-content;
-  min-width: 100%;
   margin: 0;
   border-collapse: collapse;
   font-size: var(--doc-text-sm);
   line-height: var(--leading-snug);
-}
-
-.preview th,
-.preview td {
-  padding: var(--doc-space-2) var(--doc-space-2-5);
-  border: var(--hairline) solid var(--border);
-  text-align: left;
 }
 
 .preview th[align='center'],
@@ -3537,11 +3545,6 @@ header .prefs-btn {
 .preview th[align='right'],
 .preview td[align='right'] {
   text-align: right;
-}
-
-.preview th {
-  background: var(--surface);
-  font-weight: var(--weight-bold);
 }
 
 /* Interactive Markdown preview: controls never displace rendered content. */
@@ -3560,9 +3563,7 @@ header .prefs-btn {
   --preview-line-offset: 0em;
   --preview-line: calc(var(--doc-leading) * 1em);
   --preview-line-centre: calc(var(--preview-line-offset) + var(--preview-line) / 2);
-  --preview-action-top: calc(
-    var(--space-0-5) + var(--preview-line-centre) - var(--preview-action-size) / 2
-  );
+  --preview-action-top: calc(var(--preview-line-centre) - var(--preview-action-size) / 2);
   position: relative;
   width: fit-content;
   max-width: 100%;
@@ -3679,28 +3680,30 @@ header .prefs-btn {
 }
 
 .interactive-preview-block-card {
-  margin-bottom: 0;
-  padding-block: var(--space-0-5);
+  margin: 0;
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > .preview-callout),
-.interactive-preview-block-card:has(> .preview-block-content > .preview-math) {
+.interactive-preview-block-card:has(> .preview-block-content > .preview-math),
+.interactive-preview-block-card:has(> .preview-block-content > pre) {
   width: 100%;
 }
 
-.interactive-preview-block-card + .interactive-preview-block-card {
-  margin-top: var(--doc-space-3);
+.interactive-preview-block-card + .interactive-preview-block-card,
+.interactive-preview-active > .interactive-preview-block-card + :is(ul, ol) {
+  margin-top: var(--doc-gap-block);
 }
 
 .interactive-preview-block-card:not(:first-child):has(
     > .preview-block-content > :is(h1, h2, h3, h4, h5, h6)
   ) {
-  margin-top: var(--doc-space-4);
+  margin-top: var(--doc-gap-heading);
 }
 
-.interactive-preview-block-card:has(> .preview-block-content > :is(h1, h2, h3, h4, h5, h6))
-  + .interactive-preview-block-card {
-  margin-top: var(--doc-space-2);
+.interactive-preview-active
+  > .interactive-preview-block-card:has(> .preview-block-content > :is(h1, h2, h3, h4, h5, h6))
+  + * {
+  margin-top: 0;
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > h1) {
@@ -3739,6 +3742,7 @@ header .prefs-btn {
 
 .interactive-preview-rule-card {
   width: 100%;
+  padding-block: calc(var(--doc-space-6) - var(--doc-gap-block));
 }
 
 .interactive-preview-rule-card > .preview-drag-handle {
@@ -3769,30 +3773,23 @@ header .prefs-btn {
   list-style: none;
 }
 
-.interactive-preview-list-item + .interactive-preview-list-item {
-  margin-top: var(--doc-space-1-5);
-}
-
-.interactive-preview-list-item > :is(ul, ol) {
-  margin: var(--doc-space-2) 0 var(--doc-space-1) var(--doc-space-6);
+.interactive-preview-active .interactive-preview-list-item > :is(ul, ol) {
+  margin: var(--doc-gap-item) 0 0 var(--doc-list-gutter);
+  padding-left: 0;
 }
 
 .interactive-preview-list-card {
-  --preview-frame-y: calc(var(--doc-space-1-5) / 2);
-  padding-block: var(--space-0-5);
+  --preview-frame-y: calc(var(--doc-gap-item) / 2);
 }
 
 .interactive-preview-active > :is(ul, ol) {
-  margin-bottom: var(--doc-space-3);
-}
-
-.interactive-preview-active > .interactive-preview-block-card + :is(ul, ol) {
-  margin-top: var(--doc-space-3);
+  margin-bottom: var(--doc-gap-block);
 }
 
 .preview-list-content {
+  --preview-marker-column: calc(var(--doc-list-gutter) - var(--doc-space-1));
   display: grid;
-  grid-template-columns: minmax(1.5rem, max-content) minmax(0, 1fr);
+  grid-template-columns: minmax(var(--preview-marker-column), max-content) minmax(0, 1fr);
   column-gap: var(--doc-space-1);
 }
 
@@ -3815,10 +3812,19 @@ header .prefs-btn {
   display: block;
   width: var(--doc-bullet-size);
   height: var(--doc-bullet-size);
-  margin: var(--doc-space-2-5) auto 0;
+  margin: var(--doc-space-2-5) var(--doc-space-1-5) 0 auto;
   border-radius: 50%;
   background: currentcolor;
   content: '';
+}
+
+/* A nested bullet is a ring, as the dashboard's and Rich's are. */
+.interactive-preview-list-item
+  .interactive-preview-list-item
+  > .interactive-preview-card
+  .preview-list-marker[data-kind='bullet']::before {
+  border: var(--hairline) solid currentcolor;
+  background: transparent;
 }
 
 .preview-list-item-body {
@@ -3919,9 +3925,6 @@ header .prefs-btn {
     width: fit-content;
     max-width: 100%;
   }
-  .interactive-preview-list-item > :is(ul, ol) {
-    margin-left: var(--doc-space-5);
-  }
   .interactive-preview-card.is-selected::before {
     border-color: var(--border);
     background: color-mix(in srgb, var(--accent) 5%, transparent);
@@ -3980,6 +3983,157 @@ header .prefs-btn {
     pointer-events: none;
   }
 }
+/* Document elements: how note text looks, shared by both previews and Rich. Each rule lists
+   the views' own selectors, so it keeps their specificity; layout and rhythm stay with each
+   view. Values come from settings/_document.scss. See DESIGN.md, "Documents". */
+.preview :is(h1, h2, h3, h4, h5, h6),
+#editor.is-rich .zen-editor-line.zen-block-heading {
+  color: var(--fg);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+}
+
+.preview h1,
+#editor.is-rich .zen-md-h1 {
+  font-size: var(--doc-text-h1);
+}
+
+.preview h2,
+#editor.is-rich .zen-md-h2 {
+  font-size: var(--doc-text-h2);
+}
+
+.preview h3,
+#editor.is-rich .zen-md-h3 {
+  font-size: var(--doc-text-h3);
+}
+
+.preview h4,
+#editor.is-rich .zen-md-h4 {
+  font-size: var(--doc-text-h4);
+}
+
+.preview h5,
+#editor.is-rich .zen-md-h5 {
+  font-size: var(--doc-text-h5);
+}
+
+.preview h6,
+#editor.is-rich .zen-md-h6 {
+  font-size: var(--doc-text-sm);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.preview code,
+#editor.is-rich .zen-md-code {
+  padding: var(--doc-code-padding);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  font-family: var(--mono);
+  font-size: var(--doc-text-sm);
+}
+
+.preview a,
+.zen-source-editor .zen-md-link {
+  color: var(--accent);
+  text-decoration-color: var(--doc-link-underline);
+  text-decoration-thickness: 0.0625rem;
+  text-underline-offset: var(--underline-offset);
+}
+
+.preview blockquote,
+#editor.is-rich .zen-quote-group,
+#editor.is-rich .zen-editor-line.zen-block-quote {
+  padding-inline-start: var(--doc-space-3);
+  border-inline-start: var(--doc-quote-bar) solid var(--doc-quote-tone);
+  color: var(--muted);
+}
+
+.preview hr,
+#editor.is-rich .zen-editor-line.zen-block-divider hr {
+  border: 0;
+  border-top: var(--hairline) solid var(--border);
+}
+
+/* A to-do box is document type, not a form control: it scales with the text. */
+.preview input[type='checkbox'],
+#editor.is-rich .zen-todo-checkbox {
+  --todo-box: var(--doc-checkbox-size);
+  inline-size: var(--todo-box);
+  block-size: var(--todo-box);
+}
+
+/* The shared check is sized for the default box; scale it with this one. */
+.preview input[type='checkbox']::before,
+#editor.is-rich .zen-todo-checkbox::before {
+  inline-size: calc(0.75 * var(--todo-box));
+  block-size: calc(0.75 * var(--todo-box));
+}
+
+/* A done to-do reads as finished. An item holding a nested list keeps its text, since the
+   strike would run through the nested items. */
+.preview li:has(> input:checked):not(:has(> :is(ul, ol))),
+.preview li:has(> p > input:checked):not(:has(> :is(ul, ol))),
+.preview-list-item-body:has(> input:checked),
+#editor.is-rich .zen-block-todo[data-done='true']:not(:has(> .zen-list)) {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+
+.preview th,
+.preview td,
+#editor.is-rich .zen-table th,
+#editor.is-rich .zen-table td {
+  padding: var(--doc-space-2) var(--doc-space-2-5);
+  border: var(--hairline) solid var(--border);
+  text-align: left;
+}
+
+.preview th,
+#editor.is-rich .zen-table-header th {
+  background: var(--surface);
+  font-weight: var(--weight-semibold);
+}
+
+/* Callouts are tinted boxes with a title and no left stripe; the tone follows the alert kind,
+   so the same rules serve light and dark themes. */
+.preview .preview-callout,
+#editor.is-rich .zen-quote-group[data-callout] {
+  padding: var(--doc-space-3);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--callout-tone) 10%, var(--card-bg));
+  color: var(--fg);
+}
+
+.preview .preview-callout-note,
+#editor.is-rich .zen-quote-group[data-callout='note'] {
+  --callout-tone: var(--status-info);
+}
+
+.preview .preview-callout-tip,
+#editor.is-rich .zen-quote-group[data-callout='tip'] {
+  --callout-tone: var(--success);
+}
+
+.preview .preview-callout-important,
+#editor.is-rich .zen-quote-group[data-callout='important'] {
+  --callout-tone: var(--tag-violet);
+}
+
+.preview .preview-callout-warning,
+#editor.is-rich .zen-quote-group[data-callout='warning'] {
+  --callout-tone: var(--warning);
+}
+
+.preview .preview-callout-caution,
+#editor.is-rich .zen-quote-group[data-callout='caution'] {
+  --callout-tone: var(--danger);
+}
+
 /* Preferences */
 .device-row {
   cursor: default;
@@ -5692,44 +5846,6 @@ header .prefs-btn {
 
 #editor.is-rich .zen-editor-line.zen-block-heading {
   margin-block: 0;
-  color: var(--fg);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-display);
-  line-height: var(--leading-tight);
-}
-
-#editor.is-rich .zen-md-h1 {
-  font-size: var(--doc-text-h1);
-}
-
-#editor.is-rich .zen-md-h2 {
-  font-size: var(--doc-text-h2);
-}
-
-#editor.is-rich .zen-md-h3 {
-  font-size: var(--doc-text-h3);
-}
-
-#editor.is-rich .zen-md-h4 {
-  font-size: var(--doc-text-h4);
-}
-
-#editor.is-rich .zen-md-h5 {
-  font-size: var(--doc-text-h5);
-}
-
-#editor.is-rich .zen-md-h6 {
-  font-size: var(--doc-text-sm);
-  letter-spacing: 0;
-  text-transform: uppercase;
-}
-
-#editor.is-rich .zen-quote-group,
-#editor.is-rich .zen-editor-line.zen-block-quote {
-  padding-inline-start: var(--doc-space-3);
-  border-inline-start: var(--doc-quote-bar) solid var(--accent);
-  border-radius: var(--radius-sm);
-  color: var(--muted);
 }
 
 #editor.is-rich .zen-quote-group {
@@ -5744,9 +5860,6 @@ header .prefs-btn {
 /* Code reads like Preview's framed block; the language shows on hover. */
 #editor.is-rich .zen-code-group {
   position: relative;
-  width: fit-content;
-  min-width: 50%;
-  max-width: 100%;
   margin: 0;
   padding: var(--doc-space-4);
   overflow-x: auto;
@@ -5880,12 +5993,21 @@ header .prefs-btn {
 
 #editor.is-rich .zen-list {
   margin: 0;
-  padding-inline-start: calc(var(--doc-space-6) + var(--doc-space-1));
+  padding-inline-start: var(--doc-list-gutter);
   list-style-position: outside;
 }
 
-#editor.is-rich .zen-list-bullet {
+/* A list can mix bullets and to-dos, so markers follow each item, not the list. */
+#editor.is-rich ul.zen-list {
   list-style-type: disc;
+}
+
+#editor.is-rich ul.zen-list-nested {
+  list-style-type: circle;
+}
+
+#editor.is-rich .zen-list > .zen-block-todo {
+  list-style: none;
 }
 
 #editor.is-rich .zen-list > li::marker {
@@ -5896,18 +6018,9 @@ header .prefs-btn {
   margin-block-start: var(--doc-gap-block);
 }
 
-#editor.is-rich .zen-list-nested {
-  padding-inline-start: var(--doc-space-6);
-}
-
 #editor.is-rich .zen-list-nested,
 #editor.is-rich .zen-list > li + li {
-  margin-block-start: calc(var(--doc-space-1-5) + 2 * var(--space-0-5));
-}
-
-#editor.is-rich .zen-list-todo {
-  padding-inline-start: 0;
-  list-style: none;
+  margin-block-start: var(--doc-gap-item);
 }
 
 /* The table sits on the text column like Preview's. Its controls live in a
@@ -5923,6 +6036,12 @@ header .prefs-btn {
   margin: calc(-1 * var(--table-gutter));
   padding: var(--table-gutter);
   overflow-x: auto;
+  /* The gutter overlaps the neighbouring lines; only the table takes the pointer. */
+  pointer-events: none;
+}
+
+#editor.is-rich .zen-table-frame {
+  pointer-events: auto;
 }
 
 #editor.is-rich .zen-table-frame {
@@ -5944,15 +6063,7 @@ header .prefs-btn {
 #editor.is-rich .zen-table td {
   position: relative;
   min-width: var(--doc-table-cell-min);
-  padding: var(--doc-space-2) var(--doc-space-2-5);
-  border: var(--hairline) solid var(--border);
-  text-align: left;
   vertical-align: top;
-}
-
-#editor.is-rich .zen-table-header th {
-  background: var(--surface);
-  font-weight: var(--weight-semibold);
 }
 
 #editor.is-rich .zen-table [data-align='center'] {
@@ -6074,10 +6185,6 @@ header .prefs-btn {
   background: var(--surface-hover);
 }
 
-#editor.is-rich .zen-table-cell.is-table-selected {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
 /* List, quote and code containers reset their margins, so the section indent
    is applied again after them with a more specific selector. */
 #editor.is-rich .zen-source-editor > .zen-list,
@@ -6086,27 +6193,21 @@ header .prefs-btn {
   margin-inline-start: calc(var(--zen-details-depth, 0) * var(--doc-space-4));
 }
 
+/* The box hangs in the list gutter where a bullet's marker sits. */
 #editor.is-rich .zen-todo-hit {
   position: relative;
   display: inline-block;
-  margin-inline-end: var(--doc-space-1);
-  vertical-align: -0.1em;
+  margin-inline: calc(-1 * var(--doc-list-gutter)) var(--doc-checkbox-gap);
+  line-height: var(--leading-none);
+  vertical-align: -0.125em;
 }
 
 #editor.is-rich .zen-todo-checkbox {
-  --todo-box: var(--doc-checkbox-size);
-  inline-size: var(--todo-box);
-  block-size: var(--todo-box);
   margin: 0;
   cursor: pointer;
 }
 
 /* The shared check is sized for the default box; scale it with this one. */
-#editor.is-rich .zen-todo-checkbox::before {
-  inline-size: calc(0.75 * var(--todo-box));
-  block-size: calc(0.75 * var(--todo-box));
-}
-
 #editor.is-rich .zen-editor-line.zen-block-code {
   min-height: var(--doc-line);
 }
@@ -6148,8 +6249,6 @@ header .prefs-btn {
 
 #editor.is-rich .zen-editor-line.zen-block-divider hr {
   margin-block: var(--doc-space-2);
-  border: 0;
-  border-top: var(--hairline) solid var(--border);
 }
 
 /* A blank source line is the gap between two blocks. It keeps its element so a
@@ -6168,6 +6267,19 @@ header .prefs-btn {
 
 #editor.is-rich .zen-editor-line.zen-block-blank[data-zen-gap='none'],
 #editor.is-rich .zen-editor-line.zen-block-blank[data-zen-gap='first'] {
+  --zen-blank-gap: 0;
+}
+
+/* Set beside a blank line holding the caret; see `syncCaretGaps`. */
+#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-caret-gap='block'] {
+  --zen-blank-gap: var(--doc-gap-block);
+}
+
+#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-caret-gap='heading'] {
+  --zen-blank-gap: var(--doc-gap-heading);
+}
+
+#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-caret-gap='none'] {
   --zen-blank-gap: 0;
 }
 
@@ -6255,7 +6367,7 @@ header .prefs-btn {
 
 #editor.is-rich .zen-details-toggle:focus-visible {
   border-radius: var(--radius-sm);
-  outline: var(--ring-width) solid var(--accent);
+  outline: var(--focus-outline);
   outline-offset: var(--focus-offset);
 }
 
@@ -6280,11 +6392,6 @@ header .prefs-btn {
    aligns with the type label, as in Preview, so the icon hangs in its own column. */
 #editor.is-rich .zen-quote-group[data-callout] {
   --callout-label-inset: calc(var(--icon-size-sm) + var(--doc-space-2));
-  padding: var(--doc-space-3);
-  border: 0;
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--callout-tone) 10%, var(--card-bg));
-  color: var(--fg);
 }
 
 #editor.is-rich .zen-quote-group[data-callout] .zen-editor-line {
@@ -6324,32 +6431,12 @@ header .prefs-btn {
 
 #editor.is-rich .zen-editor-line.zen-block-callout .zen-callout-picker:focus-visible {
   border-radius: var(--radius-sm);
-  outline: var(--ring-width) solid var(--accent);
+  outline: var(--focus-outline);
   outline-offset: var(--focus-offset);
 }
 
-#editor.is-rich .zen-quote-group[data-callout='note'] {
-  --callout-tone: var(--status-info);
-}
-
-#editor.is-rich .zen-quote-group[data-callout='tip'] {
-  --callout-tone: var(--success);
-}
-
-#editor.is-rich .zen-quote-group[data-callout='important'] {
-  --callout-tone: var(--tag-violet);
-}
-
-#editor.is-rich .zen-quote-group[data-callout='warning'] {
-  --callout-tone: var(--warning);
-}
-
-#editor.is-rich .zen-quote-group[data-callout='caution'] {
-  --callout-tone: var(--danger);
-}
-
 /* One handle in the reserved gutter follows the pointer from block to block, so
-   no block carries chrome of its own. Hovering it reveals the actions glyph. */
+   no block carries chrome of its own. */
 .zen-block-gutter {
   position: absolute;
   z-index: var(--layer-float);
@@ -6362,6 +6449,11 @@ header .prefs-btn {
 
 .zen-block-gutter.is-visible {
   opacity: 1;
+}
+
+/* A fading handle is not a target. */
+.zen-block-gutter:not(.is-visible) .zen-block-drag {
+  pointer-events: none;
 }
 
 .zen-block-drag {
@@ -6395,21 +6487,12 @@ header .prefs-btn {
 
 .zen-block-drag:focus-visible {
   border-radius: var(--radius-sm);
-  outline: var(--ring-width) solid var(--accent);
+  outline: var(--focus-outline);
   outline-offset: var(--focus-offset);
 }
 
 .zen-block-drag:active {
   cursor: grabbing;
-}
-
-.zen-block-menu-glyph,
-.zen-block-drag:is(:hover, :focus-visible) .zen-block-drag-glyph {
-  display: none;
-}
-
-.zen-block-drag:is(:hover, :focus-visible) .zen-block-menu-glyph {
-  display: block;
 }
 
 #editor.is-rich .is-block-dragging {
@@ -6424,10 +6507,16 @@ header .prefs-btn {
   box-shadow: inset 0 calc(-1 * var(--stroke-indicator)) 0 var(--accent);
 }
 
-#editor.is-rich .is-node-selected,
-#editor.is-rich .is-range-selected {
+/* Selected cells and blocks share one tint, not a ring. A table tints its cells,
+   so its gutter and controls stay out of the selection. */
+#editor.is-rich .zen-table-cell.is-table-selected,
+#editor.is-rich :is(.is-node-selected, .is-range-selected):not(.zen-table-scroll),
+#editor.is-rich :is(.is-node-selected, .is-range-selected) .zen-table-cell {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+#editor.is-rich :is(.is-node-selected, .is-range-selected):not(.zen-table-scroll) {
   border-radius: var(--radius-sm);
-  box-shadow: 0 0 0 var(--stroke-indicator) var(--accent);
 }
 
 /* A touch screen has no hover, so the handle follows the caret's block. A
@@ -6468,14 +6557,6 @@ header .prefs-btn {
 
 #editor.is-rich .zen-md-underline {
   text-decoration: underline;
-}
-
-#editor.is-rich .zen-md-code {
-  padding: var(--doc-code-padding);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--fg) 9%, transparent);
-  font-family: var(--mono);
-  font-size: var(--doc-text-sm);
 }
 
 #editor.zen-mode .editor-current-line {
@@ -6602,14 +6683,6 @@ header .prefs-btn {
   position: fixed;
   z-index: var(--layer-popover);
   max-width: calc(100vw - 2 * var(--space-2));
-  padding: var(--space-1);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
-  color: var(--fg);
-  font-family: var(--font);
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
 }
 
 /* Glyphs with hit areas that meet; the padding leaves room for the outer half of each. */
@@ -6618,19 +6691,9 @@ header .prefs-btn {
   flex-wrap: wrap;
   gap: calc(var(--icon-button-size) - var(--icon-size-sm));
   padding: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2 + var(--space-1));
-  box-shadow: var(--shadow-selection);
 }
 
-.zen-selection-toolbar[hidden],
-.zen-link-popup[hidden],
-.zen-link-popup [hidden],
-.zen-slash-backdrop[hidden],
-.zen-slash-menu[hidden] {
-  display: none;
-}
-
-.zen-selection-toolbar button,
-.zen-link-popup button {
+.zen-selection-toolbar button {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
@@ -6647,43 +6710,22 @@ header .prefs-btn {
   cursor: default;
 }
 
-.zen-selection-toolbar button:focus-visible,
-.zen-link-popup button:focus-visible {
-  outline: var(--focus-outline);
+/* Two stacked fields; the URL field holds the apply action. The top padding
+   leaves room for the first field's floating label. */
+.zen-link-popup form {
+  display: grid;
+  gap: var(--space-3);
+  padding-block-start: var(--space-1-5);
 }
 
 .zen-link-popup {
   width: var(--overlay-width-sm);
+  padding: var(--space-2-5);
   overflow-y: auto;
-  box-shadow: var(--shadow-bar);
 }
 
-.zen-link-fields {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-}
-
-.zen-link-fields + .zen-link-fields {
-  margin-block-start: var(--space-1-5);
-}
-
-.zen-link-popup input {
-  width: 100%;
-  min-width: 0;
-  height: var(--icon-button-size);
-  padding: 0 var(--space-2);
-  font-size: var(--text-sm);
-}
-
-.zen-link-popup input[aria-invalid='true'] {
-  border-color: var(--danger);
-}
-
-.zen-link-popup p {
-  margin: var(--space-1-5) 0 0;
-  color: var(--danger);
-  font-size: var(--text-xs);
+.zen-link-popup .label-input__error {
+  margin: 0;
 }
 
 @media (pointer: coarse) {
@@ -6691,7 +6733,7 @@ header .prefs-btn {
   .zen-link-popup {
     --icon-button-size: var(--control-touch-size);
   }
-  .zen-link-popup input {
+  .zen-link-popup .label-input__control {
     height: var(--control-touch-size);
   }
 }
@@ -6705,47 +6747,25 @@ header .prefs-btn {
 }
 
 .zen-slash-menu {
-  --icon-size: var(--icon-size-sm);
   position: fixed;
   z-index: calc(var(--layer-popover) + 1);
   top: 0;
   left: 0;
-  width: calc(16 * var(--font-size));
+  width: calc(18 * var(--font-size));
   max-height: calc(31 * var(--font-size));
-  padding: var(--space-1-5);
   overflow: hidden auto;
-  border-radius: var(--radius-overlay);
-  background: var(--card-bg);
-  box-shadow: var(--shadow-menu);
-  color: var(--fg);
-  font-family: var(--font);
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
-}
-
-.zen-slash-row {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  min-height: var(--control-compact-height);
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-control);
-  cursor: pointer;
 }
 
 .zen-slash-row.is-selected {
   background: var(--surface-hover);
 }
 
-.zen-slash-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.zen-slash-row.is-disabled {
+  color: var(--muted);
+  cursor: default;
 }
 
-.zen-slash-shortcut {
+.zen-slash-row .zen-slash-shortcut {
   display: flex;
   flex: none;
   gap: var(--space-0-5);
@@ -6764,20 +6784,8 @@ header .prefs-btn {
 }
 
 .zen-source-editor .zen-md-link {
-  color: var(--accent);
-  text-decoration: underline;
-  text-decoration-thickness: 0.0625rem;
-  text-underline-offset: var(--underline-offset);
+  text-decoration-line: underline;
   cursor: text;
-}
-
-.zen-slash-row.is-disabled {
-  color: var(--muted);
-  cursor: default;
-}
-
-.zen-menu[hidden] {
-  display: none;
 }
 
 .zen-menu {
@@ -6785,60 +6793,9 @@ header .prefs-btn {
   z-index: var(--layer-popover);
   top: 0;
   left: 0;
-  width: calc(13 * var(--font-size));
+  width: calc(14 * var(--font-size));
   max-height: calc(20 * var(--font-size));
-  padding: var(--space-1-5);
   overflow-y: auto;
-  border-radius: var(--radius-overlay);
-  background: var(--card-bg);
-  box-shadow: var(--shadow-menu);
-  color: var(--fg);
-  font-family: var(--font);
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
-}
-
-.zen-menu-item {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  width: 100%;
-  min-height: var(--control-compact-height);
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: none;
-  color: var(--fg);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.zen-menu-item span {
-  flex: 1;
-  min-width: 0;
-}
-
-.zen-menu-item:hover,
-.zen-menu-item:focus-visible {
-  background: var(--surface-hover);
-}
-
-.zen-menu-item:focus-visible {
-  outline: var(--focus-outline);
-}
-
-.zen-menu-item:disabled {
-  opacity: var(--opacity-disabled);
-  cursor: default;
-}
-
-.zen-menu-item[aria-checked='true'] {
-  color: var(--accent);
-}
-
-.zen-menu-item .icon:last-child {
-  margin-inline-start: auto;
 }
 
 /* Shortcut settings use the same quiet, two-part rows as the rest of Preferences. */
@@ -7270,6 +7227,21 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
 .label-input__control:focus + .label-input__label,
 .label-input__control:not(:placeholder-shown) + .label-input__label {
   transform: translateY(calc(-0.5 * var(--control-height) - 50%)) scale(0.8);
+}
+
+.label-input__control[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.label-input__control[aria-invalid='true'] + .label-input__label {
+  color: var(--danger);
+}
+
+.label-input__error {
+  margin: var(--space-1-5) 0 0;
+  color: var(--danger);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
 }
 
 .label-input__toggle,
@@ -8817,7 +8789,7 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   .view-control[data-panel='both'] {
     display: none;
   }
-  .zen-menu-item {
+  .menu-item {
     min-height: var(--control-touch-size);
   }
 }
@@ -8826,12 +8798,11 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
 @media (any-pointer: coarse) {
   /* A touch screen has no hover; size the controls for a finger and keep the
      caret's table chrome visible. */
-  .zen-slash-row,
-  .zen-menu-item {
+  .menu-item {
     min-height: var(--control-touch-size);
   }
   /* Shortcut hints are for a hardware keyboard; here they only truncate. */
-  .zen-slash-shortcut {
+  .zen-slash-row .zen-slash-shortcut {
     display: none;
   }
   /* No strips beside or above the table, so it sits on the text column: the

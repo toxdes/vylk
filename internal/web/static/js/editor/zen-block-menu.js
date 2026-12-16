@@ -15,10 +15,10 @@
       const before = list.some((entry) => entry.last < moving.first);
       const after = list.some((entry) => entry.first > moving.last);
       return [
-        {label: 'Move up', action: 'move-up', disabled: !before},
-        {label: 'Move down', action: 'move-down', disabled: !after},
-        {label: 'Duplicate', action: 'duplicate'},
-        {label: 'Delete', action: 'delete'},
+        {label: 'Move up', action: 'move-up', icon: 'arrow-up', disabled: !before},
+        {label: 'Move down', action: 'move-down', icon: 'arrow-down', disabled: !after},
+        {label: 'Duplicate', action: 'duplicate', icon: 'copy'},
+        {label: 'Delete', action: 'delete', icon: 'trash', danger: true},
       ];
     }
 

@@ -14,7 +14,12 @@
       document.addEventListener(
         'vylkmathready',
         () => {
-          if (getEditor()?.lines.length) sync(0, Infinity, true);
+          const surface = getEditor()?.element;
+          if (!surface) return;
+          for (const preview of surface.querySelectorAll(
+            '[data-zen-math-preview][aria-busy="true"]',
+          ))
+            paint(preview, preview.dataset.mathSource);
         },
         {signal: listeners.signal},
       );
@@ -79,7 +84,7 @@
       element.append(button);
     }
 
-    function sync(from = 0, to = Infinity, force = false) {
+    function sync(from, to) {
       const editor = getEditor();
       if (!editor) return;
       const first = Math.max(0, from);
@@ -91,8 +96,7 @@
         const preview = line.element.querySelector?.('[data-zen-math-preview]');
         if (!preview) continue;
         const source = bodySource(editor, line.block.math.anchor);
-        if (!force && preview.dataset.mathSource === source && (preview.firstChild || !source))
-          continue;
+        if (preview.dataset.mathSource === source && (preview.firstChild || !source)) continue;
         preview.dataset.mathSource = source;
         paint(preview, source);
         ensureEdit(editor, index);

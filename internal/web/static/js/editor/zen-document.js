@@ -11,6 +11,7 @@
   const ordered = /^([ \t]*)(\d{1,9})[.)][ \t]+/;
   const todo = /^([ \t]*)(?:[-+*][ \t]+)?\[([ xX]?)\](?:[ \t]+|$)/;
   const fence = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/;
+  const fenceMarker = (line) => line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1] || null;
   const rule = /^ {0,3}(?:-{3,}|\*{3,}|_{3,})[ \t]*$/;
   const detailsOpen = /^( {0,3})(<details([ \t]+open)?[ \t]*>)[ \t]*$/i;
   const detailsCombined =
@@ -65,9 +66,13 @@
 
   class FenwickTree {
     constructor(values) {
-      this.values = new Array(values.length).fill(0);
+      this.values = values.slice();
       this.tree = new Array(values.length + 1).fill(0);
-      values.forEach((value, index) => this.add(index, value));
+      for (let i = 1; i < this.tree.length; i++) {
+        this.tree[i] += values[i - 1];
+        const parent = i + (i & -i);
+        if (parent < this.tree.length) this.tree[parent] += this.tree[i];
+      }
     }
 
     add(index, delta) {
@@ -602,7 +607,7 @@
     let fence = null;
     let depth = 0;
     for (const line of text.split('\n')) {
-      const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1] || null;
+      const marker = fenceMarker(line);
       if (fence) {
         if (marker?.[0] === fence[0] && marker.length >= fence.length) fence = null;
         output.push(line);
@@ -630,6 +635,32 @@
     return output.join('\n');
   }
 
+  // Pasted blocks Preview renders but Rich has no line form for take the form
+  // Rich shows: a setext heading becomes a `#` heading and indented code a
+  // fenced block. Only top-level blocks change, and only when the lexer's
+  // tokens rebuild the text exactly.
+  function normalizePastedBlocks(text) {
+    const lexer = global.marked?.lexer;
+    if (typeof lexer !== 'function' || !/\n(?:[=-]+[ \t]*(?:\n|$)| {4}|\t)|^(?: {4}|\t)/.test(text))
+      return text;
+    const tokens = lexer(text, {gfm: true});
+    if (tokens.map((token) => token.raw).join('') !== text) return text;
+    return tokens
+      .map((token) => {
+        const tail = token.raw.match(/\n*$/)[0];
+        if (token.type === 'heading' && !/^ {0,3}#/.test(token.raw))
+          return `${'#'.repeat(token.depth)} ${token.text.replace(/\s*\n\s*/g, ' ')}${tail}`;
+        if (token.type === 'code' && token.codeBlockStyle === 'indented') {
+          const fence = '`'.repeat(
+            Math.max(3, ...(token.text.match(/`+/g) || []).map((run) => run.length + 1)),
+          );
+          return `${fence}\n${token.text}\n${fence}${tail}`;
+        }
+        return token.raw;
+      })
+      .join('');
+  }
+
   // `$$ … $$` is a second spelling for the same block, accepted only on paste
   // and on typing. Only whole lines convert, so no inline math appears. Code
   // fences are opaque and an unclosed `$$` stays literal text.
@@ -640,7 +671,7 @@
     let fence = null;
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index];
-      const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1] || null;
+      const marker = fenceMarker(line);
       if (fence) {
         if (marker?.[0] === fence[0] && marker.length >= fence.length) fence = null;
         output.push(line);
@@ -819,6 +850,7 @@
     blockSource,
     expandCollapsibleFences,
     expandMathFences,
+    normalizePastedBlocks,
     slashItems: () => slashItemList,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

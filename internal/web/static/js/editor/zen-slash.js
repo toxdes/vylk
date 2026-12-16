@@ -8,7 +8,7 @@
     backdrop.setAttribute('data-animated-popover-backdrop', '');
     backdrop.hidden = true;
     const panel = document.createElement('div');
-    panel.className = 'zen-slash-menu';
+    panel.className = 'popover zen-slash-menu';
     panel.setAttribute('role', 'listbox');
     panel.setAttribute('aria-label', 'Insert a block');
     panel.hidden = true;
@@ -87,7 +87,7 @@
           }
         }
         const row = document.createElement('div');
-        row.className = 'zen-slash-row';
+        row.className = 'menu-item zen-slash-row';
         row.setAttribute('role', 'option');
         row.setAttribute('aria-selected', String(position === index));
         row.classList.toggle('is-selected', position === index);
@@ -223,7 +223,7 @@
       if (line.block.callout) return close();
       // A cell is inline-only; block conversion has no meaning inside a table.
       if (line.block.type === 'table') return close();
-      const prefix = (line.element.textContent || '').slice(0, location.visible);
+      const prefix = line.state.text.slice(0, location.visible);
       const slash = prefix.lastIndexOf('/');
       const valid =
         slash >= 0 &&

@@ -430,21 +430,8 @@
       });
     }
 
-    function markdownRenderOptions() {
-      const options = {
-        breaks: true,
-        gfm: true,
-        extensions: root.VylkPreviewMarkdown?.extensions(),
-      };
-      // Resolve lazily so a parser loaded or replaced after startup is still used.
-      const marked = getMarked();
-      if (typeof marked?.Renderer === 'function') {
-        const renderer = new marked.Renderer();
-        renderer.html = (token) => escapeHTML(token.text ?? token.raw ?? '');
-        options.renderer = renderer;
-      }
-      return options;
-    }
+    const markdownRenderOptions = () =>
+      root.VylkPreviewMarkdown.optionsFor(getMarked(), escapeHTML);
 
     return {linkifyWikiLinks, markdownRenderOptions, parseHTML, safeURL, sanitize};
   }

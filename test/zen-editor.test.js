@@ -1,5 +1,5 @@
 import {expect, test} from 'vitest';
-import {createZen} from './zen-fixture.js';
+import {createZen, checkEdits} from './zen-fixture.js';
 
 test('block prefixes become block elements without visible syntax', () => {
   const {editor, element, type} = createZen();
@@ -36,11 +36,14 @@ test('inline syntax is never a visible character or a caret stop', () => {
     expect(inline.visibleFromSource(line, inline.sourceFromVisible(line, index))).toBe(index);
 });
 
-test('typing at the end of a link text extends its label, spaces included', () => {
+test('typing at a link start stays outside it; typing inside its label edits it', () => {
   const source = 'see [label](https://example.com) end';
-  const {editor, type} = createZen(source, 10, 10);
-  type(' more words');
-  expect(editor.value).toBe('see [label more words](https://example.com) end');
+  const start = createZen(source, 5, 5);
+  start.type('X');
+  expect(start.editor.value).toBe('see X[label](https://example.com) end');
+  const inside = createZen(source, 7, 7);
+  inside.type('Y');
+  expect(inside.editor.value).toBe('see [laYbel](https://example.com) end');
 });
 
 test('typing after a link stays outside it', () => {
@@ -70,6 +73,7 @@ test('typing at a mark closing boundary stays outside the mark', () => {
     ['*italic* end', 7, '*italic*X end'],
     ['`code` end', 5, '`code`X end'],
     ['~~strike~~ end', 9, '~~strike~~X end'],
+    ['[link](https://example.com) end', 5, '[link](https://example.com)X end'],
   ]) {
     const {editor, type} = createZen(source, offset, offset);
     type('X');
@@ -86,6 +90,11 @@ test('consecutive blocks share one container and indentation nests a list', () =
   expect(element.querySelectorAll('pre')).toHaveLength(1);
   editor.setValue('- one\n1. two\n- [ ] three');
   expect(element.querySelectorAll(':scope > ul, :scope > ol')).toHaveLength(3);
+  // Bullets and to-dos share a list; a deeper item of either family nests.
+  editor.setValue('- one\n- [ ] two\n  - [x] three\n  1. four');
+  expect(element.querySelectorAll(':scope > ul > li')).toHaveLength(2);
+  const nested = element.querySelectorAll(':scope > ul > li:last-child > :is(ul, ol)');
+  expect([...nested].map((list) => list.textContent)).toEqual(['three', 'four']);
 });
 
 test('a line after a list item or quote continues it', () => {
@@ -147,6 +156,16 @@ test('Backspace on an empty item leaves the list as Enter does, and a second pre
   middle.press('deleteContentBackward');
   expect(middle.editor.value).toBe('- one\n- two');
   expect(middle.editor.selection().start).toBe(5);
+  // An item with a second line rejoins at that line's end.
+  for (const [source, joined] of [
+    ['- one\n  more\n\n', '- one\n  more'],
+    ['- one\n  more\n\npara', '- one\n  morepara'],
+  ]) {
+    const {editor, press} = createZen(source, 14, 14);
+    press('deleteContentBackward');
+    expect(editor.value).toBe(joined);
+    expect(editor.selection().start).toBe(12);
+  }
 });
 
 test('the caret on an empty line lives in a text node with the line box', () => {
@@ -392,6 +411,31 @@ test('editing a line leaves the other lines and their containers in place', () =
   expect([...element.querySelectorAll('li')]).toEqual(items);
 });
 
+// A browser drops typing at a caret inside the non-editable box, which is
+// where native Home puts it; a key moves that caret to the text start first.
+test('a key moves a caret out of a to-do box to the text start', () => {
+  const {editor, element, window, key, type} = createZen('- [ ] task', 10, 10);
+  const box = element.querySelector('.zen-todo-hit');
+  window.getSelection().collapse(box, 0);
+  key('a');
+  const selection = window.getSelection();
+  expect(box.contains(selection.focusNode)).toBe(false);
+  expect(selection.focusNode.childNodes[selection.focusOffset - 1]).toBe(box);
+  type('a');
+  expect(editor.value).toBe('- [ ] atask');
+});
+
+test('Backspace at a to-do start makes it text, then joins it to the item above', () => {
+  const source = '- [ ] task\n- [ ] new';
+  const start = source.indexOf('new');
+  const {editor, press} = createZen(source, start, start);
+  press('deleteContentBackward');
+  expect(editor.value).toBe('- [ ] task\n\nnew');
+  press('deleteContentBackward');
+  expect(editor.value).toBe('- [ ] tasknew');
+  expect(editor.selection().start).toBe('- [ ] task'.length);
+});
+
 // After any sequence of edits the document renders exactly as a fresh load
 // of the same Markdown.
 test('incremental rendering matches a fresh render', () => {
@@ -419,32 +463,7 @@ test('incremental rendering matches a fresh render', () => {
     '<u>u</u>',
     '\\- ',
   ];
-  let seed = 7;
-  const random = (limit) => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    return seed % limit;
-  };
-  const live = createZen();
-  for (let round = 0; round < 60; round++) {
-    live.editor.setValue(
-      Array.from(
-        {length: 2 + random(6)},
-        () => pieces[random(pieces.length)] + pieces[random(pieces.length)],
-      ).join('\n'),
-    );
-    for (let step = 0; step < 10; step++) {
-      const length = live.editor.value.length;
-      const start = random(length + 1);
-      live.editor.replaceRange(
-        start,
-        Math.min(length, start + random(4)),
-        pieces[random(pieces.length)],
-      );
-      const expected = live.window.document.createElement('div');
-      new live.window.VylkZenEditor(expected).setValue(live.editor.value);
-      expect(live.html()).toBe(live.html(expected));
-    }
-  }
+  checkEdits(pieces, {seed: 7, rounds: 60, steps: 10, span: 4});
 }, 30_000);
 
 test('block syntax inside a fence stays code, including a quote marker', () => {

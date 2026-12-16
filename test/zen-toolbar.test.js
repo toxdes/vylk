@@ -294,3 +294,18 @@ test('the toolbar honours visual viewport offsets from zoom and the keyboard', (
   expect(style.left).toBe('108px');
   expect(style.top).toBe('202px');
 });
+
+test('a typed domain or address links, and typing goes on after the link', () => {
+  for (const [typed, href] of [
+    ['example.com/docs', 'https://example.com/docs'],
+    ['me@example.com', 'mailto:me@example.com'],
+  ]) {
+    const {editor, toolbar, type, window} = withToolbar('Read docs today', 5, 9);
+    toolbar.format('link');
+    submitLink(window, typed);
+    expect(editor.value).toBe(`Read [docs](${href}) today`);
+    expect(popup(window).hidden).toBe(true);
+    type(' now');
+    expect(editor.value).toBe(`Read [docs](${href}) now today`);
+  }
+});

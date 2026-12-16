@@ -189,9 +189,73 @@
     return `<div class="preview-math">${result.html}</div>\n`;
   }
 
+  function tokenTag(token) {
+    if (token.type === 'blockquote') return 'BLOCKQUOTE';
+    if (token.type === 'callout') return 'BLOCKQUOTE';
+    if (token.type === 'code') return root.VylkMath?.isFence(token.lang) ? 'DIV' : 'PRE';
+    if (token.type === 'details') return 'DETAILS';
+    if (token.type === 'hr') return 'HR';
+    if (token.type === 'list') return token.ordered ? 'OL' : 'UL';
+    if (token.type === 'paragraph') return 'P';
+    if (token.type === 'table') return 'DIV';
+    if (token.type !== 'heading') return null;
+    const match = (token.raw || '').match(/^\s*(#+)/);
+    if (match) return `H${match[1].length}`;
+    return Number.isInteger(token.depth) && token.depth >= 1 && token.depth <= 6
+      ? `H${token.depth}`
+      : null;
+  }
+
+  function optionsFor(marked, escapeHTML) {
+    const options = {
+      breaks: true,
+      gfm: true,
+      extensions: root.VylkPreviewMarkdown?.extensions(),
+    };
+    if (typeof marked?.Renderer === 'function') {
+      const renderer = new marked.Renderer();
+      renderer.html = (token) => escapeHTML(token.text ?? token.raw ?? '');
+      options.renderer = renderer;
+    }
+    return options;
+  }
+
+  function describe(source, parser, options, tokens, listItemRanges, render) {
+    const gap = (text) =>
+      !text || parser.lexer(text, options).every((token) => token.type === 'space');
+    const blocks = [];
+    let offset = 0;
+    for (const token of tokens) {
+      const raw = typeof token.raw === 'string' ? token.raw : '';
+      if (!raw) continue;
+      const start = source.indexOf(raw, offset);
+      if (start < offset || !gap(source.slice(offset, start))) return null;
+      offset = start + raw.length;
+      const tagName = tokenTag(token);
+      const html = render?.(token, tagName);
+      if (!tagName) continue;
+      const block = {
+        start,
+        end: start + raw.trimEnd().length,
+        tagName,
+        type: token.type,
+        listItems:
+          token.type === 'list' && listItemRanges
+            ? listItemRanges(raw, start, `list:${start}`)
+            : [],
+      };
+      if (render) block.html = html;
+      blocks.push(block);
+    }
+    return gap(source.slice(offset)) ? blocks : null;
+  }
+
   let extensions = null;
 
   root.VylkPreviewMarkdown = {
+    describe,
+    optionsFor,
+    tokenTag,
     // marked only reads extensions in the normalised shape `use()` builds.
     extensions() {
       extensions ??= Object.freeze({

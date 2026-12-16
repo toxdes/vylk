@@ -214,47 +214,35 @@ async function typeIntoList(source, preview) {
   return caret + ' updated'.length;
 }
 
-test('typing in a list item updates that item', async () => {
-  const session = await openApp({
-    preferences: {startView: 'split', interactivePreview: false},
-  });
-  const {document} = session;
-  const source = await newNote(
-    document,
-    Array.from({length: 20}, (_, index) => `- Item ${index + 1}`).join('\n'),
-  );
-  const preview = document.querySelector('#preview');
-  await until(() => expect(preview.querySelectorAll(':scope > ul > li')).toHaveLength(20));
+test.each([
+  [false, ':scope > ul > li'],
+  [true, '.preview-list-item-body'],
+])(
+  'typing updates a list item with interactive preview %s',
+  async (interactivePreview, selector) => {
+    const session = await openApp({
+      preferences: {startView: 'split', interactivePreview},
+    });
+    const {document} = session;
+    const source = await newNote(
+      document,
+      Array.from({length: 20}, (_, index) => `- Item ${index + 1}`).join('\n'),
+    );
+    const preview = document.querySelector('#preview');
+    await until(() => expect(preview.querySelectorAll(selector)).toHaveLength(20));
 
-  const caret = await typeIntoList(source, preview);
-  expect([...preview.querySelectorAll(':scope > ul > li')].map((item) => item.textContent)).toEqual(
-    Array.from({length: 20}, (_, index) => (index === 9 ? 'Item 10 updated' : `Item ${index + 1}`)),
-  );
-  expect(document.activeElement).toBe(source);
-  expect(source.selectionStart).toBe(caret);
-});
-
-test('typing in an interactive list item updates that item', async () => {
-  const session = await openApp();
-  const {document} = session;
-  const source = await newNote(
-    document,
-    Array.from({length: 20}, (_, index) => `- Item ${index + 1}`).join('\n'),
-  );
-  const preview = document.querySelector('#preview');
-  await until(() =>
-    expect(preview.querySelectorAll('.interactive-preview-list-card')).toHaveLength(20),
-  );
-
-  const caret = await typeIntoList(source, preview);
-  expect(
-    [...preview.querySelectorAll('.preview-list-item-body')].map((item) => item.textContent),
-  ).toEqual(
-    Array.from({length: 20}, (_, index) => (index === 9 ? 'Item 10 updated' : `Item ${index + 1}`)),
-  );
-  expect(document.activeElement).toBe(source);
-  expect(source.selectionStart).toBe(caret);
-});
+    if (interactivePreview)
+      expect(preview.querySelectorAll('.interactive-preview-list-card')).toHaveLength(20);
+    const caret = await typeIntoList(source, preview);
+    expect([...preview.querySelectorAll(selector)].map((item) => item.textContent)).toEqual(
+      Array.from({length: 20}, (_, index) =>
+        index === 9 ? 'Item 10 updated' : `Item ${index + 1}`,
+      ),
+    );
+    expect(document.activeElement).toBe(source);
+    expect(source.selectionStart).toBe(caret);
+  },
+);
 
 test('the caret highlight stays on the block while typed Markdown renders', async () => {
   const session = await openApp();

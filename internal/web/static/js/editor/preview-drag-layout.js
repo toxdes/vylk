@@ -1,20 +1,14 @@
 (function (global) {
   'use strict';
 
-  function target(preview, entries, clientX, clientY, sourceStart, sourceScope) {
-    const previewRect = preview.getBoundingClientRect();
-    if (
-      clientX < previewRect.left ||
-      clientX > previewRect.right ||
-      clientY < previewRect.top ||
-      clientY > previewRect.bottom
-    )
-      return null;
+  function snapshot(preview, entries, sourceStart, sourceScope) {
+    const boxes = [];
+    const origin = preview.getBoundingClientRect();
+    let ordered = true;
     const source = entries.find(
       (entry) => entry.start === sourceStart && entry.scope === sourceScope,
     );
     if (!source) return null;
-    let best = null;
     for (const entry of entries) {
       const visual = entry.card || entry.visualElement || entry.element;
       if (
@@ -26,13 +20,54 @@
         continue;
       const rect = visual.getBoundingClientRect();
       if (!rect.height) continue;
+      if (rect.top < boxes.at(-1)?.rect.bottom) ordered = false;
+      boxes.push({entry, rect});
+    }
+    return {
+      boxes,
+      ordered,
+      top: origin.top - preview.scrollTop,
+      left: origin.left - (preview.scrollLeft || 0),
+    };
+  }
+
+  function target(preview, entries, clientX, clientY, sourceStart, sourceScope, geometry) {
+    const previewRect = preview.getBoundingClientRect();
+    if (
+      clientX < previewRect.left ||
+      clientX > previewRect.right ||
+      clientY < previewRect.top ||
+      clientY > previewRect.bottom
+    )
+      return null;
+    const cached = geometry || snapshot(preview, entries, sourceStart, sourceScope);
+    if (!cached) return null;
+    const {boxes, ordered} = cached;
+    clientY += cached.top - previewRect.top + preview.scrollTop;
+    clientX += cached.left - previewRect.left + (preview.scrollLeft || 0);
+    let best = null;
+    function consider(index) {
+      const {entry, rect} = boxes[index];
       const verticalDistance =
         clientY < rect.top ? rect.top - clientY : clientY > rect.bottom ? clientY - rect.bottom : 0;
+      if (ordered && best && verticalDistance * 1000 > best.score) return false;
       const horizontalDistance =
         clientX < rect.left ? rect.left - clientX : clientX > rect.right ? clientX - rect.right : 0;
       const score = verticalDistance * 1000 + horizontalDistance;
-      if (!best || score < best.score) best = {entry, rect, score};
+      if (!best || score < best.score || (score === best.score && index < best.index))
+        best = {entry, rect, score, index};
+      return true;
     }
+    // Nested and overlapping cards retain the original source-order tie break.
+    let low = 0,
+      high = boxes.length;
+    while (ordered && low < high) {
+      const mid = (low + high) >> 1;
+      if (boxes[mid].rect.bottom < clientY) low = mid + 1;
+      else high = mid;
+    }
+    for (let i = low; i < boxes.length; i++) if (!consider(i)) break;
+    for (let i = low - 1; i >= 0; i--) if (!consider(i)) break;
     if (!best) return null;
     return {
       element: best.entry.element,
@@ -43,7 +78,7 @@
   }
 
   function capture(parent, excludedElement) {
-    if (!parent) return new Map();
+    if (!parent || parent.childElementCount > 200) return new Map();
     return new Map(
       [...parent.children]
         .filter(
@@ -108,5 +143,5 @@
     );
   }
 
-  global.VylkPreviewDragLayout = {animate, autoScrollDelta, capture, placeholder, target};
+  global.VylkPreviewDragLayout = {animate, autoScrollDelta, capture, placeholder, snapshot, target};
 })(typeof window !== 'undefined' ? window : globalThis);

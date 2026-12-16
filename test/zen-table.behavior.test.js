@@ -155,14 +155,53 @@ test('Backspace and Delete never merge cells or join the table to its neighbours
   end.press('deleteContentForward');
   expect(end.editor.value).toBe(table);
 
+  // Beside a table, Backspace and Delete step into it; nothing is selected or joined.
   const after = createZen(`${table}\n\nnext`, table.length + 2, table.length + 2);
   after.press('deleteContentBackward');
   expect(after.editor.value).toBe(`${table}\n\nnext`);
-  expect(after.editor.selection().start).toBe(table.length + 2);
+  expect(after.editor.nodeSelection).toBeFalsy();
+  expect(caret(after.editor)).toEqual([2, 1, 1]);
+
+  const empty = createZen(`${table}\n\n`, table.length + 2, table.length + 2);
+  empty.press('deleteContentBackward');
+  expect(empty.editor.value).toBe(table);
+  expect(caret(empty.editor)).toEqual([2, 1, 1]);
 
   const before = createZen(`above\n\n${table}`, 5, 5);
   before.press('deleteContentForward');
   expect(before.editor.value).toBe(`above\n\n${table}`);
+  expect(before.editor.nodeSelection).toBeFalsy();
+
+  const blank = createZen(`\n\n${table}`, 0, 0);
+  blank.press('deleteContentForward');
+  expect(blank.editor.value).toBe(table);
+  expect(caret(blank.editor)).toEqual([0, 0, 0]);
+});
+
+test('Enter twice in the last row leaves the table for a new line', () => {
+  const table = '| a | b |\n| --- | --- |\n| c | d |';
+  for (const rest of ['', '\n\nnext']) {
+    const {editor, press} = createZen(table + rest, 2, 2);
+    editor.cellCaret(2, 1, 1);
+    press('insertParagraph');
+    expect(editor.value).toBe('| a | b |\n| --- | --- |\n| c | d<br> |' + rest);
+    press('insertParagraph');
+    expect(editor.value).toBe(table + '\n\n' + rest);
+    expect(caret(editor)).toBeNull();
+    expect(editor.selection().start).toBe(table.length + 2);
+    editor.undo();
+    expect(editor.value).toBe('| a | b |\n| --- | --- |\n| c | d<br> |' + rest);
+  }
+  // An empty last-row cell leaves at once, onto the empty line already there.
+  const {editor, press} = createZen('| a |\n| --- |\n|  |\n\n', 2, 2);
+  editor.cellCaret(2, 0, 0);
+  press('insertParagraph');
+  expect(editor.value).toBe('| a |\n| --- |\n|  |\n\n');
+  expect(editor.selection().start).toBe(editor.value.length);
+  // Earlier rows keep Enter as a line break in the cell.
+  editor.cellCaret(0, 0, 1);
+  press('insertParagraph');
+  expect(editor.value.startsWith('| a<br> |')).toBe(true);
 });
 
 test('arrows move between cells, out of the table and remember the column', () => {
@@ -409,7 +448,9 @@ test('incremental rendering matches a fresh render around tables', () => {
   const live = createZen(source);
   const fresh = () => {
     const target = live.window.document.createElement('div');
-    new live.window.VylkZenEditor(target).setValue(live.editor.value);
+    const oracle = new live.window.VylkZenEditor(target);
+    oracle.setValue(live.editor.value);
+    oracle.destroy();
     return live.html(target);
   };
   expect(live.html()).toBe(fresh());
@@ -479,4 +520,26 @@ test('Sort descending orders the body numerically and keeps every row byte', () 
   menu = open(0);
   menu.querySelector('[data-menu-action="sort-asc"]').click();
   expect(editor.value).toBe('| n | t |\n| ---- | -----: |\n| 1 | c |\n| 2 | b |\n| 10 | a |');
+});
+
+test('a body edit keeps unaffected cells and updates the source mapping', () => {
+  const {editor, element} = createZen('| a | b | c |\n| - | - | - |\n| d | e | f |');
+  const first = element.querySelector('td');
+  const at = editor.value.indexOf(' e ') + 2;
+  editor.replaceRange(at, at, 'dit');
+  expect(element.querySelector('td')).toBe(first);
+  expect(editor.lines[2].state.cells[2].start + editor.offsets.prefix(2)).toBe(
+    editor.value.indexOf('f'),
+  );
+  editor.undo();
+  expect(editor.value.endsWith('| d | e | f |')).toBe(true);
+});
+
+test('copied prose that contains a table pastes as its text, not as the table alone', () => {
+  const {editor, window} = createZen('');
+  dispatch(editor, window, 'paste', {
+    'text/plain': '# Notes\n\n| a |\n| --- |\n| 1 |\n\nAfter',
+    'text/html': '<h1>Notes</h1><table><tr><th>a</th></tr><tr><td>1</td></tr></table><p>After</p>',
+  });
+  expect(editor.value).toBe('# Notes\n\n| a |\n| --- |\n| 1 |\n\nAfter');
 });

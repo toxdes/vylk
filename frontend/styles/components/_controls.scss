@@ -183,7 +183,6 @@ textarea,
   .shortcut-clear,
   .zen-controls > button,
   .zen-selection-toolbar button,
-  .zen-link-popup button,
   .prefs-back
 ) {
   position: relative;
@@ -208,7 +207,6 @@ textarea,
   .shortcut-clear,
   .zen-controls > button,
   .zen-selection-toolbar button,
-  .zen-link-popup button,
   .prefs-back,
   .preview-drag-handle,
   .preview-edit-button
@@ -238,7 +236,6 @@ textarea,
   .shortcut-clear,
   .zen-controls > button,
   .zen-selection-toolbar button,
-  .zen-link-popup button,
   .prefs-back,
   .preview-drag-handle,
   .preview-edit-button
@@ -263,7 +260,6 @@ textarea,
       .shortcut-clear,
       .zen-controls > button,
       .zen-selection-toolbar button,
-      .zen-link-popup button,
       .prefs-back,
       .preview-drag-handle,
       .preview-edit-button
@@ -281,7 +277,6 @@ textarea,
       .shortcut-clear,
       .zen-controls > button,
       .zen-selection-toolbar button,
-      .zen-link-popup button,
       .prefs-back
     ):enabled:hover[aria-pressed='true'] {
     color: var(--accent-hover);
@@ -298,7 +293,6 @@ textarea,
     .shortcut-clear,
     .zen-controls > button,
     .zen-selection-toolbar button,
-    .zen-link-popup button,
     .prefs-back,
     .preview-drag-handle,
     .preview-edit-button
@@ -316,7 +310,6 @@ textarea,
     .shortcut-clear,
     .zen-controls > button,
     .zen-selection-toolbar button,
-    .zen-link-popup button,
     .prefs-back
   ):enabled:active[aria-pressed='true'] {
   color: var(--accent-active);

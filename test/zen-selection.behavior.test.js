@@ -142,24 +142,18 @@ test('reversing past the anchor keeps the anchor', () => {
   expect(focusLine(editor).line.text).toBe('# Selection');
 });
 
-test('Ctrl+Shift+ArrowDown reaches the next block end', () => {
-  const {editor, key} = createZen(mixed);
-  const window = editor.element.ownerDocument.defaultView;
+test.each([
+  ['ArrowDown', '## Heading two'],
+  ['End', 'Final paragraph.'],
+])('Ctrl+Shift+%s extends to %s', (direction, target) => {
+  const {editor, key, window} = createZen(mixed);
   place(editor, 'Intro paragraph.', 'end');
-  editor.setSelection(editor.sourceForVisible(2, 6));
-  key('ArrowDown', {shiftKey: true, ctrlKey: true});
+  if (direction === 'ArrowDown') editor.setSelection(editor.sourceForVisible(2, 6));
+  const start = editor.selection().start;
+  key(direction, {shiftKey: true, ctrlKey: true});
   const line = focusLine(editor);
-  expect(line.line.text).toBe('## Heading two');
-  expect(line.visible).toBe(window.VylkZenInline.visibleLength(line.line.element));
-});
-
-test('Ctrl+Shift+End stops at the last visible character', () => {
-  const {editor, key} = createZen(mixed);
-  const window = editor.element.ownerDocument.defaultView;
-  place(editor, 'Intro paragraph.', 'end');
-  key('End', {shiftKey: true, ctrlKey: true});
-  const line = focusLine(editor);
-  expect(line.line.text).toBe('Final paragraph.');
+  expect(anchorOffset(editor)).toBe(start);
+  expect(line.line.text).toBe(target);
   expect(line.visible).toBe(window.VylkZenInline.visibleLength(line.line.element));
 });
 
@@ -171,16 +165,20 @@ test('typing over a cross-block selection leaves one blank line', () => {
   expect(editor.value).not.toContain('## Heading two');
 });
 
-test('copy over a cross-block selection carries Markdown with one blank line', () => {
-  const {editor, window} = createZen(mixed);
-  selectAcross(editor, 'Intro paragraph.', '## Heading two');
+function copyText(editor, window) {
   const event = new window.Event('copy', {bubbles: true, cancelable: true});
   const store = new Map();
   Object.defineProperty(event, 'clipboardData', {
     value: {setData: (type, value) => store.set(type, value)},
   });
   editor.element.dispatchEvent(event);
-  expect(store.get('text/plain')).toContain('\n\n## Heading two');
+  return store.get('text/plain');
+}
+
+test('copy over a cross-block selection carries Markdown with one blank line', () => {
+  const {editor, window} = createZen(mixed);
+  selectAcross(editor, 'Intro paragraph.', '## Heading two');
+  expect(copyText(editor, window)).toContain('\n\n## Heading two');
 });
 
 test('a copy that covers a table carries the whole GFM table', () => {
@@ -188,13 +186,7 @@ test('a copy that covers a table carries the whole GFM table', () => {
   const header = lineIndex(editor, '| A | B |');
   const final = lineIndex(editor, 'Final paragraph.');
   editor.setSelection(editor.sourceForVisible(header, 0), editor.sourceForVisible(final, 0));
-  const event = new window.Event('copy', {bubbles: true, cancelable: true});
-  const store = new Map();
-  Object.defineProperty(event, 'clipboardData', {
-    value: {setData: (type, value) => store.set(type, value)},
-  });
-  editor.element.dispatchEvent(event);
-  const text = store.get('text/plain');
+  const text = copyText(editor, window);
   expect(text.startsWith('| A | B |\n| --- | --- |\n| 1 | 2 |')).toBe(true);
   expect(text).not.toContain('<details>');
 });

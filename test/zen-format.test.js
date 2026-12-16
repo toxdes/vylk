@@ -163,3 +163,21 @@ test('an arrow key ends a pending mark even where the caret cannot move', () => 
   type('hi');
   expect(editor.value).toBe('Say hi');
 });
+
+test('pasted Markdown takes the forms Rich renders, as Preview does', () => {
+  const {editor, element, paste} = createZen('');
+  paste(
+    'Title\n=====\n\nSub\n---\n\n    const x = 1;\n\nSee <https://a.example> and https://b.example/x.',
+  );
+  expect(editor.value).toBe(
+    '# Title\n\n## Sub\n\n```\nconst x = 1;\n```\n\nSee <https://a.example> and https://b.example/x.',
+  );
+  expect(element.querySelector('h1')?.textContent).toBe('Title');
+  expect(
+    [...element.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]),
+  ).toEqual([
+    ['https://a.example', 'https://a.example'],
+    ['https://b.example/x', 'https://b.example/x'],
+  ]);
+  expect(element.textContent).not.toContain('<https');
+});

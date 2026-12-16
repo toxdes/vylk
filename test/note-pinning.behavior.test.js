@@ -135,71 +135,42 @@ describe('note pinning', () => {
     });
   });
 
-  test('does not let a remote pin update replace a pending local pin', async () => {
-    const app = track(await createApp());
-    await app.hooks.putLocalNote({
-      id: 'note-a',
-      title: 'Local',
-      content: 'keep',
-      revision: 2,
-      pending: true,
-      base_revision: 2,
-      pinned: true,
-      pin_order: 42,
-    });
-    await app.hooks.queueOperation({
-      type: 'note.pin',
-      note_id: 'note-a',
-      base_revision: 2,
-      pinned: true,
-    });
-
-    await app.hooks.applyRemoteChangePage(
-      [{note_id: 'note-a', revision: 3, deleted: false}],
-      new Map([
-        [
-          'note-a',
-          {
-            id: 'note-a',
-            title: 'Remote',
-            content: 'replace',
-            revision: 3,
-            pinned: false,
-            pin_order: 0,
-          },
-        ],
-      ]),
-      3,
-    );
-
-    expect(await app.hooks.getLocalNote('note-a')).toMatchObject({
-      content: 'keep',
-      pinned: true,
-      pin_order: 42,
-      pending: true,
-    });
-  });
-
-  test('does not accept remote deletion while a pin operation is queued', async () => {
-    const app = track(await createApp());
-    await app.hooks.putLocalNote({
-      id: 'note-a',
-      title: 'Pinned locally',
-      content: 'keep',
-      revision: 2,
-      pinned: true,
-      pin_order: 9,
-    });
-    await app.hooks.queueOperation({
-      type: 'note.pin',
-      note_id: 'note-a',
-      base_revision: 2,
-      pinned: true,
-    });
-
-    await app.hooks.applyRemoteChangePage([{note_id: 'note-a', deleted: true}], new Map(), 1);
-    expect(await app.hooks.getLocalNote('note-a')).toMatchObject({content: 'keep', pinned: true});
-  });
+  test.each([false, true])(
+    'protects a queued local pin from remote changes (deleted=%s)',
+    async (deleted) => {
+      const app = track(await createApp());
+      const local = {
+        id: 'note-a',
+        title: 'Local',
+        content: 'keep',
+        revision: 2,
+        pinned: true,
+        pin_order: 42,
+      };
+      if (!deleted) Object.assign(local, {pending: true, base_revision: 2});
+      await app.hooks.putLocalNote(local);
+      await app.hooks.queueOperation({
+        type: 'note.pin',
+        note_id: local.id,
+        base_revision: 2,
+        pinned: true,
+      });
+      const remote = {
+        id: local.id,
+        title: 'Remote',
+        content: 'replace',
+        revision: 3,
+        pinned: false,
+        pin_order: 0,
+      };
+      await app.hooks.applyRemoteChangePage(
+        [{note_id: local.id, revision: 3, deleted}],
+        new Map(deleted ? [] : [[local.id, remote]]),
+        3,
+      );
+      expect(await app.hooks.getLocalNote(local.id)).toMatchObject(local);
+    },
+  );
 
   test('rebases a later content save after a pin acknowledgement', async () => {
     const app = track(await createApp());

@@ -10,59 +10,11 @@ const serviceWorkerSource = fs.readFileSync(
   'utf8',
 );
 
-test('pre-caches the interactive preview helper with the app shell', () => {
-  expect(serviceWorkerSource).toContain("'/js/editor/interactive-preview.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/preview-content.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/preview-dom.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/preview-navigation.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/preview-worker-client.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/preview-renderer.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/preview-decoration.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/preview-model.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/preview-drag-layout.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/preview-drag-controller.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/markdown-formatting.js'");
-  expect(serviceWorkerSource).toContain("'/js/core/routes.js'");
-  expect(serviceWorkerSource).toContain("'/js/core/api-client.js'");
-  expect(serviceWorkerSource).toContain("'/js/core/indexeddb.js'");
-  expect(serviceWorkerSource).toContain("'/js/core/offline-store.js'");
-  expect(serviceWorkerSource).toContain("'/js/core/sync-batch.js'");
-  expect(serviceWorkerSource).toContain("'/js/sync/server-events.js'");
-  expect(serviceWorkerSource).toContain("'/js/sync/conflict-actions.js'");
-  expect(serviceWorkerSource).toContain("'/js/sync/compacted-operations.js'");
-  expect(serviceWorkerSource).toContain("'/js/sync/conflict-workflow.js'");
-  expect(serviceWorkerSource).toContain("'/js/sync/acknowledgements.js'");
-  expect(serviceWorkerSource).toContain("'/js/sync/pusher.js'");
-  expect(serviceWorkerSource).toContain("'/js/sync/preference-conflicts.js'");
-  expect(serviceWorkerSource).toContain("'/js/sync/leadership.js'");
-  expect(serviceWorkerSource).toContain("'/js/sync/remote-notes.js'");
-  expect(serviceWorkerSource).toContain("'/js/sync/coordinator.js'");
-  expect(serviceWorkerSource).toContain("'/js/ui/panel-controller.js'");
-  expect(serviceWorkerSource).toContain("'/js/ui/navigation-controller.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/zen-editor.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/source-adapter.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/zen-overlays.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/caret-controller.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/preview-highlighter.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/note-saver.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/interactive-preview-session.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/shortcut-controller.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/default-commands.js'");
-  expect(serviceWorkerSource).toContain("'/js/ui/dashboard.js'");
-  expect(serviceWorkerSource).toContain("'/js/ui/dashboard-controller.js'");
-  expect(serviceWorkerSource).toContain("'/js/ui/auth.js'");
-  expect(serviceWorkerSource).toContain("'/js/ui/preferences.js'");
-  expect(serviceWorkerSource).toContain("'/js/ui/preferences-dialog.js'");
-  expect(serviceWorkerSource).toContain("'/js/ui/preferences-store.js'");
-  expect(serviceWorkerSource).toContain("'/js/ui/appearance.js'");
-  expect(serviceWorkerSource).toContain("'/js/ui/modal.js'");
-  expect(serviceWorkerSource).toContain("'/js/ui/conflict-resolver.js'");
-  expect(serviceWorkerSource).toContain("'/js/ui/feedback.js'");
-  expect(serviceWorkerSource).toContain("'/js/workers/preview-worker.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/math-render.js'");
-  expect(serviceWorkerSource).toContain("'/js/editor/zen-math.js'");
-  expect(serviceWorkerSource).toContain("'/vendor/temml.min.js'");
-});
+const shell = fs
+  .readFileSync(path.join(testDirectory, '../internal/web/static/index.html'), 'utf8')
+  .replace('__VYLK_APP_REVISION__', 'new');
+const assetResponse = (request) =>
+  new Response(request === '/index.html' ? shell : 'asset ' + request);
 
 test('rejects an update shell served from a different deployment revision', async () => {
   const worker = loadWorker({
@@ -85,14 +37,22 @@ test('serves required vault UI scripts after an offline reload', async () => {
     caches,
     fetchImpl: async (request) => {
       if (offline) throw new Error('network unavailable');
-      return new Response(`asset ${request}`);
+      return assetResponse(request);
     },
   });
   await worker.install();
   offline = true;
-  for (const path of ['/js/ui/recovery-entry.js', '/js/ui/labeled-input.js']) {
+  const scripts = Array.from(shell.matchAll(/<script src="([^"]+)"/g), (match) => match[1]);
+  expect(scripts.length).toBeGreaterThan(50);
+  const restarted = loadWorker({
+    caches,
+    fetchImpl: async () => {
+      throw new Error('offline');
+    },
+  });
+  for (const path of [...scripts, '/js/workers/preview-worker.js', '/vendor/temml.min.js']) {
     expect(await (await caches.open('vylk-shell-new')).match(path)).toBeDefined();
-    const response = await worker.fetch(new Request(`http://localhost:8080${path}`));
+    const response = await restarted.fetch(new Request(`http://localhost:8080${path}`));
     expect(await response.text()).toBe(`asset ${path}`);
   }
 });
@@ -193,7 +153,7 @@ test('a failed install leaves the active revision cache untouched', async () => 
   const fetchImpl = vi.fn(async (request, options) => {
     expect(options.headers['X-Vylk-Shell']).toBe('1');
     if (String(request).endsWith('/js/app.js')) throw new Error('asset unavailable');
-    return new Response(`asset ${request}`);
+    return assetResponse(request);
   });
   const worker = loadWorker({caches, fetchImpl});
 
@@ -210,7 +170,7 @@ test('activation promotes a complete revision and removes old shell caches', asy
   await caches.open('vylk-fonts');
   const worker = loadWorker({
     caches,
-    fetchImpl: async (request) => new Response(`asset ${request}`),
+    fetchImpl: async (request) => assetResponse(request),
   });
 
   await worker.install();
@@ -258,26 +218,11 @@ test('caches Google Fonts CSS and font binaries for offline reloads', async () =
   expect(fetchImpl).toHaveBeenCalledTimes(2);
 });
 
-test('returns a fetched font when browser cache storage rejects the cache write', async () => {
+test.each(['put', 'match'])('returns a fetched font when cache %s rejects', async (method) => {
   const caches = createCacheStorage();
   const fonts = await caches.open('vylk-fonts');
-  fonts.put = vi.fn(async () => {
+  fonts[method] = vi.fn(async () => {
     throw new Error('cross-origin cache write rejected');
-  });
-  const fetchImpl = vi.fn(async () => new Response('font binary'));
-  const worker = loadWorker({caches, fetchImpl});
-  const fontRequest = {method: 'GET', url: 'https://fonts.gstatic.com/s/inter/test.woff2'};
-
-  const response = await worker.fetch(fontRequest);
-  expect(response.status).toBe(200);
-  expect(await response.text()).toBe('font binary');
-});
-
-test('fetches a font when browser cache lookup rejects', async () => {
-  const caches = createCacheStorage();
-  const fonts = await caches.open('vylk-fonts');
-  fonts.match = vi.fn(async () => {
-    throw new Error('cross-origin cache lookup rejected');
   });
   const fetchImpl = vi.fn(async () => new Response('font binary'));
   const worker = loadWorker({caches, fetchImpl});

@@ -53,59 +53,63 @@
 .preview h4,
 .preview h5,
 .preview h6 {
-  margin: var(--doc-heading-space-before) 0 var(--doc-space-2-5);
-  color: var(--fg);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-display);
-  line-height: var(--leading-tight);
-}
-
-.preview h1 {
-  font-size: var(--doc-text-h1);
-}
-
-.preview h2 {
-  font-size: var(--doc-text-h2);
-}
-
-.preview h3 {
-  font-size: var(--doc-text-h3);
-}
-
-.preview h4 {
-  font-size: var(--doc-text-h4);
-}
-
-.preview h5 {
-  font-size: var(--doc-text-h5);
-}
-
-.preview h6 {
-  font-size: var(--doc-text-sm);
-  letter-spacing: 0;
-  text-transform: uppercase;
+  /* As in Rich: a heading's line keeps the note's leading, so the slack under its text is
+     the space after it. The space before it belongs to the block above. */
+  min-height: var(--doc-line);
+  margin: 0;
 }
 
 .preview p {
-  margin: 0 0 var(--doc-space-4);
+  margin: 0 0 var(--doc-gap-block);
 }
 
 .preview ul,
 .preview ol {
-  margin: 0 0 var(--doc-space-4);
-  padding-left: var(--doc-space-6);
+  margin: 0 0 var(--doc-gap-block);
+  padding-left: var(--doc-list-gutter);
 }
 
 .preview li + li {
-  margin-top: var(--doc-space-1);
+  margin-top: var(--doc-gap-item);
 }
 
-.preview code {
-  padding: var(--doc-code-padding);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--fg) 9%, transparent);
-  font-family: var(--mono);
-  font-size: var(--doc-text-sm);
+.preview li > :is(ul, ol) {
+  margin: var(--doc-gap-item) 0 0;
+}
+
+/* A to-do item's box replaces its bullet in the list gutter. It floats there, so wrapped text
+   and the strike on a done item start at the text, not at the space after the box. */
+.preview li:has(> input[type='checkbox'], > p:first-child > input[type='checkbox']) {
+  list-style: none;
+}
+
+.preview-list-item-body:has(> input[type='checkbox']) {
+  padding-left: var(--doc-list-gutter);
+}
+
+/* The space before a heading is the block above's bottom margin, in body text ems. */
+.preview
+  > :is(p, ul, ol, pre, blockquote, hr, details, div, .preview-table-scroll):has(
+    + :is(h1, h2, h3, h4, h5, h6)
+  ) {
+  margin-bottom: var(--doc-gap-heading);
+}
+
+/* A to-do box is document type, not a form control: it scales with the text. */
+.preview input[type='checkbox'] {
+  float: left;
+  margin: calc((var(--doc-line) - var(--doc-checkbox-size)) / 2) var(--doc-checkbox-gap) 0
+    calc(-1 * var(--doc-list-gutter));
+}
+
+/* A read-only note's boxes are disabled, but they show state, not an unavailable control. */
+.preview input[type='checkbox']:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.preview li::marker {
+  color: var(--muted);
 }
 
 .preview pre {
@@ -159,11 +163,8 @@
 }
 
 .preview blockquote {
-  margin: 0 0 var(--doc-space-4);
-  padding: 0 0 0 var(--doc-space-3);
-  border-left: var(--doc-quote-bar) solid var(--accent);
-  border-radius: var(--radius-sm);
-  color: var(--muted);
+  margin: 0 0 var(--doc-gap-block);
+  padding: 0;
 }
 
 .preview blockquote > :last-child {
@@ -171,13 +172,11 @@
 }
 
 .preview a {
-  color: var(--accent);
-  text-decoration-thickness: 0.0625rem;
-  text-underline-offset: var(--underline-offset);
+  transition: text-decoration-color var(--control-duration) var(--control-ease);
 }
 
 .preview a:hover {
-  text-decoration-thickness: 0.125rem;
+  text-decoration-color: currentcolor;
 }
 
 .preview img {
@@ -187,8 +186,6 @@
 
 .preview hr {
   margin: var(--doc-space-6) 0;
-  border: 0;
-  border-top: var(--hairline) solid var(--border);
 }
 
 .preview details {
@@ -203,7 +200,7 @@
 }
 
 .preview summary:focus-visible {
-  outline: var(--ring-width) solid var(--accent);
+  outline: var(--focus-outline);
   outline-offset: var(--focus-offset);
 }
 
@@ -213,15 +210,6 @@
 
 .preview details > :not(summary) {
   margin-inline-start: var(--doc-space-4);
-}
-
-/* GitHub alerts render as tinted callouts with a title and no left stripe. */
-.preview .preview-callout {
-  padding: var(--doc-space-3);
-  border: 0;
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--callout-tone) 10%, var(--card-bg));
-  color: var(--fg);
 }
 
 .preview .preview-callout-title {
@@ -246,26 +234,6 @@
   margin-bottom: 0;
 }
 
-.preview .preview-callout-note {
-  --callout-tone: var(--status-info);
-}
-
-.preview .preview-callout-tip {
-  --callout-tone: var(--success);
-}
-
-.preview .preview-callout-important {
-  --callout-tone: var(--tag-violet);
-}
-
-.preview .preview-callout-warning {
-  --callout-tone: var(--warning);
-}
-
-.preview .preview-callout-caution {
-  --callout-tone: var(--danger);
-}
-
 .preview .preview-table-scroll {
   max-width: 100%;
   margin: 0 0 var(--doc-space-4);
@@ -276,18 +244,10 @@
 .preview .preview-table-scroll table {
   display: table;
   width: max-content;
-  min-width: 100%;
   margin: 0;
   border-collapse: collapse;
   font-size: var(--doc-text-sm);
   line-height: var(--leading-snug);
-}
-
-.preview th,
-.preview td {
-  padding: var(--doc-space-2) var(--doc-space-2-5);
-  border: var(--hairline) solid var(--border);
-  text-align: left;
 }
 
 .preview th[align='center'],
@@ -298,11 +258,6 @@
 .preview th[align='right'],
 .preview td[align='right'] {
   text-align: right;
-}
-
-.preview th {
-  background: var(--surface);
-  font-weight: var(--weight-bold);
 }
 
 /* Interactive Markdown preview: controls never displace rendered content. */
@@ -328,9 +283,7 @@
   --preview-line-offset: 0em;
   --preview-line: calc(var(--doc-leading) * 1em);
   --preview-line-centre: calc(var(--preview-line-offset) + var(--preview-line) / 2);
-  --preview-action-top: calc(
-    var(--space-0-5) + var(--preview-line-centre) - var(--preview-action-size) / 2
-  );
+  --preview-action-top: calc(var(--preview-line-centre) - var(--preview-action-size) / 2);
 
   position: relative;
   width: fit-content;
@@ -448,31 +401,34 @@
   margin-bottom: 0;
 }
 
+// Margins alone set the rhythm, as in the other views; the hover frame reaches past the card.
 .interactive-preview-block-card {
-  margin-bottom: 0;
-  padding-block: var(--space-0-5);
+  margin: 0;
 }
 
-// A callout or a formula is a surface, so its card spans the text column and
-// the tint reads as a block rather than a chip.
+// A callout, a formula or code is a surface, so its card spans the text column and
+// it reads as a block rather than a chip.
 .interactive-preview-block-card:has(> .preview-block-content > .preview-callout),
-.interactive-preview-block-card:has(> .preview-block-content > .preview-math) {
+.interactive-preview-block-card:has(> .preview-block-content > .preview-math),
+.interactive-preview-block-card:has(> .preview-block-content > pre) {
   width: 100%;
 }
 
-.interactive-preview-block-card + .interactive-preview-block-card {
-  margin-top: var(--doc-space-3);
+.interactive-preview-block-card + .interactive-preview-block-card,
+.interactive-preview-active > .interactive-preview-block-card + :is(ul, ol) {
+  margin-top: var(--doc-gap-block);
 }
 
 .interactive-preview-block-card:not(:first-child):has(
     > .preview-block-content > :is(h1, h2, h3, h4, h5, h6)
   ) {
-  margin-top: var(--doc-space-4);
+  margin-top: var(--doc-gap-heading);
 }
 
-.interactive-preview-block-card:has(> .preview-block-content > :is(h1, h2, h3, h4, h5, h6))
-  + .interactive-preview-block-card {
-  margin-top: var(--doc-space-2);
+.interactive-preview-active
+  > .interactive-preview-block-card:has(> .preview-block-content > :is(h1, h2, h3, h4, h5, h6))
+  + * {
+  margin-top: 0;
 }
 
 // Heading line box: font-size × the heading line-height.
@@ -512,8 +468,10 @@
   --preview-line: calc(var(--doc-text-sm) * var(--leading-snug));
 }
 
+// A divider keeps --doc-space-6 on each side, as the hr does elsewhere.
 .interactive-preview-rule-card {
   width: 100%;
+  padding-block: calc(var(--doc-space-6) - var(--doc-gap-block));
 }
 
 .interactive-preview-rule-card > .preview-drag-handle {
@@ -544,32 +502,26 @@
   list-style: none;
 }
 
-.interactive-preview-list-item + .interactive-preview-list-item {
-  margin-top: var(--doc-space-1-5);
+.interactive-preview-active .interactive-preview-list-item > :is(ul, ol) {
+  margin: var(--doc-gap-item) 0 0 var(--doc-list-gutter);
+  padding-left: 0;
 }
 
-.interactive-preview-list-item > :is(ul, ol) {
-  margin: var(--doc-space-2) 0 var(--doc-space-1) var(--doc-space-6);
-}
-
+// Neighbouring items' frames reach half the gap each, so they meet without overlapping.
 .interactive-preview-list-card {
-  // Half the item gap, so neighbouring items' frames meet without overlapping.
-  --preview-frame-y: calc(var(--doc-space-1-5) / 2);
-
-  padding-block: var(--space-0-5);
+  --preview-frame-y: calc(var(--doc-gap-item) / 2);
 }
 
 .interactive-preview-active > :is(ul, ol) {
-  margin-bottom: var(--doc-space-3);
-}
-
-.interactive-preview-active > .interactive-preview-block-card + :is(ul, ol) {
-  margin-top: var(--doc-space-3);
+  margin-bottom: var(--doc-gap-block);
 }
 
 .preview-list-content {
+  // The marker column and its gap make up the list gutter.
+  --preview-marker-column: calc(var(--doc-list-gutter) - var(--doc-space-1));
+
   display: grid;
-  grid-template-columns: minmax(1.5rem, max-content) minmax(0, 1fr);
+  grid-template-columns: minmax(var(--preview-marker-column), max-content) minmax(0, 1fr);
   column-gap: var(--doc-space-1);
 }
 
@@ -588,14 +540,24 @@
   user-select: none;
 }
 
+// Right-aligned like a number, so the dot sits as close to the text as a native marker.
 .preview-list-marker[data-kind='bullet']::before {
   display: block;
   width: var(--doc-bullet-size);
   height: var(--doc-bullet-size);
-  margin: var(--doc-space-2-5) auto 0;
+  margin: var(--doc-space-2-5) var(--doc-space-1-5) 0 auto;
   border-radius: 50%;
   background: currentcolor;
   content: '';
+}
+
+/* A nested bullet is a ring, as the dashboard's and Rich's are. */
+.interactive-preview-list-item
+  .interactive-preview-list-item
+  > .interactive-preview-card
+  .preview-list-marker[data-kind='bullet']::before {
+  border: var(--hairline) solid currentcolor;
+  background: transparent;
 }
 
 .preview-list-item-body {
@@ -699,10 +661,6 @@
   .interactive-preview-list-item {
     width: fit-content;
     max-width: 100%;
-  }
-
-  .interactive-preview-list-item > :is(ul, ol) {
-    margin-left: var(--doc-space-5);
   }
 
   .interactive-preview-card.is-selected::before {

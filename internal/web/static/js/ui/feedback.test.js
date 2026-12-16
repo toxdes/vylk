@@ -75,21 +75,17 @@ describe('feedback controller', () => {
     expect(toasts.every((toast) => toast.classList.contains('visible'))).toBe(true);
   });
 
-  test('removes an obsolete update banner when the server matches the loaded shell again', () => {
+  test('only revision evidence matching the loaded shell dismisses an update', () => {
     const {document, feedback} = setup({shellRevision: 'loaded', revision: 'loaded'});
-    feedback.cacheVersion({revision: 'different'});
-    expect(document.querySelectorAll('.toast.update')).toHaveLength(1);
-    feedback.cacheVersion({revision: 'loaded'});
-    expect(document.querySelectorAll('.toast.update')).toHaveLength(0);
-    feedback.cacheVersion({revision: 'different'});
-    expect(document.querySelectorAll('.toast.update')).toHaveLength(1);
-  });
-
-  test('does not dismiss a pending update on a response without revision evidence', () => {
-    const {document, feedback} = setup({shellRevision: 'loaded', revision: 'loaded'});
-    feedback.cacheVersion({revision: 'different'});
-    feedback.cacheVersion();
-    expect(document.querySelectorAll('.toast.update')).toHaveLength(1);
+    for (const [revision, count] of [
+      ['different', 1],
+      [undefined, 1],
+      ['loaded', 0],
+      ['different', 1],
+    ]) {
+      feedback.cacheVersion(revision ? {revision} : undefined);
+      expect(document.querySelectorAll('.toast.update')).toHaveLength(count);
+    }
   });
   test('prepares the requested revision before allowing an automatic reload', async () => {
     const serviceWorker = new EventTarget();

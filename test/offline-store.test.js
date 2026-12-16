@@ -5,6 +5,8 @@ import {markOperationAttempted} from './offline-store-fixture.js';
 await import('../internal/web/static/js/core/indexeddb.js');
 await import('../internal/web/static/js/core/note-summary.js');
 await import('../internal/web/static/js/core/offline-store.js');
+await import('../internal/web/static/js/core/sync-batch.js');
+await import('../internal/web/static/js/sync/remote-notes.js');
 
 describe('offline store', () => {
   let databaseName;
@@ -133,6 +135,60 @@ describe('offline store', () => {
     });
     await expect(tab.getOfflineState('syncSequence')).resolves.toBe(7);
     await tab.closeOfflineDatabaseConnection();
+  });
+
+  test('a later page must download its own revision before advancing the cursor', async () => {
+    let revision = 0;
+    let missingResponse = true;
+    const remote = globalThis.VylkRemoteNotes.create({
+      ...store,
+      requestValue: globalThis.VylkIndexedDB.requestValue,
+      getCurrentNoteID: () => null,
+      handleServerIdentity: () => false,
+      api: async (path) => {
+        if (path.includes('?ids=')) {
+          const notes =
+            revision === 2 && missingResponse
+              ? []
+              : [{id: 'n', revision, content: String(revision)}];
+          return {notes, missing: []};
+        }
+        revision = path.includes('since=0') ? 1 : 2;
+        return {
+          changes: [{note_id: 'n', revision}],
+          nextSequence: revision,
+          hasMore: revision === 1,
+        };
+      },
+    });
+    await expect(remote.pull()).rejects.toThrow('download changed notes');
+    expect(await store.getOfflineState('syncSequence')).toBe(1);
+    missingResponse = false;
+    await remote.pull();
+    expect(await store.getLocalNote('n')).toMatchObject({revision: 2, content: '2'});
+    expect(await store.getOfflineState('syncSequence')).toBe(2);
+  });
+
+  test('claims exactly the UTF-8 wire budget and permits one oversized operation', async () => {
+    const {claim} = globalThis.VylkSyncBatch.create(store);
+    expect(await store.hasPendingOperations()).toBe(false);
+    for (const id of ['one', 'two'])
+      await store.queueOperation({
+        type: 'note.save',
+        note_id: id,
+        base_revision: 0,
+        note: {id, title: '"🌻"', content: 'café\n\\'},
+      });
+    expect(await store.hasPendingOperations()).toBe(true);
+    const operations = (await store.pendingOperations()).map(globalThis.VylkSyncBatch.serialize);
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({device_id: 'device', operations}),
+    ).length;
+    expect(await claim('device', 100, 0)).toHaveLength(1);
+    expect(await claim('device', 100, bytes - 1)).toHaveLength(1);
+    expect((await claim('device', 100, bytes)).map(globalThis.VylkSyncBatch.serialize)).toEqual(
+      operations,
+    );
   });
 
   test('coalesces untouched saves but preserves the identity of an attempted operation', async () => {

@@ -17,8 +17,7 @@
     layer.innerHTML = `<button type="button" class="zen-block-drag" data-zen-block-drag tabindex="-1"
       aria-label="Drag to move" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Alt+F10"
       title="Drag to move. Click for block actions."
-      ><svg class="icon zen-block-drag-glyph" aria-hidden="true"><use href="#icon-grip-vertical"></use></svg
-      ><svg class="icon zen-block-menu-glyph" aria-hidden="true"><use href="#icon-dots"></use></svg
+      ><svg class="icon" aria-hidden="true"><use href="#icon-grip-vertical"></use></svg
     ></button>`;
     const handle = layer.firstElementChild;
     stage.append(layer);
@@ -28,6 +27,7 @@
     let current = null;
     let frame = null;
     let over = false;
+    let pointer = null;
     // A coarse pointer never hovers before it taps, so the caret, not the
     // pointer, decides which block the handle belongs to.
     const caretDriven = Boolean(window.matchMedia?.('(hover: none), (pointer: coarse)').matches);
@@ -72,7 +72,22 @@
       return line ? chromeUnit(line.index) : unitAtPoint(event.clientY);
     }
 
+    // The handle shows only while the pointer is in the gutter, where a press
+    // grabs the block; over the text the pointer belongs to editing.
+    function inGutter(event) {
+      if (event.target.closest?.('.zen-block-gutter')) return true;
+      const view = editor.element.getBoundingClientRect();
+      const inset = Number.parseFloat(window.getComputedStyle(editor.element).paddingLeft) || 0;
+      return event.clientX < view.left + inset;
+    }
+
     function position() {
+      if (pointer) {
+        if (caretDriven || inGutter(pointer)) show(unitAtEvent(pointer));
+        else hide();
+        pointer = null;
+        if (!current) return (frame = null);
+      }
       frame = null;
       const rect = current?.element?.getBoundingClientRect?.();
       const view = editor.element.getBoundingClientRect();
@@ -131,6 +146,7 @@
 
     const leave = () => {
       over = false;
+      pointer = null;
       hide();
     };
     layer.addEventListener('pointerenter', () => (over = true), {signal});
@@ -139,7 +155,8 @@
       'pointermove',
       (event) => {
         over = true;
-        show(unitAtEvent(event));
+        pointer = event;
+        schedule();
       },
       {signal},
     );

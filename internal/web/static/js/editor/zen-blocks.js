@@ -455,6 +455,8 @@
       // the next press. A section is not: pulling the paragraph after it into
       // the section's tail is the one-press behaviour the spec names.
       const structural = this.structuralUnit(-1);
+      if (this.lines[structural?.unit.first]?.block.type === 'table')
+        return this.stepIntoTable(structural.unit, index, -1, inputType);
       if (structural && structural.unit.label !== 'section')
         return this.selectNodeUnit(structural.unit);
       if (
@@ -473,10 +475,15 @@
         if (block.indent) return this.indent(selection, -1);
         return this.replaceParagraph(index, '', 0, inputType);
       }
-      // The empty line that left a list rejoins the item in one press, with
-      // the separator it needed.
+      // A paragraph just after a list, such as an item Backspace turned into
+      // one, joins the end of the last item in one press, separator and all.
       const item = this.lines[index - 2];
-      if (!line.text && previous?.block.type === 'blank' && helpers.doc.isList(item?.block.type)) {
+      const owner = item?.block.type === 'continuation' ? item.block.owner : item?.block;
+      if (
+        (!line.text || block.type === 'paragraph') &&
+        previous?.block.type === 'blank' &&
+        helpers.doc.isList(owner?.type)
+      ) {
         const end = this.offsets.prefix(index - 2) + item.text.length;
         this.replaceRange(end, base, '', {inputType});
         this.setSelection(end);
@@ -549,6 +556,8 @@
       // Delete at the end of a block selects the structural block that follows
       // it; the next Delete removes that block in one undo step.
       const structural = this.structuralUnit(1);
+      if (this.lines[structural?.unit.first]?.block.type === 'table')
+        return this.stepIntoTable(structural.unit, index, 1, inputType);
       if (structural) return this.selectNodeUnit(structural.unit);
       // Fences never join a neighbouring line.
       if (!next || ['open', 'close'].includes(line.fence.kind) || next.fence.kind === 'close')

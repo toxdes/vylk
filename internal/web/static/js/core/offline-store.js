@@ -793,14 +793,16 @@
     function removeLocalNoteAndSupersede(id, afterSequence) {
       return withOfflineStore(['notes', 'queue'], 'readwrite', async (stores) => {
         await requestValue(stores.notes.delete(id));
-        const operations = await requestValue(stores.queue.index('note_id').getAll(id));
-        operations.forEach((operation) => {
-          if (operation.client_sequence > afterSequence && !operation.attempted_at) {
-            operation.type = 'noop';
-            stores.queue.put(operation);
-          }
-        });
+        await supersede(stores.queue, id, afterSequence);
       });
+    }
+
+    function hasPendingOperations() {
+      return withOfflineStore(
+        ['queue'],
+        'readonly',
+        async (stores) => (await requestValue(stores.queue.count())) > 0,
+      );
     }
 
     function pendingOperations() {
@@ -1037,16 +1039,20 @@
       });
     }
 
-    async function supersedeQueuedNoteOperations(noteID, afterSequence) {
-      await withOfflineStore(['queue'], 'readwrite', async (stores) => {
-        const operations = await requestValue(stores.queue.index('note_id').getAll(noteID));
-        operations.forEach((operation) => {
-          if (operation.client_sequence > afterSequence && !operation.attempted_at) {
-            operation.type = 'noop';
-            stores.queue.put(operation);
-          }
-        });
+    async function supersede(queue, id, afterSequence) {
+      const operations = await requestValue(queue.index('note_id').getAll(id));
+      operations.forEach((operation) => {
+        if (operation.client_sequence > afterSequence && !operation.attempted_at) {
+          operation.type = 'noop';
+          queue.put(operation);
+        }
       });
+    }
+
+    function supersedeQueuedNoteOperations(noteID, afterSequence) {
+      return withOfflineStore(['queue'], 'readwrite', (stores) =>
+        supersede(stores.queue, noteID, afterSequence),
+      );
     }
 
     async function discardVaultLocalData(preserveMetadataFor = null) {
@@ -1110,6 +1116,7 @@
       lockVaultLocal,
       nextLocalPinOrder,
       openOfflineDB,
+      hasPendingOperations,
       pendingOperations,
       pendingOperationsForNote,
       putLocalNote,

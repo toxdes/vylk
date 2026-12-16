@@ -42,7 +42,7 @@
   // A table row is one source line with several editable cells. Each cell owns
   // its inline state; the row state concatenates them and maps every caret
   // boundary through the pipes and padding between them.
-  function renderRow(element, source, block) {
+  function renderRow(element, source, block, previous = null) {
     const table = block.table;
     const state = {
       ...inline.createState(source, block),
@@ -66,31 +66,40 @@
     let lastEnd = 0;
     for (let index = 0; index < table.columns; index++) {
       const sourceCell = table.cells[index];
-      const element_ = document.createElement(header ? 'th' : 'td');
-      element_.className = 'zen-table-cell';
-      element_.dataset.column = String(index);
-      element_.setAttribute('aria-colindex', String(index + 1));
-      if (header) element_.setAttribute('scope', 'col');
-      if (table.aligns[index]) element_.dataset.align = table.aligns[index];
       const at = source.length;
-      const cell = renderCell(
-        element_,
-        source,
-        sourceCell?.start ?? at,
-        sourceCell?.end ?? at,
-        block,
-      );
-      if (header || index === 0) {
-        const label = header ? 'Column actions' : 'Row actions';
-        const data = {zenTableMenu: header ? 'column' : 'row', column: String(index)};
-        const button = inline.iconButton('zen-table-cell-menu', label, 'dots', data, {
-          'aria-haspopup': 'menu',
-          'aria-expanded': 'false',
-        });
-        button.tabIndex = -1;
-        element_.append(button);
+      const prior = previous?.cells[index];
+      let element_, cell;
+      if (
+        prior &&
+        sourceCell.start === prior.state.bodyStart &&
+        sourceCell.end === prior.state.end &&
+        sourceCell.raw === previous.block.table.cells[index].raw
+      ) {
+        element_ = prior.element;
+        cell = prior.state;
+        cell.source = source;
+        cell.block = block;
+      } else {
+        element_ = document.createElement(header ? 'th' : 'td');
+        element_.className = 'zen-table-cell';
+        element_.dataset.column = String(index);
+        element_.setAttribute('aria-colindex', String(index + 1));
+        if (header) element_.setAttribute('scope', 'col');
+        if (table.aligns[index]) element_.dataset.align = table.aligns[index];
+        cell = renderCell(element_, source, sourceCell?.start ?? at, sourceCell?.end ?? at, block);
+        if (header || index === 0) {
+          const label = header ? 'Column actions' : 'Row actions';
+          const data = {zenTableMenu: header ? 'column' : 'row', column: String(index)};
+          const button = inline.iconButton('zen-table-cell-menu', label, 'dots', data, {
+            'aria-haspopup': 'menu',
+            'aria-expanded': 'false',
+          });
+          button.tabIndex = -1;
+          element_.append(button);
+        }
+        if (prior) prior.element.replaceWith(element_);
+        else element.append(element_);
       }
-      element.append(element_);
       const visibleStart = state.visible;
       const contentStart = cell.map[0] ?? at;
       const contentEnd = cell.map[cell.visible] ?? at;
@@ -126,6 +135,31 @@
     if (lastEnd < source.length)
       state.syntax.push({from: lastEnd, to: source.length, visible: state.visible});
     return state;
+  }
+
+  // Only reuse cells with unchanged source offsets in an intact body row.
+  function patchRow(element, source, block, previous) {
+    const old = previous?.block.table;
+    const next = block.table;
+    if (
+      old?.row !== 'body' ||
+      next.row !== 'body' ||
+      old.anchor !== next.anchor ||
+      old.visualRow !== next.visualRow ||
+      old.columns !== next.columns ||
+      old.cells.length !== old.columns ||
+      next.cells.length !== next.columns ||
+      old.aligns.some((align, i) => align !== next.aligns[i]) ||
+      block.details ||
+      previous.block.details ||
+      block.callout ||
+      previous.block.callout ||
+      previous.cells.some((cell) => cell.element.parentNode !== element) ||
+      source.includes('\\') ||
+      previous.source.includes('\\')
+    )
+      return null;
+    return renderRow(element, source, block, previous);
   }
 
   function cellAtVisible(element, visible) {
@@ -242,6 +276,9 @@
     tableRange(anchor) {
       const start = this.lines[anchor]?.block.table?.anchor;
       if (start === undefined || !this.lines[start]?.block.table) return null;
+      const cached = this.tableExtent;
+      if (cached?.version === this.structureVersion && cached.range.header === start)
+        return cached.range;
       const range = {header: start, delimiter: -1, rows: [], end: start};
       for (let index = start; this.lines[index]?.block.table?.anchor === start; index++) {
         const row = this.lines[index].block.table.row;
@@ -249,6 +286,7 @@
         else if (row === 'body') range.rows.push(index);
         range.end = index;
       }
+      this.tableExtent = {version: this.structureVersion, range};
       return range;
     }
 
@@ -315,8 +353,7 @@
 
     cellAtPoint(node, offset) {
       if (!node || !global.document.createRange) return null;
-      const element = node.nodeType === 1 ? node : node.parentElement;
-      const cellElement = element?.closest?.('.zen-table-cell');
+      const cellElement = inline.closest(node, '.zen-table-cell');
       if (!cellElement || !this.element.contains(cellElement)) return null;
       const line = this.lineAt(cellElement);
       if (line?.block.type !== 'table' || line.block.table.row === 'delimiter') return null;
@@ -1011,11 +1048,56 @@
 
     enterInCell(cellInfo, inputType) {
       const {cell, line, column, visible} = cellInfo;
+      const base = this.offsets.prefix(line.index);
+      const point = base + (cell.state.map[visible] ?? cell.start);
       const empty = !line.text.slice(cell.segmentStart, cell.segmentEnd).trim();
+      // In the last row, Enter on an empty cell or a second Enter at a cell's
+      // end leaves the table, as a second Enter leaves a list.
+      const range = this.tableRange(line.index);
+      if (range?.rows.length && line.index === range.end) {
+        const trailing = line.text.slice(cell.start, point - base).match(/<br\s*\/?>\s*$/i);
+        const atEnd = visible >= cell.visibleEnd - cell.visibleStart;
+        if (empty || (atEnd && trailing)) return this.exitTable(range, trailing, point, inputType);
+      }
       if (cell.visibleEnd === cell.visibleStart && empty) return true;
-      const point = this.offsets.prefix(line.index) + (cell.state.map[visible] ?? cell.start);
       this.replaceRange(point, point, '<br>', {inputType});
       return this.cellCaret(line.index, column, visible);
+    }
+
+    // Drops the break Enter just typed and puts the caret on an empty line
+    // after the table, reusing one that is already there.
+    exitTable(range, trailing, point, inputType) {
+      const last = this.lines[range.end];
+      const end = this.offsets.prefix(range.end) + last.text.length;
+      const from = trailing ? point - trailing[0].length : end;
+      const kept = trailing ? this.value.slice(point, end) : '';
+      const next = this.lines[range.end + 1];
+      const tail = next?.text === '' && range.end + 2 === this.lines.length;
+      const reuse = next?.text === '' && this.lines[range.end + 2]?.text === '';
+      const gap = reuse ? '' : tail ? '\n' : '\n\n';
+      if (trailing || gap) this.replaceRange(from, end, kept + gap, {inputType});
+      this.setSelection(from + kept.length + 2);
+      return true;
+    }
+
+    // Backspace after a table or Delete before one steps into it rather than
+    // selecting it. An empty line between goes; text is never joined.
+    stepIntoTable(unit, index, direction, inputType) {
+      const range = this.tableRange(unit.first);
+      if (!range) return false;
+      const line = this.lines[index];
+      const start = this.offsets.prefix(index);
+      if (line.text.trim()) {
+        if (direction > 0) return true;
+      } else if (direction < 0) {
+        const edge = this.offsets.prefix(range.end) + this.lines[range.end].text.length;
+        this.replaceRange(edge, start + line.text.length, '', {inputType});
+      } else {
+        this.replaceRange(start, this.offsets.prefix(range.header), '', {inputType});
+        return this.cellCaret(index, 0, 0);
+      }
+      const columns = this.lines[range.end].state.cells?.length || 1;
+      return this.cellCaret(range.end, columns - 1, END);
     }
 
     parseTablePayload(event) {
@@ -1121,6 +1203,7 @@
         if (name !== 'constructor') prototype[name] = TableMethods.prototype[name];
     },
     renderRow,
+    patchRow,
     group,
     cellAtVisible,
     cellPoint,

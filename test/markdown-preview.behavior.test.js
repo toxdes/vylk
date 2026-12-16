@@ -856,63 +856,29 @@ describe('markdown preview policy', () => {
     ).toBe(0);
   });
 
-  test('highlights the rendered block containing the caret', async () => {
-    const app = track(await createApp({realMarked: true}));
-    app.hooks.showNoteInEditor({
-      id: 'note-a',
-      title: 'Note',
-      content: '# Heading\n\n- first\n\n- second\n\n```text\ninside\n\ncode\n```\n\ntail',
-    });
-    app.hooks.updatePreview();
-
-    const textarea = app.window.document.querySelector('#note-content');
-    const codeOffset = textarea.value.indexOf('code');
-    textarea.selectionStart = textarea.selectionEnd = codeOffset;
-    app.hooks.highlightBlock();
-
-    const blocks = [...app.window.document.querySelector('#preview').children];
-    expect(blocks[2].classList.contains('highlight')).toBe(true);
-    expect(blocks[1].classList.contains('highlight')).toBe(false);
-  });
-
-  test('maps a caret inside a loose list to the exact list item', async () => {
-    const app = track(await createApp({realMarked: true}));
-    const content = '- first\n\n- second\n\nparagraph';
-    app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content});
-
-    const textarea = app.window.document.querySelector('#note-content');
-    const secondItemOffset = content.indexOf('second');
-    textarea.selectionStart = textarea.selectionEnd = secondItemOffset;
-    app.hooks.highlightBlock();
-
-    const blocks = [...app.window.document.querySelector('#preview').children];
-    const items = [...blocks[0].querySelectorAll(':scope > li')];
-    expect(blocks[0].tagName).toBe('UL');
-    expect(blocks[0].classList.contains('highlight')).toBe(false);
-    expect(items[0].classList.contains('highlight')).toBe(false);
-    expect(items[1].classList.contains('highlight')).toBe(true);
-    expect(blocks[1].classList.contains('highlight')).toBe(false);
-  });
-
-  test('highlights the deepest interactive list item containing the caret', async () => {
-    const app = track(await createApp({realMarked: true}));
-    const content = '- parent\n  - nested child\n- sibling';
-    app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content});
-    await app.hooks.savePref('interactivePreview', true);
-
-    const textarea = app.window.document.querySelector('#note-content');
-    textarea.selectionStart = textarea.selectionEnd = content.indexOf('nested child');
-    app.hooks.highlightBlock();
-
-    const items = [...app.window.document.querySelectorAll('#preview li[data-interactive-start]')];
-    const parentCard = items[0].querySelector(':scope > .interactive-preview-card');
-    const nestedCard = items[1].querySelector(':scope > .interactive-preview-card');
-    expect(parentCard.classList.contains('highlight')).toBe(false);
-    expect(nestedCard.classList.contains('highlight')).toBe(true);
-    expect(app.window.document.querySelector('#preview > ul').classList.contains('highlight')).toBe(
-      false,
-    );
-  });
+  test.each([
+    ['- first\n\n- second\n\nparagraph', 'second', false, 'ul > li:nth-child(2)'],
+    [
+      '- parent\n  - nested child\n- sibling',
+      'nested child',
+      true,
+      'li[data-interactive-start] li[data-interactive-start] > .interactive-preview-card',
+    ],
+  ])(
+    'highlights only the matching list item in %s',
+    async (content, marker, interactive, selector) => {
+      const app = track(await createApp({realMarked: true}));
+      app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content});
+      if (interactive) await app.hooks.savePref('interactivePreview', true);
+      const textarea = app.window.document.querySelector('#note-content');
+      textarea.selectionStart = textarea.selectionEnd = content.indexOf(marker);
+      app.hooks.highlightBlock();
+      const preview = app.window.document.querySelector('#preview');
+      const expected = preview.querySelector(selector);
+      expect(expected).not.toBeNull();
+      expect([...preview.querySelectorAll('.highlight')]).toEqual([expected]);
+    },
+  );
 
   test('highlights blocks at their boundaries but not separator whitespace', async () => {
     const app = track(await createApp({realMarked: true}));
@@ -939,22 +905,6 @@ describe('markdown preview policy', () => {
     }
   });
 
-  test('maps a caret inside fenced code across blank lines to the code block', async () => {
-    const app = track(await createApp({realMarked: true}));
-    const content = '```text\ninside\n\ncode\n```\n\ntail';
-    app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content});
-
-    const textarea = app.window.document.querySelector('#note-content');
-    const codeOffset = content.indexOf('code');
-    textarea.selectionStart = textarea.selectionEnd = codeOffset;
-    app.hooks.highlightBlock();
-
-    const blocks = [...app.window.document.querySelector('#preview').children];
-    expect(blocks[0].tagName).toBe('PRE');
-    expect(blocks[0].classList.contains('highlight')).toBe(true);
-    expect(blocks[1].classList.contains('highlight')).toBe(false);
-  });
-
   test('does not use preview ranges from an older source while rendering is pending', async () => {
     const app = track(await createApp({realMarked: true}));
     app.hooks.showNoteInEditor({
@@ -977,34 +927,34 @@ describe('markdown preview policy', () => {
     expect(refreshedBlocks[1].classList.contains('highlight')).toBe(true);
   });
 
-  test('maps headings, blockquotes, thematic breaks, and tables to their blocks', async () => {
+  const fence = '```text\ninside\n\ncode\n```\n\ntail';
+  test.each([
+    [fence, ['PRE', 'P'], ['code']],
+    [
+      '# Heading\n\n- first\n\n- second\n\n' + fence,
+      ['H1', 'UL', 'PRE', 'P'],
+      ['Heading', null, 'code'],
+    ],
+    [
+      '> quoted\n\n## heading\n\n---\n\n| a | b |\n| - | - |\n| 1 | 2 |',
+      ['BLOCKQUOTE', 'H2', 'HR', 'DIV'],
+      ['quoted', 'heading', '---', '| 1'],
+    ],
+    ['Setext heading\n==============\n\nparagraph', ['H1', 'P'], ['Setext']],
+  ])('maps caret highlights in %s', async (content, tags, markers) => {
     const app = track(await createApp({realMarked: true}));
-    const content = '> quoted\n\n## heading\n\n---\n\n| a | b |\n| - | - |\n| 1 | 2 |';
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content});
-
     const textarea = app.window.document.querySelector('#note-content');
-    const preview = app.window.document.querySelector('#preview');
-    const blocks = [...preview.children];
-    expect(blocks.map((block) => block.tagName)).toEqual(['BLOCKQUOTE', 'H2', 'HR', 'DIV']);
-    for (const [index, marker] of ['quoted', 'heading', '---', '| 1'].entries()) {
+    const blocks = [...app.window.document.querySelector('#preview').children];
+    expect(blocks.map((block) => block.tagName)).toEqual(tags);
+    for (const [index, marker] of markers.entries()) {
+      if (!marker) continue;
       textarea.selectionStart = textarea.selectionEnd = content.indexOf(marker);
       app.hooks.highlightBlock();
-      expect(blocks[index].classList.contains('highlight')).toBe(true);
+      expect(blocks.filter((block) => block.classList.contains('highlight'))).toEqual([
+        blocks[index],
+      ]);
     }
-  });
-
-  test('maps a Setext heading to its rendered heading block', async () => {
-    const app = track(await createApp({realMarked: true}));
-    const content = 'Setext heading\n==============\n\nparagraph';
-    app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content});
-
-    const textarea = app.window.document.querySelector('#note-content');
-    textarea.selectionStart = textarea.selectionEnd = content.indexOf('Setext');
-    app.hooks.highlightBlock();
-
-    const blocks = [...app.window.document.querySelector('#preview').children];
-    expect(blocks.map((block) => block.tagName)).toEqual(['H1', 'P']);
-    expect(blocks[0].classList.contains('highlight')).toBe(true);
   });
 
   test('maps rendered blocks after an omitted link-reference definition', async () => {
@@ -1200,21 +1150,6 @@ describe('markdown preview policy', () => {
       .closest('.interactive-preview-block-card');
     expect(card).not.toBeNull();
     expect(card.querySelector(':scope > .preview-drag-handle')).not.toBeNull();
-  });
-
-  test('callout and math cards span the preview column and carry no left stripe', () => {
-    expect(styleSource).toContain(
-      '.interactive-preview-block-card:has(>.preview-block-content>.preview-callout)',
-    );
-    expect(styleSource).toContain(
-      '.interactive-preview-block-card:has(>.preview-block-content>.preview-math)',
-    );
-    expect(styleSource).toContain('{width:100%}');
-    expect(styleSource).toContain('.preview .preview-callout{');
-    expect(styleSource).not.toMatch(/\.preview \.preview-callout\{[^}]*border-left/);
-    expect(styleSource).toContain(
-      '#editor.is-rich .zen-quote-group[data-callout="warning"]{--callout-tone:var(--warning)}',
-    );
   });
 
   test('escapes raw HTML, rejects unsafe resource URLs, and lazy-loads images', async () => {

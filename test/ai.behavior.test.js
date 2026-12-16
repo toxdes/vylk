@@ -77,6 +77,16 @@ async function shareNote(document) {
   await discardIfAsked(document);
 }
 
+async function stageTwoEdits(document) {
+  const source = await newNote(document, 'first\nsecond');
+  await synced(document);
+  await click(document.querySelector('#ai-launch'));
+  await shareNote(document);
+  await send(document, 'two edits');
+  await until(() => expect(document.querySelectorAll('.ai-hunk')).toHaveLength(2));
+  return source;
+}
+
 async function closeAI(document) {
   await click(() => get(document, 'button', 'Close AI'));
   await discardIfAsked(document);
@@ -543,6 +553,8 @@ test('keyboard review keeps focus through a failed accept and saves the change',
   const prompt = await until(() => get(document, 'textbox', 'Message'));
   await until(() => expect(document.activeElement).toBe(prompt));
   fill(prompt, 'two edits');
+  await until(() => expect(disabled(get(document, 'button', 'Send'))).toBe(false));
+  expect(document.activeElement).toBe(prompt);
   press(prompt, 'Enter');
   await until(() => expect(all(document, 'button', 'Accept change')).toHaveLength(2));
 
@@ -814,12 +826,7 @@ test('recovers an accepted review after its response is lost without resubmittin
     },
   });
   const {document} = session;
-  const source = await newNote(document, 'first\nsecond');
-  await synced(document);
-  await click(document.querySelector('#ai-launch'));
-  await shareNote(document);
-  await send(document, 'two edits');
-  await until(() => expect(document.querySelectorAll('.ai-hunk')).toHaveLength(2));
+  const source = await stageTwoEdits(document);
 
   await click(() => all(document, 'button', 'Accept change')[0]);
   await until(() => expect(source.value).toBe('FIRST\nsecond'));
@@ -1013,12 +1020,7 @@ test('offline AI keeps the conversation and draft while blocking new requests', 
 
 test('closing pending AI edits asks before discarding and keeps work on cancellation', async () => {
   const {document} = await open();
-  const source = await newNote(document, 'first\nsecond');
-  await synced(document);
-  await click(document.querySelector('#ai-launch'));
-  await shareNote(document);
-  await send(document, 'two edits');
-  await until(() => expect(document.querySelectorAll('.ai-hunk')).toHaveLength(2));
+  const source = await stageTwoEdits(document);
   fill(get(document, 'textbox', 'Message'), 'unsent query');
 
   await click(() => get(document, 'button', 'Close AI'));
@@ -1318,12 +1320,7 @@ test('keeps an ambiguous review locked until Check status recovers its accepted 
     },
   });
   const {document} = session;
-  const source = await newNote(document, 'first\nsecond');
-  await synced(document);
-  await click(document.querySelector('#ai-launch'));
-  await shareNote(document);
-  await send(document, 'two edits');
-  await until(() => expect(document.querySelectorAll('.ai-hunk')).toHaveLength(2));
+  const source = await stageTwoEdits(document);
 
   armed = true;
   await click(() => all(document, 'button', 'Accept change')[0]);

@@ -393,12 +393,6 @@ test.each([0, -1, 'invalid'])(
       },
       getOfflineState: async () => 0,
       handleServerIdentity: async () => false,
-      requestValue: async (value) => value,
-      withOfflineStore: async (_names, _mode, work) =>
-        work({
-          queue: {getAll: () => []},
-          state: {getAll: () => []},
-        }),
     });
     await expect(remote.pull()).rejects.toMatchObject({code: 'sync_no_progress'});
     expect(requests).toBe(1);
