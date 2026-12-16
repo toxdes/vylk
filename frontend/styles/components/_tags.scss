@@ -5,8 +5,8 @@
 }
 
 // Mirrors PALETTE in internal/web/static/js/ui/tag-colors.js.
-@each $color in red, orange, brown, amber, yellow, lime, green, teal, cyan, blue, indigo, violet,
-  plum, pink, crimson, gray
+@each $color in 'red', 'orange', 'brown', 'amber', 'yellow', 'lime', 'green', 'teal', 'cyan',
+  'blue', 'indigo', 'violet', 'plum', 'pink', 'crimson', 'gray'
 {
   [data-color='#{$color}'] {
     --tag-color: var(--tag-#{$color});
