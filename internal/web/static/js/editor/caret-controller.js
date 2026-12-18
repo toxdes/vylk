@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  function create({document, getDocumentLength, isZen, line, textarea, window, wrap}) {
+  function create({document, getDocumentLength, highlight, isZen, line, textarea, window, wrap}) {
     let cueFrame = null;
     let zenFrame = null;
     let measurementCache = null;
@@ -68,6 +68,22 @@
           top: textareaRect.top + measurementCache.offsetTop - textarea.scrollTop,
           height: measurementCache.height,
           lineHeight: measurementCache.lineHeight,
+        };
+      }
+      const rendered = exact ? null : highlight?.caretBox(safePosition);
+      if (rendered) {
+        measurementCache = {
+          source,
+          position,
+          metricsKey,
+          offsetTop: rendered.top,
+          height: rendered.height,
+          lineHeight,
+        };
+        return {
+          top: textareaRect.top + rendered.top - textarea.scrollTop,
+          height: rendered.height,
+          lineHeight,
         };
       }
       if (

@@ -381,16 +381,17 @@
     $('#editor-crumb-title').textContent = title;
     $('#editor-crumb-title').title = title;
   };
-  const caretController = window.VylkCaretController.create({
-    document,
-    getDocumentLength: () => editorDocumentLength,
-    isZen: () => Boolean(panelController?.zen()),
-    line: editorCurrentLine,
+  const sourceHighlight = window.VylkSourceHighlight.create({
     textarea: editorSourceTextarea,
     window,
     wrap: editorSourceWrap,
   });
-  const sourceHighlight = window.VylkSourceHighlight.create({
+  const caretController = window.VylkCaretController.create({
+    document,
+    getDocumentLength: () => editorDocumentLength,
+    highlight: sourceHighlight,
+    isZen: () => Boolean(panelController?.zen()),
+    line: editorCurrentLine,
     textarea: editorSourceTextarea,
     window,
     wrap: editorSourceWrap,

@@ -539,10 +539,10 @@ test('a slash command runs on a tap, not when a swipe starts on it', () => {
       new window.MouseEvent(kind, {bubbles: true, cancelable: true, clientX: 10, clientY: y}),
     );
   pointer(row(), 'pointerdown', 100);
-  pointer(row(), 'pointerup', 60);
+  pointer(row(), 'click', 60);
   expect(editor.value).toBe('/head');
   expect(editor.slash.isOpen()).toBe(true);
   pointer(row(), 'pointerdown', 100);
-  pointer(row(), 'pointerup', 102);
+  pointer(row(), 'click', 102);
   expect(editor.value).toBe('# ');
 });

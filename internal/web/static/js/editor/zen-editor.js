@@ -481,6 +481,9 @@
     // gap again, so an empty paragraph keeps the spacing it had holding the caret.
     gapAt(index, blockAt = (i) => this.lines[i]?.block) {
       if (index === 0) return 'first';
+      // Inside a run neither edge is needed; finding them would rescan the run per blank.
+      if (blockAt(index - 1)?.type === 'blank' && blockAt(index + 1)?.type === 'blank')
+        return 'line';
       let start = index;
       while (blockAt(start - 1)?.type === 'blank') start--;
       let end = index;

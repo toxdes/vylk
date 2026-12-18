@@ -1027,6 +1027,8 @@
           minimum,
           Math.min(pair - (edge ? 0 : minimum), start[column] + delta),
         );
+        // Past a limit the width stops changing; skip redrawing the same table.
+        if (widths !== start && width === widths[column]) return;
         widths = start.slice();
         widths[column] = width;
         if (!edge) widths[column + 1] = pair - width;

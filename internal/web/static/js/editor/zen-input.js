@@ -822,7 +822,9 @@
         ? helpers.inline.closest(selection.focusNode, '[data-zen-line]')
         : null;
       // The cell holding the caret, outlined so row and column actions have a visible target.
-      const cell = element?.closest?.('.zen-table-frame') ? this.currentCell?.()?.element : null;
+      const cell = element?.closest?.('.zen-table-frame')
+        ? helpers.inline.closest(selection.focusNode, '.zen-table-cell')
+        : null;
       if ((cell || null) !== (this.activeCell || null)) {
         this.activeCell?.classList.remove('is-caret-cell');
         this.activeCell = cell;

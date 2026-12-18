@@ -8,6 +8,7 @@
 
   const LIMIT = 300_000;
   const CHUNK = 128;
+  const RELEASE_DELAY = 30_000;
   const callouts = new Set(['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION']);
   const fenceOpen = /^( {0,3})(`{3,}|~{3,})(.*)$/;
   const heading = /^( {0,3}#{1,6})([ \t].*|)$/;
@@ -248,6 +249,64 @@
       lines = next;
     }
 
+    // The caret's box in the textarea's content, read from the rendered line, which
+    // saves the caret cue copying the whole note into a mirror of its own. Null when
+    // the lines are not current.
+    const caretRange = document.createRange();
+    function caretBox(position) {
+      if (!visible) return null;
+      // Typing schedules both this and the cue for the next frame; catch up rather than miss.
+      if (frame !== null && rendered !== textarea.value) {
+        window.cancelAnimationFrame(frame);
+        update();
+      }
+      if (!wrap.classList.contains('has-source-highlight') || rendered !== textarea.value)
+        return null;
+      let index = 0;
+      let start = 0;
+      for (let at = rendered.indexOf('\n'); at !== -1 && at < position;) {
+        index++;
+        start = at + 1;
+        at = rendered.indexOf('\n', start);
+      }
+      const node = nodes[index];
+      if (!node) return null;
+      let column = position - start;
+      const walker = document.createTreeWalker(node, window.NodeFilter.SHOW_TEXT);
+      let text = walker.nextNode();
+      // At a span boundary the caret belongs to the next text, where a wrapped line starts.
+      for (
+        let next = walker.nextNode();
+        next && column >= text.data.length;
+        next = walker.nextNode()
+      ) {
+        column -= text.data.length;
+        text = next;
+      }
+      let rect;
+      if (!text) {
+        // An empty line holds a <br>; its box is the text's height, as a caret is.
+        caretRange.selectNode(node.firstChild || node);
+        rect = caretRange.getBoundingClientRect();
+      } else {
+        column = Math.min(column, text.data.length);
+        caretRange.setStart(text, column);
+        caretRange.collapse(true);
+        rect = caretRange.getBoundingClientRect();
+        if (column < text.data.length) {
+          // A collapsed range at a wrap reports the previous row; the next character does not.
+          caretRange.setEnd(text, column + 1);
+          const character = caretRange.getBoundingClientRect();
+          if (character.height && Math.abs(character.top - rect.top) > 0.5) rect = character;
+        }
+      }
+      if (!rect.height) return null;
+      return {
+        top: rect.top - mirror.getBoundingClientRect().top + mirror.scrollTop,
+        height: rect.height,
+      };
+    }
+
     // Chromium leaves the caret where it was when a phone keyboard shrinks the
     // textarea, so measure it in a throwaway copy and scroll it back into view.
     function revealCaret() {
@@ -294,9 +353,19 @@
     textarea.addEventListener('input', schedule);
     textarea.addEventListener('scroll', scroll, {passive: true});
     let visible = false;
+    // A view left hidden (Rich, Preview) drops its copy of the note; a quick switch
+    // back keeps it, since rendering a large note again takes hundreds of ms.
+    let release = null;
     const observer = new window.ResizeObserver(([entry]) => {
       visible = entry.contentRect.width > 0;
-      if (!visible) return;
+      window.clearTimeout(release);
+      if (!visible) {
+        release = window.setTimeout(() => {
+          rendered = null;
+          off();
+        }, RELEASE_DELAY);
+        return;
+      }
       revealCaret();
       if (wrap.classList.contains('has-source-highlight')) place();
       else schedule();
@@ -325,7 +394,7 @@
       else off();
     }
 
-    return {refresh: place, setEnabled};
+    return {caretBox, refresh: place, setEnabled};
   }
 
   root.VylkSourceHighlight = {create, line};

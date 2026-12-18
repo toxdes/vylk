@@ -115,24 +115,7 @@
             shortcut.append(key);
           }
         row.append(icon, label, shortcut);
-        if (item.block) {
-          // A command runs on a finished tap. A finger that moves or scrolls the
-          // list is browsing, not choosing.
-          row.addEventListener('pointerdown', (event) => {
-            event.preventDefault();
-            press = {id: event.pointerId, x: event.clientX, y: event.clientY, top: panel.scrollTop};
-          });
-          row.addEventListener('pointerup', (event) => {
-            const tap =
-              press?.id === event.pointerId &&
-              Math.hypot(event.clientX - press.x, event.clientY - press.y) < 8 &&
-              panel.scrollTop === press.top;
-            press = null;
-            if (!tap) return;
-            state.index = position;
-            insert();
-          });
-        }
+        if (item.block) row.dataset.index = String(position);
         list.append(row);
       });
       list.querySelector('.zen-slash-row.is-selected')?.scrollIntoView?.({block: 'nearest'});
@@ -325,6 +308,28 @@
       return false;
     }
 
+    // A command runs on a finished tap. A finger that moves or scrolls the list
+    // is browsing, not choosing. It runs on the click, not on pointerup: a touch
+    // ends with a click, which would otherwise land on the editor once the menu closes.
+    const enabledRow = (event) => event.target.closest?.('.zen-slash-row[data-index]');
+    list.addEventListener('pointerdown', (event) => {
+      const row = enabledRow(event);
+      if (!row) return;
+      event.preventDefault();
+      press = {row, x: event.clientX, y: event.clientY, top: panel.scrollTop};
+    });
+    list.addEventListener('click', (event) => {
+      const row = enabledRow(event);
+      const tap =
+        row &&
+        press?.row === row &&
+        Math.hypot(event.clientX - press.x, event.clientY - press.y) < 8 &&
+        panel.scrollTop === press.top;
+      press = null;
+      if (!tap) return;
+      state.index = Number(row.dataset.index);
+      insert();
+    });
     panel.addEventListener('pointercancel', () => (press = null));
 
     backdrop.addEventListener('pointerdown', () => {
