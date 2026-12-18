@@ -68,26 +68,10 @@
     return Math.max(-previewScrollTop, Math.min(maxScroll - previewScrollTop, delta));
   }
 
-  function tokenTag(token) {
-    if (token.type === 'blockquote') return 'BLOCKQUOTE';
-    if (token.type === 'code') return 'PRE';
-    if (token.type === 'hr') return 'HR';
-    if (token.type === 'list') return token.ordered ? 'OL' : 'UL';
-    if (token.type === 'paragraph') return 'P';
-    if (token.type === 'table') return 'TABLE';
-    if (token.type !== 'heading') return null;
-    const match = (token.raw || '').match(/^\s*(#+)/);
-    if (match) return `H${match[1].length}`;
-    return Number.isInteger(token.depth) && token.depth >= 1 && token.depth <= 6
-      ? `H${token.depth}`
-      : null;
-  }
-
   root.VylkPreviewNavigation = {
     blockIndexAtPosition,
     editPosition,
     listItemAtPosition,
     scrollAdjustment,
-    tokenTag,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

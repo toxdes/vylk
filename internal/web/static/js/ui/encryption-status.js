@@ -6,9 +6,9 @@
     on: {
       label: 'Notes are end-to-end encrypted',
       icon: '#icon-shield-check',
-      title: 'End-to-end encryption is on',
+      title: 'End-to-end encryption is active',
       lead: '',
-      copy: 'Only your devices can decrypt your notes.',
+      copy: "The server can't read your notes. Only your devices can read their content.",
       dismiss: 'OK',
     },
     off: {
@@ -21,17 +21,24 @@
     },
   };
 
-  function create({document, vaultSession, openModal, closeModal, openEncryptionSettings}) {
+  function create({
+    document,
+    vaultSession,
+    visible = () => true,
+    openModal,
+    closeModal,
+    openEncryptionSettings,
+  }) {
     const modal = document.querySelector('#e2e-modal');
     const settings = modal.querySelector('#e2e-settings');
     const dismiss = modal.querySelector('#e2e-dismiss');
     let state = null;
 
-    // Hidden until the vault configuration is known.
+    // Hidden until the vault configuration is known, and in both states when the user hides it.
     function render() {
       state = vaultSession.config() ? (vaultSession.encrypted() ? 'on' : 'off') : null;
       for (const button of document.querySelectorAll('.e2e-status')) {
-        button.hidden = !state;
+        button.hidden = !state || !visible();
         if (!state) continue;
         button.dataset.state = state;
         button.setAttribute('aria-label', STATES[state].label);
@@ -44,18 +51,19 @@
       if (!state) return;
       modal.dataset.state = state;
       modal.querySelector('#e2e-title').textContent = STATES[state].title;
+      modal.querySelector('.e2e-title use').setAttribute('href', STATES[state].icon);
       // The risk, then what to do about it; Learn more ends the last paragraph.
       const lead = modal.querySelector('#e2e-lead');
       lead.textContent = STATES[state].lead;
       lead.hidden = !STATES[state].lead;
       modal.querySelector('#e2e-copy-text').textContent = STATES[state].copy;
       dismiss.textContent = STATES[state].dismiss;
-      // Off: setting encryption up is the action. On: there is nothing to do but dismiss.
+      // Off: setting encryption up is the action. On: nothing to do, so OK stays quiet.
       const off = state === 'off';
       settings.hidden = !off;
       settings.autofocus = off;
       dismiss.autofocus = !off;
-      dismiss.className = off ? 'btn-secondary' : 'btn-primary';
+      dismiss.className = 'btn-secondary';
       openModal(modal);
     }
 

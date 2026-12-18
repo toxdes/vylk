@@ -1,17 +1,38 @@
 (function (root) {
   'use strict';
 
-  function create({document, getPanelState, getPreferences, getSource, window}) {
-    let wordCountHandle = null;
-    let countedSource = null;
-    let countedWords = 0;
+  function countWords(source) {
+    const matcher = /\S+/g;
+    let count = 0;
+    while (matcher.exec(source)) count++;
+    return count;
+  }
 
-    function countWords(source) {
-      const matcher = /\S+/g;
-      let count = 0;
-      while (matcher.exec(source)) count++;
-      return count;
+  function create({document, getPreferences, getSource, getWordCount, isZen, window}) {
+    let wordCountHandle = null;
+
+    // Zen chrome fades while the writer types and returns when the pointer
+    // moves, is pressed, or focus reaches the chrome.
+    function setQuiet(quiet) {
+      document.querySelector('#editor')?.classList.toggle('is-quiet', quiet);
     }
+    // Rich handles beforeinput itself, so no input event follows its edits.
+    for (const type of ['beforeinput', 'input']) {
+      document.addEventListener(
+        type,
+        (event) => {
+          if (isZen() && event.target?.closest?.('#editor')) setQuiet(true);
+        },
+        true,
+      );
+    }
+    document.addEventListener('pointermove', (event) => {
+      if (event.movementX || event.movementY) setQuiet(false);
+    });
+    document.addEventListener('pointerdown', () => setQuiet(false));
+    document.addEventListener('focusin', (event) => {
+      if (event.target?.closest?.('.zen-overlays')) setQuiet(false);
+    });
 
     function cancelWordCount() {
       if (!wordCountHandle) return;
@@ -27,18 +48,14 @@
       const preferences = getPreferences();
       element.hidden = !preferences.zenWordCount;
       if (!preferences.zenWordCount) return;
-      const source = getSource();
-      if (source !== countedSource) {
-        countedSource = source;
-        countedWords = countWords(source);
-      }
+      const countedWords = getWordCount?.() ?? countWords(getSource());
       const label = `${countedWords} ${countedWords === 1 ? 'word' : 'words'}`;
       if (element.textContent !== label) element.textContent = label;
     }
 
     function scheduleWordCount() {
       cancelWordCount();
-      if (!getPreferences().zenWordCount || getPanelState() !== 'zen') return;
+      if (!getPreferences().zenWordCount || !isZen()) return;
       if (typeof window.requestIdleCallback === 'function') {
         const id = window.requestIdleCallback(updateWordCount, {timeout: 400});
         wordCountHandle = {id, idle: true};
@@ -62,6 +79,7 @@
       const controls = document.querySelector('.zen-controls');
       if (!title || !count || !controls) return;
       const preferences = getPreferences();
+      setQuiet(false);
       updateTitle();
       cancelWordCount();
       updateWordCount();
@@ -74,5 +92,5 @@
     return {cancelWordCount, countWords, scheduleWordCount, update, updateTitle};
   }
 
-  root.VylkZenOverlays = {create};
+  root.VylkZenOverlays = {create, countWords};
 })(typeof window !== 'undefined' ? window : globalThis);

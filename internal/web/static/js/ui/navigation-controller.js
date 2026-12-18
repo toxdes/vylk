@@ -20,7 +20,7 @@
     loadDashboard,
     noteSaver,
     openPreferences,
-    pendingOperations,
+    hasPendingOperations,
     putLocalNote,
     routes,
     saveCurrentNote,
@@ -30,7 +30,6 @@
     showNoteInEditor,
     showToast,
     startNewNote,
-    unresolvedConflictIDs,
     window,
   }) {
     let restoringHistoryRoute = false;
@@ -40,7 +39,7 @@
 
     async function openNote(
       id,
-      {route = 'push', isCurrent = () => true, leaveConfirmed = false} = {},
+      {route = 'push', isCurrent = () => true, leaveConfirmed = false, local = null} = {},
     ) {
       if (route !== 'none') routeRestoreGeneration++;
       noteSaver.cancelScheduled();
@@ -52,8 +51,9 @@
       ) {
         const saved = await saveCurrentNote(false);
         if (saved === false || !isCurrent()) return false;
+        local = null;
       }
-      const data = await getLocalNote(id);
+      const data = local ?? (await getLocalNote(id));
       if (!data || !isCurrent()) return false;
       if (isEditorVisible() && !leaveConfirmed && !(await beforeLeave())) return false;
       if (!isCurrent()) return false;
@@ -92,7 +92,12 @@
       const localNote = await getLocalNote(noteID);
       if (!isCurrent()) return 'stale';
       if (localNote) {
-        const opened = await openNote(noteID, {route: 'none', isCurrent, leaveConfirmed});
+        const opened = await openNote(noteID, {
+          route: 'none',
+          isCurrent,
+          leaveConfirmed,
+          local: localNote,
+        });
         return opened && isCurrent() ? 'loaded' : 'stale';
       }
       if (
@@ -137,20 +142,20 @@
         ].find(
           ([, selector]) => !document.querySelector(selector).classList.contains('hidden'),
         )?.[0];
+      const restorePreferences = () => {
+        const section =
+          document.querySelector('.prefs-nav.active')?.dataset.prefSection || 'appearance';
+        const detail = visibleDetail();
+        routes.setPreferences({section, detail, replace: true});
+        openPreferences({route: 'none', section, detail});
+      };
       if (routes.isPreferences()) {
         const returnRoute = window.history.state?.returnRoute;
         const noteID = returnRoute?.screen === 'note' ? returnRoute.noteID : null;
         if (noteID && getCurrentNoteID() === noteID && isDirty()) {
           const saved = await saveCurrentNote(false);
           if (!isCurrent()) return;
-          if (!saved) {
-            const section =
-              document.querySelector('.prefs-nav.active')?.dataset.prefSection || 'appearance';
-            const detail = visibleDetail();
-            routes.setPreferences({section, detail, replace: true});
-            openPreferences({route: 'none', section, detail});
-            return;
-          }
+          if (!saved) return restorePreferences();
         }
         if (
           (noteID && getCurrentNoteID() === noteID && isEditorVisible()) ||
@@ -203,14 +208,7 @@
       if (leavingPreferences && routes.isNote() && getCurrentNoteID() === noteID && isDirty()) {
         const saved = await saveCurrentNote(false);
         if (!isCurrent()) return;
-        if (!saved) {
-          const section =
-            document.querySelector('.prefs-nav.active')?.dataset.prefSection || 'appearance';
-          const detail = visibleDetail();
-          routes.setPreferences({section, detail, replace: true});
-          openPreferences({route: 'none', section, detail});
-          return;
-        }
+        if (!saved) return restorePreferences();
       } else if (isEditorVisible() && isDirty()) {
         await saveCurrentNote(false);
       }
@@ -237,15 +235,17 @@
         const note = await getLocalNote(noteID);
         if (!isCurrent()) return;
         if (note) {
-          await openNote(noteID, {route: 'none', isCurrent});
+          await openNote(noteID, {route: 'none', isCurrent, local: note});
           return;
         }
       }
       if (!isCurrent()) return;
-      setDashboardHydrationState((await getNoteSummaries()).length ? 'ready' : 'loading');
-      await loadDashboard({sync: false});
-      if (!isCurrent()) return;
-      const conflicts = await unresolvedConflictIDs();
+      const loaded = await loadDashboard({
+        sync: false,
+        onLoaded: (notes) => setDashboardHydrationState(notes.length ? 'ready' : 'loading'),
+      });
+      if (!loaded || !isCurrent()) return;
+      const {conflicts} = loaded;
       for (const conflictID of conflicts) {
         if (!isCurrent()) return;
         if (
@@ -257,9 +257,9 @@
     }
 
     function schedulePendingSync() {
-      void pendingOperations()
-        .then((operations) => {
-          if (operations.length) scheduleSync();
+      void hasPendingOperations()
+        .then((pending) => {
+          if (pending) scheduleSync();
         })
         .catch((error) => console.warn('could not inspect pending sync operations', error));
     }

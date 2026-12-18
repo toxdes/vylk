@@ -24,7 +24,7 @@ describe('theme contrast', () => {
     const root = app.window.document.documentElement;
     const failures = [];
     const check = (label) => {
-      for (const fill of ['accent', 'danger', 'offline', 'syncing']) {
+      for (const fill of ['accent', 'danger', 'syncing']) {
         const background = root.style.getPropertyValue(`--${fill}`).trim();
         const ink = root.style.getPropertyValue(`--on-${fill}`).trim();
         if (contrast(background, ink) < 4.5)
@@ -38,6 +38,37 @@ describe('theme contrast', () => {
     await app.hooks.savePref('theme', 'default-dark');
     await app.hooks.savePref('accentColor', '#ffd84d');
     check('custom accent');
+    expect(failures).toEqual([]);
+  });
+
+  // Every theme colour that tints text meets 4.5:1: accent and danger, and the status, info and
+  // violet colours of callout labels and Markdown highlighting. Offline uses muted ink.
+  test('text and status colours meet WCAG AA on every surface in every theme', async () => {
+    const app = track(await createApp());
+    const root = app.window.document.documentElement;
+    const failures = [];
+    for (const theme of app.window.VylkThemes) {
+      await app.hooks.savePref('theme', theme.id);
+      for (const [ink, minimum] of [
+        ['fg', 4.5],
+        ['muted', 4.5],
+        ['accent', 4.5],
+        ['danger', 4.5],
+        ['online', 4.5],
+        ['syncing', 4.5],
+        ['info', 4.5],
+        ['violet', 4.5],
+      ])
+        for (const surface of ['bg', 'card-bg', 'surface']) {
+          const background = root.style.getPropertyValue(`--${surface}`).trim();
+          const text = root.style.getPropertyValue(`--${ink}`).trim();
+          if (
+            ![background, text].every((value) => /^#[\da-f]{3}(?:[\da-f]{3})?$/i.test(value)) ||
+            contrast(background, text) < minimum
+          )
+            failures.push(`${theme.id} ${ink} on ${surface}: ${text} on ${background}`);
+        }
+    }
     expect(failures).toEqual([]);
   });
 });

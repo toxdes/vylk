@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  function create({document, getDocumentLength, getPanelState, line, textarea, window, wrap}) {
+  function create({document, getDocumentLength, highlight, isZen, line, textarea, window, wrap}) {
     let cueFrame = null;
     let zenFrame = null;
     let measurementCache = null;
@@ -68,6 +68,22 @@
           top: textareaRect.top + measurementCache.offsetTop - textarea.scrollTop,
           height: measurementCache.height,
           lineHeight: measurementCache.lineHeight,
+        };
+      }
+      const rendered = exact ? null : highlight?.caretBox(safePosition);
+      if (rendered) {
+        measurementCache = {
+          source,
+          position,
+          metricsKey,
+          offsetTop: rendered.top,
+          height: rendered.height,
+          lineHeight,
+        };
+        return {
+          top: textareaRect.top + rendered.top - textarea.scrollTop,
+          height: rendered.height,
+          lineHeight,
         };
       }
       if (
@@ -194,8 +210,7 @@
     function updateCue() {
       cueFrame = null;
       if (!textarea || !wrap || !line) return;
-      const focused =
-        getPanelState() !== 'zen' && document.activeElement === textarea && !textarea.readOnly;
+      const focused = !isZen() && document.activeElement === textarea && !textarea.readOnly;
       wrap.classList.toggle('is-caret-visible', focused);
       if (!focused) return;
       const caret = measure();
@@ -215,7 +230,7 @@
     }
 
     function schedule({afterTyping = false} = {}) {
-      if (getPanelState() === 'zen') {
+      if (isZen()) {
         wrap?.classList.remove('is-caret-visible');
         if (cueFrame !== null) window.cancelAnimationFrame(cueFrame);
         cueFrame = null;
@@ -260,10 +275,10 @@
     }
 
     function centerZen({defer = true} = {}) {
-      if (getPanelState() !== 'zen' || document.activeElement !== textarea) return;
+      if (!isZen() || document.activeElement !== textarea) return;
       const apply = () => {
         zenFrame = null;
-        if (getPanelState() === 'zen' && document.activeElement === textarea) {
+        if (isZen() && document.activeElement === textarea) {
           center(0.48, {defer: false});
         }
       };

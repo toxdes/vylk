@@ -2,6 +2,8 @@ package server
 
 import (
 	"database/sql"
+	"path/filepath"
+	"testing"
 	"time"
 
 	"vylk/internal/store"
@@ -32,7 +34,7 @@ func upsertNote(db *sql.DB, id, title, filename, tags string) error {
 		return err
 	}
 	defer tx.Rollback()
-	if err := store.UpsertNoteTx(tx, id, title, filename, tags, time.Now().UTC().Format(time.RFC3339)); err != nil {
+	if _, err := store.UpsertNoteTx(tx, id, title, filename, tags, time.Now().UTC().Format(time.RFC3339)); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -48,4 +50,17 @@ func deleteNote(db *sql.DB, id string) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+func testDatabase(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := initDB(db); err != nil {
+		t.Fatalf("init db: %v", err)
+	}
+	return db
 }

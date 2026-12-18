@@ -3,7 +3,6 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,14 +12,7 @@ import (
 )
 
 func TestDeviceStateIsKeptPerDevice(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "vylk.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatal(err)
-	}
+	db := testDatabase(t)
 	sessions := auth.NewSessionStore(db)
 	desktop, err := sessions.CreateDevice("", "Desktop")
 	if err != nil {

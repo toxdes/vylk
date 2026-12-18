@@ -34,7 +34,7 @@
   min-height: 0;
   width: auto;
   overflow: hidden;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   color: var(--fg);
   background: var(--card-bg);
@@ -61,15 +61,15 @@
   font: inherit;
 }
 
-.editor-body:has(.ai-review) {
+.has-ai-review .editor-body {
   max-width: none;
 }
 
-#editor:has(.ai-review) > header > .header-inner {
+#editor.has-ai-review > header > .header-inner {
   margin-inline: var(--page-gutter);
 }
 
-.editor-panels:has(.ai-review) {
+.has-ai-review .editor-panels {
   min-height: 0;
   gap: 0;
 }
@@ -80,23 +80,27 @@
 
 .ai-select-text {
   position: fixed;
-  z-index: 12;
+  z-index: var(--layer-sticky);
   display: grid;
   width: var(--icon-button-size);
   height: var(--icon-button-size);
   padding: 0;
   place-items: center;
-  border: 0.0625rem solid var(--border-strong);
+  border: var(--hairline) solid var(--border-strong);
   border-radius: var(--radius-control);
   color: var(--fg);
   background: var(--card-bg);
+
+  // Read by ai-panel-controls.js to place the button over the editor.
+  scroll-margin-block: var(--space-1);
+  scroll-margin-inline: var(--space-3);
 
   .icon {
     transform: rotate(180deg);
   }
 }
 
-#editor .editor-panels:has(.ai-review) > .panel-editor {
+#editor.has-ai-review .editor-panels > .panel-editor {
   flex: 1 1 0;
   max-width: none;
 }
@@ -132,7 +136,7 @@
   flex-shrink: 0;
   min-height: var(--control-height);
   padding: var(--space-1) var(--space-1-5) var(--space-1) var(--control-padding-inline);
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
 
   strong {
     display: inline-flex;
@@ -256,12 +260,12 @@
   flex-direction: column;
   min-width: 0;
   padding: var(--space-1);
-  border: 0.0625rem solid var(--border-strong);
+  border: var(--hairline) solid var(--border-strong);
   border-radius: var(--radius-card);
   background: var(--card-bg);
 
   &:has(textarea:focus-visible) {
-    border-color: var(--accent);
+    border-color: var(--focus-border);
     box-shadow: var(--field-focus-shadow);
   }
 }
@@ -320,7 +324,7 @@
 
 .ai-hunk {
   margin-block: var(--space-2);
-  border: 0.0625rem solid var(--border-strong);
+  border: var(--hairline) solid var(--border-strong);
   border-radius: var(--radius-card);
   overflow: hidden;
 
@@ -338,13 +342,13 @@
   max-height: 55%;
   padding: var(--space-2);
   overflow-y: auto;
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
   background: var(--card-bg);
 
   textarea {
     min-width: 0;
     width: 100%;
-    min-height: calc(2.25 * var(--font-size));
+    min-height: var(--control-height);
     max-height: calc(12 * var(--font-size));
     overflow-y: auto;
     resize: none;
@@ -446,7 +450,7 @@
   align-self: flex-end;
   max-width: 88%;
   padding: var(--space-1-5) var(--space-2-5);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface-hover);
 }
@@ -466,7 +470,7 @@
   gap: calc(var(--group-gap) + var(--floating-label-overhang)) var(--group-gap);
   margin-top: var(--space-4);
   padding: var(--panel-padding);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--card-bg);
 
@@ -574,7 +578,7 @@
 
 /* Configurations share one card; each row is name and model, then its actions. */
 .ai-configurations {
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: var(--card-bg);
 }
@@ -592,7 +596,7 @@
 }
 
 .ai-configuration + .ai-configuration {
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 .ai-configuration-info {
@@ -651,7 +655,7 @@
   #editor.ai-mobile-active {
     height: var(--ai-viewport-height, 100dvh);
 
-    .meta-pane,
+    .note-strip,
     .editor-toolbar,
     .ai-review-header {
       display: none;
@@ -736,16 +740,16 @@
     display: none;
   }
 
-  .editor-panels:has(.ai-review) {
+  .has-ai-review .editor-panels {
     flex-direction: column;
   }
 
-  #editor .editor-panels:has(.ai-review) > .panel-editor {
+  #editor.has-ai-review .editor-panels > .panel-editor {
     flex: 1 1 0;
     min-height: 0;
   }
 
-  .editor-panels:has(.ai-review) .ai-review {
+  .has-ai-review .editor-panels .ai-review {
     flex: 1 1 0;
     width: 100%;
   }
@@ -795,7 +799,7 @@
   gap: var(--space-3);
   padding-block: var(--space-1-5);
   background: var(--card-bg);
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
   font-family: var(--font);
   font-size: var(--text-sm);
   white-space: normal;
@@ -874,5 +878,5 @@
 
 // Kept for dismissal after another device changed the text they targeted.
 .ai-hunk--outdated {
-  opacity: 0.7;
+  opacity: var(--opacity-dimmed);
 }

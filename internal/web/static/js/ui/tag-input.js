@@ -87,13 +87,13 @@
         }),
       );
       chips.hidden = !tags.length;
+      // A class, not `:has(.tag)`: that selector restyles the page on every DOM insert.
+      wrapper.classList.toggle('has-tags', tags.length > 0);
       updatePlaceholder();
     }
 
-    // Beside chips, the idle entry is a compact "+" that opens for typing on focus.
     function updatePlaceholder() {
-      if (!tags.length) entry.placeholder = 'Add tags';
-      else entry.placeholder = document.activeElement === entry ? 'Add tag' : '+';
+      entry.placeholder = tags.length ? 'Add tag' : 'Add tags';
     }
 
     function announce(message) {
@@ -135,6 +135,14 @@
       const removed = tags[index];
       commit(tags.filter((_, position) => position !== index));
       announce(`Removed ${removed}.`);
+    }
+
+    function moveTag(from, to) {
+      if (locked() || to < 0 || to >= tags.length || from === to) return;
+      const next = tags.filter((_, position) => position !== from);
+      next.splice(to, 0, tags[from]);
+      commit(next);
+      announce(`Moved ${tags[to]} to position ${to + 1} of ${tags.length}.`);
     }
 
     function removeButtons() {
@@ -195,8 +203,32 @@
         }),
       );
       listbox.hidden = false;
+      placeListbox();
       entry.setAttribute('aria-expanded', 'true');
       setActive(entry.value.trim() ? 0 : -1);
+    }
+
+    // The list opens just below the line being typed on, its names in line with the typed
+    // text. It shifts left only as far as it must to stay within the field, and opens above
+    // the line when the window has no room below.
+    function placeListbox() {
+      const name = listbox.querySelector('.tag-suggestion-name');
+      const inset = name
+        ? name.getBoundingClientRect().left - listbox.getBoundingClientRect().left
+        : 0;
+      const room = wrapper.clientWidth - listbox.offsetWidth;
+      const left = Math.max(0, Math.min(entry.offsetLeft - inset, room));
+      const gap = parseFloat(document.defaultView.getComputedStyle(listbox).marginTop) || 0;
+      const lineTop = wrapper.getBoundingClientRect().top + wrapper.clientTop + entry.offsetTop;
+      const below = entry.offsetTop + entry.offsetHeight;
+      const fitsBelow =
+        lineTop + entry.offsetHeight + gap + listbox.offsetHeight + gap <=
+        document.defaultView.innerHeight;
+      const fitsAbove = lineTop - gap - listbox.offsetHeight - gap >= 0;
+      const top =
+        fitsBelow || !fitsAbove ? below : entry.offsetTop - listbox.offsetHeight - 2 * gap;
+      listbox.style.setProperty('--suggestions-left', `${left}px`);
+      listbox.style.setProperty('--suggestions-top', `${top}px`);
     }
 
     function choose(index) {
@@ -226,10 +258,7 @@
       }
       render();
     });
-    entry.addEventListener('focus', () => {
-      updatePlaceholder();
-      void loadCounts();
-    });
+    entry.addEventListener('focus', () => void loadCounts());
     entry.addEventListener('click', render);
     // Leaving the field keeps what was typed, so the note never hides an unsaved tag.
     entry.addEventListener('blur', () => {
@@ -238,7 +267,6 @@
         addText(entry.value);
         entry.value = '';
       }
-      updatePlaceholder();
     });
     entry.addEventListener('keydown', (event) => {
       const atStart = entry.selectionStart === 0 && entry.selectionEnd === 0;
@@ -282,7 +310,12 @@
       const button = event.target.closest('.tag-remove');
       if (!button) return;
       const index = removeButtons().indexOf(button);
-      if (event.key === 'Backspace' || event.key === 'Delete') {
+      if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        event.preventDefault();
+        const to = index + (event.key === 'ArrowLeft' ? -1 : 1);
+        moveTag(index, to);
+        focusChip(Math.max(0, Math.min(to, tags.length - 1)));
+      } else if (event.key === 'Backspace' || event.key === 'Delete') {
         event.preventDefault();
         removeAt(index);
         // Backspace steps back, Delete forward; past either end lands in the entry.
@@ -310,6 +343,47 @@
       removeAt(index);
       if (fromKeyboard) focusChip(Math.min(index, tags.length - 1));
       else entry.focus();
+    });
+    // Dragging a chip reorders it; the chip follows the pointer's slot live and the new
+    // order commits on release. A press without movement still focuses the entry.
+    chips.addEventListener('pointerdown', (event) => {
+      const chip = event.target.closest('.tag');
+      if (!chip || event.target.closest('.tag-remove') || event.button !== 0 || locked()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const from = [...chips.children].indexOf(chip);
+      const start = {x: event.clientX, y: event.clientY};
+      let to = from;
+      let dragging = false;
+      const moves = new document.defaultView.AbortController();
+      const move = (pointer) => {
+        if (!dragging && Math.hypot(pointer.clientX - start.x, pointer.clientY - start.y) < 4)
+          return;
+        dragging = true;
+        chip.classList.add('is-dragging');
+        const others = [...chips.children].filter((other) => other !== chip);
+        let slot = others.findIndex((other) => {
+          const box = other.getBoundingClientRect();
+          return (
+            pointer.clientY < box.top ||
+            (pointer.clientY <= box.bottom && pointer.clientX < box.left + box.width / 2)
+          );
+        });
+        if (slot === -1) slot = others.length;
+        if (slot === to) return;
+        to = slot;
+        chips.insertBefore(chip, others[slot] || null);
+      };
+      const end = () => {
+        moves.abort();
+        chip.classList.remove('is-dragging');
+        if (!dragging) entry.focus();
+        else if (to !== from) moveTag(from, to);
+        else renderChips();
+      };
+      document.addEventListener('pointermove', move, {signal: moves.signal});
+      document.addEventListener('pointerup', end, {signal: moves.signal});
+      document.addEventListener('pointercancel', end, {signal: moves.signal});
     });
     // The whole field is the hit area for the entry.
     wrapper.addEventListener('pointerdown', (event) => {

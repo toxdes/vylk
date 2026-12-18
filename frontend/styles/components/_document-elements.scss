@@ -1,0 +1,152 @@
+/* Document elements: how note text looks, shared by both previews and Rich. Each rule lists
+   the views' own selectors, so it keeps their specificity; layout and rhythm stay with each
+   view. Values come from settings/_document.scss. See DESIGN.md, "Documents". */
+
+.preview :is(h1, h2, h3, h4, h5, h6),
+#editor.is-rich .zen-editor-line.zen-block-heading {
+  color: var(--fg);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+}
+
+.preview h1,
+#editor.is-rich .zen-md-h1 {
+  font-size: var(--doc-text-h1);
+}
+
+.preview h2,
+#editor.is-rich .zen-md-h2 {
+  font-size: var(--doc-text-h2);
+}
+
+.preview h3,
+#editor.is-rich .zen-md-h3 {
+  font-size: var(--doc-text-h3);
+}
+
+.preview h4,
+#editor.is-rich .zen-md-h4 {
+  font-size: var(--doc-text-h4);
+}
+
+.preview h5,
+#editor.is-rich .zen-md-h5 {
+  font-size: var(--doc-text-h5);
+}
+
+.preview h6,
+#editor.is-rich .zen-md-h6 {
+  font-size: var(--doc-text-sm);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.preview code,
+#editor.is-rich .zen-md-code {
+  padding: var(--doc-code-padding);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  font-family: var(--mono);
+  font-size: var(--doc-text-sm);
+}
+
+.preview a,
+.zen-source-editor .zen-md-link {
+  color: var(--accent);
+  text-decoration-color: var(--doc-link-underline);
+  text-decoration-thickness: 0.0625rem;
+  text-underline-offset: var(--underline-offset);
+}
+
+.preview blockquote,
+#editor.is-rich .zen-quote-group,
+#editor.is-rich .zen-editor-line.zen-block-quote {
+  padding-inline-start: var(--doc-space-3);
+  border-inline-start: var(--doc-quote-bar) solid var(--doc-quote-tone);
+  color: var(--muted);
+}
+
+.preview hr,
+#editor.is-rich .zen-editor-line.zen-block-divider hr {
+  border: 0;
+  border-top: var(--hairline) solid var(--border);
+}
+
+/* A to-do box is document type, not a form control: it scales with the text. */
+.preview input[type='checkbox'],
+#editor.is-rich .zen-todo-checkbox {
+  --todo-box: var(--doc-checkbox-size);
+
+  inline-size: var(--todo-box);
+  block-size: var(--todo-box);
+}
+
+/* The shared check is sized for the default box; scale it with this one. */
+.preview input[type='checkbox']::before,
+#editor.is-rich .zen-todo-checkbox::before {
+  inline-size: calc(0.875 * var(--todo-box));
+  block-size: calc(0.875 * var(--todo-box));
+}
+
+/* A done to-do reads as finished. An item holding a nested list keeps its text, since the
+   strike would run through the nested items. */
+.preview li:has(> input:checked):not(:has(> :is(ul, ol))),
+.preview li:has(> p > input:checked):not(:has(> :is(ul, ol))),
+.preview-list-item-body:has(> input:checked),
+#editor.is-rich .zen-block-todo[data-done='true']:not(:has(> .zen-list)) {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+
+.preview th,
+.preview td,
+#editor.is-rich .zen-table th,
+#editor.is-rich .zen-table td {
+  padding: var(--doc-space-2) var(--doc-space-2-5);
+  border: var(--hairline) solid var(--border);
+  text-align: left;
+}
+
+.preview th,
+#editor.is-rich .zen-table-header th {
+  background: var(--surface);
+  font-weight: var(--weight-semibold);
+}
+
+/* Callouts are tinted boxes with a title and no left stripe; the tone follows the alert kind,
+   so the same rules serve light and dark themes. */
+.preview .preview-callout,
+#editor.is-rich .zen-quote-group[data-callout] {
+  padding: var(--doc-space-3);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--callout-tone) 10%, var(--card-bg));
+  color: var(--fg);
+}
+
+.preview .preview-callout-note,
+#editor.is-rich .zen-quote-group[data-callout='note'] {
+  --callout-tone: var(--status-info);
+}
+
+.preview .preview-callout-tip,
+#editor.is-rich .zen-quote-group[data-callout='tip'] {
+  --callout-tone: var(--success);
+}
+
+.preview .preview-callout-important,
+#editor.is-rich .zen-quote-group[data-callout='important'] {
+  --callout-tone: var(--status-violet);
+}
+
+.preview .preview-callout-warning,
+#editor.is-rich .zen-quote-group[data-callout='warning'] {
+  --callout-tone: var(--warning);
+}
+
+.preview .preview-callout-caution,
+#editor.is-rich .zen-quote-group[data-callout='caution'] {
+  --callout-tone: var(--danger);
+}

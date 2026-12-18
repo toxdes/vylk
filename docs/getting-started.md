@@ -153,8 +153,8 @@ If the terminal shows `address already in use`, another program uses port 8080. 
 ## Write your first note
 
 1. Select **New note**.
-2. In **Title**, enter `Shopping list`.
-3. In **Tags**, enter `home`.
+2. Select **Edit note** (the pencil) next to the title. In **Title**, enter `Shopping list`. In **Tags**, enter `home`. Select **Save**.
+3. In the top bar, the view switcher shows **Rich**. Select **Markdown** next to it.
 4. In the large text area, enter this text:
 
 ```markdown
@@ -162,9 +162,9 @@ If the terminal shows `address already in use`, another program uses port 8080. 
 - [ ] **Milk**
 ```
 
-This text is Markdown, a simple way to format plain text. You can also select text and use the toolbar buttons above the editor, such as **Bold** and **Task list**.
+This text is Markdown, a simple way to format plain text. To format text without Markdown, use the **Rich** view.
 
-5. Select the **Split view** button above the editor. Hold the pointer over a button to see its name.
+5. In the view switcher, select **Split**.
 
 The preview opens next to the editor. It shows two checkboxes, and "Milk" is in bold.
 

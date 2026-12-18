@@ -64,10 +64,17 @@ class ReleaseNotesTests(unittest.TestCase):
             )
         return code, stdout.getvalue(), stderr.getvalue()
 
-    def test_current_version_with_section_passes(self):
-        code, stdout, _ = self.run_main()
-        self.assertEqual(code, 0)
-        self.assertIn("contains the v3.1.2 section", stdout)
+    def test_release_versions(self):
+        for version, expected in (
+            ("3.1.2", "contains the v3.1.2 section"),
+            ("nightly-20260101-gabc1234", "not a stable"),
+        ):
+            with self.subTest(version=version):
+                self.write(RELEASES, version)
+                code, stdout, stderr = self.run_main()
+                self.assertEqual(code, 0)
+                self.assertIn(expected, stdout)
+                self.assertEqual(stderr, "")
 
     def test_bumped_version_without_section_fails(self):
         self.write(RELEASES, "3.1.3")
@@ -75,18 +82,6 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("releases.md has no section for v3.1.3", stderr)
         self.assertIn("## v3.1.3", stderr)
-
-    def test_unrelated_pull_request_passes_because_main_is_in_sync(self):
-        self.write(RELEASES, "3.1.2")
-        code, _, stderr = self.run_main()
-        self.assertEqual(code, 0)
-        self.assertEqual(stderr, "")
-
-    def test_nightly_version_is_skipped(self):
-        self.write(RELEASES, "nightly-20260101-gabc1234")
-        code, stdout, _ = self.run_main()
-        self.assertEqual(code, 0)
-        self.assertIn("not a stable", stdout)
 
     def test_entry_requires_date_source_and_body(self):
         invalid = (

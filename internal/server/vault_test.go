@@ -82,14 +82,7 @@ func vaultTestRequest(t *testing.T, method, path string, body any, handler http.
 }
 
 func TestDisabledVaultChangesBlockEveryMutationRoute(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "vylk.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatal(err)
-	}
+	db := testDatabase(t)
 	sessions := auth.NewSessionStore(db)
 	token, err := sessions.CreateDevice("", "Test browser")
 	if err != nil {
@@ -275,7 +268,9 @@ func TestVaultMigrationCutoverRemovesActivePlaintext(t *testing.T) {
 		t.Fatalf("encrypted sync push = %d: %s", w.Code, w.Body.String())
 	}
 	select {
-	case change := <-changes:
+	case <-changes:
+		batch := a.events.Take(changes)
+		change := batch.Changes()[0]
 		if change.Type != "notes" {
 			t.Fatalf("unexpected change: %#v", change)
 		}

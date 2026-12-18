@@ -195,7 +195,7 @@ func ListNotesPage(db *sql.DB, tag, cursor string, limit int) (note.Page, error)
 
 func ListSyncChanges(db *sql.DB, since int64, limit int) (notesync.ChangesPage, error) {
 	var oldest, newest sql.NullInt64
-	if err := db.QueryRow("SELECT MIN(sequence), MAX(sequence) FROM sync_changes").Scan(&oldest, &newest); err != nil {
+	if err := db.QueryRow("SELECT (SELECT MIN(sequence) FROM sync_changes), (SELECT MAX(sequence) FROM sync_changes)").Scan(&oldest, &newest); err != nil {
 		return notesync.ChangesPage{}, err
 	}
 	if oldest.Valid && since < oldest.Int64-1 {
@@ -246,6 +246,45 @@ func getNote(queryer rowQuerier, id string) (*note.Note, error) {
 		return nil, err
 	}
 	return &n, nil
+}
+
+// Both note tables use the same routing columns. Close rows before reading
+// files so the single database connection is available to other requests.
+func NotesByID(db *sql.DB, ids []string, encrypted bool) (map[string]note.Note, map[string]VaultNote, error) {
+	plain := make(map[string]note.Note)
+	vault := make(map[string]VaultNote)
+	if len(ids) == 0 {
+		return plain, vault, nil
+	}
+	query := "SELECT id,title,filename,tags,pinned,pin_order,created_at,updated_at,revision FROM notes"
+	if encrypted {
+		query = "SELECT id,summary,filename,pinned,pin_order,created_at,updated_at,revision,epoch FROM vault_notes"
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := db.Query(query+" WHERE id IN (?"+strings.Repeat(",?", len(ids)-1)+")", args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if encrypted {
+			n, err := ScanVaultNote(rows)
+			if err != nil {
+				return nil, nil, err
+			}
+			vault[n.ID] = n
+		} else {
+			var n note.Note
+			if err := rows.Scan(&n.ID, &n.Title, &n.Filename, &n.Tags, &n.Pinned, &n.PinOrder, &n.CreatedAt, &n.UpdatedAt, &n.Revision); err != nil {
+				return nil, nil, err
+			}
+			plain[n.ID] = n
+		}
+	}
+	return plain, vault, rows.Err()
 }
 
 func GetNote(db *sql.DB, id string) (*note.Note, error) {
@@ -300,8 +339,14 @@ func NextPinOrderTx(tx *sql.Tx) (int64, error) {
 	return order, err
 }
 
-func UpsertNoteTx(tx *sql.Tx, id, title, filename, tags, now string) error {
-	_, err := tx.Exec(`
+func UpsertNoteTx(tx *sql.Tx, id, title, filename, tags, now string) (int64, error) {
+	var oldTags string
+	err := tx.QueryRow("SELECT tags FROM notes WHERE id = ?", id).Scan(&oldTags)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	var revision int64
+	err = tx.QueryRow(`
 		INSERT INTO notes (id, title, filename, tags, created_at, updated_at, revision)
 		VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(revision) + 1 FROM sync_changes WHERE note_id = ?), 1))
 		ON CONFLICT(id) DO UPDATE SET
@@ -310,26 +355,25 @@ func UpsertNoteTx(tx *sql.Tx, id, title, filename, tags, now string) error {
 			tags=excluded.tags,
 			updated_at=excluded.updated_at,
 			revision=notes.revision + 1
-	`, id, title, filename, tags, now, now, id)
+		RETURNING revision
+	`, id, title, filename, tags, now, now, id).Scan(&revision)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	if _, err := tx.Exec("DELETE FROM note_tags WHERE note_id = ?", id); err != nil {
-		return err
-	}
-	for _, tag := range ParseTags(tags) {
-		if _, err := tx.Exec("INSERT OR IGNORE INTO note_tags (note_id, tag) VALUES (?, ?)", id, tag); err != nil {
-			return err
+	if oldTags != tags {
+		if _, err := tx.Exec("DELETE FROM note_tags WHERE note_id = ?", id); err != nil {
+			return 0, err
+		}
+		for _, tag := range ParseTags(tags) {
+			if _, err := tx.Exec("INSERT OR IGNORE INTO note_tags (note_id, tag) VALUES (?, ?)", id, tag); err != nil {
+				return 0, err
+			}
 		}
 	}
-	var revision int64
-	if err := tx.QueryRow("SELECT revision FROM notes WHERE id = ?", id).Scan(&revision); err != nil {
-		return err
-	}
 	if _, err := tx.Exec("INSERT INTO sync_changes (note_id, revision, deleted, changed_at) VALUES (?, ?, 0, ?)", id, revision, now); err != nil {
-		return err
+		return 0, err
 	}
-	return CompactSyncChangesTx(tx)
+	return revision, CompactSyncChangesTx(tx)
 }
 
 func DeleteNoteTx(tx *sql.Tx, id, now string) error {

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -15,14 +16,7 @@ import (
 
 func TestRecoverFileOperationsCompletesCommittedReplacement(t *testing.T) {
 	notesDir := t.TempDir()
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	a := &app{db: db, notesDir: notesDir, noteCache: notepkg.NewCache()}
 	stageName, err := notepkg.StageFile(notesDir, []byte("new body"))
 	if err != nil {
@@ -46,14 +40,7 @@ func TestRecoverFileOperationsCompletesCommittedReplacement(t *testing.T) {
 
 func TestRecoverFileOperationsRejectsOldTargetWhenStageIsMissing(t *testing.T) {
 	notesDir := t.TempDir()
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	if err := os.WriteFile(filepath.Join(notesDir, "note-a.md"), []byte("old body"), 0600); err != nil {
 		t.Fatalf("write old target: %v", err)
 	}
@@ -87,14 +74,7 @@ func TestRecoverFileOperationsRejectsOldTargetWhenStageIsMissing(t *testing.T) {
 
 func TestRecoverFileOperationsIsolatesFailedNote(t *testing.T) {
 	notesDir := t.TempDir()
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	if err := os.WriteFile(filepath.Join(notesDir, "note-a.md"), []byte("old body"), 0600); err != nil {
 		t.Fatalf("write old target: %v", err)
 	}
@@ -136,14 +116,7 @@ func TestRecoverFileOperationsIsolatesFailedNote(t *testing.T) {
 
 func TestUnreadableNoteFileIsNotReportedAsMissing(t *testing.T) {
 	dir := t.TempDir()
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	if err := upsertNote(db, "unreadable", "Unreadable", "unreadable.md", ""); err != nil {
 		t.Fatalf("create note: %v", err)
 	}
@@ -162,14 +135,7 @@ func TestUnreadableNoteFileIsNotReportedAsMissing(t *testing.T) {
 
 func TestRecoverFileOperationsCompletesCommittedDelete(t *testing.T) {
 	notesDir := t.TempDir()
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	if err := os.WriteFile(filepath.Join(notesDir, "note-a.md"), []byte("old body"), 0600); err != nil {
 		t.Fatalf("write note: %v", err)
 	}
@@ -186,14 +152,7 @@ func TestRecoverFileOperationsCompletesCommittedDelete(t *testing.T) {
 }
 
 func TestListNotesPageUsesStableCursor(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	for _, id := range []string{"a", "b", "c"} {
 		if err := upsertNote(db, id, id, id+".md", ""); err != nil {
 			t.Fatalf("insert %s: %v", id, err)
@@ -219,14 +178,7 @@ func TestListNotesPageUsesStableCursor(t *testing.T) {
 }
 
 func TestShortcutPreferencesValidateAndPersist(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	p, err := getPrefs(db)
 	if err != nil {
 		t.Fatalf("get prefs: %v", err)
@@ -278,14 +230,7 @@ func TestShortcutPreferencesValidateAndPersist(t *testing.T) {
 }
 
 func TestPrefsMigratesLegacyHidePreviewToStartView(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	if _, err := db.Exec(`UPDATE prefs SET data = '{"hidePreview":true}' WHERE id = 1`); err != nil {
 		t.Fatalf("store legacy preferences: %v", err)
 	}
@@ -315,5 +260,39 @@ func TestPrefsMigratesLegacyHidePreviewToStartView(t *testing.T) {
 	}
 	if p.StartView != "split" {
 		t.Fatalf("legacy visible preview = %q, want split", p.StartView)
+	}
+}
+
+func TestFreshAccountPreferenceDefaults(t *testing.T) {
+	db := testDatabase(t)
+	result := httptest.NewRecorder()
+	(&app{db: db}).handleGetPrefs(result, httptest.NewRequest(http.MethodGet, "/api/prefs", nil))
+	if result.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", result.Code, result.Body.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(result.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode preferences: %v", err)
+	}
+	want := map[string]any{
+		"startView":           "rich",
+		"hideToolbar":         false,
+		"hideSaveButton":      true,
+		"interactivePreview":  true,
+		"zenFontFamily":       "Inter",
+		"zenFontFamilyGoogle": true,
+		"zenFontSize":         "1.25rem",
+		"zenWordCount":        true,
+		"zenShowTitle":        true,
+		"zenShowControls":     true,
+	}
+	for key, value := range want {
+		if got[key] != value {
+			t.Errorf("%s = %#v, want %#v", key, got[key], value)
+		}
+	}
+	prefix, _ := json.Marshal(got["shortcutPrefix"])
+	if string(prefix) != `{"steps":[{"key":"e","modifiers":["Mod"]}]}` {
+		t.Errorf("shortcutPrefix = %s", prefix)
 	}
 }

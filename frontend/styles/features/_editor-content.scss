@@ -10,8 +10,8 @@
 }
 
 #note-content {
-  padding-bottom: 4.95em;
-  scroll-padding-bottom: 4.95em;
+  padding-bottom: var(--doc-end-space);
+  scroll-padding-bottom: var(--doc-end-space);
 }
 
 #note-content,
@@ -23,7 +23,7 @@
   border-radius: 0;
   background: var(--card-bg);
   color: var(--fg);
-  line-height: 1.65;
+  line-height: var(--doc-leading);
   overflow-y: auto;
   scrollbar-gutter: stable both-edges;
 }
@@ -53,84 +53,118 @@
 .preview h4,
 .preview h5,
 .preview h6 {
-  margin: 1.65em 0 0.65em;
-  color: var(--fg);
-  font-weight: 700;
-  letter-spacing: var(--tracking-display);
-  line-height: 1.2;
-}
-
-.preview h1 {
-  font-size: 2em;
-}
-
-.preview h2 {
-  font-size: 1.625em;
-}
-
-.preview h3 {
-  font-size: 1.3125em;
-}
-
-.preview h4 {
-  font-size: 1.125em;
-}
-
-.preview h5 {
-  font-size: 1em;
-}
-
-.preview h6 {
-  font-size: 0.875em;
-  letter-spacing: 0;
-  text-transform: uppercase;
+  /* As in Rich: a heading's line keeps the note's leading, so the slack under its text is
+     the space after it. The space before it belongs to the block above. */
+  min-height: var(--doc-line);
+  margin: 0;
 }
 
 .preview p {
-  margin: 0 0 1em;
+  margin: 0 0 var(--doc-gap-block);
 }
 
 .preview ul,
 .preview ol {
-  margin: 0 0 1em;
-  padding-left: 1.5em;
+  margin: 0 0 var(--doc-gap-block);
+  padding-left: var(--doc-list-gutter);
 }
 
 .preview li + li {
-  margin-top: 0.25em;
+  margin-top: var(--doc-gap-item);
 }
 
-.preview code {
-  padding: 0.12em 0.35em;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--fg) 9%, transparent);
-  font-family: var(--mono);
-  font-size: 0.875em;
+.preview li > :is(ul, ol) {
+  margin: var(--doc-gap-item) 0 0;
+}
+
+/* A to-do item's box replaces its bullet in the list gutter. It floats there, so wrapped text
+   and the strike on a done item start at the text, not at the space after the box. */
+.preview li:has(> input[type='checkbox'], > p:first-child > input[type='checkbox']) {
+  list-style: none;
+}
+
+.preview-list-item-body:has(> input[type='checkbox']) {
+  padding-left: var(--doc-list-gutter);
+}
+
+/* The space before a heading is the block above's bottom margin, in body text ems. */
+.preview
+  > :is(p, ul, ol, pre, blockquote, hr, details, div, .preview-table-scroll):has(
+    + :is(h1, h2, h3, h4, h5, h6)
+  ) {
+  margin-bottom: var(--doc-gap-heading);
+}
+
+/* A to-do box is document type, not a form control: it scales with the text. */
+.preview input[type='checkbox'] {
+  float: left;
+  margin: calc((var(--doc-line) - var(--doc-checkbox-size)) / 2) var(--doc-checkbox-gap) 0
+    calc(-1 * var(--doc-list-gutter));
+}
+
+/* A read-only note's boxes are disabled, but they show state, not an unavailable control. */
+.preview input[type='checkbox']:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.preview li::marker {
+  color: var(--muted);
 }
 
 .preview pre {
-  margin: 0 0 1.125em;
+  margin: 0 0 var(--doc-space-4);
   overflow: hidden;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
 }
 
 .preview pre code {
   display: block;
-  padding: 1em;
+  padding: var(--doc-space-4);
   overflow-x: auto;
   background: transparent;
-  font-size: 0.8125em;
-  line-height: 1.6;
+  font-size: var(--doc-text-sm);
+  line-height: var(--doc-leading);
+}
+
+/* A math fence renders MathML in a framed block. The source appears only while
+   the renderer loads or when the LaTeX is invalid. */
+.preview .preview-math {
+  margin: 0 0 var(--doc-space-4);
+  padding: var(--doc-space-3) var(--doc-space-4);
+  overflow-x: auto;
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  text-align: center;
+}
+
+.preview .preview-math-source {
+  overflow-x: auto;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--doc-text-sm);
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+.preview .preview-math-message {
+  margin: var(--doc-space-2) 0 0;
+  color: var(--danger);
+  font-family: var(--font);
+  font-size: var(--doc-text-sm);
+  text-align: left;
+}
+
+.preview .preview-math-pending .preview-math-message {
+  color: var(--muted);
 }
 
 .preview blockquote {
-  margin: 0 0 1em;
-  padding: 0 0 0 0.75em;
-  border-left: 0.1875rem solid var(--accent);
-  border-radius: var(--radius-sm);
-  color: var(--muted);
+  margin: 0 0 var(--doc-gap-block);
+  padding: 0;
 }
 
 .preview blockquote > :last-child {
@@ -138,13 +172,11 @@
 }
 
 .preview a {
-  color: var(--accent);
-  text-decoration-thickness: 0.0625rem;
-  text-underline-offset: var(--underline-offset);
+  transition: text-decoration-color var(--control-duration) var(--control-ease);
 }
 
 .preview a:hover {
-  text-decoration-thickness: 0.125rem;
+  text-decoration-color: currentcolor;
 }
 
 .preview img {
@@ -153,39 +185,88 @@
 }
 
 .preview hr {
-  margin: 1.5em 0;
-  border: 0;
-  border-top: 0.0625rem solid var(--border);
+  margin: var(--doc-space-6) 0;
 }
 
-.preview table {
-  display: block;
-  width: 100%;
-  margin: 0 0 1em;
+.preview details {
+  margin: 0 0 var(--doc-space-3);
+}
+
+.preview summary {
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+}
+
+.preview summary:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.preview details[open] > summary {
+  margin-bottom: var(--doc-space-3);
+}
+
+.preview details > :not(summary) {
+  margin-inline-start: var(--doc-space-4);
+}
+
+.preview .preview-callout-title {
+  display: flex;
+  gap: var(--doc-space-2);
+  align-items: center;
+  margin: 0 0 var(--doc-space-2);
+  color: var(--callout-tone);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+}
+
+.preview .preview-callout-title .icon {
+  --icon-size: var(--icon-size-sm);
+}
+
+.preview .preview-callout > :not(.preview-callout-title) {
+  margin-inline-start: calc(var(--icon-size-sm) + var(--doc-space-2));
+}
+
+.preview .preview-callout > :last-child {
+  margin-bottom: 0;
+}
+
+.preview .preview-table-scroll {
+  max-width: 100%;
+  margin: 0 0 var(--doc-space-4);
   overflow-x: auto;
+  scrollbar-gutter: stable;
+}
+
+.preview .preview-table-scroll table {
+  display: table;
+  width: max-content;
+  margin: 0;
   border-collapse: collapse;
-  font-size: 0.875em;
-  line-height: 1.45;
+  font-size: var(--doc-text-sm);
+  line-height: var(--leading-snug);
 }
 
-.preview th,
-.preview td {
-  padding: 0.5em 0.65em;
-  border: 0.0625rem solid var(--border);
-  text-align: left;
+/* Stored column widths, as in Rich: the table spans their share of the width. */
+.preview .preview-table-scroll table.has-widths {
+  width: var(--table-span, 100%);
+  table-layout: fixed;
 }
 
-.preview th {
-  background: var(--surface);
-  font-weight: 700;
+.preview th[align='center'],
+.preview td[align='center'] {
+  text-align: center;
+}
+
+.preview th[align='right'],
+.preview td[align='right'] {
+  text-align: right;
 }
 
 /* Interactive Markdown preview: controls never displace rendered content. */
-.interactive-preview-locked {
-  opacity: 0.55;
-  pointer-events: none;
-}
-
 .interactive-preview-active {
   // Icon-button geometry (DESIGN.md): glyph-sized boxes, spaced so their --icon-button-size
   // hit areas meet without overlapping, with half that spacing at the edges.
@@ -206,11 +287,9 @@
 // in em of the preview font (from the block styles above); the buttons resolve them.
 .interactive-preview-card {
   --preview-line-offset: 0em;
-  --preview-line: 1.65em;
+  --preview-line: calc(var(--doc-leading) * 1em);
   --preview-line-centre: calc(var(--preview-line-offset) + var(--preview-line) / 2);
-  --preview-action-top: calc(
-    var(--space-0-5) + var(--preview-line-centre) - var(--preview-action-size) / 2
-  );
+  --preview-action-top: calc(var(--preview-line-centre) - var(--preview-action-size) / 2);
 
   position: relative;
   width: fit-content;
@@ -227,7 +306,7 @@
   z-index: -1;
   inset: calc(-1 * var(--preview-frame-y)) 0 calc(-1 * var(--preview-frame-y))
     calc(-1 * var(--preview-frame-x));
-  border: 0.0625rem solid transparent;
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   content: '';
   transition:
@@ -328,65 +407,126 @@
   margin-bottom: 0;
 }
 
-.interactive-preview-block-card {
-  margin-bottom: 0;
-  padding-block: var(--space-0-5);
+// Blank lines past the first, kept as empty lines (see preview-markdown.js). The lengths are
+// registered so they resolve in the note's text size, not a heading's. The margin outgrows
+// the gap above and collapses with it, inside a block card too.
+@property --preview-empty-line {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
 }
 
-.interactive-preview-block-card + .interactive-preview-block-card {
-  margin-top: 0.75em;
+@property --preview-empty-gap {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --preview-empty-heading-gap {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.preview {
+  --preview-empty-line: var(--doc-line);
+  --preview-empty-gap: var(--doc-gap-block);
+  --preview-empty-heading-gap: var(--doc-gap-heading);
+}
+
+// A run of three or more blank lines closes with a second gap.
+.preview .preview-empty-lines {
+  --preview-empty-gaps: 1;
+  --preview-empty-space: calc(var(--empty-lines) * var(--preview-empty-line));
+
+  margin-block-start: calc(
+    var(--preview-empty-gaps) * var(--preview-empty-gap) + var(--preview-empty-space)
+  );
+}
+
+.preview .preview-empty-lines.is-closed {
+  --preview-empty-gaps: 2;
+}
+
+.preview :is(h1, h2, h3, h4, h5, h6).preview-empty-lines {
+  --preview-empty-gap: var(--preview-empty-heading-gap);
+}
+
+.preview .preview-empty-lines.is-flush {
+  --preview-empty-gap: 0;
+}
+
+// Margins alone set the rhythm, as in the other views; the hover frame reaches past the card.
+.interactive-preview-block-card {
+  margin: 0;
+}
+
+// A callout, a formula or code is a surface, so its card spans the text column and
+// it reads as a block rather than a chip.
+.interactive-preview-block-card:has(> .preview-block-content > .preview-callout),
+.interactive-preview-block-card:has(> .preview-block-content > .preview-math),
+.interactive-preview-block-card:has(> .preview-block-content > pre) {
+  width: 100%;
+}
+
+.interactive-preview-block-card + .interactive-preview-block-card,
+.interactive-preview-active > .interactive-preview-block-card + :is(ul, ol) {
+  margin-top: var(--doc-gap-block);
 }
 
 .interactive-preview-block-card:not(:first-child):has(
     > .preview-block-content > :is(h1, h2, h3, h4, h5, h6)
   ) {
-  margin-top: 1em;
+  margin-top: var(--doc-gap-heading);
 }
 
-.interactive-preview-block-card:has(> .preview-block-content > :is(h1, h2, h3, h4, h5, h6))
-  + .interactive-preview-block-card {
-  margin-top: 0.5em;
+.interactive-preview-active
+  > .interactive-preview-block-card:has(> .preview-block-content > :is(h1, h2, h3, h4, h5, h6))
+  + * {
+  margin-top: 0;
 }
 
-// Heading line box: font-size × 1.2 line-height.
+// Heading line box: font-size × the heading line-height.
 .interactive-preview-block-card:has(> .preview-block-content > h1) {
-  --preview-line: 2.4em;
+  --preview-line: calc(var(--doc-text-h1) * var(--leading-tight));
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > h2) {
-  --preview-line: 1.95em;
+  --preview-line: calc(var(--doc-text-h2) * var(--leading-tight));
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > h3) {
-  --preview-line: 1.575em;
+  --preview-line: calc(var(--doc-text-h3) * var(--leading-tight));
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > h4) {
-  --preview-line: 1.35em;
+  --preview-line: calc(var(--doc-text-h4) * var(--leading-tight));
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > h5) {
-  --preview-line: 1.2em;
+  --preview-line: calc(var(--doc-text-h5) * var(--leading-tight));
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > h6) {
-  --preview-line: 1.05em;
+  --preview-line: calc(var(--doc-text-sm) * var(--leading-tight));
 }
 
-// Code: border + 1em padding at 0.8125em; 1.6 line-height at 0.8125em.
+// Code: border + 1em of padding at the code size; the note line-height at the code size.
 .interactive-preview-block-card:has(> .preview-block-content > pre) {
-  --preview-line-offset: calc(0.0625rem + 0.8125em);
-  --preview-line: 1.3em;
+  --preview-line-offset: calc(var(--hairline) + var(--doc-text-sm));
+  --preview-line: calc(var(--doc-text-sm) * var(--doc-leading));
 }
 
-// Table header: border + 0.5em padding at 0.875em; 1.45 line-height at 0.875em.
-.interactive-preview-block-card:has(> .preview-block-content > table) {
-  --preview-line-offset: calc(0.0625rem + 0.4375em);
-  --preview-line: 1.2688em;
+// Table header: border + 0.5em of padding at the table size; snug line-height at that size.
+.interactive-preview-block-card:has(> .preview-block-content > .preview-table-scroll) {
+  --preview-line-offset: calc(var(--hairline) + var(--doc-text-sm) / 2);
+  --preview-line: calc(var(--doc-text-sm) * var(--leading-snug));
 }
 
+// A divider keeps --doc-space-6 on each side, as the hr does elsewhere.
 .interactive-preview-rule-card {
   width: 100%;
+  padding-block: calc(var(--doc-space-6) - var(--doc-gap-block));
 }
 
 .interactive-preview-rule-card > .preview-drag-handle {
@@ -403,7 +543,7 @@
   margin: 0;
 }
 
-.interactive-preview-active :is(ul, ol) {
+.interactive-preview-active :is(ul, ol):where(:has(> .interactive-preview-list-item)) {
   margin: 0;
   padding-left: 0;
   list-style: none;
@@ -417,33 +557,27 @@
   list-style: none;
 }
 
-.interactive-preview-list-item + .interactive-preview-list-item {
-  margin-top: 0.375em;
+.interactive-preview-active .interactive-preview-list-item > :is(ul, ol) {
+  margin: var(--doc-gap-item) 0 0 var(--doc-list-gutter);
+  padding-left: 0;
 }
 
-.interactive-preview-list-item > :is(ul, ol) {
-  margin: 0.5em 0 0.25em 1.5em;
-}
-
+// Neighbouring items' frames reach half the gap each, so they meet without overlapping.
 .interactive-preview-list-card {
-  // Half the item gap, so neighbouring items' frames meet without overlapping.
-  --preview-frame-y: 0.1875em;
-
-  padding-block: var(--space-0-5);
+  --preview-frame-y: calc(var(--doc-gap-item) / 2);
 }
 
 .interactive-preview-active > :is(ul, ol) {
-  margin-bottom: 0.75em;
-}
-
-.interactive-preview-active > .interactive-preview-block-card + :is(ul, ol) {
-  margin-top: 0.75em;
+  margin-bottom: var(--doc-gap-block);
 }
 
 .preview-list-content {
+  // The marker column and its gap make up the list gutter.
+  --preview-marker-column: calc(var(--doc-list-gutter) - var(--doc-space-1));
+
   display: grid;
-  grid-template-columns: minmax(1.5rem, max-content) minmax(0, 1fr);
-  column-gap: 0.25em;
+  grid-template-columns: minmax(var(--preview-marker-column), max-content) minmax(0, 1fr);
+  column-gap: var(--doc-space-1);
 }
 
 .interactive-preview-list-card.is-task:not(.has-marker) > .preview-list-content {
@@ -455,20 +589,30 @@
   align-self: start;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-  line-height: 1.65;
+  line-height: var(--doc-leading);
   text-align: right;
   white-space: nowrap;
   user-select: none;
 }
 
+// Right-aligned like a number, so the dot sits as close to the text as a native marker.
 .preview-list-marker[data-kind='bullet']::before {
   display: block;
-  width: 0.3em;
-  height: 0.3em;
-  margin: 0.65em auto 0;
+  width: var(--doc-bullet-size);
+  height: var(--doc-bullet-size);
+  margin: var(--doc-space-2-5) var(--doc-space-1-5) 0 auto;
   border-radius: 50%;
   background: currentcolor;
   content: '';
+}
+
+/* A nested bullet is a ring, as the dashboard's and Rich's are. */
+.interactive-preview-list-item
+  .interactive-preview-list-item
+  > .interactive-preview-card
+  .preview-list-marker[data-kind='bullet']::before {
+  border: var(--hairline) solid currentcolor;
+  background: transparent;
 }
 
 .preview-list-item-body {
@@ -482,12 +626,12 @@
 
 .interactive-preview-block-card[data-preview-drop='before']::before,
 .interactive-preview-list-item[data-preview-drop='before'] > .interactive-preview-card::before {
-  box-shadow: inset 0 0.125rem 0 var(--accent);
+  box-shadow: inset 0 var(--stroke-indicator) 0 var(--accent);
 }
 
 .interactive-preview-block-card[data-preview-drop='after']::before,
 .interactive-preview-list-item[data-preview-drop='after'] > .interactive-preview-card::before {
-  box-shadow: inset 0 -0.125rem 0 var(--accent);
+  box-shadow: inset 0 calc(-1 * var(--stroke-indicator)) 0 var(--accent);
 }
 
 .preview-drag-placeholder {
@@ -495,17 +639,17 @@
   box-sizing: border-box;
   min-height: var(--control-compact-height);
   margin: 0;
-  border: 0.0625rem dashed color-mix(in srgb, var(--accent) 58%, var(--border));
+  border: var(--hairline) dashed color-mix(in srgb, var(--accent) 58%, var(--border));
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
-  opacity: 0.9;
+  opacity: var(--opacity-drag);
   pointer-events: none;
 }
 
 .preview-drag-portal.preview {
   position: fixed;
   inset: 0;
-  z-index: 140;
+  z-index: var(--layer-drag);
   width: auto;
   height: auto;
   min-height: 0;
@@ -530,7 +674,7 @@
   contain: layout paint style;
   background: var(--card-bg);
   box-shadow: var(--float-shadow);
-  opacity: 0.96;
+  opacity: var(--opacity-drag);
 }
 
 // The ghost clips its overflow, so its frame stays inside the box.
@@ -574,10 +718,6 @@
     max-width: 100%;
   }
 
-  .interactive-preview-list-item > :is(ul, ol) {
-    margin-left: 1.25em;
-  }
-
   .interactive-preview-card.is-selected::before {
     border-color: var(--border);
     background: color-mix(in srgb, var(--accent) 5%, transparent);
@@ -618,7 +758,7 @@
     z-index: -1;
     inset: var(--space-1-5) auto var(--space-1-5) var(--space-1-5);
     width: calc(2 * (var(--preview-action-size) - var(--space-1-5)));
-    border: 0.0625rem solid var(--border);
+    border: var(--hairline) solid var(--border);
     border-radius: var(--radius-sm);
     background: var(--card-bg);
     content: '';

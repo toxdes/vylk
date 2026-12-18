@@ -72,16 +72,20 @@ test('Switch verifies identity again after signing out and ignores duplicate cli
   });
 });
 
-test('an update download failure keeps local data and allows retry', async () => {
+test.each([
+  ['prepareSwitch', 'Could not download the update'],
+  ['fetchBootstrap', 'Server is unreachable'],
+])('%s failure keeps local data and allows retry', async (method, message) => {
   const {controller, dependencies, config, confirm} = setup();
   await expect(controller.inspect(config)).rejects.toMatchObject({code: 'server_instance_changed'});
-  dependencies.prepareSwitch.mockRejectedValue(new Error('Could not download the update'));
+  dependencies[method].mockRejectedValueOnce(new Error(message));
   confirm.click();
   await vi.waitFor(() => expect(confirm.disabled).toBe(false));
   expect(dependencies.endSession).not.toHaveBeenCalled();
   expect(dependencies.offlineStore.switchDataset).not.toHaveBeenCalled();
   expect(dependencies.switched).not.toHaveBeenCalled();
-  expect(dependencies.errors.alert.mock.lastCall[0]).toContain('Could not download');
+  expect(dependencies.resume).not.toHaveBeenCalled();
+  expect(dependencies.errors.alert.mock.lastCall[0]).toContain(message);
 });
 
 test.each(['before logout', 'after logout'])(
@@ -102,14 +106,3 @@ test.each(['before logout', 'after logout'])(
     expect(confirm.disabled).toBe(false);
   },
 );
-
-test('an unreachable server keeps local data and allows retry', async () => {
-  const {controller, dependencies, config, confirm} = setup();
-  await expect(controller.inspect(config)).rejects.toMatchObject({code: 'server_instance_changed'});
-  dependencies.fetchBootstrap.mockRejectedValue(new Error('Server is unreachable'));
-  confirm.click();
-  await vi.waitFor(() => expect(confirm.disabled).toBe(false));
-  expect(dependencies.offlineStore.switchDataset).not.toHaveBeenCalled();
-  expect(dependencies.endSession).not.toHaveBeenCalled();
-  expect(dependencies.resume).not.toHaveBeenCalled();
-});

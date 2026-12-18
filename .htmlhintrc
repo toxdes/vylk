@@ -9,5 +9,6 @@
   "src-not-empty": true,
   "tag-pair": true,
   "tag-self-close": false,
-  "title-require": true
+  "title-require": true,
+  "inline-style-disabled": true
 }

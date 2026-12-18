@@ -37,6 +37,7 @@
         (stores) =>
           new Promise((resolve, reject) => {
             const batch = [];
+            let bytes = encodedByteLength({device_id: deviceID, operations: []});
             const revisionNoteIDs = new Set();
             const request = stores.queue.index('client_sequence').openCursor();
             let finished = false;
@@ -60,9 +61,8 @@
                 finish();
                 return;
               }
-              const operations = [...batch.map(serialize), serialize(operation)];
-              const requestBytes = encodedByteLength({device_id: deviceID, operations});
-              if (batch.length && requestBytes > maxBytes) {
+              bytes += encodedByteLength(serialize(operation)) + (batch.length ? 1 : 0);
+              if (batch.length && bytes > maxBytes) {
                 finish();
                 return;
               }

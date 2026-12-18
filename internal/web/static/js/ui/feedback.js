@@ -23,6 +23,11 @@
       icon: 'alert-circle',
     },
   };
+  const BACK_ONLINE = {
+    label: 'Back online',
+    title: 'Back online. Changes synced.',
+    icon: 'cloud-check',
+  };
 
   function waitForRevisionController(serviceWorker, revision, timeoutMs = 15000) {
     const matches = () => {
@@ -69,6 +74,9 @@
     let updateToast = null;
     let statusRevealTimer = null;
     let statusGeneration = 0;
+    let currentStatus = 'online';
+    let reconnectedTimer = null;
+    let pausedMessage = '';
     let diagnostic = {detail: '', responseStatus: 0};
 
     function select(selector) {
@@ -81,7 +89,11 @@
 
     function setStatus(state) {
       statusGeneration++;
-      const config = SYNC_STATES[state] || SYNC_STATES.offline;
+      currentStatus = state;
+      showStatus(state);
+    }
+
+    function showStatus(state, config = SYNC_STATES[state] || SYNC_STATES.offline) {
       ['#sync-status', '#editor-status'].forEach((selector) => {
         const element = select(selector);
         if (!element) return;
@@ -93,6 +105,16 @@
           .querySelector('.sync-indicator-icon use')
           .setAttribute('href', `#icon-${config.icon}`);
       });
+      for (const button of selectAll('.offline-btn')) button.hidden = state !== 'offline';
+    }
+
+    // The status says "Back online" for a moment, then returns to whatever it would show.
+    function showBackOnline() {
+      showStatus('reconnected', BACK_ONLINE);
+      window.clearTimeout(reconnectedTimer);
+      reconnectedTimer = window.setTimeout(() => {
+        showStatus(currentStatus);
+      }, 3000);
     }
 
     const TOAST_ICONS = {
@@ -192,25 +214,36 @@
       return diagnostic;
     }
 
-    function showOfflineNotice(checking = false, message = null) {
-      selectAll('.offline-notice').forEach((notice) => {
-        notice.classList.remove('hidden');
-        notice.querySelector('.offline-notice-message').textContent = checking
+    // Offline is a normal mode that the status reports; a banner is only for paused sync,
+    // which needs a decision.
+    function showSyncPaused(message) {
+      pausedMessage = message;
+      checkSyncPaused(false);
+      selectAll('.sync-paused-notice').forEach((notice) => notice.classList.remove('hidden'));
+    }
+
+    // While a retry runs, a shown banner says so; afterwards it shows its message again.
+    function checkSyncPaused(checking) {
+      selectAll('.sync-paused-notice').forEach((notice) => {
+        notice.querySelector('.sync-paused-message').textContent = checking
           ? 'Checking…'
-          : message || "You're offline. Changes are saved on this device.";
-        const retry = notice.querySelector('.offline-retry');
+          : pausedMessage;
+        const retry = notice.querySelector('.sync-paused-retry');
         retry.classList.toggle('hidden', checking);
         retry.disabled = checking;
       });
     }
 
-    function hideOfflineNotice() {
-      selectAll('.offline-notice').forEach((notice) => notice.classList.add('hidden'));
+    function hideSyncPaused() {
+      selectAll('.sync-paused-notice').forEach((notice) => notice.classList.add('hidden'));
     }
 
+    // A retry from the paused banner was never offline, so it reports the sync instead.
     function showSyncComplete() {
-      hideOfflineNotice();
-      showToast('Changes synced.', 'success');
+      if (select('.sync-paused-notice')?.classList.contains('hidden') === false) {
+        hideSyncPaused();
+        showToast('Changes synced.', 'success');
+      } else showBackOnline();
     }
 
     function cacheVersion(response) {
@@ -277,12 +310,14 @@
       currentRevision: () => appRevision,
       finishStatusPresentation,
       getDiagnostic,
-      hideOfflineNotice,
+      checkSyncPaused,
+      hideSyncPaused,
       prepareReload,
       setDiagnostic,
       setStatus,
-      showOfflineNotice,
+      showBackOnline,
       showSyncComplete,
+      showSyncPaused,
       showToast,
       statusCheckIsCurrent,
     };

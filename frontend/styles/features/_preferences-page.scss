@@ -1,7 +1,7 @@
 /* Preferences stays over the current screen while its sections share one navigator. */
 .prefs-modal-body {
-  width: min(100%, 64rem);
-  height: min(46rem, calc(100dvh - 2 * var(--overlay-margin)));
+  width: min(100%, var(--prefs-width));
+  height: min(var(--prefs-height), calc(100dvh - 2 * var(--overlay-margin)));
   max-height: calc(100dvh - 2 * var(--overlay-margin));
   padding: 0;
   overflow: hidden;
@@ -23,7 +23,7 @@
   padding: 0 var(--space-2);
   overflow-y: auto;
   scrollbar-gutter: stable both-edges;
-  border-right: 0.0625rem solid var(--border);
+  border-right: var(--hairline) solid var(--border);
   background: var(--surface);
 }
 
@@ -127,7 +127,7 @@
   gap: var(--space-3);
   min-height: 0;
   padding: var(--space-2) 0;
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
   font-size: var(--text-sm);
 }
 
@@ -139,7 +139,8 @@
   color: var(--accent);
 }
 
-.pref-control > span {
+// The label column; a picker's shell is also a span, and sizes to its value.
+.pref-control > span:not(.select) {
   display: grid;
   gap: var(--space-0-5);
   min-width: 0;
@@ -161,7 +162,7 @@
   width: var(--control-compact-height);
   height: var(--control-compact-height);
   padding: var(--space-0-5);
-  border: 0.0625rem solid var(--field-border);
+  border: var(--hairline) solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--field-bg);
   cursor: pointer;
@@ -222,7 +223,7 @@
 }
 
 .about-row + .about-row {
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 .about-row > span:first-child {
@@ -280,7 +281,7 @@
     overflow: visible;
     scrollbar-gutter: auto;
     border-right: 0;
-    border-bottom: 0.0625rem solid var(--border);
+    border-bottom: var(--hairline) solid var(--border);
   }
 
   .prefs-sidebar-heading {
@@ -339,8 +340,8 @@
 }
 
 /* One text rail and one control rail keep settings rows aligned. */
-.pref-control > span,
-.pref-row > span {
+.pref-control > span:not(.select),
+.pref-row > span:not(.select) {
   flex: 1;
   line-height: var(--leading-snug);
 }
@@ -410,7 +411,7 @@
 
 .font-control input[type='text'][aria-invalid='true'] {
   border-color: var(--danger);
-  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--danger) 14%, transparent);
+  box-shadow: 0 0 0 var(--ring-width) color-mix(in srgb, var(--danger) 14%, transparent);
 }
 
 .font-input-wrap > .font-error {

@@ -19,14 +19,7 @@ import (
 )
 
 func TestEventsStreamSendsAnImmediateHeartbeat(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	a := &app{db: db, sessions: auth.NewSessionStore(db)}
 	token, err := a.sessions.CreateDevice("", "Test browser")
 	if err != nil {
@@ -58,14 +51,7 @@ func TestEventsStreamSendsAnImmediateHeartbeat(t *testing.T) {
 }
 
 func TestEventsStreamEndsWhenTheServerShutsDown(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	a := &app{db: db, sessions: auth.NewSessionStore(db), streamsClosed: make(chan struct{})}
 	token, err := a.sessions.CreateDevice("", "Test browser")
 	if err != nil {
@@ -99,14 +85,7 @@ func TestSSEChangeIncludesDurableSequence(t *testing.T) {
 
 func TestSyncPushOrdersAndDeduplicatesOperations(t *testing.T) {
 	notesDir := t.TempDir()
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	a := &app{db: db, notesDir: notesDir, noteCache: notepkg.NewCache()}
 	baseRevision := int64(0)
 	first := syncPushRequest{DeviceID: "device_a", Operations: []syncOperationRequest{{
@@ -183,15 +162,22 @@ func TestSyncPushOrdersAndDeduplicatesOperations(t *testing.T) {
 	}
 }
 
+func TestChangeBurstKeepsLatestPerKind(t *testing.T) {
+	events := event.NewBroker()
+	sub := events.Subscribe()
+	defer events.Unsubscribe(sub)
+	events.Publish(event.Change{Type: "notes", Sequence: 1})
+	events.Publish(event.Change{Type: "preferences", Revision: 2})
+	events.Publish(event.Change{Type: "notes", Sequence: 3})
+	<-sub
+	batch := events.Take(sub)
+	if hints := batch.Changes(); len(hints) != 2 || hints[0].Sequence != 3 || hints[1].Revision != 2 || len(sub) != 0 {
+		t.Fatal(hints)
+	}
+}
+
 func TestSyncPushPublishesOneCoalescedNoteEventPerBatch(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	events := event.NewBroker()
 	subscriber := events.Subscribe()
 	defer events.Unsubscribe(subscriber)
@@ -210,7 +196,9 @@ func TestSyncPushPublishesOneCoalescedNoteEventPerBatch(t *testing.T) {
 		t.Fatalf("batch status = %d: %s", result.Code, result.Body.String())
 	}
 	select {
-	case event := <-subscriber:
+	case <-subscriber:
+		batch := events.Take(subscriber)
+		event := batch.Changes()[0]
 		if event.Type != "notes" || event.Sequence != 2 {
 			t.Fatalf("batch event = %#v", event)
 		}
@@ -225,14 +213,7 @@ func TestSyncPushPublishesOneCoalescedNoteEventPerBatch(t *testing.T) {
 }
 
 func TestSyncPinOperationPreservesContentAndAssignsCanonicalOrder(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	if err := upsertNote(db, "pin-note", "Pinned", "pin-note.md", "work"); err != nil {
 		t.Fatalf("create note: %v", err)
 	}
@@ -308,14 +289,7 @@ func TestSyncPinOperationPreservesContentAndAssignsCanonicalOrder(t *testing.T) 
 }
 
 func TestSyncSaveCreatesPinnedNoteWithCanonicalOrder(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	a := &app{db: db, notesDir: t.TempDir(), noteCache: notepkg.NewCache()}
 	baseRevision := int64(0)
 	body, err := json.Marshal(syncPushRequest{DeviceID: "device_new_pin", Operations: []syncOperationRequest{{
@@ -465,14 +439,7 @@ func TestPruneMigrationBackupsKeepsThreeNewest(t *testing.T) {
 }
 
 func TestListSyncChangesRequestsResetAfterCompaction(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	if _, err := db.Exec("INSERT INTO sync_changes (sequence, note_id, revision, deleted, changed_at) VALUES (100, 'old-note', 1, 0, '2026-01-01T00:00:00Z'), (101, 'new-note', 1, 0, '2026-01-01T00:00:01Z')"); err != nil {
 		t.Fatalf("seed compacted change feed: %v", err)
 	}
@@ -486,14 +453,7 @@ func TestListSyncChangesRequestsResetAfterCompaction(t *testing.T) {
 }
 
 func TestCompactSyncOperationPayloadsPreservesAcknowledgements(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	previousLimit := maxSyncOperationPayloadBytes
 	maxSyncOperationPayloadBytes = 30
 	t.Cleanup(func() { maxSyncOperationPayloadBytes = previousLimit })
@@ -536,14 +496,7 @@ func TestCompactSyncOperationPayloadsPreservesAcknowledgements(t *testing.T) {
 }
 
 func TestCompactSyncOperationAcknowledgementsKeepsPayloadStatsExact(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	previousLimit := maxSyncOperationAcknowledgements
 	maxSyncOperationAcknowledgements = 1
 	t.Cleanup(func() { maxSyncOperationAcknowledgements = previousLimit })
@@ -580,14 +533,7 @@ func TestCompactSyncOperationAcknowledgementsKeepsPayloadStatsExact(t *testing.T
 }
 
 func TestCompactSyncOperationAcknowledgementsBoundsDeletionBatch(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	previousLimit := maxSyncOperationAcknowledgements
 	maxSyncOperationAcknowledgements = 1
 	t.Cleanup(func() { maxSyncOperationAcknowledgements = previousLimit })
@@ -618,14 +564,7 @@ func TestCompactSyncOperationAcknowledgementsBoundsDeletionBatch(t *testing.T) {
 }
 
 func TestRepairSyncOperationStatsMigrationRecountsExistingRows(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	if _, err := db.Exec("INSERT INTO sync_operations (device_id, client_sequence, op_id, op_type, result, operation, applied_at) VALUES ('device', 1, 'op1', 'noop', '{}', 'existing-payload', '2026-01-01T00:00:00Z')"); err != nil {
 		t.Fatalf("insert existing operation: %v", err)
 	}
@@ -654,14 +593,7 @@ func TestRepairSyncOperationStatsMigrationRecountsExistingRows(t *testing.T) {
 
 func TestSyncPushAcknowledgesCompactedReplay(t *testing.T) {
 	notesDir := t.TempDir()
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	if _, err := db.Exec("INSERT INTO sync_device_state (device_id, last_sequence) VALUES (?, ?)", "device", 5); err != nil {
 		t.Fatalf("seed device state: %v", err)
 	}
@@ -684,14 +616,7 @@ func TestSyncPushAcknowledgesCompactedReplay(t *testing.T) {
 }
 
 func TestSyncPushReportsPermanentValidationErrors(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	baseRevision := int64(0)
 	body, err := json.Marshal(syncPushRequest{
 		DeviceID: "device_a",
@@ -724,14 +649,7 @@ func TestSyncPushReportsPermanentValidationErrors(t *testing.T) {
 }
 
 func TestPreferenceSyncMergesDisjointChangesAndConflictsSameField(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	a := &app{db: db, notesDir: t.TempDir(), noteCache: notepkg.NewCache()}
 	push := func(device string, sequence int64, opID string, patch, base map[string]json.RawMessage, revision int64) syncPushResponse {
 		body, err := json.Marshal(syncPushRequest{
@@ -784,14 +702,7 @@ func TestPreferenceSyncMergesDisjointChangesAndConflictsSameField(t *testing.T) 
 }
 
 func TestPreferenceSyncRejectsInvalidValuesPermanently(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	a := &app{db: db, notesDir: t.TempDir(), noteCache: notepkg.NewCache()}
 	body, err := json.Marshal(syncPushRequest{
 		DeviceID: "device_a",
@@ -857,14 +768,7 @@ func TestPreferenceSyncRejectsInvalidValuesPermanently(t *testing.T) {
 }
 
 func TestDirectPreferencesRejectInvalidValues(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	a := &app{db: db}
 	for name, mutate := range map[string]func(*prefs){
 		"content width":        func(p *prefs) { p.ContentWidth = "bogus" },
@@ -899,14 +803,7 @@ func TestDirectPreferencesRejectInvalidValues(t *testing.T) {
 }
 
 func TestDirectPreferencePatchUsesRevisionAndPublishesChange(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	events := event.NewBroker()
 	a := &app{db: db, events: events}
 	p, err := getPrefs(db)
@@ -929,6 +826,7 @@ func TestDirectPreferencePatchUsesRevisionAndPublishesChange(t *testing.T) {
 		t.Fatalf("initial preference status = %d: %s", initialResult.Code, initialResult.Body.String())
 	}
 	<-subscriber
+	events.Take(subscriber)
 
 	p.Theme = "default-light"
 	body, err = json.Marshal(p)
@@ -962,7 +860,9 @@ func TestDirectPreferencePatchUsesRevisionAndPublishesChange(t *testing.T) {
 		t.Fatalf("direct preference status = %d: %s", result.Code, result.Body.String())
 	}
 	select {
-	case event := <-subscriber:
+	case <-subscriber:
+		batch := events.Take(subscriber)
+		event := batch.Changes()[0]
 		if event.Type != "preferences" || event.Revision != 3 {
 			t.Fatalf("preference event = %#v", event)
 		}

@@ -10,59 +10,64 @@ type Change struct {
 	Revision int64  `json:"revision,omitempty"`
 }
 
+// One slot per hint kind. Preserve first-publication order within a burst.
+type Batch struct {
+	changes [4]Change
+	count   int
+}
+
+func (b *Batch) Changes() []Change { return b.changes[:b.count] }
+
 type Broker struct {
 	mu          sync.Mutex
-	subscribers map[chan Change]struct{}
+	subscribers map[chan struct{}]*Batch
 }
 
 func NewBroker() *Broker {
-	return &Broker{subscribers: make(map[chan Change]struct{})}
+	return &Broker{subscribers: make(map[chan struct{}]*Batch)}
 }
 
-func (b *Broker) Subscribe() chan Change {
-	ch := make(chan Change, 4)
+func (b *Broker) Subscribe() chan struct{} {
+	ch := make(chan struct{}, 1)
 	b.mu.Lock()
-	b.subscribers[ch] = struct{}{}
+	b.subscribers[ch] = &Batch{}
 	b.mu.Unlock()
 	return ch
 }
 
-func (b *Broker) Unsubscribe(ch chan Change) {
+func (b *Broker) Unsubscribe(ch chan struct{}) {
 	b.mu.Lock()
 	delete(b.subscribers, ch)
 	b.mu.Unlock()
 }
 
+func (b *Broker) Take(ch chan struct{}) Batch {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	pending := b.subscribers[ch]
+	batch := *pending
+	pending.count = 0
+	return batch
+}
+
 func (b *Broker) Publish(change Change) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for ch := range b.subscribers {
-		pending := make([]Change, 0, cap(ch))
-		for {
-			select {
-			case existing := <-ch:
-				pending = append(pending, existing)
-			default:
-				goto drained
+next:
+	for ch, pending := range b.subscribers {
+		for i, existing := range pending.Changes() {
+			if existing.Type == change.Type {
+				pending.changes[i] = change
+				continue next
 			}
 		}
-	drained:
-		replaced := false
-		for i := range pending {
-			if pending[i].Type == change.Type {
-				pending[i] = change
-				replaced = true
-				break
-			}
+		if pending.count == len(pending.changes) {
+			continue
 		}
-		if !replaced {
-			pending = append(pending, change)
-		}
-		for _, next := range pending {
-			select {
-			case ch <- next:
-			default:
-			}
+		pending.changes[pending.count] = change
+		pending.count++
+		if pending.count == 1 {
+			ch <- struct{}{}
 		}
 	}
 }

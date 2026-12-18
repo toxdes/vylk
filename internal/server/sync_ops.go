@@ -84,25 +84,50 @@ func (a *app) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	lastSequence, err := syncDeviceSequence(a.db, request.DeviceID)
+	applyBatch(a, w, request.DeviceID, request.Operations, false,
+		func(op syncOperationRequest) operationIdentity {
+			return operationIdentity{op.ClientSequence, op.OpID, op.Type}
+		},
+		func(op syncOperationRequest) (syncOperationResult, error) {
+			return a.applySyncOperation(request.DeviceID, op)
+		})
+}
+
+type operationIdentity struct {
+	ClientSequence int64
+	OpID, Type     string
+}
+
+// A later gap or failure does not roll back earlier acknowledgements.
+func applyBatch[T any](a *app, w http.ResponseWriter, deviceID string, operations []T, encrypted bool,
+	identity func(T) operationIdentity, apply func(T) (syncOperationResult, error)) {
+	failure := "could not apply sync operation"
+	if encrypted {
+		failure = "could not apply encrypted sync operation"
+	}
+	lastSequence, err := syncDeviceSequence(a.db, deviceID)
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "read_sync_state_failed", "could not read sync state")
 		return
 	}
-	response := syncPushResponse{Acknowledged: make([]syncOperationResult, 0, len(request.Operations)), ExpectedSequence: lastSequence + 1}
+	response := syncPushResponse{Acknowledged: make([]syncOperationResult, 0, len(operations)), ExpectedSequence: lastSequence + 1}
 	var notesChanged, preferencesChanged bool
 	defer func() {
-		if preferencesChanged {
+		if preferencesChanged && !encrypted {
 			a.refreshAIEnabled()
 			a.publishChange("preferences")
 		}
 		if notesChanged {
 			a.publishChange("notes")
 		}
+		if preferencesChanged && encrypted {
+			a.publishChange("preferences")
+		}
 	}()
-	for _, operation := range request.Operations {
+	for _, item := range operations {
+		operation := identity(item)
 		if operation.ClientSequence <= lastSequence {
-			stored, err := storedSyncOperation(a.db, request.DeviceID, operation.ClientSequence, operation.OpID)
+			stored, err := storedSyncOperation(a.db, deviceID, operation.ClientSequence, operation.OpID)
 			if errors.Is(err, sql.ErrNoRows) {
 				response.Acknowledged = append(response.Acknowledged, syncOperationResult{ClientSequence: operation.ClientSequence, OpID: operation.OpID, Status: "compacted"})
 				continue
@@ -118,9 +143,9 @@ func (a *app) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteJSONStatus(w, http.StatusConflict, response)
 			return
 		}
-		result, err := a.applySyncOperation(request.DeviceID, operation)
+		result, err := apply(item)
 		if err != nil {
-			httpx.WriteAPIError(w, http.StatusInternalServerError, "apply_sync_operation_failed", "could not apply sync operation")
+			httpx.WriteAPIError(w, http.StatusInternalServerError, "apply_sync_operation_failed", failure)
 			return
 		}
 		if result.Status == "applied" {
@@ -195,7 +220,7 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 		if err != nil {
 			return syncOperationResult{}, err
 		}
-		if err := store.UpsertNoteTx(tx, operation.NoteID, operation.Title, operation.NoteID+".md", notepkg.NormalizeTags(operation.Tags), now); err != nil {
+		if result.Revision, err = store.UpsertNoteTx(tx, operation.NoteID, operation.Title, operation.NoteID+".md", notepkg.NormalizeTags(operation.Tags), now); err != nil {
 			return syncOperationResult{}, err
 		}
 		// Pin state is folded into creation so a note can be pinned before its
@@ -209,9 +234,6 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 			if _, err := tx.Exec("UPDATE notes SET pinned = 1, pin_order = ? WHERE id = ?", result.PinOrder, operation.NoteID); err != nil {
 				return syncOperationResult{}, err
 			}
-		}
-		if err := tx.QueryRow("SELECT revision FROM notes WHERE id = ?", operation.NoteID).Scan(&result.Revision); err != nil {
-			return syncOperationResult{}, err
 		}
 		fileOperationID, err := randID()
 		if err != nil {
@@ -284,41 +306,9 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 			return syncOperationResult{}, err
 		}
 	case "prefs.save":
-		current, err := store.GetPrefsTx(tx)
-		if err != nil {
-			return syncOperationResult{}, err
+		if err := applyPreferences(tx, operation.Prefs, operation.BaseRevision, &result); err != nil {
+			return result, err
 		}
-		if len(operation.Prefs.SyncPatch) > 0 {
-			if operation.BaseRevision != nil && *operation.BaseRevision != current.Revision {
-				conflict, err := preference.PatchConflicts(current, operation.Prefs)
-				if err != nil {
-					return syncOperationResult{}, err
-				}
-				if conflict {
-					result.Status = "conflict"
-					result.CurrentRevision = current.Revision
-					break
-				}
-			}
-			next, err := preference.ApplyPatch(current, operation.Prefs.SyncPatch)
-			if err != nil {
-				return syncOperationResult{}, err
-			}
-			if err := store.SavePrefsTx(tx, next, nil); err != nil {
-				return syncOperationResult{}, err
-			}
-			result.Revision = next.Revision
-			break
-		}
-		if operation.BaseRevision != nil && *operation.BaseRevision != current.Revision {
-			result.Status = "conflict"
-			result.CurrentRevision = current.Revision
-			break
-		}
-		if err := store.SavePrefsTx(tx, operation.Prefs, nil); err != nil {
-			return syncOperationResult{}, err
-		}
-		result.Revision = operation.Prefs.Revision
 	case "noop":
 	}
 
@@ -468,4 +458,24 @@ func encodeSyncOperation(operation syncOperationRequest) (string, error) {
 		return "", err
 	}
 	return string(data), nil
+}
+
+func applyPreferences(tx *sql.Tx, update *preference.Preferences, base *int64, result *syncOperationResult) error {
+	current, err := store.GetPrefsTx(tx)
+	if err != nil {
+		return err
+	}
+	next, conflict, err := preference.Resolve(current, update, base)
+	if err != nil {
+		return err
+	}
+	if conflict {
+		result.Status, result.CurrentRevision = "conflict", current.Revision
+		return nil
+	}
+	if err := store.SavePrefsTx(tx, next, nil); err != nil {
+		return err
+	}
+	result.Revision = next.Revision
+	return nil
 }

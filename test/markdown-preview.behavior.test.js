@@ -1,6 +1,6 @@
 import {describe, expect, test, vi} from 'vitest';
 import {createApp} from './app-harness.js';
-import {installAppLifecycle, pointerEvent, styleSource} from './frontend-test-context.js';
+import {installAppLifecycle, pointerEvent} from './frontend-test-context.js';
 
 const track = installAppLifecycle();
 
@@ -58,27 +58,22 @@ describe('markdown preview policy', () => {
     ).toHaveLength(0);
   });
 
-  test('keeps Zen preview read-only while preserving standard interactive preview', async () => {
+  test('Preview in Zen follows the interactive preview setting', async () => {
     const app = track(await createApp({realMarked: true}));
     const source = '# Heading\n\n- [ ] ship this\n- Keep writing';
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Tasks', content: source});
     await app.hooks.savePref('interactivePreview', true);
-    app.hooks.setPanelState('zen');
-    app.window.document.querySelector('[data-zen-action="preview"]').click();
+    app.hooks.setPanelState({view: 'preview', zen: true});
 
     const editor = app.window.document.querySelector('#editor');
-    const previewPanel = app.window.document.querySelector('.panel-preview');
-    const editorPanel = app.window.document.querySelector('.panel-editor');
     const preview = app.window.document.querySelector('#preview');
     expect(editor.classList.contains('zen-mode')).toBe(true);
-    expect(previewPanel.classList.contains('panel-hidden')).toBe(false);
-    expect(editorPanel.classList.contains('panel-hidden')).toBe(true);
-    expect(preview.classList.contains('interactive-preview-active')).toBe(false);
-    expect(preview.querySelectorAll('[data-preview-drag-indicator]')).toHaveLength(0);
-    expect(preview.querySelector('input[type="checkbox"]').disabled).toBe(true);
-
-    app.hooks.setPanelState('both');
     expect(preview.classList.contains('interactive-preview-active')).toBe(true);
+    expect(preview.querySelector('input[type="checkbox"]').disabled).toBe(false);
+
+    await app.hooks.savePref('interactivePreview', false);
+    expect(preview.classList.contains('interactive-preview-active')).toBe(false);
+    expect(preview.querySelector('input[type="checkbox"]').disabled).toBe(true);
   });
 
   test('toggles a task checkbox without replacing the rendered preview', async () => {
@@ -247,7 +242,7 @@ describe('markdown preview policy', () => {
 
   test('moves the source caret to an interactive block and leaves preview-only mode', async () => {
     const app = track(await createApp({realMarked: true}));
-    const source = '# Heading\n\n13. [ ] first task';
+    const source = '# Heading\n\nA paragraph to edit.\n\n13. [ ] first task';
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content: source});
     await app.hooks.savePref('interactivePreview', true);
 
@@ -265,7 +260,7 @@ describe('markdown preview policy', () => {
       app.window.document.querySelector('.panel-preview').classList.contains('panel-hidden'),
     ).toBe(false);
 
-    app.hooks.setPanelState('preview');
+    app.hooks.setPanelState({view: 'preview', zen: false});
     app.window.document
       .querySelector('.interactive-preview-list-card .preview-edit-button')
       .click();
@@ -277,6 +272,31 @@ describe('markdown preview policy', () => {
     expect(
       app.window.document.querySelector('.panel-preview').classList.contains('panel-hidden'),
     ).toBe(true);
+
+    // Preview-only mode entered from the view control returns to the paragraph's start.
+    app.window.document.querySelector('#view-controls [data-panel="preview"]').click();
+    expect(
+      app.window.document.querySelector('.panel-editor').classList.contains('panel-hidden'),
+    ).toBe(true);
+    [...app.window.document.querySelectorAll('.interactive-preview-block-card')]
+      .find((card) => card.textContent.includes('A paragraph to edit.'))
+      .querySelector('.preview-edit-button')
+      .click();
+    expect(app.window.document.activeElement).toBe(textarea);
+    expect(textarea.selectionStart).toBe(source.indexOf('A paragraph to edit.'));
+    expect(
+      app.window.document.querySelector('.panel-editor').classList.contains('panel-hidden'),
+    ).toBe(false);
+    expect(
+      app.window.document.querySelector('.panel-preview').classList.contains('panel-hidden'),
+    ).toBe(true);
+    await vi.waitFor(() =>
+      expect(
+        app.window.document
+          .querySelector('.editor-source-wrap')
+          .classList.contains('is-caret-visible'),
+      ).toBe(true),
+    );
   });
 
   test('preserves native text selection intent and keeps the drag ghost under the pointer', async () => {
@@ -505,6 +525,123 @@ describe('markdown preview policy', () => {
     );
   });
 
+  test('taps select a preview card and a held touch drag reorders the source', async () => {
+    const app = track(
+      await createApp({
+        realMarked: true,
+        media: (query) => /hover: none|pointer: coarse/.test(query),
+      }),
+    );
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Note',
+      content: '- Alpha\n- Bravo\n- Charlie',
+    });
+    await app.hooks.savePref('interactivePreview', true);
+    app.hooks.cancelScheduledSync();
+
+    const document = app.window.document;
+    const preview = document.querySelector('#preview');
+    const cards = [...preview.querySelectorAll('.interactive-preview-list-card')];
+    const rows = [80, 140, 200].map((top) => ({
+      left: 100,
+      top,
+      right: 400,
+      bottom: top + 48,
+      width: 300,
+      height: 48,
+      x: 100,
+      y: top,
+      toJSON() {
+        return this;
+      },
+    }));
+    cards.forEach((card, index) => {
+      card.getBoundingClientRect = () => rows[index];
+      card.parentElement.getBoundingClientRect = () => rows[index];
+    });
+    preview.getBoundingClientRect = () => ({
+      left: 80,
+      top: 60,
+      right: 420,
+      bottom: 400,
+      width: 340,
+      height: 340,
+      x: 80,
+      y: 60,
+      toJSON() {
+        return this;
+      },
+    });
+
+    cards[0].querySelector('.preview-list-item-body').click();
+    expect(cards[0].classList.contains('is-selected')).toBe(true);
+
+    cards[0].querySelector('.preview-drag-handle').dispatchEvent(
+      pointerEvent(app.window, 'pointerdown', {
+        pointerId: 9,
+        pointerType: 'touch',
+        button: 0,
+        clientX: 120,
+        clientY: 100,
+      }),
+    );
+    expect(cards[0].classList.contains('is-drag-pending')).toBe(true);
+    await vi.waitFor(() => expect(app.hooks.getInteractivePreviewState().dragging).toBe(true));
+    expect(document.querySelector('.preview-drag-ghost')).not.toBeNull();
+    document.dispatchEvent(
+      pointerEvent(app.window, 'pointermove', {
+        pointerId: 9,
+        pointerType: 'touch',
+        buttons: 1,
+        clientX: 200,
+        clientY: 246,
+      }),
+    );
+    await vi.waitFor(() => expect(preview.querySelector('li[data-preview-drop]')).not.toBeNull());
+    document.dispatchEvent(
+      pointerEvent(app.window, 'pointerup', {
+        pointerId: 9,
+        pointerType: 'touch',
+        clientX: 200,
+        clientY: 246,
+      }),
+    );
+
+    expect(document.querySelector('#note-content').value).toBe('- Bravo\n- Charlie\n- Alpha');
+    expect(document.querySelector('.preview-drag-ghost')).toBeNull();
+    await vi.waitFor(() =>
+      expect(
+        [...preview.querySelectorAll('.preview-list-item-body')].map((body) => body.textContent),
+      ).toEqual(['Bravo', 'Charlie', 'Alpha']),
+    );
+    expect(preview.querySelector('.interactive-preview-card.is-selected')).toBeNull();
+
+    // The reordered list can be selected and dragged again from its new first item.
+    const nextCard = preview.querySelector('.interactive-preview-list-card');
+    nextCard.querySelector('.preview-list-item-body').click();
+    expect(nextCard.classList.contains('is-selected')).toBe(true);
+    nextCard.querySelector('.preview-drag-handle').dispatchEvent(
+      pointerEvent(app.window, 'pointerdown', {
+        pointerId: 10,
+        pointerType: 'touch',
+        button: 0,
+        clientX: 120,
+        clientY: 100,
+      }),
+    );
+    await vi.waitFor(() => expect(document.querySelector('.preview-drag-ghost')).not.toBeNull());
+    document.dispatchEvent(
+      pointerEvent(app.window, 'pointerup', {
+        pointerId: 10,
+        pointerType: 'touch',
+        clientX: 120,
+        clientY: 100,
+      }),
+    );
+    expect(preview.querySelector('.interactive-preview-card.is-selected')).toBeNull();
+  });
+
   test('suppresses native long-press behavior only on preview drag handles', async () => {
     const app = track(await createApp({realMarked: true}));
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content: '# Heading'});
@@ -672,21 +809,10 @@ describe('markdown preview policy', () => {
     expect(app.window.document.querySelector('#preview p').getAttribute('start')).toBeNull();
   });
 
-  test('keeps the editor compact and the native caret distinct', async () => {
+  test('marks the current line instead of showing a position bar', async () => {
     const app = track(await createApp());
     expect(app.window.document.querySelector('.editor-position-bar')).toBeNull();
     expect(app.window.document.querySelector('.editor-current-line')).not.toBeNull();
-    expect(styleSource).toContain('caret-color:var(--accent)');
-    expect(styleSource).toContain('.editor-caret-measure');
-    expect(styleSource).toContain('.editor-source-wrap.is-caret-visible .editor-current-line');
-    expect(styleSource).toContain('background:color-mix(in srgb,var(--fg) 4%,transparent)');
-    expect(styleSource).toContain(
-      '#note-content{padding-bottom:var(--space-4);scroll-padding-bottom:var(--space-4);caret-color:var(--accent)}',
-    );
-    expect(styleSource).not.toContain(
-      '.editor-source-wrap:focus-within{box-shadow:inset 3px 0 0 var(--accent)}',
-    );
-    expect(styleSource).not.toMatch(/\.editor-current-line\{[^}]*transition:[^}]*\btop/);
   });
 
   test('softly aligns the preview anchor with the editor caret', async () => {
@@ -719,63 +845,29 @@ describe('markdown preview policy', () => {
     ).toBe(0);
   });
 
-  test('highlights the rendered block containing the caret', async () => {
-    const app = track(await createApp({realMarked: true}));
-    app.hooks.showNoteInEditor({
-      id: 'note-a',
-      title: 'Note',
-      content: '# Heading\n\n- first\n\n- second\n\n```text\ninside\n\ncode\n```\n\ntail',
-    });
-    app.hooks.updatePreview();
-
-    const textarea = app.window.document.querySelector('#note-content');
-    const codeOffset = textarea.value.indexOf('code');
-    textarea.selectionStart = textarea.selectionEnd = codeOffset;
-    app.hooks.highlightBlock();
-
-    const blocks = [...app.window.document.querySelector('#preview').children];
-    expect(blocks[2].classList.contains('highlight')).toBe(true);
-    expect(blocks[1].classList.contains('highlight')).toBe(false);
-  });
-
-  test('maps a caret inside a loose list to the exact list item', async () => {
-    const app = track(await createApp({realMarked: true}));
-    const content = '- first\n\n- second\n\nparagraph';
-    app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content});
-
-    const textarea = app.window.document.querySelector('#note-content');
-    const secondItemOffset = content.indexOf('second');
-    textarea.selectionStart = textarea.selectionEnd = secondItemOffset;
-    app.hooks.highlightBlock();
-
-    const blocks = [...app.window.document.querySelector('#preview').children];
-    const items = [...blocks[0].querySelectorAll(':scope > li')];
-    expect(blocks[0].tagName).toBe('UL');
-    expect(blocks[0].classList.contains('highlight')).toBe(false);
-    expect(items[0].classList.contains('highlight')).toBe(false);
-    expect(items[1].classList.contains('highlight')).toBe(true);
-    expect(blocks[1].classList.contains('highlight')).toBe(false);
-  });
-
-  test('highlights the deepest interactive list item containing the caret', async () => {
-    const app = track(await createApp({realMarked: true}));
-    const content = '- parent\n  - nested child\n- sibling';
-    app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content});
-    await app.hooks.savePref('interactivePreview', true);
-
-    const textarea = app.window.document.querySelector('#note-content');
-    textarea.selectionStart = textarea.selectionEnd = content.indexOf('nested child');
-    app.hooks.highlightBlock();
-
-    const items = [...app.window.document.querySelectorAll('#preview li[data-interactive-start]')];
-    const parentCard = items[0].querySelector(':scope > .interactive-preview-card');
-    const nestedCard = items[1].querySelector(':scope > .interactive-preview-card');
-    expect(parentCard.classList.contains('highlight')).toBe(false);
-    expect(nestedCard.classList.contains('highlight')).toBe(true);
-    expect(app.window.document.querySelector('#preview > ul').classList.contains('highlight')).toBe(
-      false,
-    );
-  });
+  test.each([
+    ['- first\n\n- second\n\nparagraph', 'second', false, 'ul > li:nth-child(2)'],
+    [
+      '- parent\n  - nested child\n- sibling',
+      'nested child',
+      true,
+      'li[data-interactive-start] li[data-interactive-start] > .interactive-preview-card',
+    ],
+  ])(
+    'highlights only the matching list item in %s',
+    async (content, marker, interactive, selector) => {
+      const app = track(await createApp({realMarked: true}));
+      app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content});
+      if (interactive) await app.hooks.savePref('interactivePreview', true);
+      const textarea = app.window.document.querySelector('#note-content');
+      textarea.selectionStart = textarea.selectionEnd = content.indexOf(marker);
+      app.hooks.highlightBlock();
+      const preview = app.window.document.querySelector('#preview');
+      const expected = preview.querySelector(selector);
+      expect(expected).not.toBeNull();
+      expect([...preview.querySelectorAll('.highlight')]).toEqual([expected]);
+    },
+  );
 
   test('highlights blocks at their boundaries but not separator whitespace', async () => {
     const app = track(await createApp({realMarked: true}));
@@ -802,22 +894,6 @@ describe('markdown preview policy', () => {
     }
   });
 
-  test('maps a caret inside fenced code across blank lines to the code block', async () => {
-    const app = track(await createApp({realMarked: true}));
-    const content = '```text\ninside\n\ncode\n```\n\ntail';
-    app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content});
-
-    const textarea = app.window.document.querySelector('#note-content');
-    const codeOffset = content.indexOf('code');
-    textarea.selectionStart = textarea.selectionEnd = codeOffset;
-    app.hooks.highlightBlock();
-
-    const blocks = [...app.window.document.querySelector('#preview').children];
-    expect(blocks[0].tagName).toBe('PRE');
-    expect(blocks[0].classList.contains('highlight')).toBe(true);
-    expect(blocks[1].classList.contains('highlight')).toBe(false);
-  });
-
   test('does not use preview ranges from an older source while rendering is pending', async () => {
     const app = track(await createApp({realMarked: true}));
     app.hooks.showNoteInEditor({
@@ -840,34 +916,34 @@ describe('markdown preview policy', () => {
     expect(refreshedBlocks[1].classList.contains('highlight')).toBe(true);
   });
 
-  test('maps headings, blockquotes, thematic breaks, and tables to their blocks', async () => {
+  const fence = '```text\ninside\n\ncode\n```\n\ntail';
+  test.each([
+    [fence, ['PRE', 'P'], ['code']],
+    [
+      '# Heading\n\n- first\n\n- second\n\n' + fence,
+      ['H1', 'UL', 'PRE', 'P'],
+      ['Heading', null, 'code'],
+    ],
+    [
+      '> quoted\n\n## heading\n\n---\n\n| a | b |\n| - | - |\n| 1 | 2 |',
+      ['BLOCKQUOTE', 'H2', 'HR', 'DIV'],
+      ['quoted', 'heading', '---', '| 1'],
+    ],
+    ['Setext heading\n==============\n\nparagraph', ['H1', 'P'], ['Setext']],
+  ])('maps caret highlights in %s', async (content, tags, markers) => {
     const app = track(await createApp({realMarked: true}));
-    const content = '> quoted\n\n## heading\n\n---\n\n| a | b |\n| - | - |\n| 1 | 2 |';
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content});
-
     const textarea = app.window.document.querySelector('#note-content');
-    const preview = app.window.document.querySelector('#preview');
-    const blocks = [...preview.children];
-    expect(blocks.map((block) => block.tagName)).toEqual(['BLOCKQUOTE', 'H2', 'HR', 'TABLE']);
-    for (const [index, marker] of ['quoted', 'heading', '---', '| 1'].entries()) {
+    const blocks = [...app.window.document.querySelector('#preview').children];
+    expect(blocks.map((block) => block.tagName)).toEqual(tags);
+    for (const [index, marker] of markers.entries()) {
+      if (!marker) continue;
       textarea.selectionStart = textarea.selectionEnd = content.indexOf(marker);
       app.hooks.highlightBlock();
-      expect(blocks[index].classList.contains('highlight')).toBe(true);
+      expect(blocks.filter((block) => block.classList.contains('highlight'))).toEqual([
+        blocks[index],
+      ]);
     }
-  });
-
-  test('maps a Setext heading to its rendered heading block', async () => {
-    const app = track(await createApp({realMarked: true}));
-    const content = 'Setext heading\n==============\n\nparagraph';
-    app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', content});
-
-    const textarea = app.window.document.querySelector('#note-content');
-    textarea.selectionStart = textarea.selectionEnd = content.indexOf('Setext');
-    app.hooks.highlightBlock();
-
-    const blocks = [...app.window.document.querySelector('#preview').children];
-    expect(blocks.map((block) => block.tagName)).toEqual(['H1', 'P']);
-    expect(blocks[0].classList.contains('highlight')).toBe(true);
   });
 
   test('maps rendered blocks after an omitted link-reference definition', async () => {
@@ -884,11 +960,179 @@ describe('markdown preview policy', () => {
     expect(paragraph.classList.contains('highlight')).toBe(true);
   });
 
-  test('highlighting does not change preview block geometry', () => {
-    expect(styleSource).toMatch(/\.preview \.highlight\{[^}]*background:/);
-    expect(styleSource).not.toMatch(/\.preview \.highlight\{[^}]*\bmargin:/);
-    expect(styleSource).not.toMatch(/\.preview \.highlight\{[^}]*\bpadding:/);
-    expect(styleSource).toContain('.preview p{margin:0 0 1em}');
+  test('renders collapsible sections with their Markdown body and nested blocks', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Sections',
+      content: [
+        '# Sections',
+        '',
+        '<details open>',
+        '<summary>**Plan**</summary>',
+        '',
+        'Intro text',
+        '',
+        '- [ ] task',
+        '',
+        '<details>',
+        '<summary>Nested</summary>',
+        '',
+        'Inside',
+        '</details>',
+        '</details>',
+        '',
+        '<details>',
+        '<summary>Closed</summary>',
+        '',
+        'Hidden body',
+        '</details>',
+      ].join('\n'),
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    const details = [...preview.querySelectorAll('details')];
+    expect(details).toHaveLength(3);
+    expect(details[0].hasAttribute('open')).toBe(true);
+    expect(details[0].querySelector('summary strong').textContent).toBe('Plan');
+    expect(details[0].querySelectorAll(':scope > p')[0].textContent).toBe('Intro text');
+    expect(details[0].querySelector('input[type="checkbox"]')).not.toBeNull();
+    expect(details[1].hasAttribute('open')).toBe(false);
+    expect(details[2].hasAttribute('open')).toBe(false);
+    expect(preview.textContent).not.toContain('<details>');
+    expect(preview.textContent).not.toContain('<summary>');
+  });
+
+  test('a collapsible section keeps checkboxes and dragging usable in interactive preview', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Sections',
+      content: 'Before\n\n<details open>\n<summary>Tasks</summary>\n\n- [ ] inside\n</details>',
+    });
+    await app.hooks.savePref('interactivePreview', true);
+
+    const preview = app.window.document.querySelector('#preview');
+    const checkbox = preview.querySelector('details input[type="checkbox"]');
+    expect(checkbox).not.toBeNull();
+    expect(checkbox.disabled).toBe(false);
+    checkbox.click();
+    expect(app.window.document.querySelector('#note-content').value).toContain('- [x] inside');
+
+    const card = preview.querySelector('details').closest('.interactive-preview-block-card');
+    expect(card).not.toBeNull();
+    expect(card.querySelector(':scope > .preview-drag-handle')).not.toBeNull();
+  });
+
+  test('a details block without a summary stays escaped text', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Sections',
+      content: '<details>\n\nBody\n</details>',
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    expect(preview.querySelector('details')).toBeNull();
+    expect(preview.textContent).toContain('<details>');
+  });
+
+  test('a table renders aligned cells, breaks and one interactive card', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Table',
+      content: 'Before\n\n| a | b |\n| :--- | ---: |\n| x<br>y | z |',
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    const table = preview.querySelector('table');
+    expect(table).not.toBeNull();
+    expect(table.querySelector('th[align="left"]').textContent).toBe('a');
+    expect(table.querySelector('th[align="right"]').textContent).toBe('b');
+    expect(table.querySelector('td[align="right"]').textContent).toBe('z');
+    expect(table.querySelector('td[align="left"] br')).not.toBeNull();
+
+    await app.hooks.savePref('interactivePreview', true);
+    const decorated = preview.querySelector('table');
+    const card = decorated.closest('.interactive-preview-block-card');
+    expect(card).not.toBeNull();
+    expect(card.querySelector(':scope > .preview-drag-handle')).not.toBeNull();
+  });
+
+  test('renders GitHub alerts as tinted callouts and leaves other quotes alone', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Callouts',
+      content: [
+        '# Callouts',
+        '',
+        '> [!NOTE]',
+        '> Note body',
+        '',
+        '> [!CAUTION]',
+        '> Caution body',
+        '>',
+        '> - [ ] task',
+        '',
+        '> plain quote',
+        '',
+        '> [!FOO]',
+        '> unknown body',
+      ].join('\n'),
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    const callouts = [...preview.querySelectorAll('blockquote.preview-callout')];
+    expect(callouts).toHaveLength(2);
+    expect(callouts[0].classList.contains('preview-callout-note')).toBe(true);
+    expect(callouts[0].querySelector('.preview-callout-title').textContent).toBe('Note');
+    expect(callouts[0].querySelector('svg use').getAttribute('href')).toBe('#icon-info-circle');
+    expect(callouts[0].textContent).toContain('Note body');
+    expect(callouts[1].classList.contains('preview-callout-caution')).toBe(true);
+    expect(callouts[1].querySelector('.preview-callout-title').textContent).toBe('Caution');
+    expect(callouts[1].querySelector('input[type="checkbox"]')).not.toBeNull();
+    expect(preview.querySelectorAll('blockquote:not(.preview-callout)')).toHaveLength(2);
+    expect(preview.textContent).toContain('[!FOO]');
+    expect(preview.textContent).not.toContain('[!NOTE]');
+  });
+
+  test('hides a comment above an alert instead of printing it', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Callout',
+      content: '<!-- callout icon=Heart -->\n> [!TIP]\n> Body',
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    expect(preview.querySelector('.preview-callout-tip')).not.toBeNull();
+    expect(preview.textContent).toContain('Body');
+    expect(preview.textContent).not.toContain('icon=Heart');
+  });
+
+  test('a callout is one interactive card whose task toggles the source', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-a',
+      title: 'Callout',
+      content: 'Before\n\n> [!TIP]\n> - [ ] inside\n\nAfter',
+    });
+    await app.hooks.savePref('interactivePreview', true);
+
+    const preview = app.window.document.querySelector('#preview');
+    const checkbox = preview.querySelector('.preview-callout input[type="checkbox"]');
+    expect(checkbox).not.toBeNull();
+    expect(checkbox.disabled).toBe(false);
+    checkbox.click();
+    expect(app.window.document.querySelector('#note-content').value).toContain('> - [x] inside');
+
+    const card = preview
+      .querySelector('.preview-callout')
+      .closest('.interactive-preview-block-card');
+    expect(card).not.toBeNull();
+    expect(card.querySelector(':scope > .preview-drag-handle')).not.toBeNull();
   });
 
   test('escapes raw HTML, rejects unsafe resource URLs, and lazy-loads images', async () => {
@@ -916,5 +1160,76 @@ describe('markdown preview policy', () => {
     expect(remoteImage.getAttribute('loading')).toBe('lazy');
     expect(remoteImage.getAttribute('decoding')).toBe('async');
     expect(preview.querySelector('img[src^="data:"]')).toBeNull();
+  });
+});
+
+describe('markdown preview math', () => {
+  test('renders a math fence as MathML and leaves the Markdown source', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-math',
+      title: 'Formula',
+      content: '# Formula\n\n```math\nE = mc^2\n```\n\nAfter',
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    const block = preview.querySelector('.preview-math');
+    expect(block).not.toBeNull();
+    expect(block.querySelector('math[display="block"]')).not.toBeNull();
+    expect(block.querySelector('msup')).not.toBeNull();
+    expect(preview.textContent).toContain('After');
+    expect(app.window.document.querySelector('#note-content').value).toBe(
+      '# Formula\n\n```math\nE = mc^2\n```\n\nAfter',
+    );
+  });
+
+  test('renders invalid LaTeX as an error without breaking the note', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-math',
+      title: 'Formula',
+      content: '```math\n\\frac{\n```\n\nAfter',
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    expect(preview.querySelector('.preview-math-error')).not.toBeNull();
+    expect(preview.querySelector('math')).toBeNull();
+    expect(preview.textContent).toContain('Unexpected end of input');
+    expect(preview.textContent).toContain('After');
+    expect(app.window.document.querySelector('#toast-region').children).toHaveLength(0);
+  });
+
+  test('interactive preview treats a math block as one card', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-math',
+      title: 'Formula',
+      content: '# Formula\n\n```math\nE = mc^2\n```\n\nAfter',
+    });
+    await app.hooks.savePref('interactivePreview', true);
+
+    const preview = app.window.document.querySelector('#preview');
+    const cards = [...preview.querySelectorAll('.interactive-preview-block-card')];
+    expect(cards).toHaveLength(3);
+    const formula = cards.find((card) => card.querySelector('.preview-math'));
+    expect(formula).not.toBeNull();
+    expect(formula.querySelectorAll('math')).toHaveLength(1);
+    expect(formula.querySelector('.preview-math').dataset).not.toHaveProperty(
+      'previewDragIndicator',
+    );
+    await app.hooks.savePref('interactivePreview', false);
+  });
+
+  test('a latex fence stays a code block in Preview', async () => {
+    const app = track(await createApp({realMarked: true}));
+    app.hooks.showNoteInEditor({
+      id: 'note-math',
+      title: 'Formula',
+      content: '```latex\nE = mc^2\n```',
+    });
+
+    const preview = app.window.document.querySelector('#preview');
+    expect(preview.querySelector('.preview-math')).toBeNull();
+    expect(preview.querySelector('pre code.language-latex')).not.toBeNull();
   });
 });

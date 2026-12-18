@@ -47,14 +47,7 @@ func TestNormalizeTags(t *testing.T) {
 }
 
 func TestNoteTagsAreIndexedAndSorted(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	if err := upsertNote(db, "first", "First", "first.md", "zebra,alpha"); err != nil {
 		t.Fatalf("insert first: %v", err)
 	}
@@ -78,14 +71,7 @@ func TestNoteTagsAreIndexedAndSorted(t *testing.T) {
 }
 
 func TestNoteRevisionsAndTombstonesUseServerChanges(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	if err := upsertNote(db, "sync-note", "First", "sync-note.md", ""); err != nil {
 		t.Fatalf("create note: %v", err)
 	}
@@ -172,14 +158,7 @@ func TestSyncMigrationSeedsExistingNotes(t *testing.T) {
 
 func TestSaveRejectsStaleOfflineRevisionBeforeReplacingFile(t *testing.T) {
 	notesDir := t.TempDir()
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	a := &app{db: db, notesDir: notesDir, noteCache: notepkg.NewCache()}
 	first := httptest.NewRequest(http.MethodPost, "/api/notes", strings.NewReader(`{"id":"offline-note","title":"First","content":"first body","tags":"","base_revision":0}`))
 	first.Header.Set("Content-Type", "application/json")
@@ -225,14 +204,7 @@ func TestSaveRejectsStaleOfflineRevisionBeforeReplacingFile(t *testing.T) {
 }
 
 func TestSessionsPersistAcrossStoreRestart(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	first := auth.NewSessionStore(db)
 	token, err := first.CreateDevice("persistence-device", "Test browser")
 	if err != nil {
@@ -257,14 +229,7 @@ func TestSessionsPersistAcrossStoreRestart(t *testing.T) {
 }
 
 func TestAuthenticatedActivityRenewsNearExpirySessions(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	rl, err := auth.NewRateLimiter(db, false)
 	if err != nil {
 		t.Fatalf("new rate limiter: %v", err)

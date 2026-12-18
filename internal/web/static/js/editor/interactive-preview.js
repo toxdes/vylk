@@ -114,6 +114,19 @@
     return `${before}\n\n${after}`;
   }
 
+  // Joins two pieces where a list item was cut out or dropped in, keeping the
+  // separation the source had there: one newline inside a list, a blank line
+  // at its edge.
+  function listJoin(left, right) {
+    const before = left.replace(/(?:\r?\n)+$/, '');
+    const after = right.replace(/^(?:\r?\n)+/, '');
+    if (!before) return after;
+    if (!after) return before;
+    const gap = left.slice(before.length) + right.slice(0, right.length - after.length);
+    const breaks = gap.split('\n').length - 1;
+    return `${before}${'\n'.repeat(Math.max(1, Math.min(2, breaks)))}${after}`;
+  }
+
   function reindentListChunk(chunk, fromIndent, toIndent) {
     const difference = toIndent - fromIndent;
     if (!difference) return chunk;
@@ -179,17 +192,27 @@
     const markerLength = marker.length;
     const adjustedStart = moving.start + (insertion <= moving.start ? markerLength : 0);
     const adjustedEnd = moving.end + (insertion <= moving.start ? markerLength : 0);
-    const withoutMoving = markdownJoin(marked.slice(0, adjustedStart), marked.slice(adjustedEnd));
+    const item = moving.kind === 'list-item';
+    const cut = item ? listJoin : markdownJoin;
+    const join = item && target.kind === 'list-item' ? listJoin : markdownJoin;
+    const withoutMoving = cut(marked.slice(0, adjustedStart), marked.slice(adjustedEnd));
     const markerIndex = withoutMoving.indexOf(marker);
     if (markerIndex < 0) return null;
-    const inserted = markdownJoin(
-      markdownJoin(withoutMoving.slice(0, markerIndex), chunk),
-      withoutMoving.slice(markerIndex + markerLength),
-    );
+    const before = join(withoutMoving.slice(0, markerIndex), chunk);
+    const inserted = join(before, withoutMoving.slice(markerIndex + markerLength));
     const normalized =
       source.endsWith('\n') && inserted ? `${inserted.replace(/\n+$/, '')}\n` : inserted;
     if (!normalized || normalized === source) return null;
-    return {source: normalized, start: 0, end: source.length, inserted: normalized};
+    // `destination` is where the moved chunk starts in the new source, so the
+    // caller can put the caret back inside the block it moved.
+    return {
+      source: normalized,
+      start: 0,
+      end: source.length,
+      inserted: normalized,
+      destination: before.length - chunk.length,
+      length: chunk.length,
+    };
   }
 
   function toggleTask(source, entry) {

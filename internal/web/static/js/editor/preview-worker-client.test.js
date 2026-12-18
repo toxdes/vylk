@@ -72,7 +72,11 @@ test('preview worker client applies only the current render response', () => {
   source = 'second';
   client.render(source);
   const staleRequest = workers[0].messages.at(-1);
-  client.cancel();
+  for (source of ['third', 'fourth', 'latest']) client.render(source);
+  expect(workers[0].messages).toHaveLength(2);
   workers[0].emit('message', {...staleRequest, html: '<p>stale</p>'});
+  expect(workers[0].messages.map((item) => item.source)).toEqual(['first', 'second', 'latest']);
+  client.cancel();
+  workers[0].emit('message', {...workers[0].messages.at(-1), html: '<p>cancelled</p>'});
   expect(rendered).toHaveLength(1);
 });

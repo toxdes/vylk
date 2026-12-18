@@ -2268,11 +2268,12 @@
                   "revision": 2,
                   "autoSave": true,
                   "startView": "split",
-                  "hideToolbar": false,
                   "hideSaveButton": true,
                   "saveButtonLocation": "panel",
-                  "collapseDetails": false,
+                  "showTags": false,
+                  "viewControlsPosition": "top-bar",
                   "hideCursorHighlight": false,
+                  "hideSyntaxHighlight": false,
                   "interactivePreview": true,
                   "contentWidth": "standard",
                   "zenPageWidth": "standard",
@@ -2373,11 +2374,12 @@
                 "revision": 2,
                 "autoSave": true,
                 "startView": "split",
-                "hideToolbar": false,
                 "hideSaveButton": true,
                 "saveButtonLocation": "panel",
-                "collapseDetails": false,
+                "showTags": false,
+                "viewControlsPosition": "top-bar",
                 "hideCursorHighlight": false,
+                "hideSyntaxHighlight": false,
                 "interactivePreview": true,
                 "contentWidth": "standard",
                 "zenPageWidth": "standard",
@@ -2423,11 +2425,12 @@
                   "revision": 3,
                   "autoSave": true,
                   "startView": "split",
-                  "hideToolbar": false,
                   "hideSaveButton": true,
                   "saveButtonLocation": "panel",
-                  "collapseDetails": false,
+                  "showTags": false,
+                  "viewControlsPosition": "top-bar",
                   "hideCursorHighlight": false,
+                  "hideSyntaxHighlight": false,
                   "interactivePreview": true,
                   "contentWidth": "standard",
                   "zenPageWidth": "standard",
@@ -7569,14 +7572,14 @@
           },
           "startView": {
             "type": "string",
-            "enum": ["editor", "preview", "split", "zen"],
-            "default": "editor",
-            "description": "View of a newly opened note."
+            "enum": ["rich", "editor", "preview", "split", "zen"],
+            "default": "rich",
+            "description": "View of a newly opened note. `zen` is from older clients; the web app reads it as `rich` with `startZen`."
           },
-          "hideToolbar": {
+          "startZen": {
             "type": "boolean",
             "default": false,
-            "description": "Hide the formatting toolbar above the editor."
+            "description": "Open notes in Zen, around the start view."
           },
           "hideSaveButton": {
             "type": "boolean",
@@ -7591,11 +7594,26 @@
           },
           "collapseDetails": {
             "type": "boolean",
-            "description": "Collapse the title and tags fields when a note opens."
+            "description": "Retired with the Details pane. Accepted from older clients; it has no effect."
+          },
+          "showTags": {
+            "type": "boolean",
+            "default": false,
+            "description": "Show the note's tags in a line above the editor."
+          },
+          "viewControlsPosition": {
+            "type": "string",
+            "enum": ["", "top-bar", "editor-corner", "above-editor"],
+            "default": "top-bar",
+            "description": "Where the view switcher sits on wider screens. Phones dock it at the bottom."
           },
           "hideCursorHighlight": {
             "type": "boolean",
             "description": "Turn off the preview highlight of the block at the cursor."
+          },
+          "hideSyntaxHighlight": {
+            "type": "boolean",
+            "description": "Turn off Markdown syntax colors in the Markdown view and Split."
           },
           "interactivePreview": {
             "type": "boolean",
@@ -7610,7 +7628,12 @@
           "showAppVersion": {
             "type": "boolean",
             "default": false,
-            "description": "Shows the app version next to the logo."
+            "description": "Shows the app version next to the logo on Home."
+          },
+          "showEncryptionStatus": {
+            "type": "boolean",
+            "default": true,
+            "description": "Shows the encryption status in the header, including the warning when encryption is off."
           },
           "homeDefaultLayout": {
             "type": "string",
@@ -7707,6 +7730,10 @@
           "zenInteractivePreview": {
             "type": "boolean",
             "description": "Stored for clients. The vylk web app does not use it."
+          },
+          "hideToolbar": {
+            "type": "boolean",
+            "description": "Retired with the formatting toolbar. Accepted from older clients; it has no effect."
           },
           "shortcutPrefix": {
             "$ref": "#/components/schemas/ShortcutBinding",

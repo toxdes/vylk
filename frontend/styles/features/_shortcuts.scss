@@ -7,7 +7,7 @@
   gap: var(--space-3);
   min-height: 0;
   padding: var(--space-2-5) 0;
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
 }
 
 .shortcut-prefix-row {
@@ -16,7 +16,7 @@
 
 .shortcut-reset-row {
   border-top: 0;
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
 }
 
 .shortcut-groups {
@@ -32,7 +32,7 @@
 
 .shortcut-group + .shortcut-group {
   padding-top: var(--space-4);
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 .shortcut-row:last-child {
@@ -71,7 +71,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-1) var(--space-2);
-  border: 0.0625rem solid var(--field-border);
+  border: var(--hairline) solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--field-bg);
   color: var(--fg);
@@ -95,19 +95,15 @@
 }
 
 .shortcut-binding:focus-visible {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 7%, var(--field-bg));
-  color: var(--accent);
+  border-color: var(--focus-border);
+  outline: 0;
+  box-shadow: var(--field-focus-shadow);
 }
 
 .shortcut-binding.is-recording {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--field-bg));
   color: var(--accent);
-}
-
-.shortcut-clear {
-  color: var(--muted);
 }
 
 .shortcut-recorder-status {
@@ -181,7 +177,7 @@
 
 .shortcut-sequence-hint {
   position: fixed;
-  z-index: 95;
+  z-index: var(--layer-hint);
   top: 50%;
   left: 50%;
   display: block;
@@ -189,7 +185,7 @@
   width: min(var(--overlay-width-lg), calc(100vw - 2 * var(--overlay-margin)));
   padding: var(--space-4);
   overflow: visible;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--card-bg);
   color: var(--fg);
@@ -230,7 +226,7 @@
   gap: var(--space-2);
   min-width: 0;
   padding: var(--space-1-5) var(--space-2);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
   font-size: var(--text-sm);
@@ -244,7 +240,7 @@
   min-height: var(--badge-height);
   padding: var(--space-1) var(--space-1-5);
   place-items: center;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--card-bg);
   font: inherit;
@@ -273,7 +269,7 @@
 .pref-subsection {
   margin: var(--space-6) 0 0;
   padding: var(--space-4) 0 0;
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 .pref-subsection:first-of-type {
@@ -291,7 +287,7 @@
 }
 
 .pref-subsection > p {
-  max-width: 60ch;
+  max-width: var(--measure);
   margin: var(--space-1) 0 var(--space-2);
   color: var(--muted);
   font-size: var(--text-xs);
@@ -309,51 +305,17 @@
 
 .pref-row input:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
 }
 
-body:has(#editor.zen-mode) .offline-snackbar {
-  display: none !important;
-}
-
-body:has(#editor.zen-mode) #toast-region {
+body.is-zen #toast-region {
   bottom: calc(max(var(--space-4), env(safe-area-inset-bottom)) + var(--space-8));
 }
 
-body:has(#editor.zen-mode) #toast-region .toast {
+body.is-zen #toast-region .toast {
   display: none;
 }
 
-body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toast.update) {
+body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   display: flex;
-}
-
-.zen-controls.is-minimal [data-zen-action='editor'],
-.zen-controls.is-minimal [data-zen-action='preview'] {
-  display: none;
-}
-
-#editor.zen-mode {
-  position: relative;
-}
-
-#editor.zen-mode .panels-single .panel-preview {
-  position: relative;
-  flex: 1 1 auto;
-  width: 100%;
-  border: 0;
-  border-radius: 0;
-  background: var(--card-bg);
-  box-shadow: none;
-}
-
-#editor.zen-mode .panel-preview .preview {
-  width: var(--zen-page-width);
-  margin: 0 auto;
-  padding: var(--zen-writing-top) var(--zen-writing-gutter) max(var(--zen-writing-bottom), 50dvh);
-  background: transparent;
-  scroll-padding-block: 0 50dvh;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
 }

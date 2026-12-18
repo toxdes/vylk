@@ -1,76 +1,118 @@
 (function (global) {
   'use strict';
 
+  // AI stays out of Zen mode. Paragraph style and lists are buttons, not dropdowns.
   const actions = [
-    ['bold', 'Bold', 'bold'],
-    ['italic', 'Italic', 'italic'],
-    ['strike', 'Strikethrough', 'strikethrough'],
-    ['link', 'Link', 'link'],
-    ['code', 'Inline code', 'code'],
+    {id: 'paragraph', label: 'Regular text', icon: 'heading', block: 'paragraph'},
+    {id: 'bold', label: 'Bold', icon: 'bold', kind: 'strong'},
+    {id: 'italic', label: 'Italic', icon: 'italic', kind: 'em'},
+    {id: 'strike', label: 'Strikethrough', icon: 'strikethrough', kind: 'del'},
+    {id: 'underline', label: 'Underline', icon: 'underline', kind: 'underline'},
+    {id: 'link', label: 'Link', icon: 'link'},
+    {id: 'quote', label: 'Quote', icon: 'quote', block: 'quote'},
+    {id: 'code', label: 'Inline code', icon: 'code', kind: 'codespan'},
+    {id: 'codeblock', label: 'Code block', icon: 'code-block', block: 'code'},
+    {id: 'bullet', label: 'Bulleted list', icon: 'list', block: 'bullet'},
+    {id: 'ordered', label: 'Numbered list', icon: 'list-ordered', block: 'ordered'},
+    {id: 'todo', label: 'Checklist', icon: 'check-square', block: 'todo'},
+    {id: 'divider', label: 'Divider', icon: 'minus', block: 'divider'},
   ];
-  const kinds = {bold: 'strong', italic: 'em', strike: 'del'};
+  const byID = new Map(actions.map((action) => [action.id, action]));
 
   // Shared by the Zen toolbar and the AI selection launcher. The element's own
   // padding is the gutter; topBoundary keeps it below sticky editor chrome.
-  function placeNearSelection(window, element, rect, topBoundary = 0) {
+  // Menus owned by a block pass `preferBelow` so they never cover that block.
+  // The docked view bar is fixed to the bottom of a phone; a popover may not
+  // sit under it. On a desktop the same toolbar sits above the panels.
+  function dockedBarTop(window) {
+    const bar = window.document?.querySelector('#editor .editor-toolbar');
+    const box = bar?.getBoundingClientRect?.();
+    const height = window.visualViewport?.height || window.innerHeight;
+    return box && box.height > 0 && box.top > height / 2 ? box.top : null;
+  }
+
+  function placeNearSelection(
+    window,
+    element,
+    rect,
+    topBoundary = 0,
+    gap = 6,
+    preferBelow = false,
+  ) {
     const viewport = window.visualViewport;
     const left = viewport?.offsetLeft || 0;
     const top = viewport?.offsetTop || 0;
     const width = viewport?.width || window.innerWidth;
     const height = viewport?.height || window.innerHeight;
+    const limit = Math.min(top + height, dockedBarTop(window) ?? top + height);
     const gutter = parseFloat(window.getComputedStyle(element).paddingLeft) || 0;
     const origin = element.ownerDocument.body.getBoundingClientRect().left;
     element.style.maxWidth = `${Math.max(0, width - origin - gutter * 2)}px`;
-    element.style.maxHeight = `${Math.max(0, height - gutter * 2)}px`;
+    element.style.maxHeight = `${Math.max(0, limit - top - gutter * 2)}px`;
+    const barWidth = element.offsetWidth;
+    const barHeight = element.offsetHeight;
     const x = Math.max(
       left + origin + gutter,
       Math.min(
-        rect.left + rect.width / 2 - element.offsetWidth / 2,
-        left + width - origin - element.offsetWidth - gutter,
+        rect.left + rect.width / 2 - barWidth / 2,
+        left + width - origin - barWidth - gutter,
       ),
     );
     element.style.left = `${x - origin}px`;
-    let y = rect.top - element.offsetHeight - gutter;
-    if (y < Math.max(top + gutter, topBoundary)) y = rect.bottom + gutter;
-    element.style.top = `${Math.max(top + gutter, Math.min(y, top + height - element.offsetHeight - gutter))}px`;
+    const rectBottom = rect.bottom ?? rect.top + (rect.height || 0);
+    const minimum = Math.max(top + gutter, topBoundary);
+    const maximum = limit - barHeight - gutter;
+    const above = rect.top - barHeight - gap;
+    const below = rectBottom + gap;
+    let y = preferBelow ? below : above;
+    if (preferBelow ? y > maximum : y < minimum) y = preferBelow ? above : below;
+    element.style.top = `${Math.max(minimum, Math.min(y, maximum))}px`;
   }
 
   function create({document, window, getEditor, isLocked, onUnsupported = () => {}}) {
     const toolbar = document.createElement('div');
     toolbar.id = 'zen-selection-toolbar';
-    toolbar.className = 'zen-selection-toolbar';
+    toolbar.className = 'popover zen-selection-toolbar';
     toolbar.hidden = true;
     toolbar.setAttribute('role', 'toolbar');
     toolbar.setAttribute('aria-label', 'Format selected text');
     toolbar.setAttribute('aria-keyshortcuts', 'Alt+F10');
-    for (const [action, label, icon] of actions) {
+    for (const action of actions) {
       const button = document.createElement('button');
       button.type = 'button';
       button.tabIndex = -1;
-      button.dataset.zenFormat = action;
-      button.setAttribute('aria-label', label);
-      button.title = label;
-      button.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#icon-${icon}"></use></svg>`;
+      button.dataset.zenFormat = action.id;
+      button.setAttribute('aria-label', action.label);
+      button.title = action.label;
+      button.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#icon-${action.icon}"></use></svg>`;
       toolbar.append(button);
     }
     const popup = document.createElement('div');
     popup.id = 'zen-link-popup';
-    popup.className = 'zen-link-popup';
+    popup.className = 'popover zen-link-popup';
     popup.hidden = true;
     popup.setAttribute('role', 'dialog');
     popup.setAttribute('aria-label', 'Edit link');
     popup.innerHTML = `<form>
-      <label for="zen-link-url" class="sr-only">Link URL</label>
-      <div class="zen-link-fields">
-      <input id="zen-link-url" type="text" inputmode="url" autocomplete="off"
-        spellcheck="false" placeholder="https://example.com" aria-describedby="zen-link-error">
-      <button type="submit" aria-label="Apply link" title="Apply link">
-        <svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>
-      </button></div>
-      <p id="zen-link-error" role="alert" hidden></p>
+      <div class="label-input">
+        <input id="zen-link-text" class="label-input__control" type="text" autocomplete="off"
+          placeholder=" " aria-label="Link text" aria-describedby="zen-link-error">
+        <label class="label-input__label" for="zen-link-text">Text</label>
+      </div>
+      <div class="label-input">
+        <input id="zen-link-url" class="label-input__control" type="text" inputmode="url"
+          autocomplete="off" spellcheck="false" placeholder=" " aria-label="Link URL"
+          aria-describedby="zen-link-error">
+        <label class="label-input__label" for="zen-link-url">Link</label>
+        <button type="submit" class="label-input__action" aria-label="Apply link" title="Apply link">
+          <svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>
+        </button>
+      </div>
+      <p id="zen-link-error" class="label-input__error" role="alert" hidden></p>
       </form>`;
     document.body.append(toolbar, popup);
-    const input = popup.querySelector('input');
+    const textInput = popup.querySelector('#zen-link-text');
+    const input = popup.querySelector('#zen-link-url');
     const error = popup.querySelector('#zen-link-error');
     const listeners = new window.AbortController();
     const {signal} = listeners;
@@ -79,6 +121,12 @@
     let frame = null;
     let dismissed = null;
     let toolbarSelection = null;
+
+    // A label is plain text in the field; brackets and backslashes would end
+    // the label early, so they keep their Markdown escape.
+    function escapeLabel(text) {
+      return text.replace(/[\\[\]]/g, '\\$&');
+    }
 
     function available() {
       const editor = getEditor();
@@ -118,7 +166,7 @@
       const offsets = editor.selection();
       if (
         editor.pendingFormats &&
-        (offsets.start !== offsets.end || offsets.start !== editor.pendingFormats.offset)
+        (offsets.start !== offsets.end || offsets.start !== editor.pendingFormats.caret)
       )
         editor.pendingFormats = null;
       if (
@@ -146,10 +194,10 @@
       toolbar.hidden = false;
       const states = editor.inlineFormatStates(offsets.start, offsets.end);
       for (const button of toolbar.querySelectorAll('button')) {
-        const kind = kinds[button.dataset.zenFormat];
-        button.disabled = selection.isCollapsed && !kind && button.dataset.zenFormat !== 'link';
-        const stateKind = button.dataset.zenFormat === 'code' ? 'codespan' : kind;
-        if (stateKind) button.setAttribute('aria-pressed', String(states[stateKind] ?? false));
+        const action = byID.get(button.dataset.zenFormat);
+        const kind = action?.kind;
+        button.disabled = selection.isCollapsed && !kind && !action?.block && action?.id !== 'link';
+        if (kind) button.setAttribute('aria-pressed', String(states[kind] ?? false));
         if (button.dataset.zenFormat === 'link') {
           button.disabled = !editor.canLinkSelection(offsets.start, offsets.end);
           button.setAttribute('aria-label', link ? 'Edit link' : 'Link');
@@ -187,12 +235,24 @@
       const link = selectedLink(editor, selection);
       // Insertion is a selection action; an existing link also works at a caret.
       if (!link && selection.start === selection.end) return;
-      saved = {editor, selection, link, value: editor.value, revision: editor.documentRevision};
+      const text = link
+        ? editor.visibleTextBetween(link.labelStart, link.labelEnd)
+        : editor.visibleTextBetween(selection.start, selection.end);
+      saved = {
+        editor,
+        selection,
+        link,
+        value: editor.value,
+        revision: editor.documentRevision,
+        text,
+      };
       anchor ||= editor.caretRect();
       toolbar.hidden = true;
       popup.hidden = false;
       error.hidden = true;
       input.removeAttribute('aria-invalid');
+      textInput.removeAttribute('aria-invalid');
+      textInput.value = text;
       input.value = link?.href || '';
       if (anchor) placeNearSelection(window, popup, anchor);
       input.focus({preventScroll: true});
@@ -208,20 +268,22 @@
       }
       if (type === 'link') return openLink();
       const editor = available();
-      const kind = kinds[type];
-      if (!editor || (!kind && type !== 'code')) return;
-      const {start, end, direction} = editor.selection();
-      if (start === end) {
-        if (kind) {
-          editor.togglePendingFormat(kind);
-          schedule();
-        }
+      const action = byID.get(type);
+      if (!editor || !action) return;
+      if (action.block) {
+        editor.setBlock(action.block);
+        schedule();
         return;
       }
-      const change =
-        type === 'code'
-          ? codeChange(editor, start, end)
-          : editor.inlineFormatChange(start, end, kind);
+      const kind = action.kind;
+      if (!kind) return;
+      const {start, end, direction} = editor.selection();
+      if (start === end) {
+        editor.togglePendingFormat(kind);
+        schedule();
+        return;
+      }
+      const change = editor.inlineFormatChange(start, end, kind);
       if (!change) return;
       if (change.unsupported) {
         onUnsupported(
@@ -238,79 +300,6 @@
       schedule();
     }
 
-    function codeChange(editor, start, end) {
-      const value = editor.value;
-      const pieces = editor.inlineSegments(start, end).flatMap((piece) => {
-        const text = value.slice(piece.start, piece.end);
-        if (!text.trim()) return [];
-        let from = piece.start + text.length - text.trimStart().length;
-        let to = piece.end - (text.length - text.trimEnd().length);
-        let inner = value.slice(from, to);
-        let wrapped = false;
-        const before = value.slice(piece.boundStart, from);
-        const after = value.slice(to, piece.boundEnd);
-        const opening = before.match(/(`+) ?$/);
-        const closing = after.match(/^ ?(`+)/);
-        const marker = opening?.[1] || inner.match(/^(`+)/)?.[1] || '`';
-        let prefix = marker;
-        let suffix = marker;
-        const leftOutside =
-          from - marker.length >= piece.boundStart &&
-          value.slice(from - marker.length, from) === marker;
-        const rightOutside =
-          to + marker.length <= piece.boundEnd && value.slice(to, to + marker.length) === marker;
-        if (opening && closing && opening[1] === closing[1]) {
-          from -= opening[0].length;
-          to += closing[0].length;
-          prefix = opening[0];
-          suffix = closing[0];
-          wrapped = true;
-        } else if (
-          (leftOutside || inner.startsWith(marker)) &&
-          (rightOutside || inner.endsWith(marker)) &&
-          inner.length > (leftOutside ? 0 : marker.length) + (rightOutside ? 0 : marker.length)
-        ) {
-          inner = value.slice(
-            from + (leftOutside ? 0 : marker.length),
-            to - (rightOutside ? 0 : marker.length),
-          );
-          if (leftOutside) from -= marker.length;
-          if (rightOutside) to += marker.length;
-          wrapped = true;
-        }
-        if (!wrapped) {
-          const delimiter = inner.includes('`')
-            ? '`'.repeat(Math.max(...(inner.match(/`+/g) || []).map((run) => run.length)) + 1)
-            : marker;
-          const padding = inner.startsWith('`') || inner.endsWith('`') ? ' ' : '';
-          prefix = delimiter + padding;
-          suffix = padding + delimiter;
-        }
-        return [{start: from, end: to, inner, wrapped, prefix, suffix}];
-      });
-      if (!pieces.length) return null;
-      const removing = pieces.every((piece) => piece.wrapped);
-      const first = pieces[0];
-      const last = pieces.at(-1);
-      let insertion = value.slice(first.start, last.end);
-      for (const piece of [...pieces].reverse()) {
-        const replacement = removing ? piece.inner : piece.prefix + piece.inner + piece.suffix;
-        insertion =
-          insertion.slice(0, piece.start - first.start) +
-          replacement +
-          insertion.slice(piece.end - first.start);
-      }
-      return {
-        start: first.start,
-        end: last.end,
-        inserted: insertion,
-        selection: {
-          start: first.start + (removing ? 0 : first.prefix.length),
-          end: first.start + insertion.length - (removing ? 0 : last.suffix.length),
-        },
-      };
-    }
-
     function applyLink() {
       const state = saved;
       if (
@@ -320,9 +309,18 @@
         state.editor.documentRevision !== state.revision
       )
         return hide();
+      const typed = textInput.value.replace(/\s*\n\s*/g, ' ');
       const unlink = !input.value.trim();
       const href = global.VylkMarkdownLinks.inputHref(input.value);
-      if (state.link && input.value === state.link.href) return closeLink();
+      if (state.link && input.value === state.link.href && typed === state.text) return closeLink();
+      if (!unlink && !typed.trim()) {
+        error.textContent = 'Enter the text the link shows.';
+        error.hidden = false;
+        textInput.setAttribute('aria-invalid', 'true');
+        textInput.focus();
+        if (anchor) placeNearSelection(window, popup, anchor);
+        return;
+      }
       if (!unlink && !href) {
         error.textContent = 'Enter a valid web, email, phone, or relative URL.';
         error.hidden = false;
@@ -333,9 +331,18 @@
       }
       const {editor, selection, link, value} = state;
       if (unlink && !link) return closeLink();
-      const start = link?.start ?? selection.start;
-      const end = link?.end ?? selection.end;
-      const label = link ? value.slice(link.labelStart, link.labelEnd) : value.slice(start, end);
+      const rawStart = link?.start ?? selection.start;
+      const rawEnd = link?.end ?? selection.end;
+      // A new link wraps whole format tokens: selecting "Docs" in "**Docs**"
+      // links "**Docs**". An existing link keeps its bounds.
+      const {start, end} = link
+        ? {start: rawStart, end: rawEnd}
+        : editor.expandVisibleRange(rawStart, rawEnd);
+      // Unchanged text keeps the source label so its inline formatting stays.
+      const label =
+        typed === state.text
+          ? value.slice(link ? link.labelStart : start, link ? link.labelEnd : end)
+          : escapeLabel(typed);
       const title = link
         ? value
             .slice(link.labelEnd, link.end)
@@ -352,9 +359,9 @@
       hide();
       if (insertion !== value.slice(start, end))
         editor.replaceRange(start, end, insertion, {inputType: 'insertReplacementText'});
-      // Select the label: a caret at the link's edge would show its raw syntax.
-      const labelStart = start + (unlink ? 0 : 1);
-      restore(editor, {start: labelStart, end: labelStart + label.length});
+      // The caret lands after the link, so typing goes on in plain text.
+      const after = start + insertion.length;
+      restore(editor, {start: after, end: after});
       if (insertion !== value.slice(start, end) && editor.history.length)
         editor.history.at(-1).selectionAfter = editor.selection();
     }
@@ -399,6 +406,16 @@
         if (!input.hasAttribute('aria-invalid')) return;
         if (input.value.trim() && !global.VylkMarkdownLinks.inputHref(input.value)) return;
         input.removeAttribute('aria-invalid');
+        error.hidden = true;
+        if (anchor) placeNearSelection(window, popup, anchor);
+      },
+      {signal},
+    );
+    textInput.addEventListener(
+      'input',
+      () => {
+        if (!textInput.hasAttribute('aria-invalid') || !textInput.value.trim()) return;
+        textInput.removeAttribute('aria-invalid');
         error.hidden = true;
         if (anchor) placeNearSelection(window, popup, anchor);
       },
@@ -449,7 +466,11 @@
           event.preventDefault();
           event.stopImmediatePropagation();
           toolbar.querySelector('button:not(:disabled)')?.focus();
-        } else if ((!popup.hidden || !toolbar.hidden) && event.key === 'Escape') {
+        } else if (
+          (!popup.hidden || !toolbar.hidden) &&
+          event.key === 'Escape' &&
+          !document.querySelector('.zen-slash-menu:not([hidden])')
+        ) {
           event.preventDefault();
           event.stopImmediatePropagation();
           if (!popup.hidden) closeLink();

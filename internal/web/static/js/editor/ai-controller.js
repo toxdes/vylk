@@ -79,13 +79,13 @@ export function create({
     for (const type of ['beforeinput', 'cut', 'paste', 'drop'])
       node.addEventListener(type, showEditNotice, editEvents);
   }
-  const toolbar = document.querySelector('.fmt-bar');
-  const wasInert = toolbar?.inert;
-  if (toolbar) toolbar.inert = true;
   const surface = document.createElement('section');
   surface.className = 'ai-review';
   surface.setAttribute('aria-label', 'AI review');
   mount.append(surface);
+  // A class, not `:has(.ai-review)`: that selector restyles the editor on every DOM insert.
+  const editorRoot = surface.closest('#editor');
+  editorRoot?.classList.add('has-ai-review');
   const contextHighlight = createContextHighlight({document, source, value: original.value});
 
   function text(tag, value, parent = surface) {
@@ -131,6 +131,8 @@ export function create({
     api,
     signal: lifetime.signal,
     onChanged: async () => {
+      // Send waits for a provider, so it enables once one is chosen.
+      render({content: false});
       const generation = ++capabilityGeneration;
       const capabilities = await api('/api/ai/capabilities', {signal: lifetime.signal});
       if (closed || generation !== capabilityGeneration) return;
@@ -632,10 +634,10 @@ export function create({
     modal.close(contextDialog);
     contextDialog.remove();
     surface.remove();
+    editorRoot?.classList.remove('has-ai-review');
     note.remove();
     source.hidden = false;
     readonly.forEach(([node, value]) => (node.readOnly = value));
-    if (toolbar) toolbar.inert = wasInert;
     entries = [];
     historyBytes = 0;
     source.setSelectionRange(original.start, original.end, original.direction);
@@ -789,7 +791,7 @@ export function create({
     providers.setDisabled(thinking.disabled);
     const stopping = (busy || Boolean(recovery)) && !savePending;
     send.type = stopping ? 'button' : 'submit';
-    send.disabled = savePending || (!online && !stopping);
+    send.disabled = savePending || (!stopping && (!online || !providers.value()));
     send.setAttribute('aria-label', stopping ? 'Cancel request' : 'Send');
     send.title = stopping ? 'Stop request' : 'Send (Enter)';
     send.replaceChildren();

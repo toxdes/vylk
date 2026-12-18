@@ -18,8 +18,26 @@ and radii. All values are relative to the selected interface font size (16px by 
   `--icon-button-size` (2×). Space adjacent icon buttons so their hit areas do not overlap.
 - Radii: `--radius-sm`, `--radius-control`, `--radius-card`, `--radius-overlay`, and `--radius-pill`. Keep nested corners proportional to their container.
 - Control heights and radii round to the root-font pixel increment to reduce fractional edge blur.
+- Strokes: `--hairline` borders and separators, `--stroke-indicator` selection marks, `--ring-width` focus rings.
+- Opacity: `--opacity-disabled`, `--opacity-dimmed` (busy or secondary), `--opacity-drag` (drag ghosts).
+- Stacking: `--layer-*`, from `--layer-sticky` up to `--layer-alert`. Values below 10 only order siblings
+  inside one component.
+- Note text follows its own tokens; see [Documents](#documents).
 
-Opposite padding edges must match: left/right and top/bottom. Reserve scrollbar
+Every scale value comes from `settings/_tokens.scss`; `bun run lint` rejects raw sizes, weights,
+durations, layers, and opacities elsewhere (`vylk/design-tokens`, plus inline styles in HTML and JS).
+Use the nearest token. If the scale lacks a value that recurs or names a real role, add a token. A true
+one-off needs `/* stylelint-disable-next-line vylk/design-tokens -- reason */`.
+
+Interface chrome also keeps three rules, outside note and preview text:
+
+- No left-edge border on its own (`vylk/no-edge-border`); quote bars belong to document text.
+- Icon-only buttons stay bare glyphs in every state, with no fill, frame or padding; only their
+  colour changes (`vylk/bare-icon-buttons`).
+- Single-line controls take a `--control-*` height token, so neighbours line up (`vylk/control-height`).
+
+Opposite padding edges match unless content on one side needs room, such as a leading icon,
+an inset search icon, or tighter spacing below a section. Reserve scrollbar
 space on both inline edges of actual scroll containers so effective insets remain equal.
 Headers and content share a scrolling owner; do not mirror scrollbar gutters on non-scrolling headers.
 
@@ -30,6 +48,27 @@ negative margins or positioning offsets to compensate for inconsistent component
 Positioned overlays, caret geometry, floating labels, safe-area insets, and document
 rhythm retain their own functional constraints. Markdown typography uses em units
 independently of interface density.
+
+## Documents
+
+A note reads like a published page, not a form. Note text has its own tokens in
+`settings/_document.scss`, scoped to the plain editor, both previews (dashboard and editor) and
+Rich, so interface chrome cannot use them. They are in em, so they follow the note font size,
+not interface density.
+
+- Rhythm: `--doc-gap-block` between blocks, `--doc-gap-heading` before a heading, `--doc-gap-item`
+  between list items and before a nested list. Items sit closer than paragraphs so a list reads as one block.
+- Lists: every item holds its marker (dot, number or to-do box) in one `--doc-list-gutter`, a box
+  and its gap wide, so bullet and to-do text align, mixed or nested. A done to-do is muted and
+  struck through.
+- Quotes take a neutral `--doc-quote-tone` bar; links underline in `--doc-link-underline`, full
+  colour on hover. Code and formulas span the text column.
+- Editing chrome stays out of the text: Rich shows the caret, and controls appear only where the
+  pointer asks for them, such as the block handle in the gutter.
+- How each element looks (headings, code, links, quotes, rules, to-dos, tables, callouts) is one
+  rule in `components/_document-elements.scss`, listing the Preview and Rich selectors together.
+  Each view keeps only its own layout and rhythm. The dashboard and editor previews share the
+  `.preview` rules; the editor's interactive cards add controls without changing the rhythm.
 
 ## Feedback
 

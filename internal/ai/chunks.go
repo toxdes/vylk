@@ -48,22 +48,19 @@ type Plan struct {
 	wholeBlocks []Block
 }
 
-func planSections(source string, budget int) ([]Section, error) {
-	if source == "" {
-		return []Section{{0, 0}}, nil
-	}
-	// Avoid constructing an AST for pathological newline-heavy input. This is an
-	// explicit planning limit, not truncation; no provider requests have run yet.
-	if strings.Count(source, "\n") > maxPlanLines {
-		return nil, errors.New("note has too many lines to plan safely; share a smaller selection")
-	}
-	estimate := estimatedInputTokens([]Message{{Content: source}})
-	if estimate > budget*MaxChunks {
-		return nil, errors.New("shared text is too large to process safely; share a smaller selection")
-	}
-	if estimate <= budget && len(source) <= maxSectionBytes {
-		return []Section{{0, len(source)}}, nil
-	}
+// A planner belongs to one frozen draft and dies after capacity fitting.
+type sectionPlanner struct {
+	source  string
+	total   int
+	starts  []int
+	weights []tokenWeight
+}
+
+func newSectionPlanner(source string) *sectionPlanner {
+	return &sectionPlanner{source: source, total: estimatedInputTokens([]Message{{Content: source}})}
+}
+
+func blockStarts(source string) ([]int, error) {
 	// Long lines and extreme container nesting cannot produce a safe bounded
 	// editable block. Reject before building the parser's AST.
 	for line := range strings.SplitSeq(source, "\n") {
@@ -106,18 +103,48 @@ func planSections(source string, budget int) ([]Section, error) {
 		}
 	}
 	starts = append(starts, len(source))
-	ranges := make([]Section, 0, min(MaxChunks, len(starts)))
+	return starts, nil
+}
+
+func (p *sectionPlanner) sections(budget int) ([]Section, error) {
+	if p.source == "" {
+		return []Section{{0, 0}}, nil
+	}
+	if strings.Count(p.source, "\n") > maxPlanLines {
+		return nil, errors.New("note has too many lines to plan safely; share a smaller selection")
+	}
+	if p.total > budget*MaxChunks {
+		return nil, errors.New("shared text is too large to process safely; share a smaller selection")
+	}
+	if p.total <= budget && len(p.source) <= maxSectionBytes {
+		return []Section{{0, len(p.source)}}, nil
+	}
+	if p.starts == nil {
+		starts, err := blockStarts(p.source)
+		if err != nil {
+			return nil, err
+		}
+		p.starts = starts
+		p.weights = make([]tokenWeight, len(starts)-1)
+		for i := range p.weights {
+			p.weights[i] = textWeight(p.source[starts[i]:starts[i+1]])
+		}
+	}
+	ranges := make([]Section, 0, min(MaxChunks, len(p.starts)))
 	begin, end := 0, 0
-	for i := 0; i+1 < len(starts); i++ {
-		next := starts[i+1]
-		block := source[starts[i]:next]
-		if len(block) > maxSectionBytes || estimatedInputTokens([]Message{{Content: block}}) > budget {
+	var used tokenWeight
+	overhead := messageWeight([]Message{{}})
+	for i, weight := range p.weights {
+		next := p.starts[i+1]
+		if next-end > maxSectionBytes || (overhead+weight).tokens() > budget {
 			return nil, errors.New("a passage is too large to process safely; share a smaller selection")
 		}
-		if end > begin && (len(source[begin:next]) > maxSectionBytes || estimatedInputTokens([]Message{{Content: source[begin:next]}}) > budget) {
+		if end > begin && (next-begin > maxSectionBytes || (overhead+used+weight).tokens() > budget) {
 			ranges = append(ranges, Section{begin, end})
 			begin = end
+			used = 0
 		}
+		used += weight
 		end = next
 	}
 	if end > begin {

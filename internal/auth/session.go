@@ -73,20 +73,24 @@ func (s *SessionStore) Valid(token string) bool {
 }
 
 func (s *SessionStore) ValidAndRenew(token string) (bool, bool) {
-	var expiry string
-	if err := s.db.QueryRow("SELECT expires_at FROM sessions WHERE token_hash = ? AND revoked_at = ''", SessionTokenHash(token)).Scan(&expiry); err != nil {
+	hash := SessionTokenHash(token)
+	var expiry, seen string
+	if err := s.db.QueryRow("SELECT expires_at, last_seen_at FROM sessions WHERE token_hash = ? AND revoked_at = ''", hash).Scan(&expiry, &seen); err != nil {
 		return false, false
 	}
 	expiresAt, err := time.Parse(time.RFC3339, expiry)
 	now := time.Now().UTC()
 	if err != nil || !now.Before(expiresAt) {
-		_ = s.revoke("token_hash = ?", []any{SessionTokenHash(token)}, "expired")
+		_ = s.revoke("token_hash = ?", []any{hash}, "expired")
 		return false, false
 	}
 	// Activity is approximate; avoid a write for every request and SSE heartbeat.
-	_, _ = s.db.Exec(`UPDATE sessions SET last_seen_at = ?
+	cutoff := now.Add(-5 * time.Minute).Format(time.RFC3339)
+	if seen < cutoff {
+		_, _ = s.db.Exec(`UPDATE sessions SET last_seen_at = ?
 		WHERE token_hash = ? AND revoked_at = '' AND last_seen_at < ?`,
-		now.Format(time.RFC3339), SessionTokenHash(token), now.Add(-5*time.Minute).Format(time.RFC3339))
+			now.Format(time.RFC3339), hash, cutoff)
+	}
 	if expiresAt.Sub(now) >= SessionRenewalThreshold {
 		return true, false
 	}
@@ -94,7 +98,7 @@ func (s *SessionStore) ValidAndRenew(token string) (bool, bool) {
 	nextExpiry := now.Add(SessionLifetime).Format(time.RFC3339)
 	result, err := s.db.Exec(
 		"UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at = ? AND revoked_at = ''",
-		nextExpiry, SessionTokenHash(token), expiry,
+		nextExpiry, hash, expiry,
 	)
 	if err != nil {
 		// A transient renewal failure must not invalidate an existing session.

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -43,16 +42,15 @@ func TestAIRequestTimeoutAndCancellationHaveDistinctOutcomes(t *testing.T) {
 	}
 }
 
-func TestAIHTTPPrivacyUsageAndHardDisable(t *testing.T) {
-	db, err := store.OpenDB(filepath.Join(t.TempDir(), "ai.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = store.InitDB(db); err != nil {
-		t.Fatal(err)
-	}
+func aiTestClient(t *testing.T) (*app, func(string, string, any) *httptest.ResponseRecorder) {
+	t.Helper()
+	db := testDatabase(t)
 	a := &app{db: db, sessions: auth.NewSessionStore(db), notesDir: t.TempDir()}
+	t.Cleanup(func() {
+		if a.ai != nil {
+			a.ai.Stop()
+		}
+	})
 	token, err := a.sessions.CreateDevice("", "AI test")
 	if err != nil {
 		t.Fatal(err)
@@ -62,19 +60,33 @@ func TestAIHTTPPrivacyUsageAndHardDisable(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := newHandler(a, assets, 0)
-	request := func(method, path, body string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, path, strings.NewReader(body))
+	return a, func(method, path string, body any) *httptest.ResponseRecorder {
+		t.Helper()
+		text, ok := body.(string)
+		if !ok {
+			data, err := json.Marshal(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text = string(data)
+		}
+		r := httptest.NewRequest(method, path, strings.NewReader(text))
 		r.AddCookie(&http.Cookie{Name: "session", Value: token})
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
 		return w
 	}
+}
+
+func TestAIHTTPPrivacyUsageAndHardDisable(t *testing.T) {
+	a, request := aiTestClient(t)
+	db := a.db
 	if w := request("GET", "/api/ai/configurations", ""); w.Code != 403 || a.ai != nil {
 		t.Fatal("disabled AI initialized", w.Code)
 	}
 	p, _ := store.GetPrefs(db)
 	p.AIEnabled = true
-	if err = store.SavePrefs(db, p, nil); err != nil {
+	if err := store.SavePrefs(db, p, nil); err != nil {
 		t.Fatal(err)
 	}
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -123,7 +135,7 @@ func TestAIHTTPPrivacyUsageAndHardDisable(t *testing.T) {
 	}
 	w = request("POST", "/api/ai/sessions", `{"note_id":"local-unsynced-note","scope":"selection","text":"task"}`)
 	var session ai.Session
-	if err = json.Unmarshal(w.Body.Bytes(), &session); err != nil || w.Code != 200 {
+	if err := json.Unmarshal(w.Body.Bytes(), &session); err != nil || w.Code != 200 {
 		t.Fatal(w.Body.String(), err)
 	}
 	w = request("POST", "/api/ai/sessions/"+session.ID+"/turn", `{"prompt":"expand task","version":0}`)
@@ -135,7 +147,7 @@ func TestAIHTTPPrivacyUsageAndHardDisable(t *testing.T) {
 		t.Fatal("note/draft changed before acceptance")
 	}
 	var count, total int
-	if err = db.QueryRow(`SELECT COUNT(*),SUM(total_tokens) FROM ai_usage`).Scan(&count, &total); err != nil || count != 2 || total != 30 {
+	if err := db.QueryRow(`SELECT COUNT(*),SUM(total_tokens) FROM ai_usage`).Scan(&count, &total); err != nil || count != 2 || total != 30 {
 		t.Fatal(count, total, err)
 	}
 	testBody, _ := json.Marshal(map[string]string{"url": provider.URL, "key": "test-secret", "model": "openrouter/free"})
@@ -151,7 +163,7 @@ func TestAIHTTPPrivacyUsageAndHardDisable(t *testing.T) {
 		t.Fatal("test did not return a receipt")
 	}
 	var configurations int
-	if err = db.QueryRow(`SELECT COUNT(*) FROM ai_configurations`).Scan(&configurations); err != nil || configurations != 1 {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM ai_configurations`).Scan(&configurations); err != nil || configurations != 1 {
 		t.Fatal("Test persisted an unsaved configuration", configurations, err)
 	}
 	draft := map[string]string{"name": "New tested provider", "url": provider.URL, "key": "test-secret", "model": "changed-model", "test_token": tested.Token}
@@ -189,7 +201,7 @@ func TestAIHTTPPrivacyUsageAndHardDisable(t *testing.T) {
 	if w.Code != 403 {
 		t.Fatal(w.Code)
 	}
-	if _, err = store.AIConfiguration(db, c.ID); err != nil {
+	if _, err := store.AIConfiguration(db, c.ID); err != nil {
 		t.Fatal("disable deleted configuration")
 	}
 }

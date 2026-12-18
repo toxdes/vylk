@@ -69,6 +69,13 @@ describe('tag input', () => {
     expect(view.saves).toEqual([]);
   });
 
+  test('the field is marked while it has tags', async () => {
+    const empty = await setup('');
+    expect(empty.entry.closest('.note-tags-field').classList.contains('has-tags')).toBe(false);
+    const tagged = await setup('work');
+    expect(tagged.entry.closest('.note-tags-field').classList.contains('has-tags')).toBe(true);
+  });
+
   test('Enter and commas add tags; repeats in any case are refused', async () => {
     const view = await setup();
     view.type('Deep  work');
@@ -103,13 +110,30 @@ describe('tag input', () => {
     expect(view.saves.at(-1)).toBe('work,draft');
   });
 
-  test('beside chips the idle entry offers "+", and asks for a tag while focused', async () => {
+  test('the entry asks for one more tag beside chips, and for tags when there are none', async () => {
     const view = await setup('work');
     expect(view.entry.placeholder).toBe('Add tag');
-    view.document.querySelector('#after').focus();
-    expect(view.entry.placeholder).toBe('+');
     view.input.setValue('');
     expect(view.entry.placeholder).toBe('Add tags');
+  });
+
+  test('Alt+Arrow moves the selected chip, saves the order and keeps it selected', async () => {
+    const view = await setup('a, b, c');
+    const alt = (target, key) =>
+      target.dispatchEvent(
+        new view.document.defaultView.KeyboardEvent('keydown', {key, altKey: true, bubbles: true}),
+      );
+    view.key(view.entry, 'Backspace');
+    alt(view.document.activeElement, 'ArrowLeft');
+    expect(view.chips()).toEqual(['a', 'c', 'b']);
+    expect(view.saves.at(-1)).toBe('a,c,b');
+    expect(view.document.activeElement.closest('.tag').dataset.tag).toBe('c');
+    alt(view.document.activeElement, 'ArrowLeft');
+    alt(view.document.activeElement, 'ArrowLeft');
+    expect(view.chips()).toEqual(['c', 'a', 'b']);
+    expect(view.document.querySelector('[aria-live]').textContent).toBe(
+      'Moved c to position 1 of 3.',
+    );
   });
 
   test('Backspace selects the last chip first and deletes it on the second press', async () => {

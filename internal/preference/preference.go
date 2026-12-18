@@ -16,14 +16,18 @@ type Preferences struct {
 	Revision                  int64                       `json:"revision,omitempty"`
 	AutoSave                  bool                        `json:"autoSave"`
 	StartView                 string                      `json:"startView,omitempty"`
-	HideToolbar               bool                        `json:"hideToolbar"`
+	StartZen                  bool                        `json:"startZen"`
 	HideSaveButton            bool                        `json:"hideSaveButton"`
 	SaveButtonLocation        string                      `json:"saveButtonLocation,omitempty"`
-	CollapseDetails           bool                        `json:"collapseDetails"`
+	CollapseDetails           bool                        `json:"collapseDetails"` // Retired with the Details pane; older clients still send it.
+	ShowTags                  bool                        `json:"showTags"`
+	ViewControlsPosition      string                      `json:"viewControlsPosition,omitempty"`
 	HideCursorHighlight       bool                        `json:"hideCursorHighlight"`
+	HideSyntaxHighlight       bool                        `json:"hideSyntaxHighlight"`
 	InteractivePreview        bool                        `json:"interactivePreview"`
 	HomeHideContent           bool                        `json:"homeHideContent"`
 	ShowAppVersion            bool                        `json:"showAppVersion"`
+	ShowEncryptionStatus      bool                        `json:"showEncryptionStatus"`
 	HomeDefaultLayout         string                      `json:"homeDefaultLayout,omitempty"`
 	StatusDisplay             string                      `json:"statusDisplay,omitempty"`
 	ContentWidth              string                      `json:"contentWidth,omitempty"`
@@ -46,6 +50,7 @@ type Preferences struct {
 	ZenShowTitle              bool                        `json:"zenShowTitle"`
 	ZenShowControls           bool                        `json:"zenShowControls"`
 	ZenInteractivePreview     bool                        `json:"zenInteractivePreview"`
+	HideToolbar               bool                        `json:"hideToolbar"` // Retired with the formatting toolbar; older clients still send it.
 	ShortcutPrefix            ShortcutBinding             `json:"shortcutPrefix"`
 	KeyboardShortcuts         map[string]*ShortcutBinding `json:"keyboardShortcuts"`
 	ShortcutConfirmationSkips map[string]bool             `json:"shortcutConfirmationSkips"`
@@ -68,9 +73,11 @@ func Defaults() *Preferences {
 	return &Preferences{
 		ReduceMotion:              "system",
 		AutoSave:                  true,
-		StartView:                 "editor",
+		StartView:                 "rich",
+		ViewControlsPosition:      "top-bar",
 		HideSaveButton:            true,
 		InteractivePreview:        true,
+		ShowEncryptionStatus:      true,
 		HomeDefaultLayout:         "list",
 		SaveButtonLocation:        "panel",
 		ContentWidth:              "standard",
@@ -93,9 +100,9 @@ func Defaults() *Preferences {
 var fieldNames = map[string]struct{}{
 	"aiEnabled":    {},
 	"reduceMotion": {},
-	"autoSave":     {}, "startView": {}, "hideToolbar": {}, "hideSaveButton": {},
-	"saveButtonLocation": {}, "collapseDetails": {}, "hideCursorHighlight": {},
-	"interactivePreview": {}, "homeHideContent": {}, "homeDefaultLayout": {}, "showAppVersion": {}, "statusDisplay": {}, "contentWidth": {},
+	"autoSave":     {}, "startView": {}, "startZen": {}, "hideToolbar": {}, "hideSaveButton": {},
+	"saveButtonLocation": {}, "collapseDetails": {}, "showTags": {}, "viewControlsPosition": {}, "hideCursorHighlight": {}, "hideSyntaxHighlight": {},
+	"interactivePreview": {}, "homeHideContent": {}, "homeDefaultLayout": {}, "showAppVersion": {}, "showEncryptionStatus": {}, "statusDisplay": {}, "contentWidth": {},
 	"zenPageWidth": {}, "theme": {}, "accentColor": {}, "fontFamily": {},
 	"fontFamilyGoogle": {}, "fontSize": {}, "editorFontFamily": {},
 	"editorFontFamilyGoogle": {}, "editorFontSize": {}, "previewFontFamily": {},
@@ -114,7 +121,16 @@ var fontSizes = map[string]struct{}{
 
 func validContentWidth(value string) bool {
 	switch value {
-	case "compact", "standard", "wide", "full":
+	case "compact", "medium", "standard", "wide", "extra-wide", "full":
+		return true
+	default:
+		return false
+	}
+}
+
+func validViewControlsPosition(value string) bool {
+	switch value {
+	case "top-bar", "editor-corner", "above-editor":
 		return true
 	default:
 		return false
@@ -123,7 +139,7 @@ func validContentWidth(value string) bool {
 
 func validStartView(value string) bool {
 	switch value {
-	case "editor", "preview", "split", "zen":
+	case "rich", "editor", "preview", "split", "zen":
 		return true
 	default:
 		return false
@@ -210,6 +226,11 @@ func ValidateField(key string, value json.RawMessage) error {
 		if err := json.Unmarshal(value, &v); err != nil || !validStartView(v) {
 			return fmt.Errorf("invalid preference value for %q", key)
 		}
+	case "viewControlsPosition":
+		var v string
+		if err := json.Unmarshal(value, &v); err != nil || !validViewControlsPosition(v) {
+			return fmt.Errorf("invalid preference value for %q", key)
+		}
 	case "contentWidth", "zenPageWidth":
 		var v string
 		if err := json.Unmarshal(value, &v); err != nil || !validContentWidth(v) {
@@ -257,7 +278,7 @@ func Validate(p *Preferences) error {
 		return fmt.Errorf("invalid preference value for %q", "reduceMotion")
 	}
 	if p.StartView == "" {
-		p.StartView = "editor"
+		p.StartView = "rich"
 	}
 	if len(p.ShortcutPrefix.Steps) == 0 {
 		p.ShortcutPrefix = defaultShortcutPrefix
@@ -276,6 +297,9 @@ func Validate(p *Preferences) error {
 	}
 	if !validStartView(p.StartView) {
 		return fmt.Errorf("invalid preference value for %q", "startView")
+	}
+	if p.ViewControlsPosition != "" && !validViewControlsPosition(p.ViewControlsPosition) {
+		return fmt.Errorf("invalid preference value for %q", "viewControlsPosition")
 	}
 	if p.HomeDefaultLayout != "" && !validHomeLayout(p.HomeDefaultLayout) {
 		return fmt.Errorf("invalid preference value for %q", "homeDefaultLayout")
@@ -327,11 +351,7 @@ func Fields(p *Preferences) (map[string]json.RawMessage, error) {
 	return fields, nil
 }
 
-func PatchConflicts(current, operation *Preferences) (bool, error) {
-	currentFields, err := Fields(current)
-	if err != nil {
-		return false, err
-	}
+func patchConflicts(currentFields map[string]json.RawMessage, operation *Preferences) (bool, error) {
 	for key, desired := range operation.SyncPatch {
 		if _, ok := fieldNames[key]; !ok {
 			return false, fmt.Errorf("unknown preference field %q", key)
@@ -351,29 +371,38 @@ func PatchConflicts(current, operation *Preferences) (bool, error) {
 	return false, nil
 }
 
-func ApplyPatch(current *Preferences, patch map[string]json.RawMessage) (*Preferences, error) {
+func Resolve(current, operation *Preferences, base *int64) (*Preferences, bool, error) {
+	stale := base != nil && *base != current.Revision
+	if len(operation.SyncPatch) == 0 {
+		return operation, stale, nil
+	}
 	fields, err := Fields(current)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	for key, value := range patch {
+	if stale {
+		if conflict, err := patchConflicts(fields, operation); err != nil || conflict {
+			return nil, conflict, err
+		}
+	}
+	for key, value := range operation.SyncPatch {
 		if err := ValidateField(key, value); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		fields[key] = value
 	}
 	encoded, err := json.Marshal(fields)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var next Preferences
 	decoder := json.NewDecoder(bytes.NewReader(encoded))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&next); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	next.Revision = current.Revision
-	return &next, nil
+	return &next, false, nil
 }
 
 func jsonEqual(left, right json.RawMessage) bool {

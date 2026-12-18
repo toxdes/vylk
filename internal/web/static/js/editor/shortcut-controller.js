@@ -1,11 +1,12 @@
 (function (root) {
   'use strict';
 
-  const viewPanels = {
-    'view.write': 'editor',
-    'view.preview': 'preview',
-    'view.split': 'both',
-    'view.zen': 'zen',
+  const viewButtons = {
+    'view.rich': '.view-control[data-panel="rich"]',
+    'view.write': '.view-control[data-panel="editor"]',
+    'view.preview': '.view-control[data-panel="preview"]',
+    'view.split': '.view-control[data-panel="both"]',
+    'view.zen': '.zen-toggle',
   };
 
   function create({
@@ -76,14 +77,7 @@
         const binding = bindingFor(command);
         const aria = binding ? shortcuts.ariaBinding(binding) : '';
         const suffix = binding ? ` (${shortcuts.displayBinding(binding)})` : '';
-        const selector =
-          command.id === 'ai.open'
-            ? '#ai-launch'
-            : viewPanels[command.id]
-              ? `.view-control[data-panel="${viewPanels[command.id]}"]`
-              : command.id.startsWith('format.')
-                ? `.fmt-bar [data-fmt="${command.id.slice('format.'.length)}"]`
-                : '';
+        const selector = command.id === 'ai.open' ? '#ai-launch' : viewButtons[command.id] || '';
         if (!selector) return;
         selectAll(selector).forEach((button) => {
           button.title = `${command.label}${suffix}`;
@@ -347,11 +341,28 @@
           void execute(command.id);
           return;
         }
-        if (event.key === 'Escape' && onUnhandledEscape()) {
+        // The slash menu, callout picker and table menus own Escape while open;
+        // Zen must not exit under them.
+        const popoverOpen = Boolean(
+          document.querySelector('.zen-slash-menu:not([hidden]), .zen-menu:not([hidden])'),
+        );
+        if (event.key === 'Escape' && !popoverOpen && onUnhandledEscape()) {
           event.preventDefault();
           return;
         }
         if (event.defaultPrevented || event.repeat || hasOpenModal()) return;
+        // Zen owns formatting keys that Markdown cannot express through the
+        // shared command stack. Ctrl+E only formats when it has a selection;
+        // otherwise it stays the shortcut-sequence leader.
+        const zenKey = event.target?.closest?.('#zen-source-editor');
+        if (zenKey && (event.ctrlKey || event.metaKey) && !event.altKey) {
+          const key = event.key.toLowerCase();
+          const direct = !event.shiftKey && (key === 'u' || key === '`');
+          const shifted = event.shiftKey && (key === 'e' || key === 'x');
+          const codeWithSelection =
+            key === 'e' && !event.shiftKey && !root.getSelection?.()?.isCollapsed;
+          if (direct || shifted || codeWithSelection) return;
+        }
         const first = shortcuts.bindingFromEvent(event);
         if (!first) return;
         if (shortcuts.isLeader(first, prefixBinding().steps[0])) {

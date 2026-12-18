@@ -12,7 +12,7 @@ func TestRenderAppShellUsesSiteDocumentationURL(t *testing.T) {
 	if DocsURL != SiteBaseURL+"/docs/encryption.html" {
 		t.Fatalf("encryption help URL = %q", DocsURL)
 	}
-	shell, err := RenderAppShell(DefaultName)
+	shell, err := renderAppShell(DefaultName, Revision(DefaultName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestRenderAppShellUsesSiteDocumentationURL(t *testing.T) {
 }
 
 func TestShellCarriesItsActualRevision(t *testing.T) {
-	shell, err := RenderAppShell(DefaultName)
+	shell, err := renderAppShell(DefaultName, Revision(DefaultName))
 	if err != nil {
 		t.Fatal(err)
 	}

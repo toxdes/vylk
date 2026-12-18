@@ -10,6 +10,11 @@ function setup() {
   const view = globalThis.VylkPreviewDOM.create({
     contentPolicy: {
       linkifyWikiLinks() {},
+      parseHTML(html) {
+        const template = document.createElement('template');
+        template.innerHTML = html;
+        return template.content;
+      },
       sanitize(container) {
         container.querySelectorAll('script').forEach((element) => element.remove());
       },

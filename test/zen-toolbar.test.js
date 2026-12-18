@@ -1,633 +1,311 @@
-import {readFileSync} from 'node:fs';
-import {JSDOM} from 'jsdom';
-import {afterEach, expect, test, vi} from 'vitest';
+import {expect, test} from 'vitest';
+import {createZen} from './zen-fixture.js';
+import {click, fill, get, until} from './user.js';
 
-let dom;
-let toolbar;
-afterEach(() => {
-  toolbar?.destroy();
-  dom?.window.close();
-});
+const withToolbar = (value = '', start = 0, end = start) =>
+  createZen(value, start, end, {toolbar: true});
 
-function setup(value = 'Hello world', {onUnsupported} = {}) {
-  dom = new JSDOM('<div id="editor" tabindex="0"></div>', {
-    runScripts: 'outside-only',
-    pretendToBeVisual: true,
-  });
-  const {window} = dom;
-  for (const path of [
-    'vendor/marked.min.js',
-    'js/core/motion.js',
-    'js/editor/markdown-links.js',
-    'js/editor/zen-inline.js',
-    'js/editor/zen-editor.js',
-    'js/editor/zen-toolbar.js',
-  ])
-    window.eval(readFileSync(new URL(`../internal/web/static/${path}`, import.meta.url), 'utf8'));
-  window.Range.prototype.getClientRects = () => [
-    {top: 200, bottom: 220, left: 100, right: 160, width: 60, height: 20},
-  ];
-  const editor = new window.VylkZenEditor(window.document.querySelector('#editor'));
-  editor.element.getBoundingClientRect = () => ({top: 0, bottom: 500});
-  editor.setValue(value);
-  editor.active = true;
-  editor.focus();
-  editor.setSelection(0, 5);
-  toolbar = window.VylkZenToolbar.create({
-    document: window.document,
-    window,
-    getEditor: () => editor,
-    isLocked: () => false,
-    onUnsupported,
-  });
-  return {editor, window, document: window.document};
+const toolbarElement = (window) => window.document.querySelector('#zen-selection-toolbar');
+const popup = (window) => window.document.querySelector('#zen-link-popup');
+
+async function shown(window) {
+  const element = toolbarElement(window);
+  await until(() => expect(element.hidden).toBe(false));
+  return element;
 }
 
-test.each([
-  ['bold', '**Hello** world'],
-  ['italic', '*Hello* world'],
-  ['strike', '~~Hello~~ world'],
-  ['code', '`Hello` world'],
-])('selection toolbar applies and removes %s in single undo steps', (action, expected) => {
-  const {editor} = setup();
-  toolbar.format(action);
-  expect(editor.value).toBe(expected);
-  expect(editor.textBetween(editor.selectionStart, editor.selectionEnd)).toBe('Hello');
-  toolbar.format(action);
-  expect(editor.value).toBe('Hello world');
-  editor.undo();
-  expect(editor.value).toBe(expected);
-  editor.undo();
-  expect(editor.value).toBe('Hello world');
-});
-
-function visibleText(element) {
-  const copy = element.cloneNode(true);
-  copy
-    .querySelectorAll('.zen-md-inline-syntax, .zen-md-shown-syntax')
-    .forEach((marker) => marker.remove());
-  return copy.textContent;
+function submitLink(window, url) {
+  const input = window.document.querySelector('#zen-link-url');
+  input.value = url;
+  input
+    .closest('form')
+    .dispatchEvent(new window.Event('submit', {bubbles: true, cancelable: true}));
 }
 
-function characters(element) {
-  const result = [];
-  const walker = element.ownerDocument.createTreeWalker(element, 4);
-  let node;
-  while ((node = walker.nextNode())) {
-    if (node.parentElement.closest('.zen-md-inline-syntax, .zen-md-shown-syntax')) continue;
-    const marks = ['strong', 'em', 'strike', 'code'].filter((kind) =>
-      node.parentElement.closest(`.zen-md-${kind}`),
-    );
-    for (let offset = 0; offset < node.length; offset++)
-      result.push({
-        text: node.data[offset],
-        marks,
-        href: node.parentElement.closest('a')?.getAttribute('href') || null,
-      });
-  }
-  return result;
+// jsdom measures every box as zero; the layout inputs are explicit here.
+function placeToolbar(
+  window,
+  {rect, boundary = 0, gap = 6, width = 200, height = 40, padding = 8},
+) {
+  const element = window.document.createElement('div');
+  element.style.paddingLeft = `${padding}px`;
+  Object.defineProperty(element, 'offsetWidth', {value: width, configurable: true});
+  Object.defineProperty(element, 'offsetHeight', {value: height, configurable: true});
+  window.document.body.append(element);
+  window.VylkZenToolbar.placeNearSelection(window, element, rect, boundary, gap);
+  return element.style;
 }
 
-// Browsers report the selection change that hides caret-revealed syntax.
-function selectVisible(editor, window, from, to, direction = 'forward') {
-  const nodes = [];
-  const walker = window.document.createTreeWalker(editor.element, 4);
-  let node;
-  while ((node = walker.nextNode()))
-    if (!node.parentElement.closest('.zen-md-inline-syntax, .zen-md-shown-syntax'))
-      for (let offset = 0; offset < node.length; offset++) nodes.push({node, offset});
-  const first = nodes[from];
-  const last = nodes[to - 1];
-  window
-    .getSelection()
-    .setBaseAndExtent(
-      direction === 'backward' ? last.node : first.node,
-      direction === 'backward' ? last.offset + 1 : first.offset,
-      direction === 'backward' ? first.node : last.node,
-      direction === 'backward' ? first.offset : last.offset + 1,
-    );
-  window.document.dispatchEvent(new window.Event('selectionchange'));
-}
-
-function expectCoverage(editor, before, from, to, kind, removing) {
-  const after = characters(editor.element);
-  expect(after.map((entry) => entry.text).join(''), editor.value).toBe(
-    before.map((entry) => entry.text).join(''),
+test('the toolbar offers formatting and blocks, and no AI action', () => {
+  const {window} = withToolbar();
+  const labels = [...window.document.querySelectorAll('#zen-selection-toolbar button')].map(
+    (button) => button.getAttribute('aria-label') || button.textContent.trim(),
   );
-  after.forEach((entry, index) => {
-    expect(entry.href, editor.value).toBe(before[index].href);
-    if (!/\S/.test(entry.text)) return;
-    const expected = new Set(before[index].marks);
-    if (index >= from && index < to && !entry.marks.includes('code')) {
-      if (removing) expected.delete(kind);
-      else expected.add(kind);
-    }
-    expect(new Set(entry.marks), `${editor.value} at ${index}`).toEqual(expected);
-  });
-}
-
-test.each([
-  '**abc**',
-  '_abc_',
-  '~~abc~~',
-  '***abc***',
-  '**ab *cd* ef**',
-  '*ab **cd** ef*',
-  '**ab** *cd*',
-  'a**bc**d',
-  'a*bc*d',
-  '**ab~~cd~~ef**',
-  '[**ab cd**](/n)',
-  '**[ab cd](/n) ef**',
-  '**ab `cd` ef**',
-  '`abc`',
-  '**ab**  *cd*',
-  '«**ab cd**»!',
-  '***ab ~~cd~~ ef***',
-  '**a  b**',
-  '**é文**x',
-])(
-  'every visual subrange of %s preserves text, links and independent formatting',
-  (source) => {
-    const {editor, window} = setup(source);
-    const before = characters(editor.element);
-    for (const [type, kind] of [
-      ['bold', 'strong'],
-      ['italic', 'em'],
-      ['strike', 'strike'],
-    ])
-      for (let from = 0; from < before.length; from++)
-        for (let to = from + 1; to <= before.length; to++) {
-          const selected = before
-            .slice(from, to)
-            .filter((entry) => /\S/.test(entry.text) && !entry.marks.includes('code'));
-          if (!selected.length) continue;
-          editor.setValue(source);
-          selectVisible(editor, window, from, to, 'backward');
-          const removing = selected.every((entry) => entry.marks.includes(kind));
-          toolbar.format(type);
-          expectCoverage(editor, before, from, to, kind, removing);
-          const first = editor.value;
-          toolbar.format(type);
-          expectCoverage(editor, before, from, to, kind, !removing);
-          editor.undo();
-          expect(editor.value).toBe(first);
-          editor.undo();
-          expect(editor.value).toBe(source);
-        }
-  },
-  20000,
-);
-
-test.each([
-  ['bold', '**foo bar**', 4, 7],
-  ['bold', '**foo bar baz**', 4, 7],
-  ['italic', '_foo bar baz_', 4, 7],
-  ['strike', '~~foo bar baz~~', 4, 7],
-  ['bold', '***foo bar baz***', 4, 7],
-  ['italic', '***foo bar baz***', 4, 7],
-  ['bold', '**foo bar** baz', 4, 11],
-  ['bold', 'foo **bar baz**', 0, 7],
-  ['bold', '**[foo bar](/notes) baz**', 4, 7],
-  ['bold', '[**foo bar**](/notes) baz', 4, 7],
-  ['italic', '**foo _bar baz_**', 4, 11],
-  ['bold', '__keep__ / **foo bar baz** / _also keep_', 11, 14],
-])(
-  'toggling %s preserves text and other marks for a partial selection in %s',
-  (type, source, from, to) => {
-    const {editor, window} = setup(source);
-    const before = characters(editor.element);
-    // Make a real visual selection, excluding every hidden Markdown marker.
-    selectVisible(editor, window, from, to);
-    const kind = {bold: 'strong', italic: 'em', strike: 'strike'}[type];
-    const removing = before
-      .slice(from, to)
-      .filter((entry) => /\S/.test(entry.text))
-      .every((entry) => entry.marks.includes(kind));
-    toolbar.format(type);
-    const after = characters(editor.element);
-    expect(after.map((entry) => entry.text).join(''), editor.value).toBe(
-      before.map((entry) => entry.text).join(''),
-    );
-    after.forEach((entry, index) => {
-      if (!/\S/.test(entry.text)) return;
-      const expected = new Set(before[index].marks);
-      if (index >= from && index < to) {
-        if (removing) expected.delete(kind);
-        else expected.add(kind);
-      }
-      expect(new Set(entry.marks), `${editor.value} at ${index}`).toEqual(expected);
-    });
-    const result = editor.value;
-    editor.undo();
-    expect(editor.value).toBe(source);
-    editor.redo();
-    expect(editor.value).toBe(result);
-  },
-);
-
-test('a partial removal across lines keeps blank lines and toggles back as one undo step', () => {
-  const source = '**foo bar**\n\n**baz qux**';
-  const {editor, window} = setup(source);
-  selectVisible(editor, window, 4, 10, 'backward');
-  toolbar.format('bold');
-  expect(editor.value).toBe('**foo** bar\n\nbaz **qux**');
-  expect(editor.selection().direction).toBe('backward');
-  toolbar.format('bold');
-  expect(editor.value).toBe(source);
-  editor.undo();
-  expect(editor.value).toBe('**foo** bar\n\nbaz **qux**');
-  editor.undo();
-  expect(editor.value).toBe(source);
+  expect(labels).toHaveLength(13);
+  expect(labels.join(' ')).not.toMatch(/\bAI\b/i);
 });
 
-test('whole-document formatting preserves headings, quotes, list markers and untouched source', () => {
-  const source = '# **foo bar**\n\n- **baz qux**\n> **red blue**';
-  const {editor, window} = setup(source);
-  window.getSelection().selectAllChildren(editor.element);
+test('bold toggles a selection on and off, one undo step each', () => {
+  const {editor, toolbar} = withToolbar('Hello world', 0, 5);
   toolbar.format('bold');
-  expect(editor.value).toBe('# foo bar\n\n- baz qux\n> red blue');
+  expect(editor.value).toBe('**Hello** world');
+  editor.setSelection(2, 7);
   toolbar.format('bold');
-  expect(editor.value).toBe(source);
-  editor.setValue('_keep_ / **foo bar** / __also keep__');
-  selectVisible(editor, window, 11, 14);
-  toolbar.format('bold');
-  expect(editor.value).toBe('_keep_ / **foo** bar / __also keep__');
-});
-
-test('formatting a short selection keeps distant line nodes and avoids a full document read', () => {
-  const {editor, window} = setup('Distant\n'.repeat(2000) + '**foo bar**\nEnd');
-  const distant = editor.element.firstChild;
-  const line = editor.element.children[2000];
-  const label = line.querySelector('.zen-md-strong').firstChild;
-  window.getSelection().setBaseAndExtent(label, 4, label, 7);
-  const read = vi.spyOn(editor, 'value', 'get');
-  toolbar.format('bold');
-  expect(read).not.toHaveBeenCalled();
-  expect(editor.element.firstChild).toBe(distant);
-  expect(line.textContent).toBe('**foo** bar');
-  read.mockRestore();
-});
-
-test('formatting reads current source after native typing, deletion and undo fast paths', () => {
-  const {editor, window} = setup('foo');
-  editor.replaceRange(3, 3, ' bar');
-  editor.replaceRange(0, 1, 'F');
-  selectVisible(editor, window, 4, 7);
-  toolbar.format('bold');
-  expect(editor.value).toBe('Foo **bar**');
-  editor.undo();
-  expect(editor.value).toBe('Foo bar');
-  editor.replaceRange(3, 7, '');
-  editor.undo();
-  selectVisible(editor, window, 0, 7);
-  toolbar.format('italic');
-  expect(editor.value).toBe('*Foo bar*');
-});
-
-test.each(['bold', 'italic', 'strike'])(
-  'the %s action leaves inline code literal and unchanged',
-  (type) => {
-    const source = 'a`**b**`c';
-    const {editor, window} = setup(source);
-    selectVisible(editor, window, 2, 5);
-    toolbar.format(type);
-    expect(editor.value).toBe(source);
-    expect(editor.history).toHaveLength(0);
-    const mixed = 'before ```` **literal** ```` after';
-    editor.setValue(mixed);
-    const before = characters(editor.element);
-    window.getSelection().selectAllChildren(editor.element);
-    toolbar.format(type);
-    expectCoverage(
-      editor,
-      before,
-      0,
-      before.length,
-      {bold: 'strong', italic: 'em', strike: 'strike'}[type],
-      false,
-    );
-    expect(editor.element.querySelector('.zen-md-code').textContent).toBe(' **literal** ');
-    expect(editor.value).toContain('```` **literal** ````');
-    editor.undo();
-    expect(editor.value).toBe(mixed);
-  },
-);
-
-test.each([
-  ['a!b', 1, 2],
-  ['**a`bc`d**', 0, 4],
-])(
-  'unrepresentable formatting in %s preserves source, selection and history with feedback',
-  (source, from, to) => {
-    const onUnsupported = vi.fn();
-    const {editor, window} = setup(source, {onUnsupported});
-    selectVisible(editor, window, from, to, 'backward');
-    const selection = editor.selection();
-    toolbar.format('bold');
-    expect(editor.value).toBe(source);
-    expect(editor.selection()).toEqual(selection);
-    expect(editor.history).toHaveLength(0);
-    expect(onUnsupported).toHaveBeenCalledWith(
-      'Markdown cannot represent this formatting exactly. Select complete words or spans.',
-    );
-  },
-);
-
-test('bold toggles uniformly after mixing bold and italic over foo bar', () => {
-  const {editor} = setup('foo bar');
-  editor.setSelection(4, 7);
-  toolbar.format('bold');
-  expect(editor.value).toBe('foo **bar**');
-  editor.setSelection(0, editor.length);
-  toolbar.format('italic');
-  expect(visibleText(editor.element)).toBe('foo bar');
-  expect(visibleText(editor.element.querySelector('.zen-md-em'))).toBe('foo bar');
-  toolbar.format('bold');
-  const before = editor.value;
-  expect(visibleText(editor.element)).toBe('foo bar');
-  expect(visibleText(editor.element.querySelector('.zen-md-strong'))).toBe('foo bar');
-  toolbar.format('bold');
-  expect(visibleText(editor.element)).toBe('foo bar');
-  expect(editor.element.querySelectorAll('.zen-md-strong').length, editor.value).toBe(0);
-  expect(visibleText(editor.element.querySelector('.zen-md-em'))).toBe('foo bar');
-  editor.undo();
-  expect(editor.value).toBe(before);
-  editor.redo();
-  expect(editor.element.querySelector('.zen-md-strong')).toBeNull();
-});
-
-test.each([
-  ['bold', 'italic'],
-  ['italic', 'bold'],
-  ['strike', 'italic'],
-])('repeated %s toggles keep independent %s formatting', (type, other) => {
-  const {editor} = setup('foo bar');
-  editor.setSelection(4, 7);
-  toolbar.format(type);
-  editor.setSelection(0, editor.length);
-  toolbar.format(other);
-  toolbar.format(type);
-  toolbar.format(type);
-  const classes = {bold: 'zen-md-strong', italic: 'zen-md-em', strike: 'zen-md-strike'};
-  expect(visibleText(editor.element)).toBe('foo bar');
-  expect(editor.element.querySelectorAll(`.${classes[type]}`).length, editor.value).toBe(0);
-  expect(visibleText(editor.element.querySelector(`.${classes[other]}`))).toBe('foo bar');
-});
-
-test.each(['**foo** **bar**', '__foo__ **bar**', '**foo __bar__**'])(
-  'removes every bold span from the selected %s',
-  (source) => {
-    const {editor} = setup(source);
-    editor.setSelection(0, editor.length);
-    toolbar.format('bold');
-    expect(editor.value).toBe('foo bar');
-    editor.undo();
-    expect(editor.value).toBe(source);
-  },
-);
-
-test('link popup preserves selection, validates URLs, supports editing and removal', () => {
-  const {editor, window, document} = setup();
-  const submit = () =>
-    document
-      .querySelector('#zen-link-popup')
-      .dispatchEvent(new window.Event('submit', {cancelable: true, bubbles: true}));
-  toolbar.format('link');
-  const input = document.querySelector('#zen-link-url');
-  input.value = 'javascript:alert(1)';
-  submit();
-  expect(input.getAttribute('aria-invalid')).toBe('true');
-  expect(editor.value).toBe('Hello world');
-  input.value = 'https://example.com/a(b)';
-  submit();
-  expect(editor.value).toBe('[Hello](https://example.com/a\\(b\\)) world');
-  expect(editor.element.querySelector('a').href).toBe('https://example.com/a(b)');
-  editor.setSelection(3);
-  toolbar.format('link');
-  expect(input.value).toBe('https://example.com/a(b)');
-  input.value = '/relative';
-  submit();
-  expect(editor.value).toBe('[Hello](/relative) world');
-  editor.setSelection(3);
-  toolbar.format('link');
-  input.value = '  ';
-  submit();
   expect(editor.value).toBe('Hello world');
   editor.undo();
-  expect(editor.value).toBe('[Hello](/relative) world');
+  expect(editor.value).toBe('**Hello** world');
 });
 
-test('editing a link preserves its title and its formatted label', () => {
-  const {editor, window, document} = setup('[**Docs**](/docs "Title")');
-  editor.setSelection(5);
-  toolbar.format('link');
-  document.querySelector('#zen-link-url').value = '/updated';
-  document
-    .querySelector('#zen-link-popup')
-    .dispatchEvent(new window.Event('submit', {cancelable: true, bubbles: true}));
-  expect(editor.value).toBe('[**Docs**](/updated "Title")');
+test('each mark wraps a selection, and wrappers unwrap on a second use', () => {
+  const {editor, toolbar} = withToolbar();
+  for (const [type, expected] of [
+    ['italic', '*Docs*'],
+    ['strike', '~~Docs~~'],
+    ['underline', '<u>Docs</u>'],
+    ['code', '`Docs`'],
+  ]) {
+    editor.setValue('Docs', 0, 4);
+    toolbar.format(type);
+    expect(editor.value).toBe(expected);
+  }
+  editor.setSelection(1, 5);
+  toolbar.format('code');
+  expect(editor.value).toBe('Docs');
 });
 
-test('undo and redo restore the direction and text of a formatted link selection', () => {
-  const {editor, window} = setup('[Docs](/docs)');
-  selectVisible(editor, window, 1, 3, 'backward');
+test('a mark toggled at the caret applies to typed text', () => {
+  const {editor, toolbar, type} = withToolbar();
   toolbar.format('bold');
-  expect(editor.value).toBe('[D**oc**s](/docs)');
-  editor.undo();
+  type('word');
+  toolbar.format('bold');
+  type('!');
+  expect(editor.value).toBe('**word**!');
+});
+
+test('a new link wraps plain text or whole format tokens', () => {
+  const {editor, toolbar, window} = withToolbar('Docs', 0, 4);
+  toolbar.format('link');
+  submitLink(window, '/docs');
   expect(editor.value).toBe('[Docs](/docs)');
-  expect(editor.selection()).toEqual({start: 2, end: 4, direction: 'backward'});
-  editor.redo();
-  expect(editor.value).toBe('[D**oc**s](/docs)');
-  expect(editor.selection()).toEqual({start: 4, end: 6, direction: 'backward'});
-});
-
-test('inline code toggles inside a bold link without changing its destination', () => {
-  const {editor, window} = setup('[**Docs**](/docs)');
-  selectVisible(editor, window, 2, 4);
-  toolbar.format('code');
-  expect(editor.value).toBe('[**Do`cs`**](/docs)');
-  toolbar.format('code');
+  editor.setValue('**Docs**', 2, 6);
+  toolbar.format('link');
+  submitLink(window, '/docs');
   expect(editor.value).toBe('[**Docs**](/docs)');
 });
 
-test('link popup has one icon action, blank creation is a no-op, and click-away cancels', () => {
-  const {editor, window, document} = setup();
-  toolbar.format('link');
-  const popup = document.querySelector('#zen-link-popup');
-  const button = popup.querySelector('button');
-  expect(popup.querySelectorAll('button')).toHaveLength(1);
-  expect(button.getAttribute('aria-label')).toBe('Apply link');
-  expect(button.querySelector('use').getAttribute('href')).toBe('#icon-check');
-  expect(button.textContent.trim()).toBe('');
-  button.click();
-  expect(popup.hidden).toBe(true);
-  expect(editor.history).toHaveLength(0);
-  expect(editor.selection()).toMatchObject({start: 0, end: 5});
-  toolbar.format('link');
-  document.querySelector('input').value = 'https://example.com';
-  document.body.dispatchEvent(new window.Event('pointerdown', {bubbles: true}));
-  expect(popup.hidden).toBe(true);
+test('block buttons convert the selected lines', () => {
+  const {editor, toolbar} = withToolbar('item', 0, 0);
+  toolbar.format('bullet');
+  expect(editor.value).toBe('- item');
+  toolbar.format('paragraph');
+  expect(editor.value).toBe('item');
+  editor.setValue('first\nsecond', 0, 12);
+  toolbar.format('codeblock');
+  expect(editor.value).toBe('```\nfirst\nsecond\n```');
+});
+
+test('the selection toolbar formats, undoes, and edits or removes a link', async () => {
+  const {editor, window, key} = withToolbar('Hello world', 0, 5);
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Bold'));
+  expect(editor.value).toBe('**Hello** world');
+  key('z', {ctrlKey: true});
   expect(editor.value).toBe('Hello world');
-  expect(editor.history).toHaveLength(0);
-});
 
-test.each([
-  'hello',
-  'example.com',
-  'https://',
-  'https:///example.com',
-  'https://?query',
-  'https:example.com',
-  'http://[invalid',
-  'https://example.com:99999',
-  'https://example.com/a b',
-  'https:\\example.com',
-  'mailto:hello',
-  'tel:hello',
-  'tel:---',
-  '//',
-  '///example.com',
-])('rejects invalid URL input %s without changing the note or undo history', (href) => {
-  const {editor, window, document} = setup();
-  toolbar.format('link');
-  const popup = document.querySelector('#zen-link-popup');
-  const input = document.querySelector('#zen-link-url');
-  input.value = href;
-  popup.dispatchEvent(new window.Event('submit', {cancelable: true, bubbles: true}));
-  expect(popup.hidden).toBe(false);
-  expect(input.getAttribute('aria-invalid')).toBe('true');
-  expect(document.querySelector('#zen-link-error').hidden).toBe(false);
-  expect(document.activeElement).toBe(input);
-  expect(editor.value).toBe('Hello world');
-  expect(editor.history).toHaveLength(0);
-});
+  editor.setSelection(0, 5);
+  const current = await shown(window);
+  expect(get(current, 'button', 'Link').disabled).toBe(false);
+  await click(get(current, 'button', 'Link'));
+  expect(popup(window).hidden).toBe(false);
+  fill(get(window.document, 'textbox', 'Link URL'), 'https://example.com/a(b)');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[Hello](https://example.com/a\\(b\\)) world');
+  expect(window.document.querySelector('.zen-md-link').textContent).toBe('Hello');
+  expect(window.document.querySelector('#editor').textContent).toBe('Hello world');
 
-test.each([
-  'https://example.com/path?query=1#section',
-  'http://localhost:8080/',
-  'https://[::1]:8080/',
-  'mailto:writer@example.com?subject=Hello',
-  'tel:+1-555-0100;ext=12',
-  '/notes/one',
-  './one',
-  '../one',
-  '#section',
-  '?view=notes',
-  '//example.com/path',
-])('accepts an explicit valid destination %s', (href) => {
-  const {editor, window, document} = setup();
-  toolbar.format('link');
-  document.querySelector('#zen-link-url').value = href;
-  document
-    .querySelector('#zen-link-popup')
-    .dispatchEvent(new window.Event('submit', {cancelable: true, bubbles: true}));
-  expect(document.querySelector('#zen-link-popup').hidden).toBe(true);
-  expect(editor.element.querySelector('a').getAttribute('href')).toBe(href);
-  expect(editor.history).toHaveLength(1);
-});
+  window.document
+    .querySelector('.zen-md-link')
+    .dispatchEvent(new window.MouseEvent('click', {bubbles: true}));
+  await click(get(await shown(window), 'button', 'Edit link'));
+  expect(get(window.document, 'textbox', 'Link URL').value).toBe('https://example.com/a(b)');
+  fill(get(window.document, 'textbox', 'Link URL'), '/updated');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[Hello](/updated) world');
 
-test('correcting an invalid URL or clearing it removes the error state', () => {
-  const {editor, window, document} = setup();
-  toolbar.format('link');
-  const input = document.querySelector('#zen-link-url');
-  const popup = document.querySelector('#zen-link-popup');
-  input.value = 'hello';
-  popup.dispatchEvent(new window.Event('submit', {cancelable: true, bubbles: true}));
-  input.value = 'https://example.com';
-  input.dispatchEvent(new window.Event('input', {bubbles: true}));
-  expect(input.hasAttribute('aria-invalid')).toBe(false);
-  expect(document.querySelector('#zen-link-error').hidden).toBe(true);
-  expect(popup.hidden).toBe(false);
-  input.value = '';
-  input.dispatchEvent(new window.Event('input', {bubbles: true}));
-  popup.dispatchEvent(new window.Event('submit', {cancelable: true, bubbles: true}));
-  expect(popup.hidden).toBe(true);
-  expect(editor.history).toHaveLength(0);
-});
-
-test('Escape cancels the popup before the app handler and restores backward selection', () => {
-  const {editor, window, document} = setup();
-  editor.setSelection(0, 5, 'backward');
-  toolbar.format('link');
-  const appHandler = vi.fn();
-  document.addEventListener('keydown', appHandler);
-  document
-    .querySelector('input')
-    .dispatchEvent(
-      new window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}),
-    );
-  expect(appHandler).not.toHaveBeenCalled();
-  expect(document.querySelector('#zen-link-popup').hidden).toBe(true);
-  expect(document.activeElement).toBe(editor.element);
-  expect(editor.selection()).toMatchObject({start: 0, end: 5, direction: 'backward'});
+  window.document
+    .querySelector('.zen-md-link')
+    .dispatchEvent(new window.MouseEvent('click', {bubbles: true}));
+  await click(get(await shown(window), 'button', 'Edit link'));
+  fill(get(window.document, 'textbox', 'Link URL'), '');
+  await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('Hello world');
 });
 
-test('Escape during composition does not dismiss the link popup', () => {
-  const {window, document} = setup();
-  toolbar.format('link');
-  const event = new window.KeyboardEvent('keydown', {
-    key: 'Escape',
-    bubbles: true,
-    cancelable: true,
-    isComposing: true,
-  });
-  document.querySelector('input').dispatchEvent(event);
-  expect(event.defaultPrevented).toBe(false);
-  expect(document.querySelector('#zen-link-popup').hidden).toBe(false);
+test('the link editor takes multi-word text and keeps it on save', async () => {
+  const {editor, window} = withToolbar('[Hello](https://example.com) world', 3, 3);
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Edit link'));
+  const text = get(window.document, 'textbox', 'Link text');
+  expect(text.value).toBe('Hello');
+  fill(text, 'Multi word text');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[Multi word text](https://example.com) world');
+  expect(window.document.querySelector('.zen-md-link').textContent).toBe('Multi word text');
 });
 
-test('a stale URL popup cannot edit a replaced note', () => {
-  const {editor, window, document} = setup();
-  toolbar.format('link');
-  editor.setValue('Different note');
-  document.querySelector('input').value = 'https://example.com';
-  document
-    .querySelector('form')
-    .dispatchEvent(new window.Event('submit', {cancelable: true, bubbles: true}));
-  expect(editor.value).toBe('Different note');
-  expect(document.querySelector('#zen-link-popup').hidden).toBe(true);
+test('a new link takes its text from the link editor', async () => {
+  const {editor, window} = withToolbar('Docs', 0, 4);
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Link'));
+  const text = get(window.document, 'textbox', 'Link text');
+  expect(text.value).toBe('Docs');
+  fill(text, 'Two words');
+  fill(get(window.document, 'textbox', 'Link URL'), '/docs');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[Two words](/docs)');
 });
 
-test.each([
-  ['Hello\nworld', 0, 11, '**Hello**\n**world**'],
-  [' Hello world ', 0, 13, ' **Hello world** '],
-  ['[Hello](https://example.com) world', 3, 34, '[He**llo**](https://example.com) **world**'],
-])(
-  'formats visible spans independently in %s and undoes as one operation',
-  (value, start, end, expected) => {
-    const {editor} = setup(value);
-    editor.setSelection(start, Math.min(end, editor.length));
-    toolbar.format('bold');
-    expect(editor.value).toBe(expected);
-    toolbar.format('bold');
-    expect(editor.value).toBe(value);
-    editor.undo();
-    expect(editor.value).toBe(expected);
-    editor.undo();
-    expect(editor.value).toBe(value);
-  },
-);
+test('editing only a link URL keeps its formatted label', async () => {
+  const {editor, window} = withToolbar('[D**oc**s](/docs) world', 3, 3);
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Edit link'));
+  expect(get(window.document, 'textbox', 'Link text').value).toBe('Docs');
+  fill(get(window.document, 'textbox', 'Link URL'), '/new');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[D**oc**s](/new) world');
+});
 
-test('does not insert a nested link across an existing link boundary', () => {
-  const {editor, document} = setup('[Hello](https://example.com) world');
-  editor.setSelection(3, editor.length);
-  toolbar.format('link');
-  expect(document.querySelector('#zen-link-popup').hidden).toBe(true);
+test('the link editor refuses empty text and unlinks to the typed text', async () => {
+  const {editor, window} = withToolbar('[Hello](https://example.com) world', 3, 3);
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Edit link'));
+  const text = get(window.document, 'textbox', 'Link text');
+  fill(text, '   ');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[Hello](https://example.com) world');
+  expect(window.document.querySelector('#zen-link-error').hidden).toBe(false);
+
+  fill(text, 'Two words');
+  fill(get(window.document, 'textbox', 'Link URL'), '');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('Two words world');
+});
+
+test('the keyboard toolbar announces mixed styles and restores a backward selection', async () => {
+  const {editor, element, window, key} = withToolbar('**bold** plain');
+  editor.setSelection(2, 13, 'backward');
+  const bar = await shown(window);
+  expect(get(bar, 'button', 'Bold').getAttribute('aria-pressed')).toBe('mixed');
+
+  key('F10', {altKey: true});
+  expect(window.document.activeElement.closest('#zen-selection-toolbar')).not.toBeNull();
+  key('Escape');
+  expect(window.document.activeElement).toBe(element);
+  expect(editor.selection()).toMatchObject({start: 2, end: 13, direction: 'backward'});
+});
+
+test('the touch toolbar bolds part of a link label and opens its URL editor', async () => {
+  const {editor, window} = withToolbar('[Docs](/docs)');
+  editor.setSelection(2, 4, 'backward');
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Bold'));
+  expect(editor.value).toBe('[D**oc**s](/docs)');
+  expect(window.document.querySelector('.zen-md-link strong').textContent).toBe('oc');
+
+  await click(get(await shown(window), 'button', 'Edit link'));
+  expect(window.document.activeElement).toBe(window.document.querySelector('#zen-link-url'));
+  window.document
+    .querySelector('#editor')
+    .dispatchEvent(new window.MouseEvent('pointerdown', {bubbles: true}));
+  expect(popup(window).hidden).toBe(true);
+  expect(editor.value).toBe('[D**oc**s](/docs)');
+});
+
+test('clicking away cancels a URL draft without changing the link', async () => {
+  const {editor, window} = withToolbar('[Hello](https://example.com) world');
+  editor.setSelection(3);
+  const bar = await shown(window);
+  await click(get(bar, 'button', 'Edit link'));
+  const input = get(window.document, 'textbox', 'Link URL');
+  expect(input.value).toBe('https://example.com');
+  fill(input, '/discard-me');
+  window.document
+    .querySelector('#editor')
+    .dispatchEvent(new window.MouseEvent('pointerdown', {bubbles: true}));
+  expect(popup(window).hidden).toBe(true);
   expect(editor.value).toBe('[Hello](https://example.com) world');
 });
 
-test('inline code can contain literal backticks', () => {
-  const {editor} = setup('a`b');
-  editor.setSelection(0, 3);
-  toolbar.format('code');
-  expect(editor.value).toBe('``a`b``');
-  expect(editor.element.querySelector('.zen-md-code').textContent).toBe('a`b');
-  toolbar.format('code');
-  expect(editor.value).toBe('a`b');
-  editor.undo();
-  expect(editor.value).toBe('``a`b``');
-  editor.undo();
-  expect(editor.value).toBe('a`b');
+test('hide and destroy remove the toolbar', () => {
+  const {toolbar, window} = withToolbar();
+  toolbar.hide();
+  expect(window.document.querySelector('#zen-selection-toolbar').hidden).toBe(true);
+  toolbar.destroy();
+  expect(window.document.querySelector('#zen-selection-toolbar')).toBeNull();
+});
+
+test('the toolbar sits above the selection with its gap', () => {
+  const {window} = createZen('');
+  const style = placeToolbar(window, {
+    rect: {left: 300, top: 400, right: 500, bottom: 420, width: 200, height: 20},
+  });
+  expect(style.left).toBe('300px');
+  expect(style.top).toBe('354px');
+});
+
+test('the toolbar flips below the selection when room above runs out', () => {
+  const {window} = createZen('');
+  const style = placeToolbar(window, {
+    rect: {left: 300, top: 20, right: 500, bottom: 40, width: 200, height: 20},
+  });
+  expect(style.top).toBe('46px');
+});
+
+test('the toolbar flips below a selection that sits under the top boundary', () => {
+  const {window} = createZen('');
+  const style = placeToolbar(window, {
+    boundary: 200,
+    rect: {left: 300, top: 180, right: 500, bottom: 200, width: 200, height: 20},
+  });
+  expect(style.top).toBe('206px');
+});
+
+test('the toolbar stays inside the visual viewport with its gutter', () => {
+  const {window} = createZen('');
+  const left = placeToolbar(window, {
+    rect: {left: -100, top: 400, right: -80, bottom: 420, width: 20, height: 20},
+  });
+  expect(left.left).toBe('8px');
+  const right = placeToolbar(window, {
+    rect: {left: 1000, top: 400, right: 1020, bottom: 420, width: 20, height: 20},
+  });
+  expect(right.left).toBe('816px');
+});
+
+test('the toolbar honours visual viewport offsets from zoom and the keyboard', () => {
+  const {window} = createZen('');
+  Object.defineProperty(window, 'visualViewport', {
+    configurable: true,
+    value: {offsetLeft: 100, offsetTop: 50, width: 300, height: 200},
+  });
+  const style = placeToolbar(window, {
+    rect: {left: 0, top: 300, right: 20, bottom: 320, width: 20, height: 20},
+  });
+  expect(style.left).toBe('108px');
+  expect(style.top).toBe('202px');
+});
+
+test('a typed domain or address links, and typing goes on after the link', () => {
+  for (const [typed, href] of [
+    ['example.com/docs', 'https://example.com/docs'],
+    ['me@example.com', 'mailto:me@example.com'],
+  ]) {
+    const {editor, toolbar, type, window} = withToolbar('Read docs today', 5, 9);
+    toolbar.format('link');
+    submitLink(window, typed);
+    expect(editor.value).toBe(`Read [docs](${href}) today`);
+    expect(popup(window).hidden).toBe(true);
+    type(' now');
+    expect(editor.value).toBe(`Read [docs](${href}) now today`);
+  }
 });

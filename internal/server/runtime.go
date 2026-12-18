@@ -22,7 +22,7 @@ import (
 
 var version = "dev"
 
-var appRevision = web.Revision(web.DefaultName)
+var appRevision string
 
 // Main runs the Vylk server process. Process-level exit handling remains in
 // this package so startup and shutdown behavior can be characterized without

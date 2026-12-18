@@ -8,8 +8,27 @@
   const EXCERPT_LEAD = 40;
 
   // One body line as plain text; '' for blank and structural lines (fences, rules, table
-  // separators).
+  // separators, collapsible tags, comment lines).
+  function isDelimiterRow(raw) {
+    return /[|:]/.test(raw) && /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/.test(raw);
+  }
+
+  // A table header is the pipe row directly above a delimiter row. Both rows
+  // are syntax: a snippet starts with the table's first body cell.
+  function isTableHeaderRow(lines, index) {
+    const raw = lines[index] || '';
+    return raw.includes('|') && isDelimiterRow(lines[index + 1] || '');
+  }
+
   function plainLine(raw) {
+    if (/^\s*<\/?details\b[^>]*>\s*$/i.test(raw)) return '';
+    if (/^\s*<!--.*-->\s*$/.test(raw)) return '';
+    if (/^\s*>?[ \t]*\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$/i.test(raw)) return '';
+    // A table's delimiter row is syntax, never a snippet. Requiring a pipe or
+    // colon keeps a plain `--` or `:` line as text.
+    if (/[|:]/.test(raw) && /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/.test(raw)) return '';
+    const summary = raw.match(/^\s*(?:<details\b[^>]*>\s*)?<summary\b[^>]*>(.*)<\/summary>\s*$/i);
+    if (summary) raw = summary[1];
     if (/^\s*(```|---|\|?\s*:?-{3,})/.test(raw)) return '';
     return raw
       .trim()
@@ -17,16 +36,21 @@
       .replace(/^>\s?/, '')
       .replace(/^([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?/, '')
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/<br\s*\/?>/gi, ' ')
       .replace(/[*_`~]+/g, '')
+      .replace(/\\\|/g, '\u0000')
       .replace(/^\||\|$/g, '')
       .replace(/\s*\|\s*/g, ' · ')
+      .replace(/\u0000/g, '|')
       .trim();
   }
 
   // Plain-text preview of the body: Markdown syntax removed, a heading repeating the title skipped.
   function snippet(content, title) {
     const parts = [];
-    for (const raw of (content || '').slice(0, 1200).split('\n')) {
+    const lines = (content || '').slice(0, 1200).split('\n');
+    for (const [index, raw] of lines.entries()) {
+      if (isTableHeaderRow(lines, index)) continue;
       const line = plainLine(raw);
       if (!line) continue;
       if (!parts.length && line.toLowerCase() === (title || '').trim().toLowerCase()) continue;
@@ -38,7 +62,9 @@
 
   // The first body line holding a search term, cut to start near the match.
   function excerpt(content, terms) {
-    for (const raw of (content || '').split('\n')) {
+    const lines = (content || '').split('\n');
+    for (const [index, raw] of lines.entries()) {
+      if (isTableHeaderRow(lines, index)) continue;
       const line = plainLine(raw);
       const lower = line.toLocaleLowerCase();
       const at = Math.min(

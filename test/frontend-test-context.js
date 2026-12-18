@@ -1,5 +1,4 @@
 import {afterEach, beforeEach} from 'vitest';
-import fs from 'node:fs';
 import {deleteOfflineDatabase} from './app-harness.js';
 
 export function installAppLifecycle() {
@@ -30,10 +29,3 @@ export function pointerEvent(window, type, {pointerId = 1, pointerType = 'mouse'
   });
   return event;
 }
-
-export const styleSource = fs
-  .readFileSync(new URL('../internal/web/static/style.css', import.meta.url), 'utf8')
-  .replace(/\s+/g, ' ')
-  .replace(/\s*([{}:;,>])\s*/g, '$1')
-  .replaceAll("'", '"')
-  .replaceAll(';}', '}');

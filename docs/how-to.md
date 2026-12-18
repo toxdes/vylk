@@ -7,12 +7,15 @@ If you have not used vylk before, start with [Getting started](getting-started.m
 ### Organize notes with tags
 
 1. Open a note.
-2. In **Tags**, enter one or more tags, separated by commas. For example, enter `home, recipes`.
-3. Select **Back to notes**.
+2. Select **Edit note** (the pencil) next to the note title.
+3. In **Tags**, enter one or more tags, separated by commas. For example, enter `home, recipes`.
+4. Select **Save**.
 
 The tags appear above the notes list. Select a tag to show only the notes that have it. Select **All** to show every note.
 
-If **Tags** is not visible, select **Details** above the editor.
+To change the order of a note's tags, drag a tag in **Edit note**. With the keyboard, press Backspace in the tags field to select a tag, then press `Alt+Left` or `Alt+Right`. Select **Save** to keep the new order.
+
+To show a note's tags above it, turn on **Preferences** > **Editor** > **Show tags**. Select **+** at the end of that line to edit them.
 
 ### Link one note to another
 
@@ -27,27 +30,81 @@ In the notes list, select **Pin note** on the note. Pinned notes appear first. T
 
 ### Choose a view
 
-Use the buttons above the editor to change how a note is shown.
+Select a view in the view switcher. Each view is an icon; the current one is highlighted, and holding the pointer over an icon shows its name. The switcher is in the top bar. To move it to the top corner of the note, or to a row above the note, change **Preferences** > **Editor** > **Switcher position**. On a phone the switcher is always in the bar at the bottom of the screen.
 
-| View             | Shows                                        | Shortcut |
-| ---------------- | -------------------------------------------- | -------- |
-| **Write view**   | The Markdown text only                       | `Ctrl+1` |
-| **Preview view** | The formatted note only                      | `Ctrl+2` |
-| **Split view**   | The text and the formatted note side by side | `Ctrl+3` |
-| Zen mode         | One page without other controls              | `Ctrl+4` |
+| View         | Shows                                        | Shortcut |
+| ------------ | -------------------------------------------- | -------- |
+| **Rich**     | Formatted text that you edit directly        | `Ctrl+1` |
+| **Markdown** | The Markdown text only                       | `Ctrl+2` |
+| **Preview**  | The formatted note only                      | `Ctrl+3` |
+| **Split**    | The text and the formatted note side by side | `Ctrl+4` |
 
-On macOS, use `Command` in place of `Ctrl`.
+On macOS, use `Command` in place of `Ctrl`. On a phone, the menu does not show Split.
 
-In Split view, drag the bar between the two panes to change their widths. In the preview, you can select task checkboxes and drag blocks to change their order. To leave Zen mode, select **Exit Zen mode**.
+In Split, drag the bar between the two panes to change their widths. In the preview, you can select task checkboxes and drag blocks to change their order.
 
 To choose the view that opens with each note, open **Preferences**, select **Editor**, and change **Open notes in**.
+
+### Write without distractions in Zen
+
+Zen hides everything around the note and shows it as one page. It works with every view.
+
+- To turn Zen on or off, select **Zen** next to the view switcher, or press `Ctrl+5`.
+- In Zen, the title, word count and view switcher sit in one row above the text. They fade while you type and come back when you move the pointer.
+- To leave Zen, select **Exit Zen mode** or press Escape. The note stays in the same view.
+
+To open every note in Zen, open **Preferences**, select **Editor**, and turn on **Start in Zen**.
+
+### Write in the Rich view
+
+The Rich view shows formatted text while the note stays Markdown. Type a prefix at the start of a line and press Space to change the line into a block. The prefix is not shown in the formatted text.
+
+| Type                | Block                 |
+| ------------------- | --------------------- |
+| `# `, `## `, `### ` | Heading 1, 2, or 3    |
+| `- ` or `* `        | Bulleted list         |
+| `1. `               | Numbered list         |
+| `[] ` or `- [ ] `   | To-do with a checkbox |
+| `> `                | Quote                 |
+| `---`               | Horizontal rule       |
+| `\|--`              | Table                 |
+| Three backticks     | Code block            |
+
+- Press Enter to start a new paragraph, or to continue a list, quote, or code block. On an empty list item or quote line, Enter leaves the block. On the last, empty line of a code block, Enter leaves the code block.
+- Press `Shift+Enter` to add a line break in the same paragraph, list item, or quote.
+- Arrow Up and Arrow Down move from block to block. A blank line between blocks is spacing and is not a stop; click it to type there. `ArrowDown` at the end of the last block stays put.
+- Hold Shift with the arrow keys to extend the selection. `Shift+Up` and `Shift+Down` move one visible block at a time and skip spacing, dividers, formulas and the hidden body of a closed section. At the start or end of a line, `Shift+Left` and `Shift+Right` cross the spacing to the previous or next block. The caret keeps its column for the whole run, so the same number of presses back returns to where you started. A divider, formula or whole table covered by the selection gets an outline. Above or below a table, the first press enters a cell and the next starts a rectangular cell selection that clears as one block when you type.
+- `Ctrl+Home` and `Ctrl+End` go to the first and last visible block. `Ctrl+Shift+Up` and `Ctrl+Shift+Down` extend by a block; `Ctrl+Shift+Home` and `Ctrl+Shift+End` select from the first to the last visible text in the note body. Copy or cut a selection to take its Markdown, with one blank line between blocks.
+- Press Backspace at the start of a block to turn it back into a paragraph. Backspace otherwise removes the character you can see, not the Markdown syntax.
+- At the end of a block before a table, callout, formula, divider or section, Delete selects that block. Press Delete again to remove it. Backspace after a table, callout, formula or divider selects it the same way; Backspace after a section pulls the next paragraph into the section instead.
+- In a list, press Tab and `Shift+Tab` to indent and outdent an item. In a code block, Tab inserts two spaces and `Shift+Tab` removes them. In a section's title, Tab moves into its body, opening the section if it is closed; `Shift+Tab` in the body returns to the title. Elsewhere in prose, Tab does nothing and `Shift+Tab` moves focus out of the editor.
+- Hover a block to show its handle in the left gutter. Drag the handle to move the block, or click it for **Move up**, **Move down**, **Duplicate** and **Delete**. Sections and callouts use their own triangle or type picker instead. On a phone the handle follows the block with the caret, and the **⋮** button in the bottom bar opens the same menu. With the caret in a block, press `Alt+Shift+Up` or `Alt+Shift+Down` to move it, or `Alt+F10` for the same menu.
+- Press Escape to close a menu, then again to leave the editor and focus the view switch.
+- Type `/` at the start of a line or after a space to open the block menu. Type to filter it, use the arrow keys to choose an item, and press Enter to insert it. Press Escape to keep the typed text, or Tab to remove it. The menu lists items from A to Z. Items marked **Soon** are not available yet. Inserting a block from a list item keeps the item and puts the block after it; an empty item is replaced by the block, so no empty bullet is left behind.
+- Select text to open the formatting toolbar. It offers bold, italic, strikethrough, underline, links, quotes, inline code, code blocks, lists, to-dos, and dividers. The link dialog takes separate text and URL fields, so a link's text can contain spaces.
+- To add a collapsible section, type `/` and choose **Collapsible section**. Type the title, then press Enter to start the body. Select the triangle to collapse or expand it. In Markdown the section is `<details>` and `<summary>` HTML, with `open` when it is open; GitHub and other Markdown tools render it.
+- To add a callout, type `/` and choose **Callout**. Select the icon and label at the top to switch between **Note**, **Tip**, **Important**, **Warning**, and **Caution**. The body works like a quote. In Markdown a callout is a GitHub alert, `> [!NOTE]` followed by `> ` lines; GitHub and other Markdown tools render it. An HTML comment line directly above an alert is kept as written and hidden in Preview.
+- To add a table, type `/` and choose **Table**, or type `|--` at the start of a line. Tab moves to the next cell; Tab in the last cell adds a row. Enter adds a line break inside a cell. The row and column menus (the ⋮ buttons) insert, delete or move them, sort, or align a column. **Table actions** at the bottom right adds rows or columns and copies or deletes the table. Press `Alt+F10` in a cell for the table menu, then choose **Row actions** or **Column actions** to reach the same commands from the keyboard. Drag a border between columns to resize them, or drag the table's right edge to narrow the last column and the whole table. Double-click a border to make the columns even again. Preview uses the same widths. Pasting a Markdown, HTML, or tab-separated table creates a real table. On a phone the table spans the text column, and its row, column and table buttons sit in one gutter on the left.
+- To add a math block, type `/` and choose **LaTeX math block**, or type `$$` on an empty line and press Enter. Enter a formula in LaTeX; it renders above the source as you type. Pasting `$$…$$`, on one line or several, creates the same block. In Markdown a math block is a ` ```math ` fence; a ` ```latex ` fence stays an ordinary code block. If the formula is not valid LaTeX, the block shows the error and keeps the source editable.
+- An empty line shows **Type / for commands…**. The empty first line of a section shows **Add section content…**, and an empty note shows **Start writing…**.
+
+Shortcuts for moving blocks:
+
+| Action              | Shortcut         |
+| ------------------- | ---------------- |
+| Move the block up   | `Alt+Shift+Up`   |
+| Move the block down | `Alt+Shift+Down` |
+| Block menu          | `Alt+F10`        |
+
+The caret moves through visible characters only. Undo restores earlier Markdown, including the syntax used to create formatting. To edit Markdown syntax directly, use the **Markdown** view.
 
 ### Change how vylk looks
 
 1. Select **Preferences**.
 2. Select **Appearance** to change the theme, the accent color, the interface font, and the content width.
-3. Select **Editor** to change the editor and preview fonts, the toolbar, and how this device syncs.
-4. Select **Zen mode** to change the Zen mode font, the page width, and the word count.
+3. Select **Home** to choose the layout of the note list and whether it shows titles only.
+4. Select **Editor** to change the Markdown font, the font for Rich and Preview, whether the Markdown view and Split color Markdown syntax, and how this device syncs.
+5. Select **Zen mode** to change the page width, the font Rich and Preview use in Zen, and what shows above the text.
 
 vylk saves each change at once and applies it to all your devices. The **Sync** setting applies only to the device where you change it. To undo all changes, select **Account**, select **Restore default settings**, and then select **Restore settings**. Your notes do not change.
 
@@ -69,18 +126,23 @@ Do not clear your browser data while changes are pending. Clearing it deletes th
 
 Some shortcuts are a key combination. Others are a sequence: press the prefix `Ctrl+E`, release it, and then press one more key.
 
-| Action                                    | Shortcut           |
-| ----------------------------------------- | ------------------ |
-| Sync your changes now                     | `Ctrl+S`           |
-| Bold                                      | `Ctrl+B`           |
-| Italic                                    | `Ctrl+I`           |
-| Create a note                             | `Ctrl+E`, then `N` |
-| Open preferences                          | `Ctrl+E`, then `P` |
-| Edit the title                            | `Ctrl+E`, then `T` |
-| Edit the tags                             | `Ctrl+E`, then `G` |
-| Return to the editor                      | `Ctrl+E`, then `E` |
-| Switch between the editor and the preview | `Ctrl+E`, then `4` |
-| Open AI Assist, when it is on             | `Ctrl+E`, then `A` |
+| Action                                         | Shortcut                      |
+| ---------------------------------------------- | ----------------------------- |
+| Sync your changes now                          | `Ctrl+S`                      |
+| Bold                                           | `Ctrl+B`                      |
+| Italic                                         | `Ctrl+I`                      |
+| Add or edit a link                             | `Ctrl+K`                      |
+| Underline in the Rich view                     | `Ctrl+U`                      |
+| Inline code in the Rich view, with a selection | `Ctrl+E`                      |
+| Inline code in the Rich view                   | `Ctrl+Shift+E` or ``Ctrl+` `` |
+| Strikethrough in the Rich view                 | `Ctrl+Shift+X`                |
+| Create a note                                  | `Ctrl+E`, then `N`            |
+| Open preferences                               | `Ctrl+E`, then `P`            |
+| Edit the title                                 | `Ctrl+E`, then `T`            |
+| Edit the tags                                  | `Ctrl+E`, then `G`            |
+| Return to the editor                           | `Ctrl+E`, then `E`            |
+| Switch between the editor and the preview      | `Ctrl+E`, then `4`            |
+| Open AI Assist, when it is on                  | `Ctrl+E`, then `A`            |
 
 On macOS, use `Command` in place of `Ctrl`.
 
@@ -112,7 +174,7 @@ Other services that support the OpenAI API format also work, including a model t
 
 ### Ask the AI about a note
 
-1. Open a note in Write view. AI Assist is not available in the other views.
+1. Open a note in the Markdown view, outside Zen. AI Assist is not available in the other views.
 2. Select **Open AI**, or press `Ctrl+E`, then `A`. To ask about part of the note, select the text first and then select **Ask AI**.
 3. Choose what the AI can read: **No note text**, **Selected text**, or **Entire note**.
 4. Type your request and press `Enter`.
@@ -167,7 +229,7 @@ You can add vylk to the home screen of a phone or to the app list of a computer.
 1. Open vylk over HTTPS, or on `localhost`, on the device.
 2. Sign in while the device can reach vylk.
 
-You can now open vylk and edit notes on that device without a connection. The status shows **Offline**. Your changes sync when the device reconnects. Do not clear the browser data for vylk while the status shows **Offline** or **Saving**, or you lose those changes.
+You can now open vylk and edit notes on that device without a connection. The status shows **Offline · Retry**, even when the status display is compact or off. To try to reconnect, select it. Your changes sync when the device reconnects, and the status briefly shows **Back online**. Do not clear the browser data for vylk while the status shows **Offline** or **Saving**, or you lose those changes.
 
 ### Sign out a device
 

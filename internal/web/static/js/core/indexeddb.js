@@ -86,8 +86,10 @@
       };
     }
 
-    function wrapStore(storeName, store) {
-      const reads = {
+    function reads(storeName, store) {
+      return {
+        openKeyCursor: (...args) => store.openKeyCursor(...args),
+        getAllKeys: (...args) => store.getAllKeys(...args),
         get: (...args) =>
           wrapRequest(store.get(...args), (value) => cryptor.decryptRecord(storeName, value)),
         getAll: (...args) =>
@@ -97,27 +99,16 @@
         openCursor: (...args) =>
           wrapRequest(store.openCursor(...args), (cursor) => wrapCursor(storeName, cursor)),
       };
+    }
+    function wrapStore(storeName, store) {
       return {
-        ...reads,
+        ...reads(storeName, store),
+        count: () => store.count(),
         add: (value) => store.add(cryptor.encryptRecord(storeName, value)),
         put: (value) => store.put(cryptor.encryptRecord(storeName, value)),
         delete: (...args) => store.delete(...args),
         clear: () => store.clear(),
-        // Keys are stored in the clear for routing, so they need no decryption.
-        getAllKeys: (...args) => store.getAllKeys(...args),
-        index: (name) => {
-          const index = store.index(name);
-          return {
-            get: (...args) =>
-              wrapRequest(index.get(...args), (value) => cryptor.decryptRecord(storeName, value)),
-            getAll: (...args) =>
-              wrapRequest(index.getAll(...args), (values) =>
-                values.map((value) => cryptor.decryptRecord(storeName, value)),
-              ),
-            openCursor: (...args) =>
-              wrapRequest(index.openCursor(...args), (cursor) => wrapCursor(storeName, cursor)),
-          };
-        },
+        index: (name) => reads(storeName, store.index(name)),
       };
     }
 

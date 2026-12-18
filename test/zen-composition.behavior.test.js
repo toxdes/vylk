@@ -1,0 +1,404 @@
+import {expect, test} from 'vitest';
+import {createZen} from './zen-fixture.js';
+
+const mixed = [
+  '# Composition',
+  '',
+  'Intro paragraph.',
+  '',
+  '## Heading two',
+  '',
+  'Para under heading.',
+  '',
+  '### Heading three',
+  '',
+  '- bullet one',
+  '',
+  '1. ordered one',
+  '',
+  '- [ ] todo one',
+  '',
+  '> quote line',
+  '',
+  '```js',
+  'const x = 1;',
+  '```',
+  '',
+  '---',
+  '',
+  '> [!NOTE]',
+  '> Callout body',
+  '',
+  '| A | B |',
+  '| --- | --- |',
+  '| 1 | 2 |',
+  '',
+  '```math',
+  'x^2',
+  '```',
+  '',
+  '<details>',
+  '<summary>Closed</summary>',
+  '',
+  'Hidden body',
+  '</details>',
+  '',
+  'Last paragraph.',
+].join('\n');
+
+function caret(editor) {
+  const location = editor.visibleLocation(editor.selection().start);
+  const line = editor.lines[location.line];
+  return {
+    line: location.line,
+    visible: location.visible,
+    text: line.text,
+    type: line.block.type,
+  };
+}
+
+function place(editor, text, edge = 'end') {
+  const index = editor.lines.findLastIndex((line) => line.text === text);
+  expect(index, `line ${JSON.stringify(text)}`).toBeGreaterThan(-1);
+  const total =
+    edge === 'end' ? windowFor(editor).VylkZenInline.visibleLength(editor.lines[index].element) : 0;
+  editor.setSelection(editor.sourceForVisible(index, total));
+  return index;
+}
+
+function windowFor(editor) {
+  return editor.element.ownerDocument.defaultView;
+}
+
+test('blank lines are stamped with the gap their neighbours name', () => {
+  const {element} = createZen(mixed);
+  const blanks = [...element.children].filter((child) =>
+    child.classList.contains('zen-block-blank'),
+  );
+  const gaps = blanks.map((blank) => blank.dataset.zenGap);
+  expect(gaps).not.toContain(undefined);
+  expect(new Set(gaps)).toEqual(new Set(['heading', 'block', 'none']));
+  const closedGaps = [
+    ...createZen('<details>\n<summary>S</summary>\n\nBody\n\n</details>').element.children,
+  ]
+    .filter((child) => child.classList.contains('zen-block-blank'))
+    .map((blank) => blank.dataset.zenGap);
+  expect(closedGaps).toEqual(['none', 'none']);
+
+  // Blanks past the first are empty lines; a run of three or more closes with the gap.
+  const runGaps = (source) =>
+    [...createZen(source).element.children]
+      .filter((child) => child.classList.contains('zen-block-blank'))
+      .map((blank) => blank.dataset.zenGap);
+  expect(runGaps('One\n\n\nTwo')).toEqual(['block', 'line']);
+  expect(runGaps('One\n\n\n\n\nTwo')).toEqual(['block', 'line', 'line', 'block']);
+  expect(runGaps('# H\n\n\n\nTwo')).toEqual(['none', 'line', 'none']);
+  expect(runGaps('\n\n\nTwo')).toEqual(['first', 'line', 'line']);
+  const first = createZen('\nTwo');
+  expect(first.element.querySelector('.zen-block-blank').dataset.zenGap).toBe('first');
+});
+
+test('ArrowDown moves block to block in one press and never stops on a blank', () => {
+  const {editor, key} = createZen(mixed);
+  const down = [
+    ['# Composition', 'Intro paragraph.'],
+    ['Intro paragraph.', '## Heading two'],
+    ['## Heading two', 'Para under heading.'],
+    ['Para under heading.', '### Heading three'],
+    ['### Heading three', '- bullet one'],
+    ['- bullet one', '1. ordered one'],
+    ['1. ordered one', '- [ ] todo one'],
+    ['- [ ] todo one', '> quote line'],
+    ['> quote line', 'const x = 1;'],
+  ];
+  for (const [from, to] of down) {
+    place(editor, from);
+    key('ArrowDown');
+    const result = caret(editor);
+    expect(result.text, `${from} → ${to}`).toBe(to);
+    expect(result.type).not.toBe('blank');
+  }
+});
+
+test('the goal column lands on the same character in the next block', () => {
+  const {editor, element, window, key} = createZen('abcdef\n\n## Target');
+  const heading = element.querySelector('h2');
+  heading.getBoundingClientRect = () => ({
+    top: 100,
+    bottom: 140,
+    left: 0,
+    right: 400,
+    width: 400,
+    height: 40,
+  });
+  const text = heading.firstChild;
+  window.document.caretRangeFromPoint = () => ({startContainer: text, startOffset: 3});
+  editor.setSelection(6);
+  key('ArrowDown');
+  expect(caret(editor).text).toBe('## Target');
+  expect(caret(editor).visible).toBe(3);
+});
+
+test('entering and leaving a table keeps the column and skips the blank line', () => {
+  const {editor, element, key} = createZen(mixed);
+  const header = element.querySelector('.zen-table-header');
+  const cells = header.querySelectorAll('.zen-table-cell');
+  cells[0].getBoundingClientRect = () => ({
+    top: 0,
+    bottom: 20,
+    left: 0,
+    right: 60,
+    width: 60,
+    height: 20,
+  });
+  cells[1].getBoundingClientRect = () => ({
+    top: 0,
+    bottom: 20,
+    left: 60,
+    right: 140,
+    width: 80,
+    height: 20,
+  });
+  place(editor, '> Callout body');
+  key('ArrowDown');
+  expect(editor.currentCell()?.column).toBe(1);
+  expect(caret(editor).text).toBe('| A | B |');
+
+  const range = editor.tableRange(headerLine(editor));
+  const last = range.rows.at(-1);
+  editor.cellCaret(last, 1, Number.MAX_SAFE_INTEGER);
+  key('ArrowRight');
+  expect(caret(editor).text).toBe('x^2');
+  expect(caret(editor).visible).toBe(0);
+  editor.cellCaret(range.header, 0, 0);
+  key('ArrowLeft');
+  expect(caret(editor).text).toBe('> Callout body');
+  expect(caret(editor).visible).toBe(
+    windowFor(editor).VylkZenInline.visibleLength(editor.lines[caret(editor).line].element),
+  );
+});
+
+function headerLine(editor) {
+  return editor.lines.find((line) => line.block.table?.row === 'header').index;
+}
+
+test('Tab does nothing in prose, indents code and keeps table and list behaviour', () => {
+  const {editor, key} = createZen('text', 4);
+  expect(key('Tab').defaultPrevented).toBe(true);
+  expect(editor.value).toBe('text');
+  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(false);
+
+  const code = createZen('```\nab\n```', 4);
+  expect(code.key('Tab').defaultPrevented).toBe(true);
+  expect(code.editor.value).toBe('```\n  ab\n```');
+  code.key('Tab', {shiftKey: true});
+  expect(code.editor.value).toBe('```\nab\n```');
+
+  const math = createZen('```math\nx\n```', 9);
+  expect(math.key('Tab').defaultPrevented).toBe(true);
+  expect(math.editor.value).toBe('```math\nx\n```');
+});
+
+test.each([
+  ['Callout', '> [!NOTE]\n> Body'],
+  ['Divider', '---'],
+  ['Section', '<details>\n<summary>S</summary>\n\nBody\n</details>'],
+])('Delete selects the %s, then removes it undoably', (label, block) => {
+  const source = 'Before\n\n' + block + '\n\nAfter';
+  const {editor, element, press} = createZen(source, 'Before'.length);
+  press('deleteContentForward');
+  expect(editor.value).toBe(source);
+  expect(editor.nodeSelection?.label).toBe(label);
+  expect(element.querySelector('.is-node-selected')).not.toBeNull();
+  expect(element.ownerDocument.querySelector('[aria-live]')?.textContent).toBe(label + ' selected');
+  press('deleteContentForward');
+  expect(editor.value).toBe('Before\n\nAfter');
+  editor.undo();
+  expect(editor.value).toBe(source);
+});
+
+test('typing with a block selected types at the caret and keeps the block', () => {
+  const source = 'Before\n\n---\n\nAfter';
+  const {editor, element, press, type} = createZen(source, 'Before'.length);
+  press('deleteContentForward');
+  expect(editor.nodeSelection?.label).toBe('Divider');
+  type('!');
+  expect(editor.value).toBe('Before!\n\n---\n\nAfter');
+  expect(editor.nodeSelection).toBeFalsy();
+  expect(element.querySelector('.is-node-selected')).toBeNull();
+});
+
+test('Alt+Shift+Arrow moves the block one step and keeps the caret', () => {
+  const {editor, key} = createZen('One\n\nTwo\n\nThree');
+  place(editor, 'Two');
+  key('ArrowDown', {altKey: true, shiftKey: true});
+  expect(editor.value).toBe('One\n\nThree\n\nTwo');
+  expect(caret(editor).text).toBe('Two');
+  editor.undo();
+  expect(editor.value).toBe('One\n\nTwo\n\nThree');
+  key('ArrowUp', {altKey: true, shiftKey: true});
+  expect(editor.value).toBe('Two\n\nOne\n\nThree');
+  expect(caret(editor).text).toBe('Two'); // Alt+Shift+Left/Right is word selection on macOS, not a move.
+  expect(key('ArrowLeft', {altKey: true, shiftKey: true}).defaultPrevented).toBe(false);
+  expect(editor.value).toBe('Two\n\nOne\n\nThree');
+});
+
+test('the block menu moves, duplicates and deletes from the keyboard', () => {
+  const {editor, window, key} = createZen('One\n\nTwo\n\nThree');
+  place(editor, 'Two');
+  key('F10', {altKey: true});
+  const menu = window.document.querySelector('.zen-menu');
+  expect(menu.getAttribute('aria-label')).toBe('Block actions');
+  const items = [...menu.querySelectorAll('.zen-menu-item')];
+  expect(items.map((item) => item.textContent)).toEqual([
+    'Move up',
+    'Move down',
+    'Duplicate',
+    'Delete',
+  ]);
+  expect(window.document.activeElement).toBe(items[0]);
+  items[2].click();
+  expect(editor.value).toBe('One\n\nTwo\n\nTwo\n\nThree');
+  expect(caret(editor).text).toBe('Two');
+  editor.undo();
+  expect(editor.value).toBe('One\n\nTwo\n\nThree');
+
+  key('F10', {altKey: true});
+  window.document.querySelectorAll('.zen-menu-item')[3].click();
+  expect(editor.value).toBe('One\n\nThree');
+  editor.undo();
+  expect(editor.value).toBe('One\n\nTwo\n\nThree');
+});
+
+test('a dragged block moves to the drop line in one undo step', async () => {
+  const {editor, element, window} = createZen('One\n\nTwo\n\nThree');
+  const boxes = [...element.children];
+  const rect = (top) => ({
+    top,
+    bottom: top + 26,
+    left: 40,
+    right: 500,
+    width: 460,
+    height: 26,
+  });
+  boxes.forEach((box, index) => {
+    box.getBoundingClientRect = () => rect(index * 40);
+  });
+  const entries = () => editor.blockEntries();
+  window.VylkPreviewDragController.create({
+    applySource(source, transaction) {
+      const change = window.VylkZenDocument.changedRange(editor.value, source);
+      editor.replaceRange(change.start, change.end, change.inserted);
+      editor.setSelection(transaction.caret);
+    },
+    document: window.document,
+    dropAttribute: 'zenDrop',
+    entryFromHandle: (handle) =>
+      entries().find((entry) => entry.start === Number(handle.dataset.unitStart)) || null,
+    getEntries: entries,
+    getSource: () => editor.value,
+    ghost: false,
+    handleRoot: window.document.body,
+    handleSelector: '.zen-block-drag',
+    interactive: window.VylkInteractive,
+    isActive: () => true,
+    isCurrent: () => true,
+    layout: window.VylkPreviewDragLayout,
+    placeholder: false,
+    preview: element,
+    setLocked: () => {},
+    surface: element,
+    window,
+  });
+  const handle = window.document.querySelector('.zen-block-drag');
+  handle.dataset.unitStart = String(entries()[1].start);
+  const pointer = (type, x, y) => {
+    const event = new window.Event(type, {bubbles: true, cancelable: true});
+    Object.defineProperties(event, {
+      pointerId: {value: 1},
+      pointerType: {value: 'mouse'},
+      button: {value: 0},
+      isPrimary: {value: true},
+      clientX: {value: x},
+      clientY: {value: y},
+    });
+    return event;
+  };
+  handle.dispatchEvent(pointer('pointerdown', 20, 50));
+  window.document.dispatchEvent(pointer('pointermove', 20, 5));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  window.document.dispatchEvent(pointer('pointerup', 20, 5));
+  expect(editor.value).toBe('Two\n\nOne\n\nThree');
+  editor.undo();
+  expect(editor.value).toBe('One\n\nTwo\n\nThree');
+});
+
+test('clicking below the last block adds the trailing paragraph', () => {
+  const source = 'Before\n\n| a | b |\n| --- | --- |\n| c | d |';
+  const {editor, element, window, type} = createZen(source);
+  const rows = element.querySelectorAll('.zen-table-row');
+  const last = rows[rows.length - 1];
+  last.getBoundingClientRect = () => ({
+    top: 0,
+    bottom: 40,
+    left: 0,
+    right: 200,
+    width: 200,
+    height: 40,
+  });
+  element.dispatchEvent(new window.MouseEvent('click', {bubbles: true, clientY: 80}));
+  expect(editor.value).toBe(`${source}\n\n`);
+  type('After');
+  expect(editor.value).toBe(`${source}\n\nAfter`);
+  editor.undo();
+  expect(editor.value).toBe(`${source}\n\n`);
+  editor.undo();
+  expect(editor.value).toBe(source);
+});
+
+test('typing in a gap keeps one blank line on each side', () => {
+  const {editor, type} = createZen('First\n\nSecond');
+  const blank = editor.lines.findIndex((line) => line.block.type === 'blank');
+  editor.setSelection(editor.offsets.prefix(blank));
+  type('X');
+  expect(editor.value).toBe('First\n\nX\n\nSecond');
+  expect(editor.selection().start).toBe('First\n\nX'.length);
+  editor.undo();
+  expect(editor.value).toBe('First\n\nSecond');
+});
+
+test('Ctrl+Home and Ctrl+End go to the first and last visible block', () => {
+  const value = 'One\n\nTwo\n';
+  const {editor, key, type} = createZen(value, 0, 0);
+  key('End', {ctrlKey: true});
+  expect(editor.selection().start).toBe(value.indexOf('Two') + 'Two'.length);
+  type('!');
+  expect(editor.value).toBe('One\n\nTwo!\n');
+  key('End', {ctrlKey: true});
+  key('Home', {ctrlKey: true});
+  expect(editor.selection().start).toBe(0);
+});
+
+test('an empty line holding the caret is spaced as the paragraph it becomes', () => {
+  const gaps = (element) =>
+    [...element.querySelectorAll('.zen-block-blank:not(.is-active)')].map(
+      (line) => line.dataset.zenCaretGap ?? line.dataset.zenGap,
+    );
+  const {editor, element, press} = createZen('A\n\nB', 1);
+  press('insertParagraph');
+  expect(editor.value).toBe('A\n\n\n\nB');
+  expect(gaps(element)).toEqual(['block', 'block']);
+  editor.setSelection(0);
+  editor.updateActiveLine();
+  // Left behind, the empty paragraph stays one line between two gaps.
+  expect(gaps(element)).toEqual(['block', 'line', 'block']);
+
+  const heading = createZen('A\n\n\n\n## H', 3);
+  heading.editor.updateActiveLine();
+  expect(gaps(heading.element).at(-1)).toBe('heading');
+
+  const section = '<details>\n<summary>S</summary>\n\nBody\n\n\n\n</details>';
+  const inside = createZen(section, section.indexOf('</details>') - 2);
+  inside.editor.updateActiveLine();
+  expect(gaps(inside.element).at(-1)).toBe('none');
+});

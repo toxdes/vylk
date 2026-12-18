@@ -21,7 +21,7 @@
   --space-3: calc(0.75 * var(--font-size));
   --space-4: var(--font-size);
   --space-6: calc(1.5 * var(--font-size));
-  /* Type scale: 3xs incidental metadata (app version); 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg section headings; xl page and note titles. */
+  /* Type scale: 3xs incidental metadata (app version); 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg section headings; xl page and note titles; field UI text a phone will not zoom into. */
   --text-3xs: calc(0.6875 * var(--font-size));
   --text-2xs: calc(0.75 * var(--font-size));
   --text-xs: calc(0.8125 * var(--font-size));
@@ -30,6 +30,7 @@
   --text-md: calc(1.0625 * var(--font-size));
   --text-lg: calc(1.25 * var(--font-size));
   --text-xl: calc(1.75 * var(--font-size));
+  --text-field: max(var(--input-min-font-size), var(--text-sm));
   --leading-none: 1;
   --leading-tight: 1.25;
   --leading-snug: 1.4;
@@ -73,6 +74,41 @@
   --switch-inset: var(--space-0-5);
   /* A tappable list row on phones. */
   --row-touch-height: max(3.25rem, calc(3.25 * var(--font-size)));
+  /* Strokes: hairline borders and separators, selection indicators, focus rings. */
+  --hairline: 0.0625rem;
+  --stroke-indicator: 0.125rem;
+  --ring-width: 0.1875rem;
+  /* Opacity roles. */
+  --opacity-disabled: 0.5;
+  --opacity-dimmed: 0.6;
+  --opacity-drag: 0.96;
+  /* Stacking layers, low to high. Values below 10 order siblings inside one component. */
+  --layer-sticky: 10;
+  --layer-float: 20;
+  --layer-menu: 30;
+  --layer-hint: 95;
+  --layer-modal: 100;
+  --layer-popover: 110;
+  --layer-toast: 130;
+  --layer-drag: 140;
+  --layer-alert: 150;
+  /* Component dimensions. */
+  --prefs-width: 64rem;
+  --prefs-height: 46rem;
+  --modal-form-max-height: 52rem;
+  --conflict-base-max-height: 17rem;
+  --conflict-version-max-height: 10rem;
+  /* Smallest font size a mobile browser will not zoom into on focus. */
+  --input-min-font-size: 1rem;
+  --spinner-duration: 0.7s;
+  --attention-duration: 0.32s;
+  --toast-enter-duration: 260ms;
+  --toast-enter-ease: cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  /* Reading measures for running text. */
+  --measure: 60ch;
+  --measure-narrow: 34ch;
+  /* Narrow screens keep at least this much side space around the note. */
+  --writing-gutter-min: 1.25rem;
   /* Overlay widths: popover, dialog and toast, standard dialog, wide dialog. */
   --overlay-width-sm: 20rem;
   --overlay-width-md: 28rem;
@@ -95,6 +131,8 @@
   --shadow-raised: 0 0.0625rem 0.125rem rgb(16 24 40 / 0.08);
   --shadow-bar: var(--shadow-xs), 0 0.25rem 1rem -0.375rem rgb(16 24 40 / 0.08);
   --shadow-menu: 0 0.75rem 2rem -0.5rem rgb(16 24 40 / 0.18), 0 0 0 0.0625rem rgb(16 24 40 / 0.06);
+  --shadow-selection:
+    0 0.1875rem 0.375rem -0.125rem rgb(16 24 40 / 0.02), 0 0.0625rem 0.0625rem rgb(16 24 40 / 0.04);
   /* Tag palette hues; chips mix them with each theme's surface and ink. */
   --tag-red: #e5484d;
   --tag-orange: #f76b15;
@@ -131,11 +169,13 @@
   --border-strong: color-mix(in srgb, var(--fg) 20%, transparent);
   --surface-hover: color-mix(in srgb, var(--fg) 5%, var(--surface));
   --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--card-bg));
-  --focus-ring: color-mix(in srgb, var(--accent) 24%, transparent);
-  --focus-outline: 0.125rem solid var(--accent);
-  /* Rings sit outside a control, or inside one that is clipped or flush with a container. */
-  --focus-offset: 0.125rem;
-  --focus-offset-inset: -0.125rem;
+  /* Focus is a neutral darker edge with a faint halo. Muted text keeps 4.5:1 on every surface. */
+  --focus-border: var(--muted);
+  --focus-ring: color-mix(in srgb, var(--fg) 10%, transparent);
+  --focus-outline: var(--hairline) solid var(--focus-border);
+  /* Rings sit on a control's edge, or inside one that is clipped or flush with a container. */
+  --focus-offset: 0;
+  --focus-offset-inset: calc(-1 * var(--hairline));
   /* Text on filled colours; appearance.js picks white or dark ink per theme for contrast. */
   --on-accent: #fff;
   --on-danger: #fff;
@@ -145,14 +185,17 @@
   --field-bg: var(--card-bg);
   --field-border: var(--border);
   --field-border-hover: var(--border-strong);
-  --field-focus-shadow: 0 0 0 0.125rem var(--focus-ring);
-  /* Themes supply --online, --syncing, and --offline; semantic aliases follow them. */
+  --field-focus-shadow: 0 0 0 0.1875rem var(--focus-ring);
+  /* Themes supply --online and --syncing; semantic aliases follow them. Offline is a normal
+     working mode, so it is neutral; errors take the theme's danger colour. */
   --success: var(--online, #167a42);
   --warning: var(--syncing, #a65f00);
   --status-online: var(--success);
   --status-syncing: var(--warning);
-  --status-offline: var(--offline, #c24141);
-  --status-info: var(--info, #2f7fd8);
+  --status-offline: var(--muted);
+  --status-error: var(--danger);
+  --status-info: var(--info, #1c70c7);
+  --status-violet: var(--violet, #6e56cf);
   color-scheme: light;
 }
 
@@ -202,8 +245,16 @@
   --content-max-width: 54rem;
 }
 
+:root[data-content-width='medium'] {
+  --content-max-width: 65rem;
+}
+
 :root[data-content-width='wide'] {
   --content-max-width: 90rem;
+}
+
+:root[data-content-width='extra-wide'] {
+  --content-max-width: 105rem;
 }
 
 :root[data-content-width='full'] {
@@ -214,8 +265,16 @@
   --zen-content-max-width: 54rem;
 }
 
+:root[data-zen-page-width='medium'] {
+  --zen-content-max-width: 65rem;
+}
+
 :root[data-zen-page-width='wide'] {
   --zen-content-max-width: 90rem;
+}
+
+:root[data-zen-page-width='extra-wide'] {
+  --zen-content-max-width: 105rem;
 }
 
 :root[data-zen-page-width='full'] {
@@ -227,8 +286,64 @@
     --page-gutter: var(--space-4);
   }
 }
+/* Document tokens: note text in the plain editor, both previews and Rich. They are scoped to
+   those surfaces, so interface chrome cannot use them. Em units follow the note's font size,
+   independently of interface density. See DESIGN.md, "Documents". */
+#note-content,
+#editor,
+.preview {
+  /* Type. */
+  --doc-leading: 1.65;
+  --doc-line: calc(var(--doc-leading) * 1em);
+  --doc-half-leading: calc((var(--doc-line) - 1em) / 2);
+  --doc-text-h1: 2em;
+  --doc-text-h2: 1.625em;
+  --doc-text-h3: 1.3125em;
+  --doc-text-h4: 1.125em;
+  --doc-text-h5: 1em;
+  --doc-text-sm: 0.875em;
+  --doc-text-label: 0.75em;
+  /* Spacing scale. */
+  --doc-space-1: 0.25em;
+  --doc-space-1-5: 0.375em;
+  --doc-space-2: 0.5em;
+  --doc-space-2-5: 0.625em;
+  --doc-space-3: 0.75em;
+  --doc-space-4: 1em;
+  --doc-space-5: 1.25em;
+  --doc-space-6: 1.5em;
+  /* Rhythm: between blocks, before a heading, between list items. */
+  --doc-gap-block: 1em;
+  --doc-gap-heading: 2em;
+  --doc-gap-item: 0.25em;
+  /* Lists. Every item, nested or not, holds its marker (dot, number or to-do box) in a gutter
+     as wide as a box and its gap, so bullet and to-do text start on one line. */
+  --doc-bullet-size: 0.35em;
+  --doc-checkbox-size: 1em;
+  --doc-checkbox-gap: 0.5em;
+  --doc-list-gutter: calc(var(--doc-checkbox-size) + var(--doc-checkbox-gap));
+  /* Elements. */
+  --doc-code-padding: 0.125em 0.375em;
+  --doc-quote-bar: 0.1875rem;
+  --doc-quote-tone: color-mix(in srgb, var(--fg) 24%, transparent);
+  --doc-link-underline: color-mix(in srgb, var(--accent) 45%, transparent);
+  --doc-table-cell-min: 4em;
+  /* Margins: Rich's block-handle gutter, the side gutter, and room below the last line so it
+     can scroll clear of floating controls. */
+  --doc-block-gutter: 1.5em;
+  --doc-gutter: 2em;
+  --doc-end-space: 4.95em;
+}
+
+/* `hidden` always wins: component rules such as `.btn-primary { display: inline-flex }`
+   otherwise override the browser's own `display: none`. */
+[hidden] {
+  display: none !important;
+}
+
 /* The root anchor: UI scale comes from --font-size, not from here. */
 html {
+  /* stylelint-disable-next-line vylk/design-tokens -- the root size every rem resolves against */
   font-size: 16px;
   accent-color: var(--accent);
   background: var(--bg);
@@ -251,7 +366,7 @@ html {
 }
 
 *::-webkit-scrollbar-thumb {
-  border: 0.2rem solid transparent;
+  border: var(--space-0-5) solid transparent;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--muted) 42%, transparent);
   background-clip: padding-box;
@@ -263,7 +378,6 @@ html {
 }
 
 body {
-  min-width: 20rem;
   margin: 0;
   background: var(--bg);
   color: var(--fg);
@@ -295,7 +409,7 @@ button:not(:disabled) {
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
 }
 
 button:focus-visible,
@@ -340,10 +454,10 @@ textarea:focus-visible {
   flex: none;
   width: var(--spinner-size);
   height: var(--spinner-size);
-  border: 0.125rem solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border: var(--stroke-indicator) solid color-mix(in srgb, var(--accent) 22%, transparent);
   border-top-color: var(--accent);
   border-radius: 50%;
-  animation: spinner-spin 0.7s linear infinite;
+  animation: spinner-spin var(--spinner-duration) linear infinite;
 }
 
 .boot-spinner {
@@ -357,10 +471,10 @@ textarea:focus-visible {
 }
 .sr-only {
   position: absolute;
-  width: 0.0625rem;
-  height: 0.0625rem;
+  width: var(--hairline);
+  height: var(--hairline);
   padding: 0;
-  margin: -0.0625rem;
+  margin: calc(-1 * var(--hairline));
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
@@ -456,15 +570,12 @@ button,
 summary,
 .label-input__toggle,
 .label-input__action,
-.shortcut-clear,
-.fmt-bar,
 .view-control,
 .zen-selection-toolbar,
 .zen-link-popup,
 .preview-edit-button,
 .preview-drag-handle,
 .login-recovery-chip-remove,
-.meta-toggle,
 .vault-option,
 .ai-launch,
 .ai-review-header,
@@ -507,7 +618,7 @@ textarea,
   min-height: var(--control-height);
   gap: var(--control-gap);
   padding: var(--space-1) var(--control-padding-inline);
-  border: 0.0625rem solid transparent;
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
@@ -583,12 +694,13 @@ textarea,
   font-size: var(--text-sm);
 }
 
-/* A leading icon carries its own optical space. */
-:is(.btn-primary, .btn-secondary):has(> .icon:first-child) {
+/* A leading icon carries its own optical space. :where keeps this below component rules,
+   so an icon-only button that sets its own padding stays centred. */
+:is(.btn-primary, .btn-secondary):where(:has(> .icon:first-child)) {
   padding-inline-start: var(--space-2);
 }
 
-:is(.btn-primary, .btn-secondary).btn-lg:has(> .icon:first-child) {
+:is(.btn-primary, .btn-secondary).btn-lg:where(:has(> .icon:first-child)) {
   padding-inline-start: var(--space-2-5);
 }
 
@@ -660,12 +772,9 @@ textarea,
   .modal-close,
   .note-pin,
   .ai-launch,
-  .fmt-bar button,
   .view-control,
-  .shortcut-clear,
-  .zen-controls button,
+  .zen-controls > button,
   .zen-selection-toolbar button,
-  .zen-link-popup button,
   .prefs-back
 ) {
   position: relative;
@@ -686,12 +795,9 @@ textarea,
   .modal-close,
   .note-pin,
   .ai-launch,
-  .fmt-bar button,
   .view-control,
-  .shortcut-clear,
-  .zen-controls button,
+  .zen-controls > button,
   .zen-selection-toolbar button,
-  .zen-link-popup button,
   .prefs-back,
   .preview-drag-handle,
   .preview-edit-button
@@ -717,12 +823,9 @@ textarea,
   .modal-close,
   .note-pin,
   .ai-launch,
-  .fmt-bar button,
   .view-control,
-  .shortcut-clear,
-  .zen-controls button,
+  .zen-controls > button,
   .zen-selection-toolbar button,
-  .zen-link-popup button,
   .prefs-back,
   .preview-drag-handle,
   .preview-edit-button
@@ -743,12 +846,9 @@ textarea,
       .modal-close,
       .note-pin,
       .ai-launch,
-      .fmt-bar button,
       .view-control,
-      .shortcut-clear,
-      .zen-controls button,
+      .zen-controls > button,
       .zen-selection-toolbar button,
-      .zen-link-popup button,
       .prefs-back,
       .preview-drag-handle,
       .preview-edit-button
@@ -761,12 +861,9 @@ textarea,
       .modal-close,
       .note-pin,
       .ai-launch,
-      .fmt-bar button,
       .view-control,
-      .shortcut-clear,
-      .zen-controls button,
+      .zen-controls > button,
       .zen-selection-toolbar button,
-      .zen-link-popup button,
       .prefs-back
     ):enabled:hover[aria-pressed='true'] {
     color: var(--accent-hover);
@@ -778,12 +875,9 @@ textarea,
     .modal-close,
     .note-pin,
     .ai-launch,
-    .fmt-bar button,
     .view-control,
-    .shortcut-clear,
-    .zen-controls button,
+    .zen-controls > button,
     .zen-selection-toolbar button,
-    .zen-link-popup button,
     .prefs-back,
     .preview-drag-handle,
     .preview-edit-button
@@ -797,12 +891,9 @@ textarea,
     .modal-close,
     .note-pin,
     .ai-launch,
-    .fmt-bar button,
     .view-control,
-    .shortcut-clear,
-    .zen-controls button,
+    .zen-controls > button,
     .zen-selection-toolbar button,
-    .zen-link-popup button,
     .prefs-back
   ):enabled:active[aria-pressed='true'] {
   color: var(--accent-active);
@@ -829,7 +920,7 @@ textarea,
   padding-block: 0;
   padding-inline: var(--space-2-5)
     calc(var(--space-2-5) + var(--select-chevron-size) + var(--space-1-5));
-  border: 0.0625rem solid var(--field-border);
+  border: var(--hairline) solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--field-bg);
   color: var(--fg);
@@ -854,14 +945,14 @@ textarea,
 }
 
 .select > select:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--focus-border);
   outline: 0;
   box-shadow: var(--field-focus-shadow);
 }
 
 .select > select:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
 }
 
 option,
@@ -912,7 +1003,7 @@ input[type='checkbox'] {
   width: var(--icon-size-sm);
   height: var(--icon-size-sm);
   margin: 0;
-  border: 0.0625rem solid var(--field-border-hover);
+  border: var(--hairline) solid var(--field-border-hover);
   border-radius: var(--radius-sm);
   background: var(--field-bg);
   cursor: pointer;
@@ -920,10 +1011,10 @@ input[type='checkbox'] {
 }
 
 input[type='checkbox']::before {
-  width: calc(0.75 * var(--icon-size-sm));
-  height: calc(0.75 * var(--icon-size-sm));
+  width: calc(0.875 * var(--icon-size-sm));
+  height: calc(0.875 * var(--icon-size-sm));
   background: var(--on-accent);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.25 5 8.75 9.5 3.5' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 6 9 17l-5-5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     center/contain no-repeat;
   content: '';
   transform: scale(0);
@@ -950,7 +1041,7 @@ input[type='checkbox']:focus-visible {
 
 input[type='checkbox']:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
 }
 
 /* Tag colours: one base hue per palette entry; tints and ink mix against each theme's
@@ -1078,14 +1169,15 @@ input[type='checkbox']:disabled {
   width: var(--space-3);
   height: var(--space-3);
   box-shadow:
-    0 0 0 0.125rem var(--card-bg),
-    0 0 0 0.1875rem color-mix(in srgb, var(--tag-color) 45%, var(--border-strong));
+    0 0 0 var(--stroke-indicator) var(--card-bg),
+    0 0 0 calc(var(--stroke-indicator) + var(--hairline))
+      color-mix(in srgb, var(--tag-color) 45%, var(--border-strong));
 }
 
 .tag-swatch[aria-pressed='true'] .tag-dot {
   box-shadow:
-    0 0 0 0.125rem var(--card-bg),
-    0 0 0 0.25rem var(--fg);
+    0 0 0 var(--stroke-indicator) var(--card-bg),
+    0 0 0 calc(2 * var(--stroke-indicator)) var(--fg);
 }
 
 /* Tags dialog */
@@ -1101,7 +1193,7 @@ input[type='checkbox']:disabled {
 
 .tag-row-name {
   min-width: 0;
-  border: 0.0625rem solid transparent;
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   color: var(--fg);
   font-size: var(--text-sm);
@@ -1113,7 +1205,7 @@ input[type='checkbox']:disabled {
 }
 
 .tag-row-name:focus {
-  border-color: var(--accent);
+  border-color: var(--focus-border);
   outline: 0;
   box-shadow: var(--field-focus-shadow);
 }
@@ -1132,7 +1224,7 @@ input[type='checkbox']:disabled {
 }
 
 .tags-list[aria-busy='true'] {
-  opacity: 0.6;
+  opacity: var(--opacity-dimmed);
   pointer-events: none;
 }
 
@@ -1146,7 +1238,7 @@ input[type='checkbox']:disabled {
 }
 
 .tag-row + .tag-row {
-  border-top: 0.0625rem solid color-mix(in srgb, var(--border) 60%, transparent);
+  border-top: var(--hairline) solid color-mix(in srgb, var(--border) 60%, transparent);
 }
 
 .tag-row-color {
@@ -1230,7 +1322,7 @@ input[type='checkbox']:disabled {
 
 .tags-bar-empty {
   padding: var(--space-2);
-  border: 0.0625rem dashed var(--border-strong);
+  border: var(--hairline) dashed var(--border-strong);
   border-radius: var(--radius-control);
   color: var(--muted);
   font-size: var(--text-sm);
@@ -1268,7 +1360,7 @@ input[type='checkbox']:disabled {
 .modal {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: calc(var(--layer-modal) + var(--modal-depth, 0));
   display: grid;
   padding: var(--space-3);
   place-items: center;
@@ -1278,6 +1370,10 @@ input[type='checkbox']:disabled {
   position: absolute;
   inset: 0;
   background: var(--overlay-backdrop);
+}
+
+.modal.is-stacked > .modal-backdrop {
+  background: none;
 }
 
 .modal-body {
@@ -1298,7 +1394,7 @@ input[type='checkbox']:disabled {
 
 .modal-body--form {
   width: min(100%, var(--overlay-width-lg));
-  max-height: min(90dvh, 52rem);
+  max-height: min(90dvh, var(--modal-form-max-height));
 }
 
 .modal-body--wide {
@@ -1390,7 +1486,21 @@ input[type='checkbox']:disabled {
 }
 /* Alerts open over the dialog that raised them. */
 .alert-modal {
-  z-index: 150;
+  z-index: var(--layer-alert);
+}
+
+/* Floating panels (menus, pickers, popovers, toolbars) share one surface. */
+.menu,
+.popover {
+  --icon-size: var(--icon-size-sm);
+  padding: var(--space-1-5);
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-menu);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
 }
 
 /* Action menus: a ⋯ button opening a short list, styled like the tag picker. */
@@ -1405,15 +1515,11 @@ input[type='checkbox']:disabled {
 
 .menu {
   position: absolute;
-  z-index: 30;
+  z-index: var(--layer-menu);
   top: calc(100% + var(--space-1-5));
   right: 0;
   display: grid;
   min-width: calc(10 * var(--font-size));
-  padding: var(--space-1-5);
-  border-radius: var(--radius-overlay);
-  background: var(--card-bg);
-  box-shadow: var(--shadow-menu);
 }
 
 .menu[hidden] {
@@ -1422,14 +1528,43 @@ input[type='checkbox']:disabled {
 
 .menu-item {
   display: flex;
+  gap: var(--space-2);
   align-items: center;
+  width: 100%;
   min-height: var(--control-compact-height);
   padding: 0 var(--space-2);
+  border: 0;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--fg);
+  font: inherit;
   font-size: var(--text-sm);
-  text-align: left;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* A leading icon is muted; the label fills the row; a trailing check or
+   chevron sits on the far edge. */
+.menu-item > .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.menu-item > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-item[aria-checked='true'],
+.menu-item[aria-checked='true'] > .icon {
+  color: var(--accent);
+}
+
+.menu-item.danger > .icon {
+  color: inherit;
 }
 
 .menu-item:disabled {
@@ -1487,7 +1622,7 @@ input[type='checkbox']:disabled {
   min-height: var(--control-compact-height);
   gap: var(--space-1-5);
   padding: 0 var(--space-2-5);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--card-bg);
   color: var(--fg);
@@ -1518,7 +1653,7 @@ input[type='checkbox']:disabled {
   width: min(100%, var(--overlay-width-md));
   padding: var(--space-8);
   background: var(--card-bg);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
 }
@@ -1581,12 +1716,8 @@ input[type='checkbox']:disabled {
   display: none;
 }
 
-body:has(
-    #login-recovery-modal:not(.hidden),
-    #login-recovery-entry-modal:not(.hidden),
-    #login-recovery-lost-modal:not(.hidden)
-  )
-  #toast-region {
+:is(#login-recovery-modal, #login-recovery-entry-modal, #login-recovery-lost-modal):not(.hidden)
+  ~ #toast-region {
   visibility: hidden;
   pointer-events: none;
 }
@@ -1619,10 +1750,10 @@ body:has(
   flex-wrap: wrap;
   align-content: flex-start;
   gap: var(--space-1-5);
-  height: calc(4 * var(--control-compact-height) + 5 * var(--space-1-5) + 0.125rem);
+  height: calc(4 * var(--control-compact-height) + 5 * var(--space-1-5) + 2 * var(--hairline));
   padding: var(--space-1-5);
   overflow-y: auto;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
   scrollbar-gutter: stable both-edges;
@@ -1651,7 +1782,7 @@ body:has(
 .login-recovery-placeholder {
   box-sizing: border-box;
   flex: none;
-  border: 0.0625rem dashed color-mix(in srgb, var(--accent) 58%, var(--border));
+  border: var(--hairline) dashed color-mix(in srgb, var(--accent) 58%, var(--border));
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   pointer-events: none;
@@ -1659,9 +1790,9 @@ body:has(
 
 .login-recovery-ghost {
   position: fixed;
-  z-index: 140;
+  z-index: var(--layer-drag);
   margin: 0;
-  opacity: 0.96;
+  opacity: var(--opacity-drag);
   box-shadow: var(--float-shadow);
   pointer-events: none;
   cursor: grabbing;
@@ -1700,7 +1831,7 @@ body:has(
   max-width: calc(var(--content-max-width) - var(--page-gutter) - var(--page-gutter));
   margin: var(--space-3) auto 0;
   padding: var(--space-2-5) var(--space-3);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--card-bg);
   color: var(--fg);
@@ -1750,7 +1881,7 @@ header {
 /* The list scrolls beneath the bar on a band of page colour. */
 #dashboard > header {
   position: sticky;
-  z-index: 10;
+  z-index: var(--layer-sticky);
   top: 0;
   background: var(--bg);
 }
@@ -1767,7 +1898,7 @@ header {
     (100% - var(--content-max-width)) / 2 + var(--page-gutter)
   );
   padding: 0 var(--space-3);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: color-mix(in srgb, var(--card-bg) 85%, transparent);
   box-shadow: var(--shadow-bar);
@@ -1907,8 +2038,8 @@ header .prefs-btn {
   height: calc(1.25 * var(--font-size));
   padding: 0 var(--space-1);
   place-items: center;
-  border: 0.0625rem solid var(--border-strong);
-  border-bottom-width: 0.125rem;
+  border: var(--hairline) solid var(--border-strong);
+  border-bottom-width: var(--stroke-indicator);
   border-radius: var(--radius-sm);
   background: var(--card-bg);
   color: var(--muted);
@@ -1923,7 +2054,7 @@ header .prefs-btn {
   min-height: var(--control-height);
   padding: 0 calc(var(--space-2) + var(--space-5)) 0
     calc(var(--control-padding-inline) + var(--icon-size-md) + var(--space-2));
-  border: 0.0625rem solid color-mix(in srgb, var(--border) 55%, var(--border-strong));
+  border: var(--hairline) solid color-mix(in srgb, var(--border) 55%, var(--border-strong));
   border-radius: var(--radius-control);
   background: var(--field-bg);
   box-shadow: var(--shadow-xs);
@@ -1936,7 +2067,7 @@ header .prefs-btn {
 }
 
 #note-search:focus {
-  border-color: var(--accent);
+  border-color: var(--focus-border);
   outline: 0;
   box-shadow: var(--field-focus-shadow);
 }
@@ -1995,7 +2126,7 @@ header .prefs-btn {
 
 .filters-sep {
   flex: none;
-  width: 0.0625rem;
+  width: var(--hairline);
   height: var(--space-5);
   margin: calc((var(--control-compact-height) - var(--space-5)) / 2 + var(--space-0-5))
     var(--space-1-5);
@@ -2026,7 +2157,7 @@ header .prefs-btn {
   gap: var(--space-1-5);
   min-height: var(--control-compact-height);
   padding: 0 var(--space-2-5);
-  border: 0.0625rem solid color-mix(in srgb, var(--border) 55%, var(--border-strong));
+  border: var(--hairline) solid color-mix(in srgb, var(--border) 55%, var(--border-strong));
   border-radius: var(--radius-control);
   background: var(--card-bg);
   box-shadow: var(--shadow-xs);
@@ -2059,7 +2190,7 @@ header .prefs-btn {
 
 .tag-menu {
   position: absolute;
-  z-index: 30;
+  z-index: var(--layer-menu);
   top: calc(100% + var(--space-1-5));
   left: 0;
   width: calc(16 * var(--font-size));
@@ -2075,7 +2206,7 @@ header .prefs-btn {
   margin-bottom: var(--space-1);
   padding: 0 var(--space-2);
   border: 0;
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
   background: transparent;
   color: var(--fg);
   font-size: var(--text-sm);
@@ -2142,7 +2273,7 @@ header .prefs-btn {
   min-height: var(--control-compact-height);
   margin-top: var(--space-1);
   padding: var(--space-1) var(--space-2);
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
   border-radius: 0 0 var(--radius-control) var(--radius-control);
   background: transparent;
   color: var(--muted);
@@ -2194,7 +2325,7 @@ header .prefs-btn {
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: var(--card-bg);
   box-shadow: var(--shadow-xs);
@@ -2212,7 +2343,7 @@ header .prefs-btn {
 }
 
 .note-item-row + .note-item-row {
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 .note-item-row:hover {
@@ -2322,7 +2453,7 @@ header .prefs-btn {
 /* Invisible marker after the rendered page of rows; reaching it renders the next page. */
 .note-more {
   grid-column: 1/-1;
-  height: 0.0625rem;
+  height: var(--hairline);
   list-style: none;
 }
 
@@ -2387,7 +2518,7 @@ header .prefs-btn {
 }
 
 .note-start-text {
-  max-width: 34ch;
+  max-width: var(--measure-narrow);
   margin: 0;
 }
 
@@ -2463,7 +2594,7 @@ header .prefs-btn {
 .note-browser[data-layout='grid'] .note-item-row {
   align-items: stretch;
   padding: 0;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: var(--card-bg);
   box-shadow: var(--shadow-xs);
@@ -2579,7 +2710,7 @@ header .prefs-btn {
   flex-direction: column;
   max-height: calc(100dvh - 3.25 * var(--font-size) - var(--space-10));
   overflow: hidden;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: var(--card-bg);
   box-shadow: var(--shadow-xs);
@@ -2591,7 +2722,7 @@ header .prefs-btn {
   justify-content: space-between;
   gap: var(--space-4);
   padding: var(--space-5) var(--space-6) var(--space-3);
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
 }
 
 .note-reader-heading {
@@ -2676,12 +2807,52 @@ header .prefs-btn {
   animation: app-content-in var(--motion-duration) var(--motion-ease) backwards;
 }
 
-/* Accordion: the Details trigger leads; tags and delete collapse beneath it.
-   Its content and the toolbar glyphs share the panels' inline edges. */
-.meta-pane {
-  display: grid;
-  gap: var(--space-1);
-  flex-shrink: 0;
+/* Above the note: the optional tags line, and the view controls when they sit here. */
+.note-strip {
+  display: none;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-compact-height);
+  margin-bottom: var(--space-2);
+}
+
+#editor.shows-note-strip .note-strip {
+  display: flex;
+}
+
+.note-tags-line {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.note-tags-line[hidden] {
+  display: none;
+}
+
+.note-tags-line-chips {
+  display: contents;
+}
+
+.note-tags-line .tag {
+  gap: var(--space-1-5);
+  font-size: var(--text-xs);
+}
+
+.note-tags-add {
+  --icon-size: var(--icon-size-sm);
+  color: var(--muted);
+}
+
+.note-tags-add:hover {
+  color: var(--fg);
+}
+
+.note-strip .editor-toolbar {
+  margin-inline-start: auto;
 }
 
 /* The caret marks focus in the tag entry; a ring would box it. */
@@ -2691,106 +2862,211 @@ header .prefs-btn {
 
 #note-tags-entry::placeholder {
   color: var(--muted);
-  opacity: 0.7;
+  opacity: var(--opacity-dimmed);
 }
 
-/* A divider row: label, rule, then the chevron at the far edge. */
-.meta-toggle {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  gap: var(--space-2);
-  min-height: var(--icon-button-size);
+/* Edit note: Preferences-style cards. The body lets tag suggestions float past its edge,
+   so a short screen scrolls the whole layer instead of the dialog. */
+#note-options-modal {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#note-options-modal > .modal-backdrop {
+  position: fixed;
+}
+
+.modal-body.note-options {
+  width: min(100%, 38 * var(--font-size));
+  max-height: none;
+  margin-block: auto;
   padding: 0;
-  background: transparent;
+  overflow: visible;
+  background: var(--bg);
+}
+
+.note-options .modal-heading {
+  margin: 0;
+  padding: var(--space-4) var(--space-5) var(--space-3);
+}
+
+.note-options-body {
+  padding: 0 var(--space-5) var(--space-5);
+}
+
+.note-options-card {
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-overlay);
+  background: var(--card-bg);
+}
+
+.note-options-row {
+  padding: calc(var(--space-3) + var(--floating-label-overhang)) var(--space-4) var(--space-3);
+}
+
+.note-options-row + .note-options-row {
+  border-top: var(--hairline) solid var(--border);
+}
+
+/* On narrow screens the button drops below the copy rather than squeezing it. */
+.note-options-row.is-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding-top: var(--space-3);
+}
+
+.note-options-group {
+  margin: var(--space-5) 0 var(--space-1-5);
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  line-height: var(--leading-tight);
+  text-transform: uppercase;
+}
+
+.note-options-copy {
+  display: grid;
+  flex: 1 1 calc(14 * var(--font-size));
+  gap: var(--space-0-5);
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.note-options-copy strong {
+  font-weight: var(--weight-medium);
+}
+
+.note-options-copy small {
   color: var(--muted);
   font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
+  line-height: var(--leading-normal);
 }
 
-.meta-toggle::after {
-  content: '';
-  flex: 1;
-  order: 1;
-  height: 0.0625rem;
-  background: var(--border);
-}
-
-.meta-toggle:hover {
-  color: var(--fg);
-}
-
-.meta-toggle:hover::after {
-  background: var(--border-strong);
-}
-
-/* The pane clips its edges, so the ring sits inside the row. */
-.meta-toggle:focus-visible {
-  outline-offset: var(--focus-offset-inset);
-}
-
-.meta-toggle .icon {
-  order: 2;
-  transform: rotate(180deg);
-  transition: transform var(--motion-duration) var(--motion-ease);
-}
-
-.meta-pane.collapsed .meta-toggle .icon {
-  transform: none;
-}
-
-/* Delete has the secondary button's size, in neutral ink with a red icon. */
-.meta-delete {
-  border-color: var(--border);
-  color: var(--muted);
-}
-
-.meta-delete .icon {
-  color: var(--danger);
-}
-
-.meta-delete:hover {
-  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
-  background: color-mix(in srgb, var(--danger) 8%, var(--card-bg));
-  color: var(--danger);
-}
-
-.meta-body {
-  display: grid;
-  grid-template-areas: 'tags actions';
-  grid-template-columns: minmax(0, 1fr) auto;
+.note-options-delete {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
   align-items: center;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-1-5);
+  height: var(--control-height);
+  padding: 0 var(--control-padding-inline);
+  border: var(--hairline) solid color-mix(in srgb, var(--danger) 35%, var(--border));
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--danger) 6%, transparent);
+  color: var(--danger);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  --icon-size: var(--icon-size-sm);
 }
 
-.meta-fields {
-  grid-area: tags;
+.note-options-delete:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
-.meta-actions {
-  grid-area: actions;
-  align-self: start;
+/* Cancel and Save close the card they act on; Delete stays in its own section below. */
+.note-options-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--hairline) solid var(--border);
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+  transition: background-color var(--control-duration) var(--control-ease);
 }
 
-.meta-pane.collapsed .meta-body {
-  display: none;
+.modal.has-changes .note-options-actions {
+  background: color-mix(in srgb, var(--accent) 7%, var(--card-bg));
 }
 
-/* Chips and the entry share one wrapping row, so the field reads as a single control.
-   Every line is a control tall, so the field lines up with Delete. */
+.note-options-actions .btn-primary:disabled {
+  opacity: var(--opacity-dimmed);
+  cursor: default;
+}
+
+.note-options-changes {
+  flex: 1;
+  color: var(--fg);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.note-tags-field .tag.is-added {
+  box-shadow: inset 0 0 0 var(--hairline) var(--accent);
+}
+
+/* The tags box mirrors `.label-input`: its label floats onto the border once it has tags or
+   focus, and sits where the placeholder would otherwise. */
 .meta-field.note-tags-field {
   position: relative;
+  padding: 0 var(--control-padding-inline);
+  border: var(--hairline) solid var(--field-border);
+  border-radius: var(--radius-control);
+  background: var(--field-bg);
+  transition:
+    border-color var(--control-duration) var(--control-ease),
+    box-shadow var(--control-duration) var(--control-ease);
+}
+
+.meta-field.note-tags-field:hover {
+  border-color: var(--field-border-hover);
+}
+
+.meta-field.note-tags-field:focus-within {
+  border-color: var(--focus-border);
+  box-shadow: var(--field-focus-shadow);
+}
+
+.note-tags-field .note-tags-label {
+  top: 0;
+  transform: translateY(-50%) scale(0.8);
+}
+
+.note-tags-field:not(.has-tags, :focus-within) .note-tags-label {
+  top: calc(var(--control-height) / 2);
+  transform: translateY(-50%);
+}
+
+.note-tags-field:focus-within .note-tags-label {
+  color: var(--accent);
+}
+
+.note-tags-field:not(.has-tags, :focus-within) #note-tags-entry::placeholder {
+  color: transparent;
+}
+
+.meta-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+/* Chips and the entry wrap in one box, two lines tall at rest like a text area; it grows as
+   chips wrap and while suggesting. */
+.meta-field.note-tags-field {
   flex-flow: row wrap;
+  align-content: flex-start;
   align-items: center;
   gap: 0 var(--space-1-5);
+  min-height: calc(2 * var(--control-height));
   color: var(--muted);
   cursor: text;
 }
 
-.note-tags-field .tag,
-.note-tags-field:has(.tag) #note-tags-entry:not(:focus, :read-only):placeholder-shown {
-  margin-block: calc((var(--control-compact-height) - var(--badge-height)) / 2);
+.note-tags-field .tag {
+  margin-block: calc((var(--control-height) - var(--badge-height)) / 2);
+  touch-action: none;
+  cursor: grab;
+}
+
+.note-tags-field .tag.is-dragging {
+  cursor: grabbing;
+  opacity: var(--opacity-dimmed);
 }
 
 .tag-input-chips {
@@ -2802,7 +3078,6 @@ header .prefs-btn {
   max-width: 100%;
   padding-inline-end: var(--space-1);
   font-size: var(--text-xs);
-  cursor: default;
 }
 
 .note-tags-field .tag-name {
@@ -2820,7 +3095,7 @@ header .prefs-btn {
   border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
-  opacity: 0.6;
+  opacity: var(--opacity-dimmed);
 }
 
 .tag-remove:hover {
@@ -2836,8 +3111,8 @@ header .prefs-btn {
 
 .note-tags-field .tag:has(.tag-remove:focus-visible) {
   box-shadow:
-    0 0 0 0.125rem var(--card-bg),
-    0 0 0 0.25rem var(--tag-color);
+    0 0 0 var(--stroke-indicator) var(--card-bg),
+    0 0 0 calc(2 * var(--stroke-indicator)) var(--tag-color);
 }
 
 .note-tags-field:has(#note-tags-entry:read-only) .tag-remove {
@@ -2845,7 +3120,7 @@ header .prefs-btn {
 }
 
 .tag.is-duplicate {
-  animation: tag-nudge 0.32s var(--motion-ease);
+  animation: tag-nudge var(--attention-duration) var(--motion-ease);
 }
 
 @keyframes tag-nudge {
@@ -2859,52 +3134,12 @@ header .prefs-btn {
 #note-tags-entry {
   flex: 1 0 calc(6 * var(--font-size));
   min-width: 0;
-  min-height: var(--control-compact-height);
+  min-height: var(--control-height);
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--fg);
   font-size: var(--text-sm);
-}
-
-/* Beside chips, the idle empty entry shrinks to a "+" chip; focus reopens it for typing. */
-.note-tags-field:has(.tag) #note-tags-entry:not(:focus, :read-only):placeholder-shown {
-  flex: none;
-  width: calc(var(--badge-height) + var(--space-2));
-  height: var(--badge-height);
-  min-height: 0;
-  border: 0.0625rem dashed var(--border-strong);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  text-align: center;
-}
-
-.note-tags-field:has(.tag) #note-tags-entry:not(:focus, :read-only):placeholder-shown::placeholder {
-  color: var(--muted);
-  opacity: 1;
-}
-
-.note-tags-field:has(.tag) #note-tags-entry:not(:focus, :read-only):placeholder-shown:hover {
-  border-color: var(--accent);
-}
-
-.note-tags-field:has(.tag)
-  #note-tags-entry:not(:focus, :read-only):placeholder-shown:hover::placeholder {
-  color: var(--accent);
-}
-
-.note-tags-field:has(.tag) #note-tags-entry:read-only {
-  display: none;
-}
-
-/* Destructive, so quiet until hovered. */
-#delete-btn {
-  color: var(--muted);
-  font-weight: var(--weight-regular);
-}
-
-#delete-btn:hover {
-  color: var(--danger);
 }
 
 .editor-panels {
@@ -2925,7 +3160,7 @@ header .prefs-btn {
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--card-bg);
   box-shadow: var(--shadow);
@@ -2934,6 +3169,7 @@ header .prefs-btn {
 .editor-toolbar {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--control-gap);
   flex: none;
 }
@@ -2946,6 +3182,26 @@ header .prefs-btn {
   flex: none;
 }
 
+/* Off phones, the view controls sit where the Switcher position preference puts them. */
+@media (width > 40em) {
+  /* A hairline sets the view controls apart from status, centred in the usual icon gap. */
+  #editor:not(.zen-mode) .header-right > .editor-toolbar {
+    padding-inline-end: calc(var(--icon-button-size) - var(--icon-size-sm));
+    border-inline-end: var(--hairline) solid var(--border);
+  }
+  #editor:not(.zen-mode)[data-view-controls='editor-corner'] .editor-panels {
+    position: relative;
+  }
+  #editor:not(.zen-mode) .editor-panels > .editor-toolbar {
+    position: absolute;
+    z-index: var(--layer-float);
+    top: var(--space-2);
+    right: var(--space-3);
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-control);
+    background: var(--card-bg);
+  }
+}
 .panel-resizer {
   position: relative;
   z-index: 2;
@@ -2963,60 +3219,6 @@ header .prefs-btn {
 .panel-resizer:focus-visible {
   outline: var(--focus-outline);
   outline-offset: var(--focus-offset-inset);
-}
-
-.fmt-bar {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  min-height: var(--icon-button-size);
-  align-items: center;
-  gap: calc(var(--icon-button-size) - var(--icon-size-sm));
-  /* Room for hit areas and focus rings, which this scroll container would otherwise clip;
-     the matching negative margin keeps the first glyph on the edge. */
-  margin-inline-start: calc((var(--icon-size) - var(--icon-button-size)) / 2);
-  padding-inline: calc((var(--icon-button-size) - var(--icon-size)) / 2);
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
-.editor-toolbar:has(.fmt-bar.hidden),
-.editor-body:has(.panel-editor.panel-hidden) .editor-toolbar {
-  justify-content: flex-end;
-}
-
-.editor-body:has(.panel-editor.panel-hidden) .fmt-bar {
-  display: none;
-}
-
-@media (max-width: 40em) {
-  .editor-toolbar {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-  .editor-toolbar-actions {
-    justify-content: flex-end;
-  }
-}
-.fmt-bar button {
-  display: grid;
-  place-items: center;
-  color: var(--fg);
-}
-
-.fmt-sep {
-  width: 0.0625rem;
-  height: var(--icon-size-sm);
-  margin: 0 var(--space-0-5);
-  background: var(--border);
-  flex-shrink: 0;
-}
-
-/* Note metadata uses the available desktop width without changing mobile. */
-.meta-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2-5);
 }
 
 /* Single-panel views */
@@ -3054,13 +3256,6 @@ header .prefs-btn {
   .panel-preview {
     min-height: 35%;
   }
-  .fmt-bar button {
-    flex: none;
-  }
-  .meta-fields {
-    grid-template-columns: 1fr;
-    gap: var(--space-1-5);
-  }
 }
 .editor-crumbs {
   display: flex;
@@ -3074,14 +3269,25 @@ header .prefs-btn {
 .editor-crumb-root {
   --icon-size: var(--icon-size-sm);
   flex: none;
-  gap: var(--space-1);
+  gap: var(--space-2);
+  border-width: 0;
+}
+
+/* Crumb gaps are measured ink to ink. The chevron's stroke fills the middle third of its
+   box, so the box is trimmed to the stroke; the pencil's left eighth is blank. */
+.editor-crumb-root > .icon {
+  margin-inline: calc(-1 * var(--icon-size) / 3);
+}
+
+.editor-note-options > .icon {
+  margin-inline-start: calc(-1 * var(--icon-size) / 8);
 }
 
 .editor-crumb-sep {
   color: var(--border-strong);
 }
 
-/* Long titles end in an ellipsis; the full title is in its tooltip and the rename dialog. */
+/* Long titles end in an ellipsis; the full title is in its tooltip and Edit note. */
 .editor-crumb-title {
   min-width: 0;
   overflow: hidden;
@@ -3091,26 +3297,25 @@ header .prefs-btn {
   white-space: nowrap;
 }
 
-.editor-rename {
+.editor-note-options {
   --icon-size: var(--icon-size-sm);
   flex: none;
 }
 
-.rename-note-field {
-  margin: var(--space-2) 0 var(--space-4);
-}
-
+/* Suggestions float by the entry; the script sets the offsets. */
 .tag-suggestions {
   position: absolute;
-  z-index: 20;
-  top: calc(100% + var(--space-1));
-  left: 0;
+  z-index: var(--layer-menu);
+  top: var(--suggestions-top, 100%);
+  left: var(--suggestions-left, 0);
+  width: max-content;
   min-width: calc(14 * var(--font-size));
+  max-width: 100%;
   max-height: calc(18 * var(--font-size));
-  margin: 0;
+  margin: var(--space-1) 0 0;
   padding: var(--space-1);
   overflow-y: auto;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--card-bg);
   box-shadow: var(--float-shadow);
@@ -3162,8 +3367,8 @@ header .prefs-btn {
 }
 
 #note-content {
-  padding-bottom: 4.95em;
-  scroll-padding-bottom: 4.95em;
+  padding-bottom: var(--doc-end-space);
+  scroll-padding-bottom: var(--doc-end-space);
 }
 
 #note-content,
@@ -3175,7 +3380,7 @@ header .prefs-btn {
   border-radius: 0;
   background: var(--card-bg);
   color: var(--fg);
-  line-height: 1.65;
+  line-height: var(--doc-leading);
   overflow-y: auto;
   scrollbar-gutter: stable both-edges;
 }
@@ -3205,84 +3410,118 @@ header .prefs-btn {
 .preview h4,
 .preview h5,
 .preview h6 {
-  margin: 1.65em 0 0.65em;
-  color: var(--fg);
-  font-weight: 700;
-  letter-spacing: var(--tracking-display);
-  line-height: 1.2;
-}
-
-.preview h1 {
-  font-size: 2em;
-}
-
-.preview h2 {
-  font-size: 1.625em;
-}
-
-.preview h3 {
-  font-size: 1.3125em;
-}
-
-.preview h4 {
-  font-size: 1.125em;
-}
-
-.preview h5 {
-  font-size: 1em;
-}
-
-.preview h6 {
-  font-size: 0.875em;
-  letter-spacing: 0;
-  text-transform: uppercase;
+  /* As in Rich: a heading's line keeps the note's leading, so the slack under its text is
+     the space after it. The space before it belongs to the block above. */
+  min-height: var(--doc-line);
+  margin: 0;
 }
 
 .preview p {
-  margin: 0 0 1em;
+  margin: 0 0 var(--doc-gap-block);
 }
 
 .preview ul,
 .preview ol {
-  margin: 0 0 1em;
-  padding-left: 1.5em;
+  margin: 0 0 var(--doc-gap-block);
+  padding-left: var(--doc-list-gutter);
 }
 
 .preview li + li {
-  margin-top: 0.25em;
+  margin-top: var(--doc-gap-item);
 }
 
-.preview code {
-  padding: 0.12em 0.35em;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--fg) 9%, transparent);
-  font-family: var(--mono);
-  font-size: 0.875em;
+.preview li > :is(ul, ol) {
+  margin: var(--doc-gap-item) 0 0;
+}
+
+/* A to-do item's box replaces its bullet in the list gutter. It floats there, so wrapped text
+   and the strike on a done item start at the text, not at the space after the box. */
+.preview li:has(> input[type='checkbox'], > p:first-child > input[type='checkbox']) {
+  list-style: none;
+}
+
+.preview-list-item-body:has(> input[type='checkbox']) {
+  padding-left: var(--doc-list-gutter);
+}
+
+/* The space before a heading is the block above's bottom margin, in body text ems. */
+.preview
+  > :is(p, ul, ol, pre, blockquote, hr, details, div, .preview-table-scroll):has(
+    + :is(h1, h2, h3, h4, h5, h6)
+  ) {
+  margin-bottom: var(--doc-gap-heading);
+}
+
+/* A to-do box is document type, not a form control: it scales with the text. */
+.preview input[type='checkbox'] {
+  float: left;
+  margin: calc((var(--doc-line) - var(--doc-checkbox-size)) / 2) var(--doc-checkbox-gap) 0
+    calc(-1 * var(--doc-list-gutter));
+}
+
+/* A read-only note's boxes are disabled, but they show state, not an unavailable control. */
+.preview input[type='checkbox']:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.preview li::marker {
+  color: var(--muted);
 }
 
 .preview pre {
-  margin: 0 0 1.125em;
+  margin: 0 0 var(--doc-space-4);
   overflow: hidden;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
 }
 
 .preview pre code {
   display: block;
-  padding: 1em;
+  padding: var(--doc-space-4);
   overflow-x: auto;
   background: transparent;
-  font-size: 0.8125em;
-  line-height: 1.6;
+  font-size: var(--doc-text-sm);
+  line-height: var(--doc-leading);
+}
+
+/* A math fence renders MathML in a framed block. The source appears only while
+   the renderer loads or when the LaTeX is invalid. */
+.preview .preview-math {
+  margin: 0 0 var(--doc-space-4);
+  padding: var(--doc-space-3) var(--doc-space-4);
+  overflow-x: auto;
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  text-align: center;
+}
+
+.preview .preview-math-source {
+  overflow-x: auto;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--doc-text-sm);
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+.preview .preview-math-message {
+  margin: var(--doc-space-2) 0 0;
+  color: var(--danger);
+  font-family: var(--font);
+  font-size: var(--doc-text-sm);
+  text-align: left;
+}
+
+.preview .preview-math-pending .preview-math-message {
+  color: var(--muted);
 }
 
 .preview blockquote {
-  margin: 0 0 1em;
-  padding: 0 0 0 0.75em;
-  border-left: 0.1875rem solid var(--accent);
-  border-radius: var(--radius-sm);
-  color: var(--muted);
+  margin: 0 0 var(--doc-gap-block);
+  padding: 0;
 }
 
 .preview blockquote > :last-child {
@@ -3290,13 +3529,11 @@ header .prefs-btn {
 }
 
 .preview a {
-  color: var(--accent);
-  text-decoration-thickness: 0.0625rem;
-  text-underline-offset: var(--underline-offset);
+  transition: text-decoration-color var(--control-duration) var(--control-ease);
 }
 
 .preview a:hover {
-  text-decoration-thickness: 0.125rem;
+  text-decoration-color: currentcolor;
 }
 
 .preview img {
@@ -3305,39 +3542,88 @@ header .prefs-btn {
 }
 
 .preview hr {
-  margin: 1.5em 0;
-  border: 0;
-  border-top: 0.0625rem solid var(--border);
+  margin: var(--doc-space-6) 0;
 }
 
-.preview table {
-  display: block;
-  width: 100%;
-  margin: 0 0 1em;
+.preview details {
+  margin: 0 0 var(--doc-space-3);
+}
+
+.preview summary {
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+}
+
+.preview summary:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.preview details[open] > summary {
+  margin-bottom: var(--doc-space-3);
+}
+
+.preview details > :not(summary) {
+  margin-inline-start: var(--doc-space-4);
+}
+
+.preview .preview-callout-title {
+  display: flex;
+  gap: var(--doc-space-2);
+  align-items: center;
+  margin: 0 0 var(--doc-space-2);
+  color: var(--callout-tone);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+}
+
+.preview .preview-callout-title .icon {
+  --icon-size: var(--icon-size-sm);
+}
+
+.preview .preview-callout > :not(.preview-callout-title) {
+  margin-inline-start: calc(var(--icon-size-sm) + var(--doc-space-2));
+}
+
+.preview .preview-callout > :last-child {
+  margin-bottom: 0;
+}
+
+.preview .preview-table-scroll {
+  max-width: 100%;
+  margin: 0 0 var(--doc-space-4);
   overflow-x: auto;
+  scrollbar-gutter: stable;
+}
+
+.preview .preview-table-scroll table {
+  display: table;
+  width: max-content;
+  margin: 0;
   border-collapse: collapse;
-  font-size: 0.875em;
-  line-height: 1.45;
+  font-size: var(--doc-text-sm);
+  line-height: var(--leading-snug);
 }
 
-.preview th,
-.preview td {
-  padding: 0.5em 0.65em;
-  border: 0.0625rem solid var(--border);
-  text-align: left;
+/* Stored column widths, as in Rich: the table spans their share of the width. */
+.preview .preview-table-scroll table.has-widths {
+  width: var(--table-span, 100%);
+  table-layout: fixed;
 }
 
-.preview th {
-  background: var(--surface);
-  font-weight: 700;
+.preview th[align='center'],
+.preview td[align='center'] {
+  text-align: center;
+}
+
+.preview th[align='right'],
+.preview td[align='right'] {
+  text-align: right;
 }
 
 /* Interactive Markdown preview: controls never displace rendered content. */
-.interactive-preview-locked {
-  opacity: 0.55;
-  pointer-events: none;
-}
-
 .interactive-preview-active {
   --preview-action-size: var(--icon-size-sm);
   --preview-action-gap: calc(var(--icon-button-size) - var(--icon-size-sm));
@@ -3351,11 +3637,9 @@ header .prefs-btn {
 
 .interactive-preview-card {
   --preview-line-offset: 0em;
-  --preview-line: 1.65em;
+  --preview-line: calc(var(--doc-leading) * 1em);
   --preview-line-centre: calc(var(--preview-line-offset) + var(--preview-line) / 2);
-  --preview-action-top: calc(
-    var(--space-0-5) + var(--preview-line-centre) - var(--preview-action-size) / 2
-  );
+  --preview-action-top: calc(var(--preview-line-centre) - var(--preview-action-size) / 2);
   position: relative;
   width: fit-content;
   max-width: 100%;
@@ -3370,7 +3654,7 @@ header .prefs-btn {
   z-index: -1;
   inset: calc(-1 * var(--preview-frame-y)) 0 calc(-1 * var(--preview-frame-y))
     calc(-1 * var(--preview-frame-x));
-  border: 0.0625rem solid transparent;
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   content: '';
   transition:
@@ -3471,62 +3755,111 @@ header .prefs-btn {
   margin-bottom: 0;
 }
 
-.interactive-preview-block-card {
-  margin-bottom: 0;
-  padding-block: var(--space-0-5);
+@property --preview-empty-line {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --preview-empty-gap {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --preview-empty-heading-gap {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+.preview {
+  --preview-empty-line: var(--doc-line);
+  --preview-empty-gap: var(--doc-gap-block);
+  --preview-empty-heading-gap: var(--doc-gap-heading);
 }
 
-.interactive-preview-block-card + .interactive-preview-block-card {
-  margin-top: 0.75em;
+.preview .preview-empty-lines {
+  --preview-empty-gaps: 1;
+  --preview-empty-space: calc(var(--empty-lines) * var(--preview-empty-line));
+  margin-block-start: calc(
+    var(--preview-empty-gaps) * var(--preview-empty-gap) + var(--preview-empty-space)
+  );
+}
+
+.preview .preview-empty-lines.is-closed {
+  --preview-empty-gaps: 2;
+}
+
+.preview :is(h1, h2, h3, h4, h5, h6).preview-empty-lines {
+  --preview-empty-gap: var(--preview-empty-heading-gap);
+}
+
+.preview .preview-empty-lines.is-flush {
+  --preview-empty-gap: 0;
+}
+
+.interactive-preview-block-card {
+  margin: 0;
+}
+
+.interactive-preview-block-card:has(> .preview-block-content > .preview-callout),
+.interactive-preview-block-card:has(> .preview-block-content > .preview-math),
+.interactive-preview-block-card:has(> .preview-block-content > pre) {
+  width: 100%;
+}
+
+.interactive-preview-block-card + .interactive-preview-block-card,
+.interactive-preview-active > .interactive-preview-block-card + :is(ul, ol) {
+  margin-top: var(--doc-gap-block);
 }
 
 .interactive-preview-block-card:not(:first-child):has(
     > .preview-block-content > :is(h1, h2, h3, h4, h5, h6)
   ) {
-  margin-top: 1em;
+  margin-top: var(--doc-gap-heading);
 }
 
-.interactive-preview-block-card:has(> .preview-block-content > :is(h1, h2, h3, h4, h5, h6))
-  + .interactive-preview-block-card {
-  margin-top: 0.5em;
+.interactive-preview-active
+  > .interactive-preview-block-card:has(> .preview-block-content > :is(h1, h2, h3, h4, h5, h6))
+  + * {
+  margin-top: 0;
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > h1) {
-  --preview-line: 2.4em;
+  --preview-line: calc(var(--doc-text-h1) * var(--leading-tight));
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > h2) {
-  --preview-line: 1.95em;
+  --preview-line: calc(var(--doc-text-h2) * var(--leading-tight));
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > h3) {
-  --preview-line: 1.575em;
+  --preview-line: calc(var(--doc-text-h3) * var(--leading-tight));
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > h4) {
-  --preview-line: 1.35em;
+  --preview-line: calc(var(--doc-text-h4) * var(--leading-tight));
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > h5) {
-  --preview-line: 1.2em;
+  --preview-line: calc(var(--doc-text-h5) * var(--leading-tight));
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > h6) {
-  --preview-line: 1.05em;
+  --preview-line: calc(var(--doc-text-sm) * var(--leading-tight));
 }
 
 .interactive-preview-block-card:has(> .preview-block-content > pre) {
-  --preview-line-offset: calc(0.0625rem + 0.8125em);
-  --preview-line: 1.3em;
+  --preview-line-offset: calc(var(--hairline) + var(--doc-text-sm));
+  --preview-line: calc(var(--doc-text-sm) * var(--doc-leading));
 }
 
-.interactive-preview-block-card:has(> .preview-block-content > table) {
-  --preview-line-offset: calc(0.0625rem + 0.4375em);
-  --preview-line: 1.2688em;
+.interactive-preview-block-card:has(> .preview-block-content > .preview-table-scroll) {
+  --preview-line-offset: calc(var(--hairline) + var(--doc-text-sm) / 2);
+  --preview-line: calc(var(--doc-text-sm) * var(--leading-snug));
 }
 
 .interactive-preview-rule-card {
   width: 100%;
+  padding-block: calc(var(--doc-space-6) - var(--doc-gap-block));
 }
 
 .interactive-preview-rule-card > .preview-drag-handle {
@@ -3543,7 +3876,7 @@ header .prefs-btn {
   margin: 0;
 }
 
-.interactive-preview-active :is(ul, ol) {
+.interactive-preview-active :is(ul, ol):where(:has(> .interactive-preview-list-item)) {
   margin: 0;
   padding-left: 0;
   list-style: none;
@@ -3557,31 +3890,24 @@ header .prefs-btn {
   list-style: none;
 }
 
-.interactive-preview-list-item + .interactive-preview-list-item {
-  margin-top: 0.375em;
-}
-
-.interactive-preview-list-item > :is(ul, ol) {
-  margin: 0.5em 0 0.25em 1.5em;
+.interactive-preview-active .interactive-preview-list-item > :is(ul, ol) {
+  margin: var(--doc-gap-item) 0 0 var(--doc-list-gutter);
+  padding-left: 0;
 }
 
 .interactive-preview-list-card {
-  --preview-frame-y: 0.1875em;
-  padding-block: var(--space-0-5);
+  --preview-frame-y: calc(var(--doc-gap-item) / 2);
 }
 
 .interactive-preview-active > :is(ul, ol) {
-  margin-bottom: 0.75em;
-}
-
-.interactive-preview-active > .interactive-preview-block-card + :is(ul, ol) {
-  margin-top: 0.75em;
+  margin-bottom: var(--doc-gap-block);
 }
 
 .preview-list-content {
+  --preview-marker-column: calc(var(--doc-list-gutter) - var(--doc-space-1));
   display: grid;
-  grid-template-columns: minmax(1.5rem, max-content) minmax(0, 1fr);
-  column-gap: 0.25em;
+  grid-template-columns: minmax(var(--preview-marker-column), max-content) minmax(0, 1fr);
+  column-gap: var(--doc-space-1);
 }
 
 .interactive-preview-list-card.is-task:not(.has-marker) > .preview-list-content {
@@ -3593,7 +3919,7 @@ header .prefs-btn {
   align-self: start;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-  line-height: 1.65;
+  line-height: var(--doc-leading);
   text-align: right;
   white-space: nowrap;
   user-select: none;
@@ -3601,12 +3927,21 @@ header .prefs-btn {
 
 .preview-list-marker[data-kind='bullet']::before {
   display: block;
-  width: 0.3em;
-  height: 0.3em;
-  margin: 0.65em auto 0;
+  width: var(--doc-bullet-size);
+  height: var(--doc-bullet-size);
+  margin: var(--doc-space-2-5) var(--doc-space-1-5) 0 auto;
   border-radius: 50%;
   background: currentcolor;
   content: '';
+}
+
+/* A nested bullet is a ring, as the dashboard's and Rich's are. */
+.interactive-preview-list-item
+  .interactive-preview-list-item
+  > .interactive-preview-card
+  .preview-list-marker[data-kind='bullet']::before {
+  border: var(--hairline) solid currentcolor;
+  background: transparent;
 }
 
 .preview-list-item-body {
@@ -3620,12 +3955,12 @@ header .prefs-btn {
 
 .interactive-preview-block-card[data-preview-drop='before']::before,
 .interactive-preview-list-item[data-preview-drop='before'] > .interactive-preview-card::before {
-  box-shadow: inset 0 0.125rem 0 var(--accent);
+  box-shadow: inset 0 var(--stroke-indicator) 0 var(--accent);
 }
 
 .interactive-preview-block-card[data-preview-drop='after']::before,
 .interactive-preview-list-item[data-preview-drop='after'] > .interactive-preview-card::before {
-  box-shadow: inset 0 -0.125rem 0 var(--accent);
+  box-shadow: inset 0 calc(-1 * var(--stroke-indicator)) 0 var(--accent);
 }
 
 .preview-drag-placeholder {
@@ -3633,17 +3968,17 @@ header .prefs-btn {
   box-sizing: border-box;
   min-height: var(--control-compact-height);
   margin: 0;
-  border: 0.0625rem dashed color-mix(in srgb, var(--accent) 58%, var(--border));
+  border: var(--hairline) dashed color-mix(in srgb, var(--accent) 58%, var(--border));
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
-  opacity: 0.9;
+  opacity: var(--opacity-drag);
   pointer-events: none;
 }
 
 .preview-drag-portal.preview {
   position: fixed;
   inset: 0;
-  z-index: 140;
+  z-index: var(--layer-drag);
   width: auto;
   height: auto;
   min-height: 0;
@@ -3668,7 +4003,7 @@ header .prefs-btn {
   contain: layout paint style;
   background: var(--card-bg);
   box-shadow: var(--float-shadow);
-  opacity: 0.96;
+  opacity: var(--opacity-drag);
 }
 
 .preview-drag-ghost::before,
@@ -3707,9 +4042,6 @@ header .prefs-btn {
     width: fit-content;
     max-width: 100%;
   }
-  .interactive-preview-list-item > :is(ul, ol) {
-    margin-left: 1.25em;
-  }
   .interactive-preview-card.is-selected::before {
     border-color: var(--border);
     background: color-mix(in srgb, var(--accent) 5%, transparent);
@@ -3746,7 +4078,7 @@ header .prefs-btn {
     z-index: -1;
     inset: var(--space-1-5) auto var(--space-1-5) var(--space-1-5);
     width: calc(2 * (var(--preview-action-size) - var(--space-1-5)));
-    border: 0.0625rem solid var(--border);
+    border: var(--hairline) solid var(--border);
     border-radius: var(--radius-sm);
     background: var(--card-bg);
     content: '';
@@ -3768,87 +4100,155 @@ header .prefs-btn {
     pointer-events: none;
   }
 }
-/* Table picker */
-.table-picker,
-.heading-picker {
-  position: fixed;
-  z-index: 110;
-  width: max-content;
-  padding: var(--space-2);
+/* Document elements: how note text looks, shared by both previews and Rich. Each rule lists
+   the views' own selectors, so it keeps their specificity; layout and rhythm stay with each
+   view. Values come from settings/_document.scss. See DESIGN.md, "Documents". */
+.preview :is(h1, h2, h3, h4, h5, h6),
+#editor.is-rich .zen-editor-line.zen-block-heading {
+  color: var(--fg);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+}
+
+.preview h1,
+#editor.is-rich .zen-md-h1 {
+  font-size: var(--doc-text-h1);
+}
+
+.preview h2,
+#editor.is-rich .zen-md-h2 {
+  font-size: var(--doc-text-h2);
+}
+
+.preview h3,
+#editor.is-rich .zen-md-h3 {
+  font-size: var(--doc-text-h3);
+}
+
+.preview h4,
+#editor.is-rich .zen-md-h4 {
+  font-size: var(--doc-text-h4);
+}
+
+.preview h5,
+#editor.is-rich .zen-md-h5 {
+  font-size: var(--doc-text-h5);
+}
+
+.preview h6,
+#editor.is-rich .zen-md-h6 {
+  font-size: var(--doc-text-sm);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.preview code,
+#editor.is-rich .zen-md-code {
+  padding: var(--doc-code-padding);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  font-family: var(--mono);
+  font-size: var(--doc-text-sm);
+}
+
+.preview a,
+.zen-source-editor .zen-md-link {
+  color: var(--accent);
+  text-decoration-color: var(--doc-link-underline);
+  text-decoration-thickness: 0.0625rem;
+  text-underline-offset: var(--underline-offset);
+}
+
+.preview blockquote,
+#editor.is-rich .zen-quote-group,
+#editor.is-rich .zen-editor-line.zen-block-quote {
+  padding-inline-start: var(--doc-space-3);
+  border-inline-start: var(--doc-quote-bar) solid var(--doc-quote-tone);
+  color: var(--muted);
+}
+
+.preview hr,
+#editor.is-rich .zen-editor-line.zen-block-divider hr {
+  border: 0;
+  border-top: var(--hairline) solid var(--border);
+}
+
+/* A to-do box is document type, not a form control: it scales with the text. */
+.preview input[type='checkbox'],
+#editor.is-rich .zen-todo-checkbox {
+  --todo-box: var(--doc-checkbox-size);
+  inline-size: var(--todo-box);
+  block-size: var(--todo-box);
+}
+
+/* The shared check is sized for the default box; scale it with this one. */
+.preview input[type='checkbox']::before,
+#editor.is-rich .zen-todo-checkbox::before {
+  inline-size: calc(0.875 * var(--todo-box));
+  block-size: calc(0.875 * var(--todo-box));
+}
+
+/* A done to-do reads as finished. An item holding a nested list keeps its text, since the
+   strike would run through the nested items. */
+.preview li:has(> input:checked):not(:has(> :is(ul, ol))),
+.preview li:has(> p > input:checked):not(:has(> :is(ul, ol))),
+.preview-list-item-body:has(> input:checked),
+#editor.is-rich .zen-block-todo[data-done='true']:not(:has(> .zen-list)) {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+
+.preview th,
+.preview td,
+#editor.is-rich .zen-table th,
+#editor.is-rich .zen-table td {
+  padding: var(--doc-space-2) var(--doc-space-2-5);
+  border: var(--hairline) solid var(--border);
+  text-align: left;
+}
+
+.preview th,
+#editor.is-rich .zen-table-header th {
+  background: var(--surface);
+  font-weight: var(--weight-semibold);
+}
+
+/* Callouts are tinted boxes with a title and no left stripe; the tone follows the alert kind,
+   so the same rules serve light and dark themes. */
+.preview .preview-callout,
+#editor.is-rich .zen-quote-group[data-callout] {
+  padding: var(--doc-space-3);
   border: 0;
   border-radius: var(--radius-card);
-  background: var(--card-bg);
-  box-shadow: var(--overlay-shadow);
-}
-
-.heading-picker {
-  display: flex;
-  gap: var(--space-1);
-}
-
-.heading-picker button {
-  min-width: var(--control-height);
-  min-height: var(--control-height);
-  border-radius: var(--radius-control);
-  background: transparent;
+  background: color-mix(in srgb, var(--callout-tone) 10%, var(--card-bg));
   color: var(--fg);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
 }
 
-.heading-picker button:is(:hover, :focus-visible) {
-  background: var(--surface);
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-offset-inset);
+.preview .preview-callout-note,
+#editor.is-rich .zen-quote-group[data-callout='note'] {
+  --callout-tone: var(--status-info);
 }
 
-.table-picker-label {
-  min-width: 8rem;
-  margin: 0 0 var(--space-1-5);
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
-  text-align: center;
+.preview .preview-callout-tip,
+#editor.is-rich .zen-quote-group[data-callout='tip'] {
+  --callout-tone: var(--success);
 }
 
-.table-grid {
-  display: grid;
-  grid-template-columns: repeat(8, var(--space-4));
-  gap: var(--space-0-5);
+.preview .preview-callout-important,
+#editor.is-rich .zen-quote-group[data-callout='important'] {
+  --callout-tone: var(--status-violet);
 }
 
-.table-grid-cell {
-  width: var(--space-4);
-  height: var(--space-4);
-  padding: 0;
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+.preview .preview-callout-warning,
+#editor.is-rich .zen-quote-group[data-callout='warning'] {
+  --callout-tone: var(--warning);
 }
 
-.table-grid-cell:hover,
-.table-grid-cell:focus-visible,
-.table-grid-cell.active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
-  outline: 0;
-}
-
-.meta-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1-5);
-  min-width: 0;
-}
-
-.meta-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  margin: 0;
-  padding: 0;
-  border: 0;
+.preview .preview-callout-caution,
+#editor.is-rich .zen-quote-group[data-callout='caution'] {
+  --callout-tone: var(--danger);
 }
 
 /* Preferences */
@@ -3892,7 +4292,7 @@ header .prefs-btn {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-2) 0;
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
   font-size: var(--text-sm);
   line-height: var(--leading-snug);
   cursor: pointer;
@@ -4027,19 +4427,17 @@ header .prefs-btn {
 }
 
 .vault-info-copy {
+  display: grid;
+  gap: var(--field-gap);
   margin-block-start: var(--field-gap);
   padding: var(--panel-padding);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
 }
 
 .vault-info-copy p {
   margin: 0;
-}
-
-.vault-info-copy p + p {
-  margin-block-start: var(--field-gap);
 }
 
 .vault-option {
@@ -4050,7 +4448,7 @@ header .prefs-btn {
   gap: var(--space-3);
   min-height: var(--control-height);
   padding: var(--space-2) 0;
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
   border-radius: 0;
   background: transparent;
   color: var(--fg);
@@ -4090,7 +4488,7 @@ header .prefs-btn {
 
 .vault-option:disabled {
   cursor: not-allowed;
-  opacity: 0.6;
+  opacity: var(--opacity-disabled);
 }
 
 .vault-option:disabled:hover strong {
@@ -4105,7 +4503,7 @@ header .prefs-btn {
 }
 
 .vault-master-methods .vault-option:last-child {
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
 }
 
 .vault-master-fields {
@@ -4150,7 +4548,7 @@ header .prefs-btn {
   padding: var(--space-2) var(--space-2-5);
   color: var(--fg);
   background: var(--card-bg);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
   font: inherit;
   font-weight: var(--weight-regular);
@@ -4215,7 +4613,7 @@ header .prefs-btn {
 .vault-reset-warning {
   padding: var(--space-3);
   color: var(--fg);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
   line-height: var(--leading-normal);
@@ -4307,7 +4705,7 @@ header .prefs-btn {
   gap: var(--space-1);
   min-width: 0;
   padding: var(--space-2) var(--space-2);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
   font-size: var(--text-xs);
@@ -4339,7 +4737,7 @@ header .prefs-btn {
 
 .conflict-version {
   min-width: 0;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   overflow: hidden;
 }
@@ -4347,7 +4745,7 @@ header .prefs-btn {
 .conflict-version h4 {
   margin: 0;
   padding: var(--space-2) var(--space-2);
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
 }
@@ -4363,7 +4761,7 @@ header .prefs-btn {
 .conflict-version pre,
 .conflict-base pre {
   min-height: calc(2.5 * var(--control-height));
-  max-height: 17rem;
+  max-height: var(--conflict-base-max-height);
   margin: 0;
   padding: var(--space-2);
   overflow: auto;
@@ -4407,7 +4805,7 @@ header .prefs-btn {
   width: 100%;
   min-height: calc(3 * var(--space-16));
   padding: var(--space-2);
-  border: 0.0625rem solid var(--field-border);
+  border: var(--hairline) solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--field-bg);
   color: var(--fg);
@@ -4418,7 +4816,7 @@ header .prefs-btn {
 }
 
 .conflict-result textarea:focus {
-  border-color: var(--accent);
+  border-color: var(--focus-border);
   outline: 0;
   box-shadow: var(--field-focus-shadow);
 }
@@ -4435,17 +4833,12 @@ header .prefs-btn {
 
 .conflict-base pre {
   margin-top: var(--space-2);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
 }
 
 .conflict-actions {
   margin-top: var(--space-3);
-}
-
-.conflict-actions-top {
-  justify-content: flex-end;
-  margin-top: 0;
 }
 
 .conflict-actions-spacer {
@@ -4458,10 +4851,10 @@ header .prefs-btn {
   gap: var(--space-1);
   margin-left: var(--space-1-5);
   padding: var(--space-0-5) var(--space-1-5);
-  border: 0.0625rem solid color-mix(in srgb, var(--status-offline) 24%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--status-error) 24%, var(--border));
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--status-offline) 8%, var(--card-bg));
-  color: var(--status-offline);
+  background: color-mix(in srgb, var(--status-error) 8%, var(--card-bg));
+  color: var(--status-error);
   font-size: var(--text-2xs);
   font-weight: var(--weight-medium);
   vertical-align: middle;
@@ -4472,18 +4865,18 @@ header .prefs-btn {
   height: var(--dot-size);
   border-radius: 50%;
   background: currentcolor;
-  box-shadow: 0 0 0 0.125rem color-mix(in srgb, currentcolor 13%, transparent);
+  box-shadow: 0 0 0 var(--stroke-indicator) color-mix(in srgb, currentcolor 13%, transparent);
   content: '';
 }
 
 .conflict-version.is-selected {
-  border: 0.125rem solid var(--accent);
-  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--accent) 16%, transparent);
+  border: var(--stroke-indicator) solid var(--accent);
+  box-shadow: 0 0 0 var(--ring-width) color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .conflict-version-remote.is-selected {
   border-color: var(--status-syncing);
-  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--status-syncing) 16%, transparent);
+  box-shadow: 0 0 0 var(--ring-width) color-mix(in srgb, var(--status-syncing) 16%, transparent);
 }
 
 .conflict-select {
@@ -4519,7 +4912,7 @@ header .prefs-btn {
     grid-template-columns: 1fr;
   }
   .conflict-version pre {
-    max-height: 10rem;
+    max-height: var(--conflict-version-max-height);
   }
   .conflict-actions {
     flex-wrap: wrap;
@@ -4535,8 +4928,8 @@ header .prefs-btn {
 }
 /* Preferences stays over the current screen while its sections share one navigator. */
 .prefs-modal-body {
-  width: min(100%, 64rem);
-  height: min(46rem, 100dvh - 2 * var(--overlay-margin));
+  width: min(100%, var(--prefs-width));
+  height: min(var(--prefs-height), 100dvh - 2 * var(--overlay-margin));
   max-height: calc(100dvh - 2 * var(--overlay-margin));
   padding: 0;
   overflow: hidden;
@@ -4558,7 +4951,7 @@ header .prefs-btn {
   padding: 0 var(--space-2);
   overflow-y: auto;
   scrollbar-gutter: stable both-edges;
-  border-right: 0.0625rem solid var(--border);
+  border-right: var(--hairline) solid var(--border);
   background: var(--surface);
 }
 
@@ -4662,7 +5055,7 @@ header .prefs-btn {
   gap: var(--space-3);
   min-height: 0;
   padding: var(--space-2) 0;
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
   font-size: var(--text-sm);
 }
 
@@ -4674,7 +5067,7 @@ header .prefs-btn {
   color: var(--accent);
 }
 
-.pref-control > span {
+.pref-control > span:not(.select) {
   display: grid;
   gap: var(--space-0-5);
   min-width: 0;
@@ -4696,7 +5089,7 @@ header .prefs-btn {
   width: var(--control-compact-height);
   height: var(--control-compact-height);
   padding: var(--space-0-5);
-  border: 0.0625rem solid var(--field-border);
+  border: var(--hairline) solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--field-bg);
   cursor: pointer;
@@ -4756,7 +5149,7 @@ header .prefs-btn {
 }
 
 .about-row + .about-row {
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 .about-row > span:first-child {
@@ -4813,7 +5206,7 @@ header .prefs-btn {
     overflow: visible;
     scrollbar-gutter: auto;
     border-right: 0;
-    border-bottom: 0.0625rem solid var(--border);
+    border-bottom: var(--hairline) solid var(--border);
   }
   .prefs-sidebar-heading {
     display: flex;
@@ -4868,8 +5261,8 @@ header .prefs-btn {
 }
 
 /* One text rail and one control rail keep settings rows aligned. */
-.pref-control > span,
-.pref-row > span {
+.pref-control > span:not(.select),
+.pref-row > span:not(.select) {
   flex: 1;
   line-height: var(--leading-snug);
 }
@@ -4936,7 +5329,7 @@ header .prefs-btn {
 }
 .font-control input[type='text'][aria-invalid='true'] {
   border-color: var(--danger);
-  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--danger) 14%, transparent);
+  box-shadow: 0 0 0 var(--ring-width) color-mix(in srgb, var(--danger) 14%, transparent);
 }
 
 .font-input-wrap > .font-error {
@@ -5016,68 +5409,48 @@ header .prefs-btn {
   --sync-color: var(--status-online);
 }
 
-.sync-indicator[data-state='offline'],
-.sync-indicator[data-state='unsaved'] {
+.sync-indicator[data-state='offline'] {
   --sync-color: var(--status-offline);
+}
+
+.sync-indicator[data-state='unsaved'] {
+  --sync-color: var(--status-error);
 }
 
 :root[data-status-display='compact'] .sync-indicator {
   padding: var(--space-1);
 }
 
-.offline-notice {
+/* Paused sync needs a decision, so it gets a banner; offline is reported by the status pill. */
+.sync-paused-notice {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2-5);
   min-width: 0;
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border: 0.0625rem solid color-mix(in srgb, var(--status-offline) 30%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--status-error) 30%, var(--border));
   border-radius: var(--radius-overlay);
-  background: color-mix(in srgb, var(--status-offline) 7%, var(--card-bg));
+  background: color-mix(in srgb, var(--status-error) 7%, var(--card-bg));
   color: var(--fg);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
 }
 
-.offline-notice-message {
+.sync-paused-message {
   flex: 1 1 16rem;
   min-width: 0;
 }
 
-.offline-notice .offline-retry {
-  flex: none;
-}
-
-#dashboard > .offline-notice,
-#editor:not(.zen-mode) > .offline-notice {
+#dashboard > .sync-paused-notice,
+#editor:not(.zen-mode) > .sync-paused-notice {
   margin: var(--space-2)
     max(var(--page-gutter), (100% - var(--content-max-width)) / 2 + var(--page-gutter)) 0;
 }
 
-.offline-snackbar {
-  position: fixed;
-  z-index: 120;
-  top: calc(var(--space-12) + var(--space-2));
-  left: 50%;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2-5);
-  max-width: min(var(--overlay-width-md), 100vw - 2 * var(--overlay-margin));
-  padding: var(--space-2) var(--space-2-5);
-  transform: translateX(-50%);
-  border: 0.0625rem solid color-mix(in srgb, var(--status-offline) 30%, var(--border));
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--status-offline) 5%, var(--card-bg));
-  box-shadow: var(--float-shadow);
-  color: var(--fg);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-
 /* Notice actions are buttons, not links: they act in place rather than navigate. */
-.offline-retry,
+.sync-paused-retry,
 .toast-action {
   flex: none;
 }
@@ -5097,7 +5470,7 @@ header .prefs-btn {
 
 .toast-region {
   position: fixed;
-  z-index: 130;
+  z-index: var(--layer-toast);
   bottom: max(var(--space-3), env(safe-area-inset-bottom));
   left: 50%;
   display: flex;
@@ -5115,7 +5488,7 @@ header .prefs-btn {
   gap: var(--space-2);
   width: 100%;
   padding: var(--space-3);
-  border: 0.0625rem solid color-mix(in srgb, var(--toast-tone) 30%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--toast-tone) 30%, var(--border));
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--toast-tone) 7%, var(--card-bg));
   box-shadow: var(--float-shadow);
@@ -5127,8 +5500,8 @@ header .prefs-btn {
   transform: translateY(var(--space-2)) scale(0.97);
   transform-origin: 50% 100%;
   transition:
-    opacity 220ms var(--control-ease),
-    transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+    opacity var(--overlay-enter-duration) var(--control-ease),
+    transform var(--toast-enter-duration) var(--toast-enter-ease);
 }
 
 .toast.visible {
@@ -5140,8 +5513,8 @@ header .prefs-btn {
   opacity: 0;
   transform: translateY(var(--space-1)) scale(0.98);
   transition:
-    opacity 160ms var(--control-ease),
-    transform 160ms var(--control-ease);
+    opacity var(--overlay-exit-duration) var(--control-ease),
+    transform var(--overlay-exit-duration) var(--control-ease);
 }
 
 .toast .toast-icon {
@@ -5169,7 +5542,7 @@ header .prefs-btn {
 }
 
 .toast.error {
-  --toast-tone: var(--status-offline);
+  --toast-tone: var(--status-error);
 }
 
 .toast:has(.toast-action) {
@@ -5178,14 +5551,11 @@ header .prefs-btn {
 }
 
 @media (max-width: 40em) {
-  .offline-notice {
+  .sync-paused-notice {
     gap: var(--space-1-5);
   }
-  .offline-notice-message {
+  .sync-paused-message {
     max-width: none;
-  }
-  .offline-snackbar {
-    top: var(--space-12);
   }
   .toast-region {
     right: var(--space-2-5);
@@ -5199,32 +5569,57 @@ header .prefs-btn {
     min-height: var(--control-touch-size);
   }
 }
-/* Manual sync: a persistent reminder of notes waiting to sync, which opens their list. */
-.unsynced-btn {
+/* Manual sync: a persistent reminder of notes waiting to sync, which opens their list.
+   Offline: the status itself, which retries. */
+:is(.unsynced-btn, .offline-btn) {
   cursor: pointer;
   font-family: inherit;
 }
-.unsynced-btn[hidden] {
+:is(.unsynced-btn, .offline-btn)[hidden] {
   display: none;
 }
-.unsynced-btn:hover {
+:is(.unsynced-btn, .offline-btn):hover {
   background: color-mix(in srgb, var(--sync-color) 22%, var(--card-bg));
 }
-.unsynced-btn:focus-visible {
+:is(.unsynced-btn, .offline-btn):focus-visible {
   outline: var(--focus-outline);
   outline-offset: var(--focus-offset);
 }
 
-/* The reminder replaces the status while it shows, and stays whatever the status display. */
+/* Either button replaces the status while it shows, and stays whatever the status display. */
 .header-right:has(> .unsynced-btn:not([hidden])) > .sync-indicator[role='status'] {
   display: none;
 }
 
-:root[data-status-display] .unsynced-btn:not([hidden]) {
+.header-right:has(> .offline-btn:not([hidden])) > .sync-indicator[role='status'] {
+  position: absolute;
+  width: var(--hairline);
+  height: var(--hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.sync-indicator[data-state='reconnected'] {
+  --sync-color: var(--status-online);
+}
+
+:root[data-status-display]
+  :is(
+    .unsynced-btn:not([hidden]),
+    .offline-btn:not([hidden]),
+    .sync-indicator[data-state='reconnected']
+  ) {
   display: inline-flex;
   padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-2);
 }
-:root[data-status-display] .unsynced-btn:not([hidden]) .sync-indicator-label {
+:root[data-status-display]
+  :is(
+    .unsynced-btn:not([hidden]),
+    .offline-btn:not([hidden]),
+    .sync-indicator[data-state='reconnected']
+  )
+  .sync-indicator-label {
   display: inline;
 }
 
@@ -5233,7 +5628,7 @@ header .prefs-btn {
   margin: 0 0 var(--space-4);
   padding: var(--space-1);
   overflow-y: auto;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   list-style: none;
 }
@@ -5280,12 +5675,23 @@ header .prefs-btn {
   color: var(--e2e-color);
 }
 
-.e2e-status[hidden] {
-  display: none;
-}
-
 .e2e-status[data-state='on'] {
   --e2e-color: var(--success);
+}
+
+.e2e-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--warning);
+}
+
+[data-state='on'] .e2e-title {
+  color: var(--success);
+}
+
+.e2e-title span {
+  color: var(--fg);
 }
 
 .e2e-status:hover {
@@ -5326,11 +5732,73 @@ header .prefs-btn {
   opacity: 0;
   pointer-events: none;
   transform: translate3d(0, 0, 0);
-  transition: opacity 0.14s;
+  transition: opacity var(--overlay-exit-duration);
 }
 
 .editor-source-wrap.is-caret-visible .editor-current-line {
   opacity: 1;
+}
+
+/* Coloured Markdown under the plain editor's transparent text (source-highlight.js). Colour only:
+   any change of weight or style would move the text away from the caret. */
+.source-highlight {
+  position: absolute;
+  z-index: 0;
+  overflow: hidden;
+  border-style: solid;
+  border-color: transparent;
+  color: var(--fg);
+  pointer-events: none;
+}
+
+.has-source-highlight #note-content {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.has-source-highlight #note-content::placeholder {
+  color: var(--muted);
+  -webkit-text-fill-color: var(--muted);
+}
+
+.has-source-highlight #note-content::selection {
+  -webkit-text-fill-color: var(--fg);
+}
+
+.source-highlight :is(.sh-mark, .sh-info) {
+  color: var(--muted);
+}
+
+.source-highlight :is(.sh-heading, .sh-link, .sh-task) {
+  color: var(--accent);
+}
+
+.source-highlight .sh-code {
+  color: var(--status-info);
+}
+
+.source-highlight .sh-math {
+  color: var(--status-violet);
+}
+
+.source-highlight .sh-note {
+  color: var(--status-info);
+}
+
+.source-highlight .sh-tip {
+  color: var(--success);
+}
+
+.source-highlight .sh-important {
+  color: var(--status-violet);
+}
+
+.source-highlight .sh-warning {
+  color: var(--warning);
+}
+
+.source-highlight .sh-caution {
+  color: var(--danger);
 }
 
 #note-content {
@@ -5375,13 +5843,14 @@ header .prefs-btn {
   color: var(--accent);
 }
 
-#editor:not(.zen-mode) {
-  --editor-content-gutter: var(--space-5);
-  --editor-writing-inset: var(--space-3);
+/* The view buttons join the row they sit in. */
+.view-switch {
+  display: contents;
 }
 
-#editor:not(.zen-mode) .panel-preview .preview {
-  padding-inline: var(--editor-content-gutter);
+#editor:not(.zen-mode) {
+  --editor-content-gutter: var(--space-3);
+  --editor-text-inset: calc(var(--editor-content-gutter) + var(--doc-block-gutter));
 }
 
 @media (max-width: 40em) {
@@ -5389,49 +5858,45 @@ header .prefs-btn {
     --editor-content-gutter: var(--space-4);
   }
 }
-/* Single-panel views keep the pane's layout; it only spans the full width. */
-.editor-body:has(.panels-single) .meta-pane {
-  align-self: stretch;
-  width: 100%;
-  max-width: none;
-}
-
 #editor.zen-mode {
   --zen-page-width: min(100%, var(--zen-content-max-width));
   --zen-writing-gutter: clamp(var(--space-10), 6vw, var(--space-16));
-  --zen-writing-top: clamp(calc(var(--space-16) + var(--space-2)), 11vh, calc(2 * var(--space-16)));
+  --zen-writing-top: clamp(var(--space-10), 8vh, var(--space-16));
   --zen-writing-bottom: var(--space-16);
-  --zen-overlay-inline: var(--zen-writing-gutter);
   --zen-control-size: var(--icon-button-size);
-  --zen-overlay-block: clamp(var(--space-10), 6.25vh, calc(var(--space-12) + var(--space-3)));
-  background: var(--surface);
+  --zen-overlay-block: clamp(var(--space-5), 3vh, var(--space-8));
+  position: relative;
+  background: var(--card-bg);
+}
+
+/* Zen fills the window: no page gutter, frame or card edges around the text. */
+html.is-zen {
+  scrollbar-gutter: auto;
 }
 
 #editor.zen-mode .editor-body {
   width: 100%;
   max-width: none;
   gap: 0;
-  padding: clamp(var(--space-3), 2vh, var(--space-6)) 0;
-  background: var(--card-bg);
+  padding: 0;
 }
 
-#editor.zen-mode .meta-pane,
+#editor.zen-mode .note-strip,
 #editor.zen-mode .editor-toolbar,
-#editor.zen-mode .panel-resizer,
-#editor.zen-mode .fmt-bar {
+#editor.zen-mode .panel-resizer {
   display: none;
 }
 
-#editor.zen-mode > .offline-notice {
+#editor.zen-mode > .sync-paused-notice {
   position: fixed;
-  z-index: 110;
+  z-index: var(--layer-popover);
   top: max(var(--space-4), env(safe-area-inset-top));
   left: 50%;
   width: auto;
   max-width: min(var(--overlay-width-lg), 100vw - 2 * var(--overlay-margin));
   padding: var(--space-2) var(--space-3);
   transform: translateX(-50%);
-  border: 0.0625rem solid color-mix(in srgb, var(--danger) 35%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--danger) 35%, var(--border));
   border-radius: var(--radius-pill);
   background: var(--card-bg);
   box-shadow: var(--float-shadow);
@@ -5442,28 +5907,70 @@ header .prefs-btn {
   justify-content: stretch;
 }
 
-#editor.zen-mode .panels-single .panel-editor {
+/* Split panes meet at a hairline: the panel gap shows the border colour. */
+#editor.zen-mode .editor-panels:not(.panels-single) {
+  gap: var(--hairline);
+  background: var(--border);
+}
+
+#editor.zen-mode .panel {
   position: relative;
-  flex: 1 1 auto;
-  width: 100%;
   border: 0;
   border-radius: 0;
   background: var(--card-bg);
   box-shadow: none;
 }
 
+#editor.zen-mode .panels-single .panel {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+#editor.zen-mode .panel-preview .preview {
+  width: var(--zen-page-width);
+  margin: 0 auto;
+  padding: var(--zen-writing-top) var(--zen-writing-gutter) max(var(--zen-writing-bottom), 50dvh);
+  background: transparent;
+  font-family: var(--zen-font);
+  font-size: var(--zen-font-size);
+  scroll-padding-block: 0 50dvh;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
 #editor.zen-mode .editor-source-wrap {
   width: var(--zen-page-width);
   margin: 0 auto;
-  padding: var(--zen-writing-top) var(--zen-writing-gutter) var(--zen-writing-bottom);
+  padding: 0 var(--zen-writing-gutter);
   background: transparent;
 }
 
+/* Markdown in Zen sits on the same page as Rich: the wrap holds the gutters and
+   the scroller holds the top and bottom space, so text scrolls to the window edge. */
 #editor.zen-mode #note-content {
+  padding: var(--zen-writing-top) 0 max(var(--zen-writing-bottom), 50dvh);
+  background: transparent;
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+}
+
+#editor.is-rich #note-content {
   display: none;
 }
 
-#editor.zen-mode .zen-source-editor {
+/* Rich edits rendered Markdown, so it uses the preview font, and the Zen font in Zen. */
+#editor.is-rich {
+  --rich-font: var(--preview-font);
+  --rich-font-size: var(--preview-font-size);
+}
+
+#editor.is-rich.zen-mode {
+  --rich-font: var(--zen-font);
+  --rich-font-size: var(--zen-font-size);
+}
+
+#editor.is-rich .zen-source-editor {
   position: relative;
   display: block;
   flex: 1;
@@ -5475,26 +5982,33 @@ header .prefs-btn {
   background: transparent;
   color: var(--fg);
   caret-color: var(--accent);
-  font-family: var(--zen-font);
-  font-size: var(--zen-font-size);
+  font-family: var(--rich-font);
+  font-size: var(--rich-font-size);
   font-variant-ligatures: none;
-  line-height: 1.65;
+  line-height: var(--doc-leading);
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
-  scroll-padding-block: 0 max(var(--space-6), 50dvh);
-  scrollbar-width: none;
+  scroll-padding-block: 0 var(--space-10);
+  scrollbar-gutter: stable both-edges;
   tab-size: 2;
   white-space: pre-wrap;
+}
+
+/* In Zen the page wrap holds the gutters, and scrollbars are hidden. */
+#editor.is-rich.zen-mode .zen-source-editor {
+  padding: var(--zen-writing-top) 0 max(var(--zen-writing-bottom), 50dvh);
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
   -ms-overflow-style: none;
 }
 
-#editor.zen-mode .zen-source-editor::selection,
-#editor.zen-mode .zen-source-editor *::selection {
+#editor.is-rich .zen-source-editor::selection,
+#editor.is-rich .zen-source-editor *::selection {
   background: color-mix(in srgb, var(--accent) 28%, transparent);
   color: var(--fg);
 }
 
-#editor.zen-mode .zen-source-editor.is-empty::before {
+#editor.is-rich .zen-source-editor.is-empty::before {
   position: absolute;
   color: var(--muted);
   content: attr(data-placeholder);
@@ -5508,108 +6022,824 @@ header .prefs-btn {
   height: 0;
 }
 
-#editor.zen-mode .zen-editor-line {
-  min-height: 1.65em;
+#editor.is-rich .zen-editor-line {
+  min-height: var(--doc-line);
+  margin: 0;
 }
 
-#editor.zen-mode .zen-md-blank {
-  min-height: 1em;
-  line-height: 1;
+#editor.is-rich .zen-source-editor > * {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 1.65em;
+  margin-inline-start: calc(var(--zen-details-depth, 0) * var(--doc-space-4));
 }
 
-/* The placeholder shares the empty note's only line, so it keeps the writing line height. */
-#editor.zen-mode .zen-source-editor.is-empty .zen-md-blank {
-  min-height: 1.65em;
-  line-height: inherit;
+#editor.is-rich .zen-editor-line.zen-block-heading {
+  margin-block: 0;
 }
 
-#editor.zen-mode .zen-md-marker {
-  color: color-mix(in srgb, var(--muted) 72%, transparent);
+#editor.is-rich .zen-quote-group {
+  margin: 0;
 }
 
-#editor.zen-mode .zen-md-heading {
-  min-height: 1.2em;
-  margin-block: 0.75em 0.25em;
-  color: var(--fg);
-  font-weight: 700;
-  letter-spacing: var(--tracking-display);
-  line-height: 1.2;
+#editor.is-rich .zen-quote-group .zen-editor-line {
+  border-inline-start: 0;
+  padding-inline-start: 0;
 }
 
-#editor.zen-mode .zen-md-heading:first-child {
-  margin-top: 0;
-}
-
-#editor.zen-mode .zen-md-h1 {
-  font-size: 2em;
-}
-
-#editor.zen-mode .zen-md-h2 {
-  font-size: 1.625em;
-}
-
-#editor.zen-mode .zen-md-h3 {
-  font-size: 1.3125em;
-}
-
-#editor.zen-mode .zen-md-h4 {
-  font-size: 1.125em;
-}
-
-#editor.zen-mode .zen-md-h5 {
-  font-size: 1em;
-}
-
-#editor.zen-mode .zen-md-h6 {
-  font-size: 0.875em;
-  letter-spacing: 0;
-  text-transform: uppercase;
-}
-
-#editor.zen-mode .zen-md-quote {
-  padding-inline-start: 0.8em;
-  border-inline-start: 0.0625rem solid var(--accent);
-  color: var(--muted);
-}
-
-#editor.zen-mode .zen-md-list {
-  display: flex;
-  align-items: baseline;
-}
-
-#editor.zen-mode .zen-md-list-marker {
-  flex: 0 0 auto;
+/* Code reads like Preview's framed block; the language shows on hover. */
+#editor.is-rich .zen-code-group {
+  position: relative;
+  margin: 0;
+  padding: var(--doc-space-4);
+  overflow-x: auto;
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: var(--doc-text-sm);
+  line-height: var(--doc-leading);
   white-space: pre;
 }
 
-#editor.zen-mode .zen-md-list-content {
-  flex: 1;
-  min-width: 0;
+#editor.is-rich .zen-math {
+  margin: 0;
+  padding: var(--doc-space-2) var(--doc-space-3);
+  overflow-x: auto;
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
 }
 
-#editor.zen-mode .zen-md-list + .zen-md-list {
-  margin-top: 0.25em;
+#editor.is-rich .zen-math-preview {
+  min-height: calc(var(--doc-leading) * 1em);
+  overflow-x: auto;
+  text-align: center;
+  cursor: text;
 }
 
-#editor.zen-mode .zen-md-strong {
-  font-weight: 700;
+/* The formula opens for editing from a visible control on a touch screen; the
+   rendered preview alone gives no hint that its source is editable. */
+.zen-math-edit {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  top: var(--space-1);
+  right: var(--space-2);
+  width: var(--control-touch-size);
+  height: var(--control-touch-size);
+  padding: 0;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
 }
 
-#editor.zen-mode .zen-md-em {
+.zen-math-edit:hover,
+.zen-math-edit:focus-visible {
+  color: var(--fg);
+}
+
+@media (any-pointer: coarse) {
+  #editor.is-rich .zen-editor-line.zen-block-math-open {
+    position: relative;
+  }
+  #editor.is-rich .zen-math-edit {
+    display: grid;
+  }
+}
+/* A 16 px control still needs a finger-sized target. The pseudo-element grows
+   the callout pill's hit area without moving the glyph or the text. */
+@media (any-pointer: coarse) {
+  #editor.is-rich .zen-callout-picker {
+    position: relative;
+  }
+  #editor.is-rich .zen-callout-picker::after {
+    position: absolute;
+    inset-block: 50%;
+    left: 50%;
+    width: var(--control-touch-size);
+    height: var(--control-touch-size);
+    transform: translate(-50%, -50%);
+    content: '';
+  }
+  /* The chevron owns a disclosure column as wide as the title's indent and a
+     finger tall, so the title text stays editable to its first letter. A
+     pseudo-element outside its line box is not hit-tested above the summary. */
+  #editor.is-rich .zen-source-editor .zen-editor-line.zen-block-details-summary {
+    padding-inline-start: var(--doc-space-6);
+  }
+  #editor.is-rich .zen-block-details-summary .zen-details-toggle {
+    inset-block-start: calc((var(--leading-snug) * 1em - var(--control-touch-size)) / 2);
+    inline-size: var(--doc-space-6);
+    block-size: var(--control-touch-size);
+    place-items: center start;
+  }
+  #editor.is-rich .zen-block-details-summary .zen-details-toggle::after {
+    content: none;
+  }
+}
+#editor.is-rich .zen-math-pending,
+#editor.is-rich .zen-math-error {
+  margin: var(--doc-space-1) 0;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+#editor.is-rich .zen-math-error {
+  color: var(--danger);
+}
+
+#editor.is-rich .zen-editor-line.zen-block-math {
+  min-height: calc(var(--leading-normal) * 1em);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--doc-text-sm);
+  line-height: var(--leading-normal);
+  white-space: pre-wrap;
+}
+
+#editor.is-rich .zen-math > .zen-block-math-open + .zen-block-math {
+  margin-top: var(--doc-space-2);
+  padding-top: var(--doc-space-2);
+  border-top: var(--hairline) solid var(--border);
+}
+
+#editor.is-rich .zen-editor-line.zen-block-math[data-math-empty='true'] {
+  position: relative;
+}
+
+#editor.is-rich .zen-editor-line.zen-block-math[data-math-empty='true'].is-active::before {
+  position: absolute;
+  color: var(--muted);
+  content: 'Type LaTeX…';
+  pointer-events: none;
+}
+
+#editor.is-rich .zen-editor-line.zen-block-math-open,
+#editor.is-rich .zen-editor-line.zen-block-math-close {
+  min-height: 0;
+}
+
+#editor.is-rich .zen-editor-line.zen-block-math-close {
+  display: none;
+}
+
+#editor.is-rich .zen-list {
+  margin: 0;
+  padding-inline-start: var(--doc-list-gutter);
+  list-style-position: outside;
+}
+
+/* A list can mix bullets and to-dos, so markers follow each item, not the list. */
+#editor.is-rich ul.zen-list {
+  list-style-type: disc;
+}
+
+#editor.is-rich ul.zen-list-nested {
+  list-style-type: circle;
+}
+
+#editor.is-rich .zen-list > .zen-block-todo {
+  list-style: none;
+}
+
+#editor.is-rich .zen-list > li::marker {
+  color: var(--muted);
+}
+
+#editor.is-rich .zen-list + .zen-list {
+  margin-block-start: var(--doc-gap-block);
+}
+
+#editor.is-rich .zen-list-nested,
+#editor.is-rich .zen-list > li + li {
+  margin-block-start: var(--doc-gap-item);
+}
+
+/* The table sits on the text column like Preview's. Its controls live in a
+   gutter of scroll padding that negative margins give back, so they never
+   move the table or its neighbours. Its paint containment would put the
+   gutter under the next block, so it stacks above. */
+#editor.is-rich .zen-table-scroll {
+  --table-gutter: var(--control-compact-height);
+  /* The strip under the table fills the gap to the next block, never more. */
+  --table-band: var(--doc-gap-block);
+  position: relative;
+  z-index: 1;
+  margin: calc(-1 * var(--table-gutter));
+  padding: var(--table-gutter);
+  overflow-x: auto;
+  /* The gutter overlaps the neighbouring lines; only the table takes the pointer. */
+  pointer-events: none;
+}
+
+#editor.is-rich .zen-table-frame {
+  pointer-events: auto;
+}
+
+/* The table spans the text column with even columns, unless the note stores
+   widths; it scrolls sideways only once every column is at its minimum. */
+#editor.is-rich .zen-table-frame {
+  position: relative;
+  width: var(--table-span, auto);
+  min-width: calc(var(--table-columns, 1) * var(--doc-table-cell-min));
+}
+
+#editor.is-rich .zen-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+/* Each handle straddles a column boundary; its line shows on hover and while dragging. */
+#editor.is-rich .zen-table-resize {
+  position: absolute;
+  inset-block: 0;
+  left: var(--resize-at);
+  width: var(--space-2);
+  transform: translateX(-50%);
+  cursor: col-resize;
+}
+
+#editor.is-rich .zen-table-resize::after {
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: var(--stroke-indicator);
+  transform: translateX(-50%);
+  background: var(--accent);
+  content: '';
+  opacity: 0;
+  transition: opacity var(--control-duration) var(--control-ease);
+}
+
+#editor.is-rich .zen-table-resize:is(:hover, .is-resizing)::after {
+  opacity: 1;
+}
+
+/* The table's right edge: its handle stays inside, clear of the add-column strip. */
+#editor.is-rich .zen-table-resize:last-child {
+  transform: translateX(-100%);
+}
+
+#editor.is-rich .zen-table-resize:last-child::after {
+  left: 100%;
+}
+
+/* The cell holding the caret, while the editor has focus. */
+#editor.is-rich .zen-source-editor:focus .zen-table-cell.is-caret-cell {
+  outline: var(--stroke-indicator) solid var(--accent);
+  outline-offset: calc(-1 * var(--stroke-indicator));
+}
+
+#editor.is-rich .zen-editor-line.zen-block-table {
+  font-size: var(--doc-text-sm);
+  line-height: var(--leading-snug);
+}
+
+#editor.is-rich .zen-table th,
+#editor.is-rich .zen-table td {
+  position: relative;
+  min-width: var(--doc-table-cell-min);
+  vertical-align: top;
+}
+
+#editor.is-rich .zen-table [data-align='center'] {
+  text-align: center;
+}
+
+#editor.is-rich .zen-table [data-align='right'] {
+  text-align: right;
+}
+
+#editor.is-rich :is(.zen-table-delimiter, .zen-table-widths) {
+  display: none;
+}
+
+#editor.is-rich .zen-table-controls {
+  display: contents;
+}
+
+#editor.is-rich .zen-table-cell-menu,
+#editor.is-rich .zen-table-actions,
+#editor.is-rich .zen-table-add-row,
+#editor.is-rich .zen-table-add-column {
+  --icon-size: var(--icon-size-sm);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--control-duration) var(--control-ease),
+    color var(--control-duration) var(--control-ease),
+    background-color var(--control-duration) var(--control-ease);
+}
+
+#editor.is-rich .zen-table-cell-menu {
+  position: absolute;
+  top: var(--space-0-5);
+  right: var(--space-0-5);
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+}
+
+/* Row and column buttons fit inside the gutter, so none covers a cell's edge. */
+#editor.is-rich .zen-table-cell-menu[data-zen-table-menu='row'] {
+  top: var(--space-0-5);
+  right: auto;
+  left: calc(-1 * var(--table-gutter) + var(--space-0-5));
+  width: calc(var(--table-gutter) - 2 * var(--space-0-5));
+}
+
+#editor.is-rich .zen-table-cell-menu[data-zen-table-menu='column'] {
+  top: calc(-1 * var(--table-gutter) + var(--space-0-5));
+  right: var(--space-0-5);
+  height: calc(var(--table-gutter) - 2 * var(--space-0-5));
+}
+
+#editor.is-rich .zen-table-row:hover .zen-table-cell-menu,
+#editor.is-rich .zen-table-row:focus-within .zen-table-cell-menu,
+#editor.is-rich .zen-table-row.is-active .zen-table-cell-menu {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Table chrome appears while the table is hovered, a cell has focus, or (on a
+   touch screen) the caret is in the table, so it never competes with a
+   neighbouring block at rest. */
+#editor.is-rich
+  .zen-table-frame:is(:hover, :focus-within)
+  :is(.zen-table-actions, .zen-table-add-row, .zen-table-add-column) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (any-pointer: coarse) {
+  #editor.is-rich
+    .zen-table-frame.is-caret-active
+    :is(.zen-table-actions, .zen-table-add-row, .zen-table-add-column, .zen-table-cell-menu) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+#editor.is-rich
+  :is(.zen-table-cell-menu, .zen-table-actions, .zen-table-add-row, .zen-table-add-column):is(
+    :hover,
+    :focus-visible
+  ) {
+  color: var(--fg);
+}
+
+/* Add row sits under the table, add column beside it, the table menu in the corner. They stack
+   over the column resize strips. */
+#editor.is-rich :is(.zen-table-actions, .zen-table-add-row, .zen-table-add-column) {
+  position: absolute;
+  z-index: 1;
+  inset: 100% auto auto 100%;
+  width: var(--table-gutter);
+  height: var(--table-band);
+  border: var(--hairline) solid var(--border);
+  border-block-start: 0;
+}
+
+#editor.is-rich :is(.zen-table-actions, .zen-table-add-column) {
+  border-inline-start: 0;
+}
+
+#editor.is-rich .zen-table-add-row {
+  left: 0;
+  width: 100%;
+}
+
+#editor.is-rich .zen-table-add-column {
+  inset-block: 0;
+  height: auto;
+  border-block-start: var(--hairline) solid var(--border);
+}
+
+#editor.is-rich
+  :is(.zen-table-actions, .zen-table-add-row, .zen-table-add-column):is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+}
+
+/* List, quote and code containers reset their margins, so the section indent
+   is applied again after them with a more specific selector. */
+#editor.is-rich .zen-source-editor > .zen-list,
+#editor.is-rich .zen-source-editor > .zen-quote-group,
+#editor.is-rich .zen-source-editor > .zen-code-group {
+  margin-inline-start: calc(var(--zen-details-depth, 0) * var(--doc-space-4));
+}
+
+/* The box hangs in the list gutter where a bullet's marker sits. */
+#editor.is-rich .zen-todo-hit {
+  position: relative;
+  display: inline-block;
+  margin-inline: calc(-1 * var(--doc-list-gutter)) var(--doc-checkbox-gap);
+  line-height: var(--leading-none);
+  vertical-align: -0.125em;
+}
+
+#editor.is-rich .zen-todo-checkbox {
+  margin: 0;
+  cursor: pointer;
+}
+
+/* The shared check is sized for the default box; scale it with this one. */
+#editor.is-rich .zen-editor-line.zen-block-code {
+  min-height: var(--doc-line);
+}
+
+/* The closing fence is syntax; the group's end already shows it. */
+#editor.is-rich .zen-editor-line.zen-code-last {
+  display: none;
+}
+
+#editor.is-rich .zen-editor-line.zen-code-first {
+  position: absolute;
+  inset-block-start: var(--doc-space-1);
+  inset-inline-end: var(--doc-space-2);
+  min-height: 0;
+  color: var(--muted);
+  font-size: var(--doc-text-label);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity var(--control-duration) var(--control-ease);
+}
+
+#editor.is-rich .zen-editor-line.zen-code-first::before {
+  content: attr(data-language);
+}
+
+#editor.is-rich .zen-code-group:is(:hover, :focus-within) .zen-code-first {
+  opacity: 1;
+}
+
+#editor.is-rich .zen-editor-line.zen-block-divider {
+  min-height: 0;
+  margin-block: 0;
+}
+
+#editor.is-rich .zen-editor-line.zen-block-divider br {
+  display: none;
+}
+
+#editor.is-rich .zen-editor-line.zen-block-divider hr {
+  margin-block: var(--doc-space-2);
+}
+
+/* A blank source line is the gap between two blocks. It keeps its element so a
+   click can type there, and expands to a full line while it holds the caret. */
+#editor.is-rich .zen-editor-line.zen-block-blank {
+  --zen-blank-gap: var(--doc-gap-block);
+  height: var(--zen-blank-gap);
+  min-height: var(--zen-blank-gap);
+  margin: 0;
+  transition: height var(--motion-duration) var(--motion-ease);
+}
+
+#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-gap='heading'] {
+  --zen-blank-gap: var(--doc-gap-heading);
+}
+
+/* A second blank in a row is an empty line the writer asked for. */
+#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-gap='line'] {
+  --zen-blank-gap: var(--doc-line);
+}
+
+#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-gap='none'],
+#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-gap='first'] {
+  --zen-blank-gap: 0;
+}
+
+/* Set beside a blank line holding the caret; see `syncCaretGaps`. */
+#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-caret-gap='block'] {
+  --zen-blank-gap: var(--doc-gap-block);
+}
+
+#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-caret-gap='heading'] {
+  --zen-blank-gap: var(--doc-gap-heading);
+}
+
+#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-caret-gap='none'] {
+  --zen-blank-gap: 0;
+}
+
+#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-caret-gap='line'] {
+  --zen-blank-gap: var(--doc-line);
+}
+
+#editor.is-rich .zen-editor-line.zen-block-blank.is-active {
+  height: var(--doc-line);
+  min-height: var(--doc-line);
+  position: relative;
+  /* The caret takes the line box; growing the box over 120ms would leave the
+     caret taller than the line while it catches up. */
+  transition: none;
+}
+
+/* Only a non-empty document shows the / hint; an empty one shows its own placeholder. */
+#editor.is-rich
+  .zen-source-editor:not(.is-empty)
+  .zen-editor-line.zen-block-blank.is-active::before {
+  position: absolute;
+  color: var(--muted);
+  content: 'Type / for commands…';
+  pointer-events: none;
+}
+
+/* An empty section body shows its own placeholder even before the caret
+   reaches it, like the title. Placed after the generic hint because both have
+   the same specificity. */
+#editor.is-rich
+  .zen-source-editor
+  .zen-editor-line.zen-block-blank[data-details-body-start][data-empty='true'] {
+  height: var(--doc-line);
+  min-height: var(--doc-line);
+  position: relative;
+}
+
+#editor.is-rich
+  .zen-source-editor
+  .zen-editor-line.zen-block-blank[data-details-body-start][data-empty='true']::before {
+  position: absolute;
+  color: var(--muted);
+  content: 'Add section content…';
+  pointer-events: none;
+}
+
+#editor.is-rich .zen-editor-line.zen-block-details-open,
+#editor.is-rich .zen-editor-line.zen-block-details-close,
+#editor.is-rich .zen-details-hidden {
+  display: none;
+}
+
+#editor.is-rich .zen-editor-line.zen-block-details-summary {
+  position: relative;
+  min-height: 0;
+  margin-block-end: var(--doc-space-3);
+  padding-inline-start: var(--doc-space-4);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+}
+
+/* A closed section has no body below its title to space off. */
+#editor.is-rich .zen-editor-line.zen-block-details-summary[data-open='false'] {
+  margin-block-end: 0;
+}
+
+#editor.is-rich .zen-details-toggle {
+  --icon-size: var(--doc-space-3);
+  position: absolute;
+  inset-block-start: calc((var(--leading-snug) * 1em - var(--doc-space-3)) / 2);
+  inset-inline-start: 0;
+  display: grid;
+  inline-size: var(--doc-space-3);
+  block-size: var(--doc-space-3);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  place-items: center;
+}
+
+/* A bigger hit area without changing the document's line geometry. It stops where the title
+   starts, so the first letter stays a text target. */
+#editor.is-rich .zen-details-toggle::after {
+  position: absolute;
+  inset: calc(-0.5 * (var(--icon-button-size) - var(--doc-space-3)));
+  inset-inline-end: calc(var(--doc-space-3) - var(--doc-space-4));
+  content: '';
+}
+
+#editor.is-rich .zen-details-toggle:hover,
+#editor.is-rich .zen-details-toggle:focus-visible {
+  color: var(--fg);
+}
+
+#editor.is-rich .zen-details-toggle:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+#editor.is-rich .zen-details-toggle .icon {
+  transition: transform var(--control-duration) var(--control-ease);
+}
+
+#editor.is-rich .zen-details-toggle[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+
+#editor.is-rich .zen-block-details-summary[data-empty='true']::before {
+  position: absolute;
+  color: var(--muted);
+  content: 'Add section title…';
+  pointer-events: none;
+}
+
+/* Callouts are tinted boxes with an icon and no left stripe. The tone follows
+   the alert kind, so the same rules serve light and dark themes. The body
+   aligns with the type label, as in Preview, so the icon hangs in its own column. */
+#editor.is-rich .zen-quote-group[data-callout] {
+  --callout-label-inset: calc(var(--icon-size-sm) + var(--doc-space-2));
+}
+
+#editor.is-rich .zen-quote-group[data-callout] .zen-editor-line {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+  color: inherit;
+}
+
+#editor.is-rich .zen-quote-group[data-callout] > :not(.zen-block-callout) {
+  margin-inline-start: var(--callout-label-inset);
+}
+
+#editor.is-rich .zen-editor-line.zen-block-callout {
+  min-height: 0;
+  margin-block-end: var(--doc-space-2);
+  line-height: var(--leading-snug);
+}
+
+#editor.is-rich .zen-editor-line.zen-block-callout .zen-callout-picker {
+  --icon-size: var(--icon-size-sm);
+  display: inline-flex;
+  gap: var(--doc-space-2);
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--callout-tone);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+#editor.is-rich .zen-editor-line.zen-block-callout .zen-callout-picker:hover,
+#editor.is-rich .zen-editor-line.zen-block-callout .zen-callout-picker:focus-visible {
+  color: var(--fg);
+}
+
+#editor.is-rich .zen-editor-line.zen-block-callout .zen-callout-picker:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+/* One handle in the reserved gutter follows the pointer from block to block, so
+   no block carries chrome of its own. */
+.zen-block-gutter {
+  position: absolute;
+  z-index: var(--layer-float);
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--control-duration) var(--control-ease);
+}
+
+.zen-block-gutter.is-visible {
+  opacity: 1;
+}
+
+/* A fading handle is not a target. */
+.zen-block-gutter:not(.is-visible) .zen-block-drag {
+  pointer-events: none;
+}
+
+.zen-block-drag {
+  position: absolute;
+  top: var(--zen-chrome-top, 0);
+  left: calc(var(--zen-chrome-left, 0) - var(--doc-block-gutter));
+  display: grid;
+  inline-size: var(--icon-size-sm);
+  block-size: calc(var(--icon-size-sm) + var(--space-1));
+  padding: 0;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  font: inherit;
+  pointer-events: auto;
+}
+
+/* A larger pointer target without changing the gutter's geometry. */
+.zen-block-drag::after {
+  position: absolute;
+  inset: calc(-0.5 * (var(--icon-button-size) - var(--doc-space-3)));
+  content: '';
+}
+
+.zen-block-drag:hover,
+.zen-block-drag:focus-visible {
+  color: var(--fg);
+}
+
+.zen-block-drag:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.zen-block-drag:active {
+  cursor: grabbing;
+}
+
+#editor.is-rich .is-block-dragging {
+  opacity: var(--opacity-dimmed);
+}
+
+/* The drag ghost sits in a bare copy of the editor box, so it keeps Rich's type. */
+#editor.is-rich .zen-source-editor.zen-drag-portal {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-drag);
+  padding: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+#editor.is-rich .zen-drag-portal > .preview-drag-ghost {
+  margin: 0;
+  border-radius: var(--radius-sm);
+  content-visibility: visible;
+  opacity: var(--opacity-dimmed);
+}
+
+/* While a block is carried, the handle stays out of the way. */
+.preview-drag-active .zen-block-gutter {
+  visibility: hidden;
+}
+
+#editor.is-rich [data-zen-drop='before'] {
+  box-shadow: inset 0 var(--stroke-indicator) 0 var(--accent);
+}
+
+#editor.is-rich [data-zen-drop='after'] {
+  box-shadow: inset 0 calc(-1 * var(--stroke-indicator)) 0 var(--accent);
+}
+
+/* Selected cells and blocks share one tint, not a ring. A table tints its cells,
+   so its gutter and controls stay out of the selection. */
+#editor.is-rich .zen-table-cell.is-table-selected,
+#editor.is-rich :is(.is-node-selected, .is-range-selected):not(.zen-table-scroll),
+#editor.is-rich :is(.is-node-selected, .is-range-selected) .zen-table-cell {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+#editor.is-rich :is(.is-node-selected, .is-range-selected):not(.zen-table-scroll) {
+  border-radius: var(--radius-sm);
+}
+
+/* A touch screen has no hover, so the handle follows the caret's block. A
+   narrow gutter keeps the text column wide; the handle fills the whole page
+   margin at full finger height. */
+@media (any-pointer: coarse) {
+  #editor {
+    --doc-block-gutter: var(--doc-space-2);
+  }
+  .zen-block-drag {
+    --zen-handle-width: calc(
+      var(--editor-content-gutter, var(--space-4)) + var(--doc-block-gutter)
+    );
+    inline-size: var(--zen-handle-width);
+    block-size: var(--control-touch-size);
+    left: calc(var(--zen-chrome-left, 0) - var(--zen-handle-width));
+  }
+  .zen-block-drag::after {
+    content: none;
+  }
+}
+#editor.is-rich .zen-md-strong {
+  font-weight: var(--weight-bold);
+}
+
+#editor.is-rich .zen-md-em {
   font-style: italic;
 }
 
-#editor.zen-mode .zen-md-strike {
-  text-decoration: line-through;
+#editor.is-rich .zen-md-strike,
+#editor.is-rich .zen-md-underline {
   text-decoration-thickness: 0.0625rem;
 }
 
-#editor.zen-mode .zen-md-code {
-  padding: 0.12em 0.35em;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--fg) 9%, transparent);
-  font-family: var(--mono);
-  font-size: 0.875em;
+#editor.is-rich .zen-md-strike {
+  text-decoration: line-through;
+}
+
+#editor.is-rich .zen-md-underline {
+  text-decoration: underline;
 }
 
 #editor.zen-mode .editor-current-line {
@@ -5617,59 +6847,60 @@ header .prefs-btn {
 }
 
 .zen-overlays {
-  position: absolute;
-  z-index: 4;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: var(--zen-page-width);
   display: none;
-  pointer-events: none;
-  transform: translateX(-50%);
 }
 
+/* One quiet row above the text, aligned to the page column; the panes scroll
+   below it. It fades while the writer types (`is-quiet`, set by zen-overlays.js). */
 #editor.zen-mode .zen-overlays {
-  display: block;
-  animation: zen-chrome-enter var(--overlay-exit-duration) var(--overlay-enter-ease);
+  order: -1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  width: var(--zen-page-width);
+  min-height: var(--zen-control-size);
+  margin-inline: auto;
+  padding: var(--zen-overlay-block) var(--zen-writing-gutter) 0;
+  transition: opacity var(--overlay-enter-duration) var(--overlay-enter-ease);
 }
 
-@keyframes zen-chrome-enter {
-  from {
-    opacity: 0.65;
-  }
-  to {
-    opacity: 1;
-  }
+#editor.zen-mode .editor-body:not(.is-single-panel) .zen-overlays {
+  width: 100%;
 }
-/* Glyphs sit on the overlay edge; hit areas centre on them and meet without overlapping. */
+
+#editor.zen-mode.is-quiet .zen-overlays:not(:focus-within) {
+  opacity: 0;
+  transition-duration: var(--motion-duration);
+}
+
+/* Glyphs sit on the column edge; hit areas centre on them and meet without overlapping. */
 .zen-controls {
   --icon-button-size: var(--zen-control-size);
-  position: absolute;
-  top: calc(var(--zen-overlay-block) + (var(--zen-control-size) - var(--icon-size-sm)) / 2);
-  right: var(--zen-overlay-inline);
   display: flex;
   align-items: center;
   gap: calc(var(--zen-control-size) - var(--icon-size-sm));
-  pointer-events: auto;
 }
 
-.zen-controls button {
+.zen-controls.is-minimal .view-switch {
+  display: none;
+}
+
+.zen-controls > button {
   color: var(--muted);
 }
 
-.zen-controls button[aria-pressed='true'] {
+.zen-controls > button[aria-pressed='true'] {
   color: var(--accent);
 }
 
-.zen-controls button:focus-visible {
+.zen-controls > button:focus-visible {
   outline: var(--focus-outline);
 }
 
 .zen-note-title,
 .zen-word-count {
-  position: absolute;
-  bottom: var(--zen-overlay-block);
-  max-width: calc(50% - var(--space-6));
   overflow: hidden;
   color: var(--muted);
   font-size: var(--text-xs);
@@ -5680,71 +6911,55 @@ header .prefs-btn {
 }
 
 .zen-note-title {
-  left: var(--zen-overlay-inline);
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .zen-word-count {
-  right: var(--zen-overlay-inline);
+  flex: none;
   font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 40em) {
   #editor.zen-mode {
-    --zen-writing-gutter: max(1.25rem, var(--space-5));
-  }
-  #editor.zen-mode .editor-body {
-    padding: 0;
-  }
-  #editor.zen-mode .editor-source-wrap {
-    --zen-writing-top: var(--space-16);
+    --zen-writing-gutter: max(var(--writing-gutter-min), var(--doc-block-gutter));
+    --zen-writing-top: var(--space-6);
     --zen-writing-bottom: var(--space-8);
+    --zen-control-size: var(--control-touch-size);
+    --zen-overlay-block: max(var(--space-2), env(safe-area-inset-top));
   }
-  #editor.zen-mode .zen-source-editor {
-    font-size: max(1rem, var(--zen-font-size));
+  #editor.is-rich .zen-source-editor {
+    font-size: max(var(--input-min-font-size), var(--rich-font-size));
   }
-  #editor.zen-mode > .offline-notice {
+  #editor.zen-mode > .sync-paused-notice {
     top: calc(max(var(--space-2), env(safe-area-inset-top)) + var(--row-touch-height));
     width: calc(100vw - 2 * var(--page-gutter));
     max-width: none;
     border-radius: var(--radius-card);
   }
-  .zen-controls {
-    --zen-control-size: var(--control-touch-size);
-    --zen-controls-edge: max(var(--space-2), env(safe-area-inset-top));
-    top: calc(var(--zen-controls-edge) + (var(--zen-control-size) - var(--icon-size-sm)) / 2);
-    right: max(var(--zen-writing-gutter), env(safe-area-inset-right));
+  #editor.zen-mode .zen-overlays {
+    padding-inline: max(var(--zen-writing-gutter), env(safe-area-inset-left))
+      max(var(--zen-writing-gutter), env(safe-area-inset-right));
   }
   .zen-note-title,
   .zen-word-count {
-    bottom: max(var(--space-4), env(safe-area-inset-bottom));
     font-size: var(--text-2xs);
   }
-  .zen-note-title {
-    left: max(var(--zen-writing-gutter), env(safe-area-inset-left));
-  }
-  .zen-word-count {
-    right: max(var(--zen-writing-gutter), env(safe-area-inset-right));
-  }
 }
-#editor:not(.zen-mode) #note-content,
-#editor:not(.zen-mode) .panel-preview .preview {
-  padding-block: var(--editor-writing-inset);
+/* Text starts at the same inset in every view, and its first line sits as far
+   from the top as from the side: the top drops the line's half-leading. Only
+   the trailing edge reserves scrollbar space, so the leading edge is exact. */
+#editor:not(.zen-mode) :is(#note-content, .panel-preview .preview, .zen-source-editor) {
+  padding-block-start: calc(var(--editor-text-inset) - var(--doc-half-leading));
+  padding-inline: var(--editor-text-inset);
+  scrollbar-gutter: stable;
 }
 
 .zen-selection-toolbar,
 .zen-link-popup {
   position: fixed;
-  z-index: 110;
+  z-index: var(--layer-popover);
   max-width: calc(100vw - 2 * var(--space-2));
-  padding: var(--space-1);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
-  box-shadow: var(--float-shadow);
-  color: var(--fg);
-  font-family: var(--font);
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
 }
 
 /* Glyphs with hit areas that meet; the padding leaves room for the outer half of each. */
@@ -5755,14 +6970,7 @@ header .prefs-btn {
   padding: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2 + var(--space-1));
 }
 
-.zen-selection-toolbar[hidden],
-.zen-link-popup[hidden],
-.zen-link-popup [hidden] {
-  display: none;
-}
-
-.zen-selection-toolbar button,
-.zen-link-popup button {
+.zen-selection-toolbar button {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
@@ -5775,44 +6983,26 @@ header .prefs-btn {
 }
 
 .zen-selection-toolbar button:disabled {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 
-.zen-selection-toolbar button:focus-visible,
-.zen-link-popup button:focus-visible {
-  outline: var(--focus-outline);
+/* Two stacked fields; the URL field holds the apply action. The top padding
+   leaves room for the first field's floating label. */
+.zen-link-popup form {
+  display: grid;
+  gap: var(--space-3);
+  padding-block-start: var(--space-1-5);
 }
 
 .zen-link-popup {
   width: var(--overlay-width-sm);
+  padding: var(--space-2-5);
   overflow-y: auto;
 }
 
-/* Glyph hit areas meet; the end padding keeps the last one inside the popup. */
-.zen-link-fields {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--icon-button-size) - var(--icon-size-sm));
-  padding-inline-end: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2);
-}
-
-.zen-link-popup input {
-  width: 100%;
-  min-width: 0;
-  height: var(--icon-button-size);
-  padding: 0 var(--space-2);
-  font-size: var(--text-sm);
-}
-
-.zen-link-popup input[aria-invalid='true'] {
-  border-color: var(--danger);
-}
-
-.zen-link-popup p {
-  margin: var(--space-1-5) 0 0;
-  color: var(--danger);
-  font-size: var(--text-xs);
+.zen-link-popup .label-input__error {
+  margin: 0;
 }
 
 @media (pointer: coarse) {
@@ -5820,20 +7010,74 @@ header .prefs-btn {
   .zen-link-popup {
     --icon-button-size: var(--control-touch-size);
   }
-  .zen-link-popup input {
+  .zen-link-popup .label-input__control {
     height: var(--control-touch-size);
   }
 }
-.zen-source-editor .zen-md-inline-syntax {
-  display: none;
+/* Slash menu: a fixed panel below the caret over a transparent full-viewport
+   backdrop. It appears instantly and follows the tag menu's look. */
+.zen-slash-backdrop {
+  position: fixed;
+  z-index: var(--layer-popover);
+  inset: 0;
+  background: transparent;
+}
+
+.zen-slash-menu {
+  position: fixed;
+  z-index: calc(var(--layer-popover) + 1);
+  top: 0;
+  left: 0;
+  width: calc(18 * var(--font-size));
+  max-height: calc(31 * var(--font-size));
+  overflow: hidden auto;
+}
+
+.zen-slash-row.is-selected {
+  background: var(--surface-hover);
+}
+
+.zen-slash-row.is-disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* Not built yet. Outlined like a key cap, in small capitals; the label takes the
+   rest of the row. */
+.zen-slash-row > .zen-slash-soon {
+  flex: none;
+  padding: 0 var(--space-1);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--text-3xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  line-height: var(--leading-normal);
+  text-transform: uppercase;
+}
+
+.zen-slash-empty {
+  display: grid;
+  min-height: var(--control-compact-height);
+  padding: 0 var(--space-2);
+  align-items: center;
+  color: var(--muted);
 }
 
 .zen-source-editor .zen-md-link {
-  color: var(--accent);
-  text-decoration: underline;
-  text-decoration-thickness: 0.0625rem;
-  text-underline-offset: var(--underline-offset);
+  text-decoration-line: underline;
   cursor: text;
+}
+
+.zen-menu {
+  position: fixed;
+  z-index: var(--layer-popover);
+  top: 0;
+  left: 0;
+  width: calc(14 * var(--font-size));
+  max-height: calc(20 * var(--font-size));
+  overflow-y: auto;
 }
 
 /* Shortcut settings use the same quiet, two-part rows as the rest of Preferences. */
@@ -5845,7 +7089,7 @@ header .prefs-btn {
   gap: var(--space-3);
   min-height: 0;
   padding: var(--space-2-5) 0;
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
 }
 
 .shortcut-prefix-row {
@@ -5854,7 +7098,7 @@ header .prefs-btn {
 
 .shortcut-reset-row {
   border-top: 0;
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
 }
 
 .shortcut-groups {
@@ -5870,7 +7114,7 @@ header .prefs-btn {
 
 .shortcut-group + .shortcut-group {
   padding-top: var(--space-4);
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 .shortcut-row:last-child {
@@ -5908,7 +7152,7 @@ header .prefs-btn {
   align-items: center;
   justify-content: center;
   padding: var(--space-1) var(--space-2);
-  border: 0.0625rem solid var(--field-border);
+  border: var(--hairline) solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--field-bg);
   color: var(--fg);
@@ -5932,19 +7176,15 @@ header .prefs-btn {
 }
 
 .shortcut-binding:focus-visible {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 7%, var(--field-bg));
-  color: var(--accent);
+  border-color: var(--focus-border);
+  outline: 0;
+  box-shadow: var(--field-focus-shadow);
 }
 
 .shortcut-binding.is-recording {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--field-bg));
   color: var(--accent);
-}
-
-.shortcut-clear {
-  color: var(--muted);
 }
 
 .shortcut-recorder-status {
@@ -6012,7 +7252,7 @@ header .prefs-btn {
 
 .shortcut-sequence-hint {
   position: fixed;
-  z-index: 95;
+  z-index: var(--layer-hint);
   top: 50%;
   left: 50%;
   display: block;
@@ -6020,7 +7260,7 @@ header .prefs-btn {
   width: min(var(--overlay-width-lg), 100vw - 2 * var(--overlay-margin));
   padding: var(--space-4);
   overflow: visible;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--card-bg);
   color: var(--fg);
@@ -6061,7 +7301,7 @@ header .prefs-btn {
   gap: var(--space-2);
   min-width: 0;
   padding: var(--space-1-5) var(--space-2);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
   font-size: var(--text-sm);
@@ -6075,7 +7315,7 @@ header .prefs-btn {
   min-height: var(--badge-height);
   padding: var(--space-1) var(--space-1-5);
   place-items: center;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--card-bg);
   font: inherit;
@@ -6102,7 +7342,7 @@ header .prefs-btn {
 .pref-subsection {
   margin: var(--space-6) 0 0;
   padding: var(--space-4) 0 0;
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 .pref-subsection:first-of-type {
@@ -6120,7 +7360,7 @@ header .prefs-btn {
 }
 
 .pref-subsection > p {
-  max-width: 60ch;
+  max-width: var(--measure);
   margin: var(--space-1) 0 var(--space-2);
   color: var(--muted);
   font-size: var(--text-xs);
@@ -6138,53 +7378,19 @@ header .prefs-btn {
 
 .pref-row input:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
 }
 
-body:has(#editor.zen-mode) .offline-snackbar {
-  display: none !important;
-}
-
-body:has(#editor.zen-mode) #toast-region {
+body.is-zen #toast-region {
   bottom: calc(max(var(--space-4), env(safe-area-inset-bottom)) + var(--space-8));
 }
 
-body:has(#editor.zen-mode) #toast-region .toast {
+body.is-zen #toast-region .toast {
   display: none;
 }
 
-body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toast.update) {
+body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   display: flex;
-}
-
-.zen-controls.is-minimal [data-zen-action='editor'],
-.zen-controls.is-minimal [data-zen-action='preview'] {
-  display: none;
-}
-
-#editor.zen-mode {
-  position: relative;
-}
-
-#editor.zen-mode .panels-single .panel-preview {
-  position: relative;
-  flex: 1 1 auto;
-  width: 100%;
-  border: 0;
-  border-radius: 0;
-  background: var(--card-bg);
-  box-shadow: none;
-}
-
-#editor.zen-mode .panel-preview .preview {
-  width: var(--zen-page-width);
-  margin: 0 auto;
-  padding: var(--zen-writing-top) var(--zen-writing-gutter) max(var(--zen-writing-bottom), 50dvh);
-  background: transparent;
-  scroll-padding-block: 0 50dvh;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
 }
 
 .label-input {
@@ -6201,7 +7407,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   height: var(--control-height);
   margin: 0;
   padding: 0 var(--control-padding-inline);
-  border: 0.0625rem solid var(--field-border);
+  border: var(--hairline) solid var(--field-border);
   border-radius: var(--radius-control);
   outline: none;
   background: var(--field-bg);
@@ -6224,7 +7430,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
 }
 
 .label-input__control:focus {
-  border-color: var(--accent);
+  border-color: var(--focus-border);
   box-shadow: var(--field-focus-shadow);
 }
 
@@ -6233,6 +7439,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
 }
 
 .label-input__control:-webkit-autofill {
+  /* stylelint-disable-next-line vylk/design-tokens -- an inset shadow wider than any field hides the autofill background */
   box-shadow: 0 0 0 62.5rem var(--field-bg) inset;
   -webkit-text-fill-color: var(--fg);
 }
@@ -6256,7 +7463,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   pointer-events: none;
   text-overflow: ellipsis;
   transition:
-    transform 0.2s,
+    transform var(--control-duration),
     color var(--control-duration) var(--control-ease);
   white-space: nowrap;
 }
@@ -6269,6 +7476,21 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
 .label-input__control:focus + .label-input__label,
 .label-input__control:not(:placeholder-shown) + .label-input__label {
   transform: translateY(calc(-0.5 * var(--control-height) - 50%)) scale(0.8);
+}
+
+.label-input__control[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.label-input__control[aria-invalid='true'] + .label-input__label {
+  color: var(--danger);
+}
+
+.label-input__error {
+  margin: var(--space-1-5) 0 0;
+  color: var(--danger);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
 }
 
 .label-input__toggle,
@@ -6338,7 +7560,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
 /* Disabled fields dim with their label, matching disabled pickers. */
 .label-input:has(> .label-input__control:disabled) {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
 }
 
 .label-input__control:disabled {
@@ -6519,7 +7741,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   > :is(.pref-control, .pref-row, .shortcut-row, .shortcut-prefix-row, .vault-option) {
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-block-width: 0;
   background: var(--card-bg);
 }
@@ -6536,7 +7758,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   > :is(.pref-control, .pref-row, .shortcut-row, .shortcut-prefix-row, .vault-option):not(
     :is(.pref-control, .pref-row, .shortcut-row, .shortcut-prefix-row, .vault-option) + *
   ) {
-  border-top-width: 0.0625rem;
+  border-top-width: var(--hairline);
   border-start-start-radius: var(--radius-overlay);
   border-start-end-radius: var(--radius-overlay);
 }
@@ -6551,7 +7773,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   )
   > :is(.pref-control, .pref-row, .shortcut-row, .shortcut-prefix-row, .vault-option)
   + :is(.pref-control, .pref-row, .shortcut-row, .shortcut-prefix-row, .vault-option) {
-  border-top-width: 0.0625rem;
+  border-top-width: var(--hairline);
 }
 
 :is(
@@ -6566,7 +7788,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
     :has(+ :is(.pref-control, .pref-row, .shortcut-row, .shortcut-prefix-row, .vault-option))
   ) {
   margin-bottom: var(--space-5);
-  border-bottom-width: 0.0625rem;
+  border-bottom-width: var(--hairline);
   border-end-start-radius: var(--radius-overlay);
   border-end-end-radius: var(--radius-overlay);
 }
@@ -6585,7 +7807,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
 
 .about-list {
   overflow: hidden;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: var(--card-bg);
 }
@@ -6595,7 +7817,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
 }
 
 .about-row + .about-row {
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 .prefs-content
@@ -6631,7 +7853,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
     min-height: calc(var(--control-touch-size) + var(--space-2));
     margin: var(--space-2) var(--page-gutter) var(--space-1);
     padding: 0 var(--space-3);
-    border: 0.0625rem solid var(--border);
+    border: var(--hairline) solid var(--border);
     border-radius: var(--radius-overlay);
     background: color-mix(in srgb, var(--card-bg) 85%, transparent);
     box-shadow: var(--shadow-bar);
@@ -6673,7 +7895,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
     width: auto;
     padding: 0;
     overflow: hidden;
-    border: 0.0625rem solid var(--border);
+    border: var(--hairline) solid var(--border);
     border-radius: var(--radius-overlay);
     background: var(--card-bg);
     box-shadow: var(--shadow-xs);
@@ -6690,7 +7912,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
     text-align: left;
   }
   .prefs-nav + .prefs-nav {
-    border-top: 0.0625rem solid var(--border);
+    border-top: var(--hairline) solid var(--border);
   }
   .prefs-nav:active {
     background-color: var(--surface-hover);
@@ -6718,7 +7940,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
 .prefs-content .vault-overview {
   margin-bottom: var(--space-5);
   padding: var(--space-3) var(--space-4);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: var(--card-bg);
 }
@@ -6728,13 +7950,9 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   border-top: 0;
 }
 
-/* A picker row tints as a whole; its quiet picker drops its own hover. */
-.prefs-content .pref-control:has(> .select--quiet, > .accent-actions):hover {
+/* A row of accent swatches tints as a whole. */
+.prefs-content .pref-control:has(> .accent-actions):hover {
   background-color: var(--surface-hover);
-}
-
-.pref-control .select--quiet > select:hover:not(:disabled) {
-  background: transparent;
 }
 
 /* One policy covers every CSS effect, including native popup and form surfaces.
@@ -6759,22 +7977,6 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
     transform: translateY(0.375rem);
   }
 }
-.table-picker:not(.hidden),
-.heading-picker:not(.hidden) {
-  animation: overlay-content-in var(--overlay-enter-duration) var(--overlay-enter-ease) backwards;
-}
-
-.table-picker.popup-leaving.hidden,
-.heading-picker.popup-leaving.hidden {
-  display: block !important;
-  pointer-events: none;
-  animation: overlay-content-out var(--overlay-exit-duration) var(--overlay-exit-ease) both;
-}
-
-.heading-picker.popup-leaving.hidden {
-  display: flex !important;
-}
-
 :root[data-reduce-motion='always'] *,
 :root[data-reduce-motion='always'] *::before,
 :root[data-reduce-motion='always'] *::after {
@@ -6819,7 +8021,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   min-height: 0;
   width: auto;
   overflow: hidden;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   color: var(--fg);
   background: var(--card-bg);
@@ -6846,15 +8048,15 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   font: inherit;
 }
 
-.editor-body:has(.ai-review) {
+.has-ai-review .editor-body {
   max-width: none;
 }
 
-#editor:has(.ai-review) > header > .header-inner {
+#editor.has-ai-review > header > .header-inner {
   margin-inline: var(--page-gutter);
 }
 
-.editor-panels:has(.ai-review) {
+.has-ai-review .editor-panels {
   min-height: 0;
   gap: 0;
 }
@@ -6865,22 +8067,24 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
 
 .ai-select-text {
   position: fixed;
-  z-index: 12;
+  z-index: var(--layer-sticky);
   display: grid;
   width: var(--icon-button-size);
   height: var(--icon-button-size);
   padding: 0;
   place-items: center;
-  border: 0.0625rem solid var(--border-strong);
+  border: var(--hairline) solid var(--border-strong);
   border-radius: var(--radius-control);
   color: var(--fg);
   background: var(--card-bg);
+  scroll-margin-block: var(--space-1);
+  scroll-margin-inline: var(--space-3);
 }
 .ai-select-text .icon {
   transform: rotate(180deg);
 }
 
-#editor .editor-panels:has(.ai-review) > .panel-editor {
+#editor.has-ai-review .editor-panels > .panel-editor {
   flex: 1 1 0;
   max-width: none;
 }
@@ -6914,7 +8118,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   flex-shrink: 0;
   min-height: var(--control-height);
   padding: var(--space-1) var(--space-1-5) var(--space-1) var(--control-padding-inline);
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
 }
 .ai-review-header strong {
   display: inline-flex;
@@ -7031,12 +8235,12 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   flex-direction: column;
   min-width: 0;
   padding: var(--space-1);
-  border: 0.0625rem solid var(--border-strong);
+  border: var(--hairline) solid var(--border-strong);
   border-radius: var(--radius-card);
   background: var(--card-bg);
 }
 .ai-composer-input:has(textarea:focus-visible) {
-  border-color: var(--accent);
+  border-color: var(--focus-border);
   box-shadow: var(--field-focus-shadow);
 }
 
@@ -7091,7 +8295,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
 
 .ai-hunk {
   margin-block: var(--space-2);
-  border: 0.0625rem solid var(--border-strong);
+  border: var(--hairline) solid var(--border-strong);
   border-radius: var(--radius-card);
   overflow: hidden;
 }
@@ -7108,13 +8312,13 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   max-height: 55%;
   padding: var(--space-2);
   overflow-y: auto;
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
   background: var(--card-bg);
 }
 .ai-composer textarea {
   min-width: 0;
   width: 100%;
-  min-height: calc(2.25 * var(--font-size));
+  min-height: var(--control-height);
   max-height: calc(12 * var(--font-size));
   overflow-y: auto;
   resize: none;
@@ -7204,7 +8408,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   align-self: flex-end;
   max-width: 88%;
   padding: var(--space-1-5) var(--space-2-5);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface-hover);
 }
@@ -7224,7 +8428,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   gap: calc(var(--group-gap) + var(--floating-label-overhang)) var(--group-gap);
   margin-top: var(--space-4);
   padding: var(--panel-padding);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--card-bg);
 }
@@ -7323,7 +8527,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
 
 /* Configurations share one card; each row is name and model, then its actions. */
 .ai-configurations {
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: var(--card-bg);
 }
@@ -7341,7 +8545,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
 }
 
 .ai-configuration + .ai-configuration {
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 .ai-configuration-info {
@@ -7399,7 +8603,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   #editor.ai-mobile-active {
     height: var(--ai-viewport-height, 100dvh);
   }
-  #editor.ai-mobile-active .meta-pane,
+  #editor.ai-mobile-active .note-strip,
   #editor.ai-mobile-active .editor-toolbar,
   #editor.ai-mobile-active .ai-review-header {
     display: none;
@@ -7468,14 +8672,14 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   .editor-panels > .ai-panel-resizer {
     display: none;
   }
-  .editor-panels:has(.ai-review) {
+  .has-ai-review .editor-panels {
     flex-direction: column;
   }
-  #editor .editor-panels:has(.ai-review) > .panel-editor {
+  #editor.has-ai-review .editor-panels > .panel-editor {
     flex: 1 1 0;
     min-height: 0;
   }
-  .editor-panels:has(.ai-review) .ai-review {
+  .has-ai-review .editor-panels .ai-review {
     flex: 1 1 0;
     width: 100%;
   }
@@ -7518,7 +8722,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   gap: var(--space-3);
   padding-block: var(--space-1-5);
   background: var(--card-bg);
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
   font-family: var(--font);
   font-size: var(--text-sm);
   white-space: normal;
@@ -7591,7 +8795,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
 }
 
 .ai-hunk--outdated {
-  opacity: 0.7;
+  opacity: var(--opacity-dimmed);
 }
 
 /* Phone layout: floating app bars, full-bleed lists and editor, a floating New note button,
@@ -7605,14 +8809,29 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
     min-height: calc(var(--control-touch-size) + var(--space-2));
     padding: 0 var(--space-3);
   }
-  .header-right,
+  /* In a note the bar spans the screen edge to edge, its content on the text's inset. */
+  #editor:not(.zen-mode) > header {
+    padding: 0;
+  }
+  #editor:not(.zen-mode) > header > .header-inner {
+    margin-inline: 0;
+    padding-inline: var(--editor-text-inset);
+    border-width: 0 0 var(--hairline);
+    border-radius: 0;
+    box-shadow: none;
+  }
   .ai-configuration-actions,
   .about-version {
     --icon-button-size: var(--control-touch-size);
   }
-  /* Status shows only its icon; Offline keeps its word. */
+  /* Header icons share one pitch, Rename included, with hit areas that meet. */
+  .header-right {
+    --icon-button-size: var(--control-height);
+  }
+  /* Status shows only its coloured icon, like the bare icons beside it; Offline keeps its word. */
   .sync-indicator {
-    padding: var(--space-1-5);
+    padding: 0;
+    background: none;
   }
   .sync-indicator-label {
     display: none;
@@ -7621,27 +8840,30 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
     display: none;
   }
   /* Back is the chevron alone, so the title gets the bar. */
-  .editor-crumbs {
-    gap: 0;
-  }
   .editor-crumb-sep,
   .editor-crumb-root-label {
     display: none;
   }
+  /* Back is a bare glyph at the header's icon size; its touch area extends past it. */
   .editor-crumb-root {
-    --icon-size: var(--icon-size-lg);
-    width: var(--control-touch-size);
-    min-height: var(--control-touch-size);
-    margin-inline-start: calc(-1 * var(--space-3));
+    position: relative;
     padding: 0;
     color: var(--accent);
+  }
+  .editor-crumb-root::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--control-touch-size);
+    height: var(--control-touch-size);
+    content: '';
+    translate: -50% -50%;
   }
   .editor-crumb-title {
     font-size: var(--text-md);
   }
-  .editor-rename {
-    --icon-button-size: var(--control-touch-size);
-    margin-inline: var(--space-3) var(--space-1);
+  .editor-note-options {
+    --icon-button-size: var(--control-height);
   }
   /* Dashboard */
   .dashboard-rail {
@@ -7655,7 +8877,7 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   #new-note-btn {
     --icon-size: var(--icon-size-lg);
     position: fixed;
-    z-index: 20;
+    z-index: var(--layer-float);
     right: max(var(--page-gutter), env(safe-area-inset-right));
     bottom: max(var(--page-gutter), env(safe-area-inset-bottom));
     width: calc(1.25 * var(--control-touch-size));
@@ -7795,26 +9017,27 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
   .note-layout [data-layout='split'] {
     display: none;
   }
-  /* Editor: content runs edge to edge; only the details keep the gutter. */
+  /* Editor: content runs edge to edge; only the tags line keeps the gutter. */
   #editor:not(.zen-mode) .editor-body {
     gap: 0;
     padding: 0;
   }
-  #editor:not(.zen-mode) .meta-pane {
-    padding: var(--space-2) var(--page-gutter) var(--space-3);
+  #editor:not(.zen-mode) .note-strip {
+    margin: 0;
+    padding: var(--space-2) var(--page-gutter);
   }
   #editor:not(.zen-mode) .editor-panels {
     gap: 0;
-    border-top: 0.0625rem solid var(--border);
+    border-top: var(--hairline) solid var(--border);
   }
   #editor:not(.zen-mode) .panel {
     border: 0;
     border-radius: 0;
   }
   #editor:not(.zen-mode) .panel + .panel {
-    border-top: 0.0625rem solid var(--border);
+    border-top: var(--hairline) solid var(--border);
   }
-  /* The formatting bar docks at the bottom, where the thumb is and the keyboard meets it. */
+  /* The view controls dock at the bottom, where the thumb is. */
   #editor:not(.zen-mode) .editor-toolbar {
     --icon-button-size: var(--control-touch-size);
     order: 1;
@@ -7822,24 +9045,99 @@ body:has(#editor.zen-mode) #toast-region :is(.toast.warning, .toast.error, .toas
     align-items: center;
     gap: 0;
     padding: 0 var(--page-gutter) env(safe-area-inset-bottom);
-    border-top: 0.0625rem solid var(--border);
+    border-top: var(--hairline) solid var(--border);
     background: var(--card-bg);
   }
-  /* The fade shows the row scrolls. */
-  #editor:not(.zen-mode) .fmt-bar {
-    overflow-x: auto;
-    scrollbar-width: none;
-    mask-image: linear-gradient(to right, var(--fg) calc(100% - var(--space-6)), transparent);
-  }
-  /* Space, not a rule, sets the actions apart from the scrolling formatting row. */
-  #editor:not(.zen-mode) .editor-toolbar-actions {
-    padding-left: var(--space-2);
-  }
-  .editor-body:has(.panel-editor.panel-hidden) .editor-toolbar-actions {
-    padding-left: 0;
-  }
-  /* Side by side has no room on a phone; Write and Preview remain. */
+  /* Side by side has no room on a phone; its shortcut still applies. */
   .view-control[data-panel='both'] {
     display: none;
   }
+  .menu-item {
+    min-height: var(--control-touch-size);
+  }
+}
+/* Coarse pointers only: these rules must also hold in landscape, where the
+   width query above no longer applies. */
+@media (any-pointer: coarse) {
+  /* A touch screen has no hover; size the controls for a finger and keep the
+     caret's table chrome visible. */
+  .menu-item {
+    min-height: var(--control-touch-size);
+  }
+  /* Edit note: fields large enough not to zoom on focus. The buttons keep their
+     look; a pseudo-element grows each hit area to a finger's height. */
+  #note-options-form input {
+    font-size: var(--text-field);
+  }
+  .note-options-actions button,
+  .note-options-delete {
+    position: relative;
+  }
+  .note-options-actions button::after,
+  .note-options-delete::after {
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    height: var(--control-touch-size);
+    transform: translateY(-50%);
+    content: '';
+  }
+  /* No strips beside or above the table, so it sits on the text column: the
+     table menu's Row and Column actions replace the per-row and per-column
+     buttons, which only fit in reserved touch-sized strips. */
+  #editor.is-rich .zen-table-scroll {
+    --table-gutter: var(--control-touch-size);
+    --table-band: var(--control-touch-size);
+    --icon-button-size: var(--control-touch-size);
+    margin: 0;
+    padding: 0;
+  }
+  #editor.is-rich
+    .zen-table-cell-menu:is([data-zen-table-menu='column'], [data-zen-table-menu='row']) {
+    display: none;
+  }
+  /* The bottom strip holds add row, add column and the table menu. It takes
+     room only while the caret is in the table, so a resting table keeps the
+     document's normal gap below it. */
+  #editor.is-rich .zen-table-add-row {
+    position: relative;
+    inset: auto;
+    width: calc(100% - 2 * var(--control-touch-size));
+  }
+  #editor.is-rich .zen-table-frame:not(.is-caret-active) .zen-table-add-row {
+    display: none;
+  }
+  #editor.is-rich .zen-table-add-column {
+    inset: auto var(--control-touch-size) 0 auto;
+    width: var(--control-touch-size);
+    height: var(--control-touch-size);
+    border-top: 0;
+    border-right: 0;
+  }
+  #editor.is-rich .zen-table-actions {
+    inset: auto 0 0 auto;
+    border-top: 0;
+  }
+  /* A 12 px gap is a real target: 8 px of transparent padding on its top
+     edge makes a 20 px band without moving either neighbour (the negative
+     margin gives the space back). The next block paints over the bottom
+     padding, so only the top side is extended. */
+  #editor.is-rich .zen-editor-line.zen-block-blank {
+    box-sizing: content-box;
+    padding-block-start: calc(2 * var(--space-1));
+    margin-block-start: calc(-2 * var(--space-1));
+  }
+  /* The box stays text-sized; its label's pseudo-element carries the touch target. */
+  #editor.is-rich .zen-todo-hit::after {
+    position: absolute;
+    content: '';
+    inset: calc(-0.5 * (var(--control-touch-size) - var(--doc-checkbox-size)));
+  }
+  /* The caret block's actions live in the docked bar on a phone. */
+  #editor.is-rich:not(.zen-mode) .rich-block-menu {
+    display: inline-flex;
+  }
+}
+.rich-block-menu {
+  display: none;
 }

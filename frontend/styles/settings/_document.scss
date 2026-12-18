@@ -1,0 +1,55 @@
+/* Document tokens: note text in the plain editor, both previews and Rich. They are scoped to
+   those surfaces, so interface chrome cannot use them. Em units follow the note's font size,
+   independently of interface density. See DESIGN.md, "Documents". */
+#note-content,
+#editor,
+.preview {
+  /* Type. */
+  --doc-leading: 1.65;
+  --doc-line: calc(var(--doc-leading) * 1em);
+
+  // Space above a line's glyphs inside its line box.
+  --doc-half-leading: calc((var(--doc-line) - 1em) / 2);
+  --doc-text-h1: 2em;
+  --doc-text-h2: 1.625em;
+  --doc-text-h3: 1.3125em;
+  --doc-text-h4: 1.125em;
+  --doc-text-h5: 1em;
+  --doc-text-sm: 0.875em;
+  --doc-text-label: 0.75em;
+
+  /* Spacing scale. */
+  --doc-space-1: 0.25em;
+  --doc-space-1-5: 0.375em;
+  --doc-space-2: 0.5em;
+  --doc-space-2-5: 0.625em;
+  --doc-space-3: 0.75em;
+  --doc-space-4: 1em;
+  --doc-space-5: 1.25em;
+  --doc-space-6: 1.5em;
+
+  /* Rhythm: between blocks, before a heading, between list items. */
+  --doc-gap-block: 1em;
+  --doc-gap-heading: 2em;
+  --doc-gap-item: 0.25em;
+
+  /* Lists. Every item, nested or not, holds its marker (dot, number or to-do box) in a gutter
+     as wide as a box and its gap, so bullet and to-do text start on one line. */
+  --doc-bullet-size: 0.35em;
+  --doc-checkbox-size: 1em;
+  --doc-checkbox-gap: 0.5em;
+  --doc-list-gutter: calc(var(--doc-checkbox-size) + var(--doc-checkbox-gap));
+
+  /* Elements. */
+  --doc-code-padding: 0.125em 0.375em;
+  --doc-quote-bar: 0.1875rem;
+  --doc-quote-tone: color-mix(in srgb, var(--fg) 24%, transparent);
+  --doc-link-underline: color-mix(in srgb, var(--accent) 45%, transparent);
+  --doc-table-cell-min: 4em;
+
+  /* Margins: Rich's block-handle gutter, the side gutter, and room below the last line so it
+     can scroll clear of floating controls. */
+  --doc-block-gutter: 1.5em;
+  --doc-gutter: 2em;
+  --doc-end-space: 4.95em;
+}

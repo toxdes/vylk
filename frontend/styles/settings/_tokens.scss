@@ -20,7 +20,7 @@
   --space-4: var(--font-size);
   --space-6: calc(1.5 * var(--font-size));
 
-  /* Type scale: 3xs incidental metadata (app version); 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg section headings; xl page and note titles. */
+  /* Type scale: 3xs incidental metadata (app version); 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg section headings; xl page and note titles; field UI text a phone will not zoom into. */
   --text-3xs: calc(0.6875 * var(--font-size));
   --text-2xs: calc(0.75 * var(--font-size));
   --text-xs: calc(0.8125 * var(--font-size));
@@ -29,6 +29,7 @@
   --text-md: calc(1.0625 * var(--font-size));
   --text-lg: calc(1.25 * var(--font-size));
   --text-xl: calc(1.75 * var(--font-size));
+  --text-field: max(var(--input-min-font-size), var(--text-sm));
   --leading-none: 1;
   --leading-tight: 1.25;
   --leading-snug: 1.4;
@@ -79,6 +80,48 @@
   /* A tappable list row on phones. */
   --row-touch-height: max(3.25rem, calc(3.25 * var(--font-size)));
 
+  /* Strokes: hairline borders and separators, selection indicators, focus rings. */
+  --hairline: 0.0625rem;
+  --stroke-indicator: 0.125rem;
+  --ring-width: 0.1875rem;
+
+  /* Opacity roles. */
+  --opacity-disabled: 0.5;
+  --opacity-dimmed: 0.6;
+  --opacity-drag: 0.96;
+
+  /* Stacking layers, low to high. Values below 10 order siblings inside one component. */
+  --layer-sticky: 10;
+  --layer-float: 20;
+  --layer-menu: 30;
+  --layer-hint: 95;
+  --layer-modal: 100;
+  --layer-popover: 110;
+  --layer-toast: 130;
+  --layer-drag: 140;
+  --layer-alert: 150;
+
+  /* Component dimensions. */
+  --prefs-width: 64rem;
+  --prefs-height: 46rem;
+  --modal-form-max-height: 52rem;
+  --conflict-base-max-height: 17rem;
+  --conflict-version-max-height: 10rem;
+
+  /* Smallest font size a mobile browser will not zoom into on focus. */
+  --input-min-font-size: 1rem;
+  --spinner-duration: 0.7s;
+  --attention-duration: 0.32s;
+  --toast-enter-duration: 260ms;
+  --toast-enter-ease: cubic-bezier(0.2, 0.9, 0.3, 1.15);
+
+  /* Reading measures for running text. */
+  --measure: 60ch;
+  --measure-narrow: 34ch;
+
+  /* Narrow screens keep at least this much side space around the note. */
+  --writing-gutter-min: 1.25rem;
+
   /* Overlay widths: popover, dialog and toast, standard dialog, wide dialog. */
   --overlay-width-sm: 20rem;
   --overlay-width-md: 28rem;
@@ -101,6 +144,8 @@
   --shadow-raised: 0 0.0625rem 0.125rem rgb(16 24 40 / 0.08);
   --shadow-bar: var(--shadow-xs), 0 0.25rem 1rem -0.375rem rgb(16 24 40 / 0.08);
   --shadow-menu: 0 0.75rem 2rem -0.5rem rgb(16 24 40 / 0.18), 0 0 0 0.0625rem rgb(16 24 40 / 0.06);
+  --shadow-selection:
+    0 0.1875rem 0.375rem -0.125rem rgb(16 24 40 / 0.02), 0 0.0625rem 0.0625rem rgb(16 24 40 / 0.04);
 
   /* Tag palette hues; chips mix them with each theme's surface and ink. */
   --tag-red: #e5484d;
@@ -140,12 +185,15 @@
   --border-strong: color-mix(in srgb, var(--fg) 20%, transparent);
   --surface-hover: color-mix(in srgb, var(--fg) 5%, var(--surface));
   --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--card-bg));
-  --focus-ring: color-mix(in srgb, var(--accent) 24%, transparent);
-  --focus-outline: 0.125rem solid var(--accent);
 
-  /* Rings sit outside a control, or inside one that is clipped or flush with a container. */
-  --focus-offset: 0.125rem;
-  --focus-offset-inset: -0.125rem;
+  /* Focus is a neutral darker edge with a faint halo. Muted text keeps 4.5:1 on every surface. */
+  --focus-border: var(--muted);
+  --focus-ring: color-mix(in srgb, var(--fg) 10%, transparent);
+  --focus-outline: var(--hairline) solid var(--focus-border);
+
+  /* Rings sit on a control's edge, or inside one that is clipped or flush with a container. */
+  --focus-offset: 0;
+  --focus-offset-inset: calc(-1 * var(--hairline));
 
   /* Text on filled colours; appearance.js picks white or dark ink per theme for contrast. */
   --on-accent: #fff;
@@ -156,17 +204,21 @@
   --field-bg: var(--card-bg);
   --field-border: var(--border);
   --field-border-hover: var(--border-strong);
-  --field-focus-shadow: 0 0 0 0.125rem var(--focus-ring);
+  --field-focus-shadow: 0 0 0 0.1875rem var(--focus-ring);
 
-  /* Themes supply --online, --syncing, and --offline; semantic aliases follow them. */
+  /* Themes supply --online and --syncing; semantic aliases follow them. Offline is a normal
+     working mode, so it is neutral; errors take the theme's danger colour. */
   --success: var(--online, #167a42);
   --warning: var(--syncing, #a65f00);
   --status-online: var(--success);
   --status-syncing: var(--warning);
-  --status-offline: var(--offline, #c24141);
+  --status-offline: var(--muted);
+  --status-error: var(--danger);
 
-  // Neutral information; themes may supply --info.
-  --status-info: var(--info, #2f7fd8);
+  // Neutral information and the violet of Important callouts and math; each theme supplies
+  // its own --info and --violet.
+  --status-info: var(--info, #1c70c7);
+  --status-violet: var(--violet, #6e56cf);
   color-scheme: light;
 }
 
@@ -218,8 +270,16 @@
   --content-max-width: 54rem;
 }
 
+:root[data-content-width='medium'] {
+  --content-max-width: 65rem;
+}
+
 :root[data-content-width='wide'] {
   --content-max-width: 90rem;
+}
+
+:root[data-content-width='extra-wide'] {
+  --content-max-width: 105rem;
 }
 
 :root[data-content-width='full'] {
@@ -230,8 +290,16 @@
   --zen-content-max-width: 54rem;
 }
 
+:root[data-zen-page-width='medium'] {
+  --zen-content-max-width: 65rem;
+}
+
 :root[data-zen-page-width='wide'] {
   --zen-content-max-width: 90rem;
+}
+
+:root[data-zen-page-width='extra-wide'] {
+  --zen-content-max-width: 105rem;
 }
 
 :root[data-zen-page-width='full'] {

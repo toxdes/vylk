@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -16,14 +15,7 @@ import (
 func TestCredentialChangeRespectsOtherDevicesChoice(t *testing.T) {
 	for _, signOutOthers := range []bool{false, true} {
 		t.Run(map[bool]string{false: "keep_other_devices", true: "sign_out_other_devices"}[signOutOthers], func(t *testing.T) {
-			db, err := openDB(filepath.Join(t.TempDir(), "test.db"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer db.Close()
-			if err := initDB(db); err != nil {
-				t.Fatal(err)
-			}
+			db := testDatabase(t)
 			proofBytes := make([]byte, 32)
 			proof := base64.RawURLEncoding.EncodeToString(proofBytes)
 			id := base64.RawURLEncoding.EncodeToString(make([]byte, 16))
@@ -68,14 +60,7 @@ func TestCredentialChangeRespectsOtherDevicesChoice(t *testing.T) {
 }
 
 func TestBrowserDevicesShareIdentityAndRevokeAccess(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatal(err)
-	}
+	db := testDatabase(t)
 	rl, err := auth.NewRateLimiter(db, false)
 	if err != nil {
 		t.Fatal(err)

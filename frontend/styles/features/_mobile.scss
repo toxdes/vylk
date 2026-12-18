@@ -12,15 +12,33 @@
     padding: 0 var(--space-3);
   }
 
-  .header-right,
+  /* In a note the bar spans the screen edge to edge, its content on the text's inset. */
+  #editor:not(.zen-mode) > header {
+    padding: 0;
+  }
+
+  #editor:not(.zen-mode) > header > .header-inner {
+    margin-inline: 0;
+    padding-inline: var(--editor-text-inset);
+    border-width: 0 0 var(--hairline);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
   .ai-configuration-actions,
   .about-version {
     --icon-button-size: var(--control-touch-size);
   }
 
-  /* Status shows only its icon; Offline keeps its word. */
+  /* Header icons share one pitch, Rename included, with hit areas that meet. */
+  .header-right {
+    --icon-button-size: var(--control-height);
+  }
+
+  /* Status shows only its coloured icon, like the bare icons beside it; Offline keeps its word. */
   .sync-indicator {
-    padding: var(--space-1-5);
+    padding: 0;
+    background: none;
   }
 
   .sync-indicator-label {
@@ -32,33 +50,34 @@
   }
 
   /* Back is the chevron alone, so the title gets the bar. */
-  .editor-crumbs {
-    gap: 0;
-  }
-
   .editor-crumb-sep,
   .editor-crumb-root-label {
     display: none;
   }
 
+  /* Back is a bare glyph at the header's icon size; its touch area extends past it. */
   .editor-crumb-root {
-    --icon-size: var(--icon-size-lg);
-
-    width: var(--control-touch-size);
-    min-height: var(--control-touch-size);
-    margin-inline-start: calc(-1 * var(--space-3));
+    position: relative;
     padding: 0;
     color: var(--accent);
+  }
+
+  .editor-crumb-root::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--control-touch-size);
+    height: var(--control-touch-size);
+    content: '';
+    translate: -50% -50%;
   }
 
   .editor-crumb-title {
     font-size: var(--text-md);
   }
 
-  .editor-rename {
-    --icon-button-size: var(--control-touch-size);
-
-    margin-inline: var(--space-3) var(--space-1);
+  .editor-note-options {
+    --icon-button-size: var(--control-height);
   }
 
   /* Dashboard */
@@ -76,7 +95,7 @@
     --icon-size: var(--icon-size-lg);
 
     position: fixed;
-    z-index: 20;
+    z-index: var(--layer-float);
     right: max(var(--page-gutter), env(safe-area-inset-right));
     bottom: max(var(--page-gutter), env(safe-area-inset-bottom));
     width: calc(1.25 * var(--control-touch-size));
@@ -247,19 +266,20 @@
     display: none;
   }
 
-  /* Editor: content runs edge to edge; only the details keep the gutter. */
+  /* Editor: content runs edge to edge; only the tags line keeps the gutter. */
   #editor:not(.zen-mode) .editor-body {
     gap: 0;
     padding: 0;
   }
 
-  #editor:not(.zen-mode) .meta-pane {
-    padding: var(--space-2) var(--page-gutter) var(--space-3);
+  #editor:not(.zen-mode) .note-strip {
+    margin: 0;
+    padding: var(--space-2) var(--page-gutter);
   }
 
   #editor:not(.zen-mode) .editor-panels {
     gap: 0;
-    border-top: 0.0625rem solid var(--border);
+    border-top: var(--hairline) solid var(--border);
   }
 
   #editor:not(.zen-mode) .panel {
@@ -268,10 +288,10 @@
   }
 
   #editor:not(.zen-mode) .panel + .panel {
-    border-top: 0.0625rem solid var(--border);
+    border-top: var(--hairline) solid var(--border);
   }
 
-  /* The formatting bar docks at the bottom, where the thumb is and the keyboard meets it. */
+  /* The view controls dock at the bottom, where the thumb is. */
   #editor:not(.zen-mode) .editor-toolbar {
     --icon-button-size: var(--control-touch-size);
 
@@ -280,28 +300,116 @@
     align-items: center;
     gap: 0;
     padding: 0 var(--page-gutter) env(safe-area-inset-bottom);
-    border-top: 0.0625rem solid var(--border);
+    border-top: var(--hairline) solid var(--border);
     background: var(--card-bg);
   }
 
-  /* The fade shows the row scrolls. */
-  #editor:not(.zen-mode) .fmt-bar {
-    overflow-x: auto;
-    scrollbar-width: none;
-    mask-image: linear-gradient(to right, var(--fg) calc(100% - var(--space-6)), transparent);
-  }
-
-  /* Space, not a rule, sets the actions apart from the scrolling formatting row. */
-  #editor:not(.zen-mode) .editor-toolbar-actions {
-    padding-left: var(--space-2);
-  }
-
-  .editor-body:has(.panel-editor.panel-hidden) .editor-toolbar-actions {
-    padding-left: 0;
-  }
-
-  /* Side by side has no room on a phone; Write and Preview remain. */
+  /* Side by side has no room on a phone; its shortcut still applies. */
   .view-control[data-panel='both'] {
     display: none;
   }
+
+  .menu-item {
+    min-height: var(--control-touch-size);
+  }
+}
+
+/* Coarse pointers only: these rules must also hold in landscape, where the
+   width query above no longer applies. */
+@media (any-pointer: coarse) {
+  /* A touch screen has no hover; size the controls for a finger and keep the
+     caret's table chrome visible. */
+  .menu-item {
+    min-height: var(--control-touch-size);
+  }
+
+  /* Edit note: fields large enough not to zoom on focus. The buttons keep their
+     look; a pseudo-element grows each hit area to a finger's height. */
+  #note-options-form input {
+    font-size: var(--text-field);
+  }
+
+  .note-options-actions button,
+  .note-options-delete {
+    position: relative;
+  }
+
+  .note-options-actions button::after,
+  .note-options-delete::after {
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    height: var(--control-touch-size);
+    transform: translateY(-50%);
+    content: '';
+  }
+
+  /* No strips beside or above the table, so it sits on the text column: the
+     table menu's Row and Column actions replace the per-row and per-column
+     buttons, which only fit in reserved touch-sized strips. */
+  #editor.is-rich .zen-table-scroll {
+    --table-gutter: var(--control-touch-size);
+    --table-band: var(--control-touch-size);
+    --icon-button-size: var(--control-touch-size);
+
+    margin: 0;
+    padding: 0;
+  }
+
+  #editor.is-rich
+    .zen-table-cell-menu:is([data-zen-table-menu='column'], [data-zen-table-menu='row']) {
+    display: none;
+  }
+
+  /* The bottom strip holds add row, add column and the table menu. It takes
+     room only while the caret is in the table, so a resting table keeps the
+     document's normal gap below it. */
+  #editor.is-rich .zen-table-add-row {
+    position: relative;
+    inset: auto;
+    width: calc(100% - 2 * var(--control-touch-size));
+  }
+
+  #editor.is-rich .zen-table-frame:not(.is-caret-active) .zen-table-add-row {
+    display: none;
+  }
+
+  #editor.is-rich .zen-table-add-column {
+    inset: auto var(--control-touch-size) 0 auto;
+    width: var(--control-touch-size);
+    height: var(--control-touch-size);
+    border-top: 0;
+    border-right: 0;
+  }
+
+  #editor.is-rich .zen-table-actions {
+    inset: auto 0 0 auto;
+    border-top: 0;
+  }
+
+  /* A 12 px gap is a real target: 8 px of transparent padding on its top
+     edge makes a 20 px band without moving either neighbour (the negative
+     margin gives the space back). The next block paints over the bottom
+     padding, so only the top side is extended. */
+  #editor.is-rich .zen-editor-line.zen-block-blank {
+    box-sizing: content-box;
+    padding-block-start: calc(2 * var(--space-1));
+    margin-block-start: calc(-2 * var(--space-1));
+  }
+
+  /* The box stays text-sized; its label's pseudo-element carries the touch target. */
+  #editor.is-rich .zen-todo-hit::after {
+    position: absolute;
+    content: '';
+    inset: calc(-0.5 * (var(--control-touch-size) - var(--doc-checkbox-size)));
+  }
+
+  /* The caret block's actions live in the docked bar on a phone. */
+  #editor.is-rich:not(.zen-mode) .rich-block-menu {
+    display: inline-flex;
+  }
+}
+
+.rich-block-menu {
+  display: none;
 }

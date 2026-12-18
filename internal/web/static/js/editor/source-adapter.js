@@ -5,6 +5,8 @@
     const textarea = document.querySelector('#note-content');
     const zenElement = document.querySelector('#zen-source-editor');
     let zenEditor = null;
+    // A note set while Zen is hidden is rendered when Zen is next shown.
+    let zenStale = false;
     let writingPosition = null;
     let restoredScroll = false;
 
@@ -51,9 +53,12 @@
       textarea.setSelectionRange(selectionStart, selectionEnd);
       // Setting a note snapshot is a document boundary, including while Zen is
       // inactive. Never carry one note's undo history into another note.
-      if (zenEditor) {
+      if (zenEditor?.active) {
         zenEditor.setValue(source, selectionStart, selectionEnd);
         zenElement.scrollTop = 0;
+      } else if (zenEditor) {
+        if (!zenStale) zenEditor.setValue('');
+        zenStale = true;
       }
       onLengthChange(source.length);
     }
@@ -61,6 +66,11 @@
     function activateZen() {
       const editor = ensureZenEditor();
       if (!editor || editor.active) return;
+      if (zenStale) {
+        zenStale = false;
+        editor.setValue(textarea.value, textarea.selectionStart, textarea.selectionEnd);
+        zenElement.scrollTop = 0;
+      }
       if (
         editor.value !== textarea.value ||
         writingPosition?.selection.start !== textarea.selectionStart ||

@@ -93,7 +93,6 @@
         if (!committed) return;
         if (getCurrentNoteID() === operation.note_id)
           setCurrentRevision(committed.revision || 0, committed.baseRevision);
-        if (operation.type === 'note.pin') await refreshDashboard();
         return;
       }
       await removePendingOperation(operation.id, operation);

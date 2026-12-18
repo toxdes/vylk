@@ -48,14 +48,7 @@ func TestPlaintextStorageAcceptsMarkdown(t *testing.T) {
 
 func TestPlaintextNoteReadRejectsBinaryDataWithoutModifyingIt(t *testing.T) {
 	dir := t.TempDir()
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatal(err)
-	}
+	db := testDatabase(t)
 	if err := upsertNote(db, "old-note", "Old", "old-note.md", ""); err != nil {
 		t.Fatal(err)
 	}

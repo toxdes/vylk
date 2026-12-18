@@ -69,7 +69,7 @@ func TestAdvertisedContextOnlyUsesTheSelectedModel(t *testing.T) {
 		{`{"data":{"id":"author/model","context_length":-1}}`, 0},
 		{`{"data":{"id":"author/model","context_length":2147483647}}`, 0},
 	} {
-		if got := advertisedContext([]byte(tc.data), "author/model"); got != tc.want {
+		if got := advertisedCapacity([]byte(tc.data), "author/model").Tokens; got != tc.want {
 			t.Fatal(got, tc.want)
 		}
 	}

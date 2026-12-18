@@ -24,7 +24,7 @@ textarea,
   min-height: var(--control-height);
   gap: var(--control-gap);
   padding: var(--space-1) var(--control-padding-inline);
-  border: 0.0625rem solid transparent;
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
@@ -101,12 +101,13 @@ textarea,
   font-size: var(--text-sm);
 }
 
-/* A leading icon carries its own optical space. */
-:is(.btn-primary, .btn-secondary):has(> .icon:first-child) {
+/* A leading icon carries its own optical space. :where keeps this below component rules,
+   so an icon-only button that sets its own padding stays centred. */
+:is(.btn-primary, .btn-secondary):where(:has(> .icon:first-child)) {
   padding-inline-start: var(--space-2);
 }
 
-:is(.btn-primary, .btn-secondary).btn-lg:has(> .icon:first-child) {
+:is(.btn-primary, .btn-secondary).btn-lg:where(:has(> .icon:first-child)) {
   padding-inline-start: var(--space-2-5);
 }
 
@@ -178,12 +179,9 @@ textarea,
   .modal-close,
   .note-pin,
   .ai-launch,
-  .fmt-bar button,
   .view-control,
-  .shortcut-clear,
-  .zen-controls button,
+  .zen-controls > button,
   .zen-selection-toolbar button,
-  .zen-link-popup button,
   .prefs-back
 ) {
   position: relative;
@@ -204,12 +202,9 @@ textarea,
   .modal-close,
   .note-pin,
   .ai-launch,
-  .fmt-bar button,
   .view-control,
-  .shortcut-clear,
-  .zen-controls button,
+  .zen-controls > button,
   .zen-selection-toolbar button,
-  .zen-link-popup button,
   .prefs-back,
   .preview-drag-handle,
   .preview-edit-button
@@ -235,12 +230,9 @@ textarea,
   .modal-close,
   .note-pin,
   .ai-launch,
-  .fmt-bar button,
   .view-control,
-  .shortcut-clear,
-  .zen-controls button,
+  .zen-controls > button,
   .zen-selection-toolbar button,
-  .zen-link-popup button,
   .prefs-back,
   .preview-drag-handle,
   .preview-edit-button
@@ -261,12 +253,9 @@ textarea,
       .modal-close,
       .note-pin,
       .ai-launch,
-      .fmt-bar button,
       .view-control,
-      .shortcut-clear,
-      .zen-controls button,
+      .zen-controls > button,
       .zen-selection-toolbar button,
-      .zen-link-popup button,
       .prefs-back,
       .preview-drag-handle,
       .preview-edit-button
@@ -280,12 +269,9 @@ textarea,
       .modal-close,
       .note-pin,
       .ai-launch,
-      .fmt-bar button,
       .view-control,
-      .shortcut-clear,
-      .zen-controls button,
+      .zen-controls > button,
       .zen-selection-toolbar button,
-      .zen-link-popup button,
       .prefs-back
     ):enabled:hover[aria-pressed='true'] {
     color: var(--accent-hover);
@@ -298,12 +284,9 @@ textarea,
     .modal-close,
     .note-pin,
     .ai-launch,
-    .fmt-bar button,
     .view-control,
-    .shortcut-clear,
-    .zen-controls button,
+    .zen-controls > button,
     .zen-selection-toolbar button,
-    .zen-link-popup button,
     .prefs-back,
     .preview-drag-handle,
     .preview-edit-button
@@ -317,12 +300,9 @@ textarea,
     .modal-close,
     .note-pin,
     .ai-launch,
-    .fmt-bar button,
     .view-control,
-    .shortcut-clear,
-    .zen-controls button,
+    .zen-controls > button,
     .zen-selection-toolbar button,
-    .zen-link-popup button,
     .prefs-back
   ):enabled:active[aria-pressed='true'] {
   color: var(--accent-active);

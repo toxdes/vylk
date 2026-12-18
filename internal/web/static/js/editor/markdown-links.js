@@ -12,7 +12,14 @@
   // Source Markdown may contain bare relative filenames. Popup input is more
   // deliberate: require an explicit scheme or relative-reference prefix so
   // arbitrary prose cannot silently become a hyperlink.
+  // A bare domain or address is what people type; it gets its scheme here.
+  const bareDomain = /^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i;
+  const bareEmail = /^[^@\s,/?#:]+@(?:[a-z\d-]+\.)+[a-z]{2,}$/i;
+
   function inputHref(value) {
+    const trimmed = String(value).trim();
+    if (bareEmail.test(trimmed)) value = `mailto:${trimmed}`;
+    else if (bareDomain.test(trimmed)) value = `https://${trimmed}`;
     const href = safeHref(value);
     if (!href || /[\s\\]/u.test(href)) return null;
     try {
@@ -41,36 +48,48 @@
     return null;
   }
 
-  // Use the same Markdown grammar as Preview. Only changed lines containing a
-  // bracket reach the lexer; code spans, escapes, images and nested labels keep
-  // their established meaning rather than being matched with a link regex.
+  // Where a link's visible label sits in its source: inside `[...]` before
+  // `](`, inside an autolink's `<...>`, or the whole of a bare URL. Null for
+  // other forms, such as a reference link.
+  function labelBounds(token) {
+    const {raw} = token;
+    if (raw.startsWith('[')) {
+      let depth = 1;
+      let end = 1;
+      for (; end < raw.length; end++) {
+        if (raw[end] === '\\') end++;
+        else if (raw[end] === '[') depth++;
+        else if (raw[end] === ']' && --depth === 0) break;
+      }
+      return raw.slice(end).startsWith('](') ? [1, end] : null;
+    }
+    const inset = raw.startsWith('<') ? 1 : 0;
+    return token.text === raw.slice(inset, raw.length - inset) ? [inset, raw.length - inset] : null;
+  }
+
+  // Use the same Markdown grammar as Preview. Only changed lines that could
+  // hold a link reach the lexer; code spans, escapes, images and nested labels
+  // keep their established meaning rather than being matched with a link regex.
   function ranges(source, tokens) {
-    if (!source.includes('[') || typeof global.marked?.Lexer?.lexInline !== 'function') return [];
+    if (!/\[|<|:\/\/|www\./.test(source) || typeof global.marked?.Lexer?.lexInline !== 'function')
+      return [];
     const result = [];
     function visit(tokens, base) {
       let offset = base;
       for (const token of tokens) {
-        if (token.type === 'link' && token.raw.startsWith('[')) {
-          let depth = 1;
-          let end = 1;
-          for (; end < token.raw.length; end++) {
-            if (token.raw[end] === '\\') end++;
-            else if (token.raw[end] === '[') depth++;
-            else if (token.raw[end] === ']' && --depth === 0) break;
-          }
-          if (token.raw.slice(end).startsWith(']('))
-            result.push({
-              start: offset,
-              end: offset + token.raw.length,
-              labelStart: offset + 1,
-              labelEnd: offset + end,
-              href: token.href,
-              title: token.title,
-              safeHref: safeHref(token.href),
-            });
-        } else if (['strong', 'em', 'del'].includes(token.type) && token.tokens?.length) {
+        const label = token.type === 'link' && labelBounds(token);
+        if (label)
+          result.push({
+            start: offset,
+            end: offset + token.raw.length,
+            labelStart: offset + label[0],
+            labelEnd: offset + label[1],
+            href: token.href,
+            title: token.title ?? null,
+            safeHref: safeHref(token.href),
+          });
+        else if (['strong', 'em', 'del'].includes(token.type) && token.tokens?.length)
           visit(token.tokens, offset + token.raw.indexOf(token.tokens[0].raw));
-        }
         offset += token.raw.length;
       }
     }

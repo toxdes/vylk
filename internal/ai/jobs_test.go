@@ -245,6 +245,10 @@ func TestCancelledLeaseCannotPublishIntoNewTurn(t *testing.T) {
 		t.Fatalf("stale completion escaped lease: %+v", current.Hunks)
 	}
 }
+func planSections(source string, budget int) ([]Section, error) {
+	return newSectionPlanner(source).sections(budget)
+}
+
 func BenchmarkSectionPlan(b *testing.B) {
 	source := strings.Repeat("## Heading\n\nA paragraph of ordinary Markdown with **emphasis**.\n\n", 1500)
 	b.ReportAllocs()

@@ -45,8 +45,18 @@ function createDashboard(overrides = {}) {
 }
 
 describe('dashboard view', () => {
-  test('search matches every term across title, tags, and body, within the active tag', () => {
-    const view = createDashboard();
+  test('search matches every term across title, tags, and body, within the active tag', async () => {
+    const view = createDashboard({
+      searchNotes: async (terms, {within}) =>
+        new Map(
+          [
+            ['a', 'Ship offline sync'],
+            ['b', 'Coffee and sync cable'],
+          ].filter(
+            ([id]) => (!within || within.has(id)) && (!terms.includes('work') || id === 'a'),
+          ),
+        ),
+    });
     view.dashboard.render(
       [
         {id: 'a', title: 'Roadmap', tags: 'work', content: 'Ship offline sync', updated_at: '1'},
@@ -66,18 +76,34 @@ describe('dashboard view', () => {
       [...view.document.querySelectorAll('.note-title')].map((node) => node.textContent);
     search.value = 'SYNC';
     search.dispatchEvent(new view.document.defaultView.Event('input'));
+    await Promise.resolve();
     expect(titles()).toEqual(['Roadmap', 'Groceries']);
     search.value = 'sync work';
     search.dispatchEvent(new view.document.defaultView.Event('input'));
+    await Promise.resolve();
     expect(titles()).toEqual(['Roadmap']);
     expect(view.document.querySelector('#note-count').textContent).toBe('1 match for "sync work"');
     view.document.querySelector('[data-tag="home"]').click();
+    await Promise.resolve();
     expect(view.document.querySelector('.note-empty').textContent).toBe(
       'No notes match "sync work"',
     );
     expect(view.document.querySelector('#note-count').textContent).toBe(
       '0 matches for "sync work"',
     );
+
+    // Escape clears the query and brings the earlier matches back.
+    view.document.querySelector('[data-tag="home"]').click();
+    await Promise.resolve();
+    search.value = 'sync';
+    search.dispatchEvent(new view.document.defaultView.Event('input'));
+    await Promise.resolve();
+    expect(titles()).toEqual(['Roadmap', 'Groceries']);
+    search.dispatchEvent(
+      new view.document.defaultView.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+    );
+    expect(search.value).toBe('');
+    expect(titles()).toEqual(['Roadmap', 'Groceries', 'Reading']);
   });
 
   test('reconciles rows and filters notes by tag', () => {
@@ -354,7 +380,7 @@ describe('row text', () => {
         '# Plan\n\nGoals for **Q3**.\n\n- [ ] Ship [sync](https://x)\n| a | b |\n| --- | --- |',
         'Plan',
       ),
-    ).toBe('Goals for Q3. · Ship sync · a · b');
+    ).toBe('Goals for Q3. · Ship sync');
   });
 
   test('describes recent edits relatively and older ones by date', () => {

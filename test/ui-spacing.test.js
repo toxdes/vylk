@@ -11,7 +11,7 @@ const files = (directory) =>
 
 // Note and preview typography follows the user's document sizes, so only UI chrome is checked.
 const documentSelector =
-  /^(?:html|body)$|\.preview\b|#note-content|\.zen-(?:source-editor|md-|editor-line)|\.editor-current-line/;
+  /^(?:html|body)$|\.preview\b|#note-content|\.zen-(?:source-editor|md-|editor-line|code-group|quote-group|list)|\.editor-current-line/;
 function* chromeBlocks() {
   for (const file of files(root)) {
     if (/\/_(?:tokens|editor-content)\.scss$/.test(file)) continue;

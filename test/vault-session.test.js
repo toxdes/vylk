@@ -24,7 +24,7 @@ describe('vault secure-context policy', () => {
     vi.stubGlobal('isSecureContext', false);
     const session = globalThis.VylkVaultSession.create({
       apiClient: {request: async () => ({mode: 'legacy'})},
-      offlineStore: {},
+      offlineStore: {cacheVaultBootstrap: async () => {}},
     });
     await session.bootstrap();
     expect(session.requiresSecureContext()).toBe(false);

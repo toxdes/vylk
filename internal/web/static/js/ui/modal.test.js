@@ -96,6 +96,20 @@ describe('modal controller', () => {
     expect(context.escaped).toEqual(['modal']);
   });
 
+  test('stacks a later modal above an earlier one, whatever their page order', () => {
+    const context = setup();
+    const below = context.document.querySelector('#child-modal');
+    const above = context.document.querySelector('#modal');
+    context.controller.open(below);
+    context.controller.open(above);
+    const depth = (modal) => Number(modal.style.getPropertyValue('--modal-depth'));
+    expect(depth(above)).toBeGreaterThan(depth(below));
+    // Only the first modal dims the page.
+    expect(below.classList.contains('is-stacked')).toBe(false);
+    expect(above.classList.contains('is-stacked')).toBe(true);
+    context.window.close();
+  });
+
   test('keeps only the top modal available while a child dialog is open', () => {
     const context = setup();
     const parent = context.document.querySelector('#modal');

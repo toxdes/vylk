@@ -6,7 +6,7 @@ A lightweight, self-hosted Markdown notes app. One binary, your notes, all your 
 
 - Write offline. Changes sync when you reconnect.
 - Edit with live preview, drag-to-reorder blocks, and task checkboxes.
-- Focus in Zen mode, or work in a resizable split view.
+- Edit formatted text in the Rich view, or Markdown beside a resizable preview; Zen hides everything else around any view.
 - Organize with tags, pins, and wiki links.
 - Make it yours with themes, fonts, shortcuts, and mobile-friendly controls.
 - Optionally encrypt notes end to end, with a 24-word recovery key.
@@ -45,7 +45,6 @@ bun ci
 go build ./cmd/vylk
 go test ./...
 bun run test:frontend
-bun run test:browser
 ```
 
 [Development and releases](docs/development.md) · [Engineering standards](AGENTS.md)

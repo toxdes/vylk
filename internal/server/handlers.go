@@ -115,6 +115,11 @@ func (a *app) loadNoteWithContent(id string) (noteWithContent, error) {
 	if err != nil {
 		return noteWithContent{}, err
 	}
+	return a.readNoteContent(n)
+}
+
+func (a *app) readNoteContent(n *note) (noteWithContent, error) {
+	id := n.ID
 	if cached, ok := a.noteCache.Get(id); ok {
 		return noteWithContent{
 			note:    *n,
@@ -144,45 +149,78 @@ func (a *app) loadNoteWithContent(id string) (noteWithContent, error) {
 }
 
 func (a *app) handleBulkGetNotes(w http.ResponseWriter, r *http.Request) {
+	a.bulkNotes(w, r, false)
+}
+
+func (a *app) bulkNotes(w http.ResponseWriter, r *http.Request, encrypted bool) {
 	const maxBulkNotes = 25
 	rawIDs := strings.Split(r.URL.Query().Get("ids"), ",")
 	if len(rawIDs) == 1 && rawIDs[0] == "" {
-		httpx.WriteJSON(w, map[string]any{"notes": []noteWithContent{}, "missing": []string{}})
-		return
+		rawIDs = nil
 	}
 	if len(rawIDs) > maxBulkNotes {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "too_many_note_ids", "too many note ids")
 		return
 	}
 	ids := make([]string, 0, len(rawIDs))
-	seen := make(map[string]struct{}, len(rawIDs))
+	seen := make(map[string]bool, len(rawIDs))
 	for _, id := range rawIDs {
 		if !notepkg.ValidID(id) {
 			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_note_id", "invalid note id")
 			return
 		}
-		if _, ok := seen[id]; ok {
-			continue
+		if !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
 		}
-		seen[id] = struct{}{}
-		ids = append(ids, id)
 	}
-
-	notes := make([]noteWithContent, 0, len(ids))
-	missing := make([]string, 0)
-	for _, id := range ids {
-		data, err := a.loadNoteWithContent(id)
-		if errors.Is(err, sql.ErrNoRows) {
-			missing = append(missing, id)
-			continue
+	notes, missing, err := a.readBatch(ids, encrypted)
+	if err != nil {
+		message := "could not load notes"
+		if encrypted {
+			message = "could not load encrypted notes"
 		}
-		if err != nil {
-			httpx.WriteAPIError(w, http.StatusInternalServerError, "load_notes_failed", "could not load notes")
-			return
-		}
-		notes = append(notes, data)
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "load_notes_failed", message)
+		return
 	}
 	httpx.WriteJSON(w, map[string]any{"notes": notes, "missing": missing})
+}
+
+func (a *app) readBatch(ids []string, encrypted bool) ([]any, []string, error) {
+	notes := make([]any, 0, len(ids))
+	missing := make([]string, 0)
+	if len(ids) == 0 {
+		return notes, missing, nil
+	}
+	a.noteMu.Lock()
+	defer a.noteMu.Unlock()
+	if encrypted {
+		if err := a.recoverVaultFileOperations(); err != nil {
+			return nil, nil, err
+		}
+	}
+	plain, vault, err := store.NotesByID(a.db, ids, encrypted)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, id := range ids {
+		var data any
+		if n, ok := plain[id]; ok {
+			data, err = a.readNoteContent(&n)
+		} else if n, ok := vault[id]; ok {
+			data, err = a.readVaultContent(n)
+		} else {
+			err = sql.ErrNoRows
+		}
+		if errors.Is(err, sql.ErrNoRows) {
+			missing = append(missing, id)
+		} else if err != nil {
+			return nil, nil, err
+		} else {
+			notes = append(notes, data)
+		}
+	}
+	return notes, missing, nil
 }
 
 type saveRequest struct {

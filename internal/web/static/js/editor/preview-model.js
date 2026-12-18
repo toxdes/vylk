@@ -13,45 +13,23 @@
     scheduleHighlight,
     syncTaskCheckbox,
     syncUI,
-    tokenTag,
     window,
   }) {
     const state = {blocks: [], ranges: [], source: null, blockItems: [], listItems: []};
     let cacheHandle = null;
     let cacheGeneration = 0;
 
-    function gapDoesNotRender(source) {
-      if (!source) return true;
-      return getMarked()
-        .lexer(source, getRenderOptions())
-        .every((token) => token.type === 'space');
-    }
-
     function blockDescriptors(source, metadata) {
       if (metadata?.source === source && Array.isArray(metadata.blocks)) return metadata.blocks;
-      const descriptors = [];
-      let offset = 0;
-      for (const token of getMarked().lexer(source, getRenderOptions())) {
-        const raw = typeof token.raw === 'string' ? token.raw : '';
-        if (!raw) continue;
-        const start = source.indexOf(raw, offset);
-        if (start < offset || !gapDoesNotRender(source.slice(offset, start))) return null;
-        offset = start + raw.length;
-        const tagName = tokenTag(token);
-        if (!tagName) continue;
-        descriptors.push({
-          start,
-          end: Math.max(start, start + raw.replace(/[\s\r\n]+$/, '').length),
-          tagName,
-          type: token.type,
-          listItems:
-            token.type === 'list' && listItemRanges
-              ? listItemRanges(raw, start, `list:${start}`)
-              : [],
-        });
-      }
-      if (!gapDoesNotRender(source.slice(offset))) return null;
-      return descriptors;
+      const parser = getMarked();
+      const options = getRenderOptions();
+      return global.VylkPreviewMarkdown.describe(
+        source,
+        parser,
+        options,
+        parser.lexer(source, options),
+        listItemRanges,
+      );
     }
 
     function contentBlocks(patchedBlocks) {
@@ -103,6 +81,43 @@
       };
     }
 
+    // Task lists inside a section or callout are part of one block, so the block
+    // pass registers their items separately. Source order matches DOM order.
+    function syncBlockTasks(cacheState, block, range, kind) {
+      const tasks = [];
+      const pattern = /^[ \t]*(?:>[ \t]?)?[ \t]*(?:[-+*]|\d+[.)])[ \t]+\[[ xX]\]/gm;
+      const raw = cacheState.source.slice(range.start, range.end);
+      for (const match of raw.matchAll(pattern)) {
+        const start = range.start + match.index;
+        const lineEnd = cacheState.source.indexOf('\n', start);
+        tasks.push({start, end: lineEnd < 0 ? range.end : Math.min(range.end, lineEnd)});
+      }
+      if (!tasks.length) return;
+      const items = [...block.querySelectorAll('li')].filter((item) => {
+        const checkbox = item.querySelector(
+          ':scope > input[type="checkbox"], :scope > p > input[type="checkbox"]',
+        );
+        return Boolean(checkbox);
+      });
+      if (tasks.length !== items.length) return;
+      const scope = `${kind}:${range.start}`;
+      items.forEach((element, index) => {
+        if (!element.hasAttribute('data-interactive-start')) element.dataset.interactiveStart = '';
+        element.dataset.interactiveScope = scope;
+        associate(element, {
+          ...tasks[index],
+          indent: 0,
+          ordered: false,
+          parent: null,
+          kind: 'list-item',
+          scope,
+          element,
+          blockElement: block,
+        });
+        syncTaskCheckbox(element);
+      });
+    }
+
     function processBlock(cacheState) {
       const blockIndex = cacheState.index++;
       const descriptor = cacheState.descriptors[blockIndex];
@@ -135,6 +150,8 @@
           entry.element.dataset.interactiveScope = entry.scope;
         associate(entry.element, entry);
         associate(block, entry);
+        if (descriptor.type === 'details' || descriptor.type === 'callout')
+          syncBlockTasks(cacheState, block, range, descriptor.type);
         cacheState.blockItems.push(entry);
         return;
       }

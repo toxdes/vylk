@@ -25,68 +25,48 @@
   --sync-color: var(--status-online);
 }
 
-.sync-indicator[data-state='offline'],
-.sync-indicator[data-state='unsaved'] {
+.sync-indicator[data-state='offline'] {
   --sync-color: var(--status-offline);
+}
+
+.sync-indicator[data-state='unsaved'] {
+  --sync-color: var(--status-error);
 }
 
 :root[data-status-display='compact'] .sync-indicator {
   padding: var(--space-1);
 }
 
-.offline-notice {
+/* Paused sync needs a decision, so it gets a banner; offline is reported by the status pill. */
+.sync-paused-notice {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2-5);
   min-width: 0;
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border: 0.0625rem solid color-mix(in srgb, var(--status-offline) 30%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--status-error) 30%, var(--border));
   border-radius: var(--radius-overlay);
-  background: color-mix(in srgb, var(--status-offline) 7%, var(--card-bg));
+  background: color-mix(in srgb, var(--status-error) 7%, var(--card-bg));
   color: var(--fg);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
 }
 
-.offline-notice-message {
+.sync-paused-message {
   flex: 1 1 16rem;
   min-width: 0;
 }
 
-.offline-notice .offline-retry {
-  flex: none;
-}
-
-#dashboard > .offline-notice,
-#editor:not(.zen-mode) > .offline-notice {
+#dashboard > .sync-paused-notice,
+#editor:not(.zen-mode) > .sync-paused-notice {
   margin: var(--space-2)
     max(var(--page-gutter), calc((100% - var(--content-max-width)) / 2 + var(--page-gutter))) 0;
 }
 
-.offline-snackbar {
-  position: fixed;
-  z-index: 120;
-  top: calc(var(--space-12) + var(--space-2));
-  left: 50%;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2-5);
-  max-width: min(var(--overlay-width-md), calc(100vw - 2 * var(--overlay-margin)));
-  padding: var(--space-2) var(--space-2-5);
-  transform: translateX(-50%);
-  border: 0.0625rem solid color-mix(in srgb, var(--status-offline) 30%, var(--border));
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--status-offline) 5%, var(--card-bg));
-  box-shadow: var(--float-shadow);
-  color: var(--fg);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-
 /* Notice actions are buttons, not links: they act in place rather than navigate. */
-.offline-retry,
+.sync-paused-retry,
 .toast-action {
   flex: none;
 }
@@ -110,7 +90,7 @@
 
 .toast-region {
   position: fixed;
-  z-index: 130;
+  z-index: var(--layer-toast);
   bottom: max(var(--space-3), env(safe-area-inset-bottom));
   left: 50%;
   display: flex;
@@ -129,7 +109,7 @@
   gap: var(--space-2);
   width: 100%;
   padding: var(--space-3);
-  border: 0.0625rem solid color-mix(in srgb, var(--toast-tone) 30%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--toast-tone) 30%, var(--border));
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--toast-tone) 7%, var(--card-bg));
   box-shadow: var(--float-shadow);
@@ -143,8 +123,8 @@
 
   // Entering eases in with a slight overshoot; leaving is quicker and plain.
   transition:
-    opacity 220ms var(--control-ease),
-    transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+    opacity var(--overlay-enter-duration) var(--control-ease),
+    transform var(--toast-enter-duration) var(--toast-enter-ease);
 }
 
 .toast.visible {
@@ -156,8 +136,8 @@
   opacity: 0;
   transform: translateY(var(--space-1)) scale(0.98);
   transition:
-    opacity 160ms var(--control-ease),
-    transform 160ms var(--control-ease);
+    opacity var(--overlay-exit-duration) var(--control-ease),
+    transform var(--overlay-exit-duration) var(--control-ease);
 }
 
 // A 16px glyph in a box exactly one text line tall: it centres on the first line, and
@@ -187,7 +167,7 @@
 }
 
 .toast.error {
-  --toast-tone: var(--status-offline);
+  --toast-tone: var(--status-error);
 }
 
 .toast:has(.toast-action) {
@@ -196,16 +176,12 @@
 }
 
 @media (max-width: 40em) {
-  .offline-notice {
+  .sync-paused-notice {
     gap: var(--space-1-5);
   }
 
-  .offline-notice-message {
+  .sync-paused-message {
     max-width: none;
-  }
-
-  .offline-snackbar {
-    top: var(--space-12);
   }
 
   .toast-region {
@@ -222,8 +198,9 @@
   }
 }
 
-/* Manual sync: a persistent reminder of notes waiting to sync, which opens their list. */
-.unsynced-btn {
+/* Manual sync: a persistent reminder of notes waiting to sync, which opens their list.
+   Offline: the status itself, which retries. */
+:is(.unsynced-btn, .offline-btn) {
   cursor: pointer;
   font-family: inherit;
 
@@ -241,12 +218,31 @@
   }
 }
 
-/* The reminder replaces the status while it shows, and stays whatever the status display. */
+/* Either button replaces the status while it shows, and stays whatever the status display. */
 .header-right:has(> .unsynced-btn:not([hidden])) > .sync-indicator[role='status'] {
   display: none;
 }
 
-:root[data-status-display] .unsynced-btn:not([hidden]) {
+// Screen readers still hear the status announce "Offline" behind the button.
+.header-right:has(> .offline-btn:not([hidden])) > .sync-indicator[role='status'] {
+  position: absolute;
+  width: var(--hairline);
+  height: var(--hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.sync-indicator[data-state='reconnected'] {
+  --sync-color: var(--status-online);
+}
+
+:root[data-status-display]
+  :is(
+    .unsynced-btn:not([hidden]),
+    .offline-btn:not([hidden]),
+    .sync-indicator[data-state='reconnected']
+  ) {
   display: inline-flex;
   padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-2);
 
@@ -260,7 +256,7 @@
   margin: 0 0 var(--space-4);
   padding: var(--space-1);
   overflow-y: auto;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   list-style: none;
 
@@ -312,12 +308,23 @@
   color: var(--e2e-color);
 }
 
-.e2e-status[hidden] {
-  display: none;
-}
-
 .e2e-status[data-state='on'] {
   --e2e-color: var(--success);
+}
+
+.e2e-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--warning);
+}
+
+[data-state='on'] .e2e-title {
+  color: var(--success);
+}
+
+.e2e-title span {
+  color: var(--fg);
 }
 
 .e2e-status:hover {

@@ -8,7 +8,7 @@ header {
 /* The list scrolls beneath the bar on a band of page colour. */
 #dashboard > header {
   position: sticky;
-  z-index: 10;
+  z-index: var(--layer-sticky);
   top: 0;
   background: var(--bg);
 }
@@ -25,7 +25,7 @@ header {
     calc((100% - var(--content-max-width)) / 2 + var(--page-gutter))
   );
   padding: 0 var(--space-3);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: color-mix(in srgb, var(--card-bg) 85%, transparent);
   box-shadow: var(--shadow-bar);
@@ -165,8 +165,8 @@ header .prefs-btn {
   height: calc(1.25 * var(--font-size));
   padding: 0 var(--space-1);
   place-items: center;
-  border: 0.0625rem solid var(--border-strong);
-  border-bottom-width: 0.125rem;
+  border: var(--hairline) solid var(--border-strong);
+  border-bottom-width: var(--stroke-indicator);
   border-radius: var(--radius-sm);
   background: var(--card-bg);
   color: var(--muted);
@@ -181,7 +181,7 @@ header .prefs-btn {
   min-height: var(--control-height);
   padding: 0 calc(var(--space-2) + var(--space-5)) 0
     calc(var(--control-padding-inline) + var(--icon-size-md) + var(--space-2));
-  border: 0.0625rem solid color-mix(in srgb, var(--border) 55%, var(--border-strong));
+  border: var(--hairline) solid color-mix(in srgb, var(--border) 55%, var(--border-strong));
   border-radius: var(--radius-control);
   background: var(--field-bg);
   box-shadow: var(--shadow-xs);
@@ -194,7 +194,7 @@ header .prefs-btn {
 }
 
 #note-search:focus {
-  border-color: var(--accent);
+  border-color: var(--focus-border);
   outline: 0;
   box-shadow: var(--field-focus-shadow);
 }
@@ -254,7 +254,7 @@ header .prefs-btn {
 
 .filters-sep {
   flex: none;
-  width: 0.0625rem;
+  width: var(--hairline);
   height: var(--space-5);
   margin: calc((var(--control-compact-height) - var(--space-5)) / 2 + var(--space-0-5))
     var(--space-1-5);
@@ -285,7 +285,7 @@ header .prefs-btn {
   gap: var(--space-1-5);
   min-height: var(--control-compact-height);
   padding: 0 var(--space-2-5);
-  border: 0.0625rem solid color-mix(in srgb, var(--border) 55%, var(--border-strong));
+  border: var(--hairline) solid color-mix(in srgb, var(--border) 55%, var(--border-strong));
   border-radius: var(--radius-control);
   background: var(--card-bg);
   box-shadow: var(--shadow-xs);
@@ -319,7 +319,7 @@ header .prefs-btn {
 
 .tag-menu {
   position: absolute;
-  z-index: 30;
+  z-index: var(--layer-menu);
   top: calc(100% + var(--space-1-5));
   left: 0;
   width: calc(16 * var(--font-size));
@@ -335,7 +335,7 @@ header .prefs-btn {
   margin-bottom: var(--space-1);
   padding: 0 var(--space-2);
   border: 0;
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
   background: transparent;
   color: var(--fg);
   font-size: var(--text-sm);
@@ -403,7 +403,7 @@ header .prefs-btn {
   min-height: var(--control-compact-height);
   margin-top: var(--space-1);
   padding: var(--space-1) var(--space-2);
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
   border-radius: 0 0 var(--radius-control) var(--radius-control);
   background: transparent;
   color: var(--muted);
@@ -455,7 +455,7 @@ header .prefs-btn {
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: var(--card-bg);
   box-shadow: var(--shadow-xs);
@@ -473,7 +473,7 @@ header .prefs-btn {
 }
 
 .note-item-row + .note-item-row {
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
 }
 
 .note-item-row:hover {
@@ -583,7 +583,7 @@ header .prefs-btn {
 /* Invisible marker after the rendered page of rows; reaching it renders the next page. */
 .note-more {
   grid-column: 1 / -1;
-  height: 0.0625rem;
+  height: var(--hairline);
   list-style: none;
 }
 
@@ -649,7 +649,7 @@ header .prefs-btn {
 }
 
 .note-start-text {
-  max-width: 34ch;
+  max-width: var(--measure-narrow);
   margin: 0;
 }
 
@@ -741,7 +741,7 @@ header .prefs-btn {
 .note-browser[data-layout='grid'] .note-item-row {
   align-items: stretch;
   padding: 0;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: var(--card-bg);
   box-shadow: var(--shadow-xs);
@@ -859,7 +859,7 @@ header .prefs-btn {
   flex-direction: column;
   max-height: calc(100dvh - 3.25 * var(--font-size) - var(--space-10));
   overflow: hidden;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: var(--card-bg);
   box-shadow: var(--shadow-xs);
@@ -871,7 +871,7 @@ header .prefs-btn {
   justify-content: space-between;
   gap: var(--space-4);
   padding: var(--space-5) var(--space-6) var(--space-3);
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
 }
 
 .note-reader-heading {

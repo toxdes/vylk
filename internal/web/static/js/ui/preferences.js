@@ -6,16 +6,19 @@
     revision: 1,
     reduceMotion: 'system',
     autoSave: true,
-    startView: 'editor',
-    hideToolbar: false,
+    startView: 'rich',
+    startZen: false,
     hideSaveButton: true,
     saveButtonLocation: 'panel',
-    collapseDetails: false,
+    showTags: false,
+    viewControlsPosition: 'top-bar',
     hideCursorHighlight: false,
+    hideSyntaxHighlight: false,
     interactivePreview: true,
     homeHideContent: false,
     homeDefaultLayout: 'list',
     showAppVersion: false,
+    showEncryptionStatus: true,
     statusDisplay: 'normal',
     contentWidth: 'standard',
     zenPageWidth: 'standard',
@@ -41,7 +44,7 @@
     keyboardShortcuts: {},
     shortcutConfirmationSkips: {},
   };
-  const contentWidths = ['compact', 'standard', 'wide', 'full'];
+  const contentWidths = ['compact', 'medium', 'standard', 'wide', 'extra-wide', 'full'];
   const homeLayouts = ['list', 'grid', 'split'];
   const fontSizeOptions = [
     {value: '0.8rem', label: 'Small (80%)'},
@@ -132,7 +135,12 @@
     if (!contentWidths.includes(merged.contentWidth)) merged.contentWidth = defaults.contentWidth;
     if (!contentWidths.includes(merged.zenPageWidth)) merged.zenPageWidth = defaults.zenPageWidth;
     const savedStartView = value.startView ?? fallback.startView;
-    if (['editor', 'preview', 'split', 'zen'].includes(savedStartView))
+    merged.startZen = Boolean(merged.startZen);
+    // Zen was a view; it is now Rich with Start in Zen.
+    if (savedStartView === 'zen') {
+      merged.startView = 'rich';
+      merged.startZen = true;
+    } else if (['rich', 'editor', 'preview', 'split'].includes(savedStartView))
       merged.startView = savedStartView;
     else {
       const hidePreview = value.hidePreview ?? fallback.hidePreview;
@@ -158,6 +166,7 @@
     );
     merged.homeHideContent = Boolean(merged.homeHideContent);
     merged.showAppVersion = Boolean(merged.showAppVersion);
+    merged.showEncryptionStatus = Boolean(merged.showEncryptionStatus);
     if (!homeLayouts.includes(merged.homeDefaultLayout)) merged.homeDefaultLayout = 'list';
     merged.zenWordCount = Boolean(merged.zenWordCount);
     merged.zenShowTitle = Boolean(merged.zenShowTitle);

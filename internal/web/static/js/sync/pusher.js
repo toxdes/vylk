@@ -51,10 +51,7 @@
             'Content-Type': 'application/json',
             ...(instanceID ? {'X-Vylk-Instance-ID': instanceID} : {}),
           },
-          body: JSON.stringify({
-            device_id: deviceID,
-            operations: operations.map(serialize),
-          }),
+          body: {device_id: deviceID, operations: operations.map(serialize)},
         });
         pushed = true;
         if (result.response.status === 401) {

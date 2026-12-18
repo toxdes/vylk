@@ -4,13 +4,12 @@
   function create({
     decorateEntry,
     document,
-    getPanelState,
+    getView,
     getPreferences,
     getPreviewState,
     getRenderedSource,
     getSelection,
     getSource,
-    getZenView,
     isEditorVisible,
     isInteractive,
     measureCaret,
@@ -24,13 +23,8 @@
     let highlightPending = false;
 
     function isVisible() {
-      const panelState = getPanelState();
-      return (
-        isEditorVisible() &&
-        (panelState === 'both' ||
-          panelState === 'preview' ||
-          (panelState === 'zen' && getZenView() === 'preview'))
-      );
+      const view = getView();
+      return isEditorVisible() && (view === 'both' || view === 'preview');
     }
 
     function schedulePreviewCheck() {

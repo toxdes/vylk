@@ -45,6 +45,7 @@
   let aiOpening = false;
   let aiSelectionFrame = null;
   let aiConfigurationGeneration = 0;
+  let aiListRequest = null;
   let aiDefault = null;
   let noteSaver = null;
   let navigationController = null;
@@ -68,6 +69,7 @@
   let previewDecoration = null;
   let interactivePreviewSession = null;
   let previewDrag = null;
+  let richDrag = null;
   let currentRevision = 0;
   let currentBaseRevision = null;
   let syncNetworkRequestsInFlight = 0;
@@ -120,6 +122,8 @@
       } catch (_) {}
     },
   });
+  // Opening the database overlaps the rest of startup; init() reuses the same request.
+  offlineStore.openOfflineDB().catch(() => {});
   const {
     closeOfflineDatabaseConnection,
     getLocalNote,
@@ -128,6 +132,7 @@
     searchNotes,
     getUnresolvedConflict,
     hasPendingOperation,
+    hasPendingOperations,
     latestLaterOperation,
     nextLocalPinOrder,
     pendingOperations,
@@ -157,8 +162,14 @@
       syncCoordinationChannel = new BroadcastChannel('vylk-sync');
       syncCoordinationChannel.addEventListener('message', (event) => {
         if (!event.data || event.data.sender === syncTabID) return;
-        if (event.data.type === 'sync-request') scheduleSync({}, 0);
-        if (event.data.type === 'sync-complete') void refreshLocalStateFromStorage();
+        if (event.data.type === 'sync-request') {
+          void refreshLocalStateFromStorage();
+          scheduleSync({}, 0);
+        }
+        if (event.data.type === 'sync-complete') {
+          if (event.data.changed === false) void setIdleSyncStatus();
+          else void refreshLocalStateFromStorage();
+        }
         if (event.data.type === 'logout') {
           vaultSession.lock();
           void closeOfflineDatabaseConnection().finally(() => window.location.reload());
@@ -186,11 +197,12 @@
     } catch (_) {}
   }
 
-  function notifySyncCompleted() {
+  function notifySyncCompleted(changed) {
+    if (!changed && !screens.dashboard.classList.contains('hidden')) dashboardView.refreshTimes();
     updateAIButton();
     if (!aiDefault && prefs.aiEnabled && aiOnline()) void refreshAIUI();
     try {
-      syncCoordinationChannel?.postMessage({type: 'sync-complete', sender: syncTabID});
+      syncCoordinationChannel?.postMessage({type: 'sync-complete', changed, sender: syncTabID});
     } catch (_) {}
   }
 
@@ -213,7 +225,7 @@
     feedback.finishStatusPresentation(isDirty && state !== 'offline' ? 'saving' : state);
     void refreshUnsynced();
   };
-  const hideOfflineNotice = feedback.hideOfflineNotice;
+  const hideSyncPaused = feedback.hideSyncPaused;
   const setSyncDiagnostic = feedback.setDiagnostic;
   const setSyncStatus = (state) => {
     feedback.setStatus(isDirty && !['offline', 'unsaved'].includes(state) ? 'saving' : state);
@@ -311,8 +323,8 @@
     renderUnsyncedList(await unsyncedNotes());
     openModal($('#unsynced-modal'));
   }
-  const showOfflineNotice = feedback.showOfflineNotice;
-  const showSyncCompleteToast = feedback.showSyncComplete;
+  const showSyncPaused = feedback.showSyncPaused;
+  const showSyncComplete = feedback.showSyncComplete;
   const showToast = feedback.showToast;
   $('#copy-app-version').addEventListener('click', async () => {
     try {
@@ -353,9 +365,10 @@
   window.addEventListener('pagehide', () => syncLoginVersionChecks(false));
   const zenOverlays = window.VylkZenOverlays.create({
     document,
-    getPanelState: () => panelController?.state() || 'both',
     getPreferences: () => prefs,
     getSource: editorSourceValue,
+    getWordCount: () => (editorSource.zenActive() ? editorSource.zenEditor().wordCount() : null),
+    isZen: () => Boolean(panelController?.zen()),
     window,
   });
   const cancelScheduledZenWordCount = zenOverlays.cancelWordCount;
@@ -368,10 +381,16 @@
     $('#editor-crumb-title').textContent = title;
     $('#editor-crumb-title').title = title;
   };
+  const sourceHighlight = window.VylkSourceHighlight.create({
+    textarea: editorSourceTextarea,
+    window,
+    wrap: editorSourceWrap,
+  });
   const caretController = window.VylkCaretController.create({
     document,
     getDocumentLength: () => editorDocumentLength,
-    getPanelState: () => panelController?.state() || 'both',
+    highlight: sourceHighlight,
+    isZen: () => Boolean(panelController?.zen()),
     line: editorCurrentLine,
     textarea: editorSourceTextarea,
     window,
@@ -546,7 +565,7 @@
         'The server database changed. Sync is paused to protect your unsynced edits. Restore the previous database and notes directory, then choose Retry.',
         {status: 409, code: 'server_instance_changed', retryable: false},
       );
-      showOfflineNotice(false, error.message);
+      showSyncPaused(error.message);
       throw error;
     }
     // Each tab owns its SSE high-water mark, even though IndexedDB is shared.
@@ -614,6 +633,8 @@
     offlineStore,
     onBootstrap: (config) => datasetSwitch.inspect(config),
     onLock: () => {
+      invalidateAIList();
+      aiConfigurationGeneration++;
       zenToolbar?.hide();
       editorSource.resetZenSession();
     },
@@ -640,7 +661,7 @@
     if (syncNetworkRequestsInFlight > 0 || syncCoordinator?.inFlight()) return;
     const generation = feedback.beginStatusCheck();
     try {
-      const operations = await pendingOperations();
+      const pending = await hasPendingOperations();
       if (
         !feedback.statusCheckIsCurrent(generation) ||
         syncNetworkRequestsInFlight > 0 ||
@@ -651,7 +672,7 @@
       setSyncStatus(
         syncCoordinator?.failed()
           ? 'offline'
-          : !operations.length
+          : !pending
             ? 'online'
             : manualSync()
               ? 'unsynced'
@@ -701,7 +722,7 @@
       $('#note-title').value = savedSnapshot.title;
       updateEditorCrumb();
     }
-    if (tagsChanged) tagInput.setValue(savedSnapshot.tags);
+    if (tagsChanged) setNoteTags(savedSnapshot.tags);
     if (!markdownChanged) return;
     setEditorSourceValue(savedSnapshot.content);
     aiController?.rebase();
@@ -778,16 +799,16 @@
         showLoginScreen();
       for (const screen of Object.values(screens)) screen.setAttribute('inert', '');
       const message =
-        'Notes database changed. Your local changes are kept. Restore the previous database and notes directory, then reload.';
+        'This server has different notes. Sync is paused and your changes stay on this device.';
       // The banner keeps the paused state visible in the app; the toast also reaches the
       // sign-in screen, where the banner is not shown.
-      showOfflineNotice(false, message);
+      showSyncPaused(message);
       showToast(message, 'error');
     },
     resume: () => {
       datasetChangePaused = false;
       for (const screen of Object.values(screens)) screen.removeAttribute('inert');
-      hideOfflineNotice();
+      hideSyncPaused();
     },
     broadcast: (message) => {
       try {
@@ -988,8 +1009,9 @@
     getCursor: () => getOfflineState('syncSequence'),
     getHydrationState: () => dashboardHydrationState,
     getPendingOperations: pendingOperations,
-    hideOfflineNotice,
-    showSyncPaused: (message) => showOfflineNotice(false, message),
+    hasPendingOperations,
+    hideSyncPaused,
+    showSyncPaused,
     isDashboardVisible: () => !screens.dashboard.classList.contains('hidden'),
     isEditorDirty: () => isDirty,
     isEditorVisible: () => !screens.editor.classList.contains('hidden'),
@@ -1000,7 +1022,7 @@
       requireAuthentication();
       showToast('Your session expired. Sign in again.', 'warning');
     },
-    onOffline: (firstFailure) => {
+    onOffline: () => {
       if (dashboardHydrationState === 'loading') {
         dashboardHydrationState = 'offline-empty';
         void refreshDashboard().catch((error) =>
@@ -1009,9 +1031,6 @@
       }
       setSyncStatus('offline');
       updateAIButton();
-      showOfflineNotice();
-      if (firstFailure)
-        showToast('Working offline. Your changes are saved on this device.', 'warning');
     },
     pull: pullRemoteChanges,
     reconcileLocal: reconcileLocalNotes,
@@ -1063,6 +1082,7 @@
   const encryptionStatus = window.VylkEncryptionStatus.create({
     document,
     vaultSession,
+    visible: () => prefs.showEncryptionStatus,
     openModal,
     closeModal,
     openEncryptionSettings: () => openPreferences({section: 'encryption'}),
@@ -1274,6 +1294,7 @@
     cache: tagSettingsCache,
     onChange: () => {
       tagInput.refresh();
+      renderTagsLine();
       void refreshDashboard();
     },
   });
@@ -1304,11 +1325,55 @@
   window.addEventListener('online', () => void tagColors.flush());
   const tagInput = window.VylkTagInput.create({
     document,
-    field: $('#note-tags'),
+    field: $('#note-options-tags'),
     entry: $('#note-tags-entry'),
     loadNotes: getNoteSummaries,
     tagColors,
   });
+
+  // `#note-tags` holds the saved tags; Edit note edits a draft of them.
+  function setNoteTags(value) {
+    $('#note-tags').value = value || '';
+    renderTagsLine();
+  }
+
+  // The optional tags line above the note.
+  function renderTagsLine() {
+    $('.note-tags-line-chips').replaceChildren(
+      ...window.VylkTags.split($('#note-tags').value).map((tag) => {
+        const chip = document.createElement('li');
+        chip.className = 'tag';
+        chip.dataset.color = tagColors.get(tag) || '';
+        const dot = document.createElement('span');
+        dot.className = 'tag-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        const name = document.createElement('span');
+        name.className = 'tag-name';
+        name.textContent = tag;
+        chip.append(dot, name);
+        return chip;
+      }),
+    );
+  }
+
+  // Phones dock the view controls below the note; wider screens follow the preference.
+  const narrowScreen = window.matchMedia('(max-width: 40em)');
+  function placeNoteChrome() {
+    const position = narrowScreen.matches ? 'docked' : prefs.viewControlsPosition;
+    const editor = $('#editor');
+    editor.dataset.viewControls = position;
+    $('.note-tags-line').hidden = !prefs.showTags;
+    editor.classList.toggle('shows-note-strip', prefs.showTags || position === 'above-editor');
+    const toolbar = $('#editor .editor-toolbar');
+    const [home, place] = {
+      'top-bar': [$('#editor .header-right'), 'prepend'],
+      'editor-corner': [$('#editor-panels'), 'prepend'],
+      'above-editor': [$('#editor .note-strip'), 'append'],
+      docked: [$('#editor .editor-body'), 'append'],
+    }[position];
+    if (toolbar.parentElement !== home) home[place](toolbar);
+  }
+  narrowScreen.addEventListener('change', placeNoteChrome);
 
   // Renames `from` to `to` on every note, or removes it when `to` is null. Each change is
   // an ordinary queued save; notes with an unresolved conflict are left for the resolver.
@@ -1360,6 +1425,7 @@
     modal: {open: (modal) => openModal(modal), close: (modal) => closeModal(modal)},
     onChange: () => {
       tagInput.refresh();
+      renderTagsLine();
       void refreshDashboard();
     },
     retag: retagNotes,
@@ -1421,17 +1487,11 @@
   }
 
   function applyEditorPrefs() {
-    const collapsed = Boolean(prefs.collapseDetails);
-    $('.meta-pane').classList.toggle('collapsed', collapsed);
-    $('.meta-toggle').setAttribute('aria-expanded', String(!collapsed));
-    $('#editor').classList.toggle('header-hidden', panelController.state() === 'zen');
+    placeNoteChrome();
+    sourceHighlight.setEnabled(!prefs.hideSyntaxHighlight);
+    $('#editor').classList.toggle('header-hidden', panelController.zen());
     document.documentElement.dataset.statusDisplay = prefs.statusDisplay;
     updateZenOverlays();
-    if (prefs.hideToolbar) {
-      $('.fmt-bar').classList.add('hidden');
-    } else {
-      $('.fmt-bar').classList.remove('hidden');
-    }
     const interactiveModeChanged = syncInteractivePreviewMode();
     scheduleEditorCaretCue();
     if (interactiveModeChanged && isPreviewVisible()) requestPreviewRender({announceBusy: true});
@@ -1447,9 +1507,10 @@
   }
 
   function startPanelState() {
-    return (
-      {editor: 'editor', preview: 'preview', split: 'both', zen: 'zen'}[prefs.startView] || 'both'
-    );
+    const view =
+      {rich: 'rich', editor: 'editor', preview: 'preview', split: 'both'}[prefs.startView] ||
+      'rich';
+    return {view, zen: prefs.startZen};
   }
 
   // --- Editor ---
@@ -1468,17 +1529,14 @@
     savedSnapshot = {title: '', tags: '', content: ''};
     $('#note-title').value = title;
     updateEditorCrumb();
-    tagInput.setValue('');
+    setNoteTags('');
     setEditorSourceValue('');
-    $('#preview').innerHTML = '';
-    previewRenderer?.invalidate();
     setIdleSyncStatus();
     cachePreviewBlocks();
     applyEditorPrefs();
     show(screens.editor);
     scheduleEditorCaretCue();
-    if (initialPanelState === 'zen') focusCurrentSourceEditor();
-    else if (initialPanelState === 'preview') focusPreview();
+    if (initialPanelState.view === 'preview') focusPreview();
     else focusCurrentSourceEditor();
   }
 
@@ -1494,10 +1552,8 @@
     savedSnapshot = {title: data.title || '', tags: data.tags || '', content: data.content || ''};
     $('#note-title').value = data.title || '';
     updateEditorCrumb();
-    tagInput.setValue(data.tags || '');
+    setNoteTags(data.tags);
     setEditorSourceValue(data.content || '');
-    $('#preview').replaceChildren();
-    previewRenderer?.invalidate({metadata: true});
     setIdleSyncStatus();
     applyEditorPrefs();
     show(screens.editor);
@@ -1650,7 +1706,7 @@
     loadDashboard,
     noteSaver,
     openPreferences,
-    pendingOperations,
+    hasPendingOperations,
     putLocalNote,
     routes,
     saveCurrentNote,
@@ -1662,7 +1718,6 @@
     showNoteInEditor,
     showToast,
     startNewNote,
-    unresolvedConflictIDs,
     window,
   });
 
@@ -1705,56 +1760,40 @@
     updateZenTitle();
     updateEditorCrumb();
   });
-  // Tags are the last field before the note, so Tab skips the toolbar and starts writing.
-  $('#note-tags-entry').addEventListener('keydown', (event) => {
-    if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
-      return;
-    event.preventDefault();
-    if (panelController.state() === 'preview') focusPreview();
-    else focusCurrentSourceEditor();
-  });
   $('#note-tags').addEventListener('input', () => {
     markDirty();
     scheduleSave();
   });
 
-  // --- Formatting toolbar ---
-  const formattingToolbar = window.VylkFormattingToolbar.create({
-    document,
-    window,
-    formatting: window.VylkMarkdownFormatting,
-    isLocked: () => interactivePreviewSession.locked(),
-    readSource: () => {
-      const textarea = document.querySelector('#note-content');
-      if (zenSourceIsActive()) {
-        const zenEditor = editorSource.zenEditor();
-        const selection = zenEditor.selection();
-        textarea.value = zenEditor.value;
-        textarea.setSelectionRange(selection.start, selection.end, selection.direction);
-      }
-      return {
-        value: textarea.value,
-        start: textarea.selectionStart,
-        end: textarea.selectionEnd,
-      };
-    },
-    writeSource: (value, cursor) => {
-      const textarea = document.querySelector('#note-content');
-      textarea.value = value;
-      textarea.selectionStart = textarea.selectionEnd = cursor;
-      if (zenSourceIsActive()) editorSource.zenEditor().applyValue(value, cursor, cursor);
-      else textarea.dispatchEvent(new Event('input'));
-      focusCurrentSourceEditor();
-    },
-    onFormatted: ({immediate}) => {
-      if (!immediate) return;
-      if (previewTimer) {
-        clearTimeout(previewTimer);
-        previewTimer = null;
-      }
-      requestPreviewRender({announceBusy: true});
-    },
-  });
+  // Markdown formatting commands edit the source text, or the Rich view's Markdown.
+  function formatSource(type) {
+    if (interactivePreviewSession.locked()) return;
+    const textarea = document.querySelector('#note-content');
+    if (zenSourceIsActive()) {
+      const zenEditor = editorSource.zenEditor();
+      const selection = zenEditor.selection();
+      textarea.value = zenEditor.value;
+      textarea.setSelectionRange(selection.start, selection.end, selection.direction);
+    }
+    const result = window.VylkMarkdownFormatting.format(
+      textarea.value,
+      textarea.selectionStart,
+      textarea.selectionEnd,
+      type,
+    );
+    if (!result) return;
+    textarea.value = result.value;
+    textarea.selectionStart = textarea.selectionEnd = result.cursor;
+    if (zenSourceIsActive())
+      editorSource.zenEditor().applyValue(result.value, result.cursor, result.cursor);
+    else textarea.dispatchEvent(new Event('input'));
+    focusCurrentSourceEditor();
+    if (previewTimer) {
+      clearTimeout(previewTimer);
+      previewTimer = null;
+    }
+    requestPreviewRender({announceBusy: true});
+  }
   zenToolbar = window.VylkZenToolbar.create({
     document,
     window,
@@ -1763,26 +1802,14 @@
     onUnsupported: (message) => showToast(message, 'warning'),
   });
   const insertFmt = (type) => {
+    // Zen owns its formatting vocabulary. A collapsed caret toggles a pending
+    // mark; routing it to the raw-Markdown formatter would insert delimiters.
     if (zenSourceIsActive() && ['bold', 'italic', 'strike', 'code', 'link'].includes(type)) {
-      const editor = editorSource.zenEditor();
-      const selection = editor.selection();
-      if (
-        selection.start !== selection.end ||
-        (type === 'link' && editor.linkAt(selection.start))
-      ) {
-        zenToolbar.format(type);
-        return;
-      }
+      zenToolbar.format(type);
+      return;
     }
-    formattingToolbar.format(type);
+    formatSource(type);
   };
-
-  // --- Meta pane toggle ---
-  $('.meta-toggle')?.addEventListener('click', () => {
-    const pane = $('.meta-pane');
-    const collapsed = pane.classList.toggle('collapsed');
-    $('.meta-toggle').setAttribute('aria-expanded', String(!collapsed));
-  });
 
   // --- Panel toggle ---
   function setPanelState(state, options) {
@@ -1790,12 +1817,13 @@
   }
 
   panelController = window.VylkPanelController.create({
-    activateZen: (active) => {
+    activateRich: (active) => {
       if (active) activateZenSourceEditor();
       else deactivateZenSourceEditor();
     },
     cancelDrag: () => {
       if (previewDrag?.active()) cancelPreviewDrag({animateReturn: false});
+      if (richDrag?.active()) richDrag.cancel({animateReturn: false});
     },
     cancelZenCaret: cancelScheduledZenCaretCenter,
     cancelZenWordCount: cancelScheduledZenWordCount,
@@ -1810,14 +1838,12 @@
       aiController?.close();
       updateAIButton();
       zenToolbar.hide();
-      if (panelController.state() === 'zen' && panelController.zenView() === 'editor')
-        editorSource.resumeZenWriting();
+      if (panelController.view() === 'rich') editorSource.resumeZenWriting();
       return syncInteractivePreviewMode();
     },
     renderPreview: () => requestPreviewRender({announceBusy: true}),
     scheduleCaret: scheduleEditorCaretCue,
     schedulePreviewCheck,
-    suspendZenWriting: editorSource.suspendZenWriting,
     updateZenOverlays,
     window,
   });
@@ -1826,7 +1852,11 @@
   let previewModel = null;
   let previewState = {blocks: [], ranges: [], source: null, blockItems: [], listItems: []};
   function resetInteractivePreviewSession() {
+    cancelPendingPreviewRender();
     interactivePreviewSession.reset();
+    previewModel.reset();
+    $('#preview').replaceChildren();
+    previewRenderer.invalidate({metadata: true});
   }
 
   function syncInteractivePreviewUI() {
@@ -1859,7 +1889,6 @@
   const previewNavigation = window.VylkPreviewNavigation;
   const previewEditPosition = (entry, source = editorSourceValue()) =>
     previewNavigation.editPosition(entry, source);
-  const previewTokenTag = previewNavigation.tokenTag;
 
   function isPreviewVisible() {
     return previewHighlighter.isVisible();
@@ -1880,17 +1909,18 @@
   previewHighlighter = window.VylkPreviewHighlighter.create({
     decorateEntry: decoratePreviewEntry,
     document,
-    getPanelState: () => panelController.state(),
     getPreferences: () => prefs,
     getPreviewState: () => previewState,
     getRenderedSource: () => previewRenderer?.source(),
     getSelection: editorSourceSelection,
     getSource: editorSourceValue,
-    getZenView: () => panelController.zenView(),
+    getView: () => panelController.view(),
     isEditorVisible: () => !screens.editor.classList.contains('hidden'),
     isInteractive: () => interactivePreviewSession.active(),
     measureCaret: () => {
-      if (panelController.state() !== 'zen') return measureEditorCaret();
+      const view = panelController.view();
+      if (!panelController.zen() || view === 'editor' || view === 'both')
+        return measureEditorCaret();
       // The source is hidden in Zen reading view. Anchor its logical position
       // in the same comfortable band instead of measuring the hidden textarea.
       const preview = $('#preview');
@@ -1913,7 +1943,6 @@
       previewTimer = null;
     },
     document,
-    getPanelState: () => panelController.state(),
     getPreferences: () => prefs,
     getPreviewState: () => previewState,
     getRenderer: () => previewRenderer,
@@ -1923,28 +1952,67 @@
     window,
   });
 
-  // --- Rename ---
-  const renameNoteModal = $('#rename-note-modal');
-  const renameInput = $('#rename-note-input');
-  function openRenameNoteModal() {
+  // --- Edit note: title, tags and delete. Title and tags change only on Save. ---
+  const noteOptionsModal = $('#note-options-modal');
+  const noteOptionsTitle = $('#note-options-title');
+  function openNoteOptions({focusTags = false} = {}) {
     // AI review makes the note read-only.
     if (!currentNoteId || $('#note-title').readOnly) return;
-    renameInput.value = $('#note-title').value;
-    openModal(renameNoteModal);
-    renameInput.select();
+    noteOptionsTitle.value = $('#note-title').value;
+    tagInput.setValue($('#note-tags').value);
+    showNoteOptionsChanges();
+    openModal(noteOptionsModal);
+    if (focusTags) tagInput.focus();
+    else {
+      noteOptionsTitle.focus();
+      noteOptionsTitle.select();
+    }
   }
-  const closeRenameNoteModal = () => closeModal(renameNoteModal);
-  $('#rename-btn').addEventListener('click', openRenameNoteModal);
-  $('#rename-note-close').addEventListener('click', closeRenameNoteModal);
-  $('#rename-note-cancel').addEventListener('click', closeRenameNoteModal);
-  renameNoteModal.querySelector('.modal-backdrop').addEventListener('click', closeRenameNoteModal);
-  $('#rename-note-form').addEventListener('submit', (event) => {
+  const closeNoteOptions = () => closeModal(noteOptionsModal);
+
+  // Save stays off until something changes; Cancel or closing drops the edits.
+  function noteOptionsChanges() {
+    const {split} = window.VylkTags;
+    const saved = split($('#note-tags').value);
+    const draft = split($('#note-options-tags').value);
+    const added = draft.filter((tag) => !saved.includes(tag));
+    const removed = saved.filter((tag) => !draft.includes(tag));
+    const reordered = !added.length && !removed.length && draft.join() !== saved.join();
+    const titleChanged = noteOptionsTitle.value.trim() !== $('#note-title').value;
+    const count = titleChanged + added.length + removed.length + reordered;
+    return {added, count};
+  }
+  function showNoteOptionsChanges() {
+    const {added, count} = noteOptionsChanges();
+    for (const chip of noteOptionsModal.querySelectorAll('.tag-input-chips .tag')) {
+      chip.classList.toggle('is-added', added.includes(chip.dataset.tag));
+    }
+    $('#note-options-changes').textContent = count
+      ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}`
+      : '';
+    $('#note-options-save').disabled = !count;
+    noteOptionsModal.classList.toggle('has-changes', count > 0);
+  }
+  noteOptionsTitle.addEventListener('input', showNoteOptionsChanges);
+  $('#note-options-tags').addEventListener('input', showNoteOptionsChanges);
+  $('#note-options-btn').addEventListener('click', () => openNoteOptions());
+  $('.note-tags-add').addEventListener('click', () => openNoteOptions({focusTags: true}));
+  $('#note-options-close').addEventListener('click', closeNoteOptions);
+  $('#note-options-cancel').addEventListener('click', closeNoteOptions);
+  noteOptionsModal.querySelector('.modal-backdrop').addEventListener('click', closeNoteOptions);
+  $('#note-options-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    const title = renameInput.value.trim();
-    closeRenameNoteModal();
-    if (title === $('#note-title').value) return;
-    $('#note-title').value = title;
-    $('#note-title').dispatchEvent(new Event('input'));
+    const title = noteOptionsTitle.value.trim();
+    if (title !== $('#note-title').value) {
+      $('#note-title').value = title;
+      $('#note-title').dispatchEvent(new Event('input'));
+    }
+    const tags = $('#note-options-tags').value;
+    if (tags !== $('#note-tags').value) {
+      setNoteTags(tags);
+      $('#note-tags').dispatchEvent(new Event('input'));
+    }
+    closeNoteOptions();
   });
 
   // --- Delete ---
@@ -1974,6 +2042,7 @@
     }
     const noteID = currentNoteId;
     closeDeleteNoteModal();
+    closeNoteOptions();
     if (isDirty || noteSaver.hasPendingSave()) {
       const saved = await saveCurrentNote(false);
       if (saved === false || currentNoteId !== noteID) return;
@@ -2105,7 +2174,6 @@
     scheduleHighlight,
     syncTaskCheckbox: syncPreviewTaskCheckbox,
     syncUI: syncInteractivePreviewUI,
-    tokenTag: previewTokenTag,
     window,
   });
   previewState = previewModel.state;
@@ -2128,13 +2196,13 @@
     if (!interactivePreviewSession.active() || !entry || !textarea) return false;
     if (previewDrag?.active()) cancelPreviewDrag({animateReturn: false});
     const position = previewEditPosition(entry, textarea.value);
-    if (panelController.state() === 'zen' && panelController.zenView() === 'preview') {
-      panelController.setZenView('editor');
-      setPanelState('zen');
-    } else if (panelController.state() === 'preview') {
-      setPanelState('editor', {preservePanelWide: true});
-    }
     textarea.setSelectionRange(position, position);
+    if (panelController.view() === 'preview') setPanelState({view: panelController.editView()});
+    if (panelController.view() === 'rich') {
+      focusCurrentSourceEditor();
+      scheduleHighlight();
+      return true;
+    }
     textarea.focus({preventScroll: true});
     centerEditorCaretInView();
     scheduleHighlight();
@@ -2294,6 +2362,78 @@
   });
   const cancelPreviewDrag = previewDrag.cancel;
 
+  // --- Rich block moves ---
+  // The Rich view reuses the preview's pointer-drag mechanics with the editor's
+  // own entry list: blocks are source ranges, and a drop is one local edit.
+  const richEditorElement = document.querySelector('#zen-source-editor');
+  const richEditorWrap = richEditorElement?.closest('.editor-source-wrap');
+
+  const richBlockEntries = () => editorSource.zenEditor()?.blockEntries() || [];
+
+  function applyRichBlockMove(source, transaction) {
+    const editor = editorSource.zenEditor();
+    if (!editor?.active || source === editor.value) return false;
+    const change = window.VylkZenDocument.changedRange(editor.value, source);
+    editor.replaceRange(change.start, change.end, change.inserted, {
+      inputType: 'insertReplacementText',
+    });
+    editor.setSelection(Math.max(0, Math.min(editor.length, transaction?.caret ?? change.start)));
+    editor.announce(`Moved ${transaction?.entry?.label || 'block'}`);
+    return true;
+  }
+
+  function richAutoScroll(element, y, elapsed) {
+    const rect = element.getBoundingClientRect();
+    return (
+      (window.VylkZenSelection.velocity(y, rect.top, rect.bottom) * Math.min(32, elapsed)) / 1000
+    );
+  }
+
+  if (richEditorElement && richEditorWrap && window.VylkPreviewDragController) {
+    richDrag = window.VylkPreviewDragController.create({
+      applySource: applyRichBlockMove,
+      autoScroll: richAutoScroll,
+      document,
+      dropAttribute: 'zenDrop',
+      draggingClass: 'is-block-dragging',
+      entryFromHandle: (handle) => {
+        const start = Number(handle.dataset.unitStart);
+        return richBlockEntries().find((entry) => entry.start === start) || null;
+      },
+      getEntries: richBlockEntries,
+      getRevision: () => editorSource.zenEditor()?.documentRevision,
+      getSource: editorSourceValue,
+      ghostHost: richEditorWrap,
+      handleRoot: richEditorWrap,
+      handleSelector: '.zen-block-drag',
+      interactive: window.VylkInteractive,
+      isActive: () => panelController.view() === 'rich',
+      isCurrent: () => Boolean(editorSource.zenEditor()?.active),
+      layout: previewDragLayout,
+      onTap: () => editorSource.zenEditor()?.chrome?.onTap(),
+      placeholder: false,
+      portalClass: 'zen-source-editor zen-drag-portal',
+      preview: richEditorElement,
+      setLocked: () => {},
+      surface: richEditorElement,
+      window,
+    });
+  }
+
+  // The docked bar opens the caret block's actions on a touch screen, where
+  // there is no hover handle to find.
+  document.querySelector('[data-rich-block-menu]')?.addEventListener('click', () => {
+    const editor = editorSource.zenEditor();
+    if (!editor) return;
+    if (!editor.active) editor.focus();
+    editor.openBlockMenu();
+  });
+
+  // Escape leaves the Rich editor and puts focus on the view switch.
+  document.addEventListener('zenescape', () => {
+    document.querySelector('[data-view-switch] .view-control[aria-pressed="true"]')?.focus();
+  });
+
   function targetUsesNativeUndo(target) {
     const editable = target?.closest?.('textarea, input, [contenteditable="true"]');
     if (!editable || editable === $('#note-content')) return false;
@@ -2364,9 +2504,13 @@
     window,
   });
 
-  function primePreviewMetadata(md) {
-    previewWorkerClient.prime(md);
-  }
+  // Math is rendered from a lazily loaded script. The in-thread fallback paints
+  // a pending block first; repaint it once the script has settled.
+  document.addEventListener('vylkmathready', () => {
+    if (!$('#preview .preview-math-pending') && !$('#preview').hasAttribute('aria-busy')) return;
+    previewRenderer.invalidate();
+    requestPreviewRender();
+  });
 
   function requestPreviewRender({announceBusy = false} = {}) {
     previewTimer = null;
@@ -2390,7 +2534,6 @@
     cancelPendingPreviewRender();
     if (typeof marked !== 'undefined' && marked.parse) {
       renderPreviewHTML(md, marked.parse(md, markdownRenderOptions()));
-      primePreviewMetadata(md);
     } else {
       $('#preview').innerHTML = '<p><em>loading parser...</em></p>';
       previewRenderer.setState(md, previewRenderer.metadata());
@@ -2438,21 +2581,16 @@
     dashboardView.setTitleOnly(prefs.homeHideContent);
     dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
     $('#brand-version').hidden = !prefs.showAppVersion;
+    encryptionStatus.render();
     void refreshAIUI();
   }
 
-  appearance.renderOptions();
-  applyPrefs();
-
-  // Apply cached preferences immediately, then the server's preferences later.
   try {
-    const cached = JSON.parse(localStorage.getItem('vylk-prefs') || '{}');
-    prefs = normalizePrefs(cached);
-    applyPrefs();
+    prefs = normalizePrefs(JSON.parse(localStorage.getItem('vylk-prefs') || '{}'));
   } catch (_) {
     prefs = normalizePrefs();
-    applyPrefs();
   }
+  applyPrefs();
 
   function openPreferences({route = 'push', section, detail} = {}) {
     preferencesDialog.open({route, section, detail});
@@ -2486,13 +2624,14 @@
           'zenFontFamilyGoogle',
         ].some((key) => changed.has(key))
       )
-        void appearance.applyFonts(true);
+        void appearance.applyFonts();
       appearance.applyFontSizes();
       applyContentWidth();
       applyEditorPrefs();
       dashboardView.setTitleOnly(prefs.homeHideContent);
       dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
       $('#brand-version').hidden = !prefs.showAppVersion;
+      if (changed.has('showEncryptionStatus')) encryptionStatus.render();
       if (changed.has('autoSave')) updateManualSavePreferenceControl();
       if (
         changed.has('shortcutPrefix') ||
@@ -2539,12 +2678,7 @@
   }
 
   function aiEditorPaneActive() {
-    return panelController?.state() === 'editor';
-  }
-
-  function setDetailsExpanded(expanded) {
-    $('.meta-pane').classList.toggle('collapsed', !expanded);
-    $('.meta-toggle').setAttribute('aria-expanded', String(expanded));
+    return panelController?.view() === 'editor' && !panelController.zen();
   }
 
   function focusPreview() {
@@ -2552,30 +2686,24 @@
   }
 
   function focusSourceEditor() {
-    if (panelController.state() === 'zen' && panelController.zenView() === 'preview') {
-      panelController.setZenView('editor');
-      setPanelState('zen');
-    } else if (panelController.state() === 'preview') setPanelState('editor');
+    if (panelController.view() === 'preview') setPanelState({view: panelController.editView()});
     focusCurrentSourceEditor();
   }
 
-  async function setWritingView(view) {
+  async function setWritingView(next) {
     if (aiController && !(await confirmAIExit())) return;
-    setPanelState(view, {focus: true});
+    setPanelState(next, {focus: true});
   }
 
+  // Preview and the last editing view trade places; Split moves focus between its panes.
   function switchEditorPreview() {
-    if (panelController.state() === 'zen') {
-      panelController.setZenView(panelController.zenView() === 'preview' ? 'editor' : 'preview');
-      setWritingView('zen');
+    const view = panelController.view();
+    if (view === 'preview') {
+      setWritingView({view: panelController.editView()});
       return;
     }
-    if (panelController.state() === 'editor') {
-      setWritingView('preview');
-      return;
-    }
-    if (panelController.state() === 'preview') {
-      setWritingView('editor');
+    if (view !== 'both') {
+      setWritingView({view: 'preview'});
       return;
     }
     if (document.activeElement?.closest?.('#preview-panel')) focusCurrentSourceEditor();
@@ -2608,7 +2736,8 @@
       return (
         prefs.aiEnabled &&
         Boolean(aiDefault) &&
-        panelController.state() === 'editor' &&
+        panelController.view() === 'editor' &&
+        !panelController.zen() &&
         editorIsVisible() &&
         !aiController
       );
@@ -2619,9 +2748,15 @@
     return editorIsVisible() && !interactivePreviewSession.locked();
   }
 
+  // Dialogs live directly in #app or body. Scanning only those keeps this off
+  // the editor's subtree, which it would otherwise walk on every keystroke.
   function hasOpenModal() {
-    if (document.querySelector('dialog[open]')) return true;
-    return [...$$('.modal')].some((modal) => !modal.classList.contains('hidden'));
+    const open = (node) =>
+      (node.classList.contains('modal') && !node.classList.contains('hidden')) ||
+      (node.localName === 'dialog' && node.open);
+    return [...document.body.children, ...(document.getElementById('app')?.children || [])].some(
+      open,
+    );
   }
 
   const shortcutController = window.VylkShortcutController.create({
@@ -2633,8 +2768,8 @@
     hasOpenModal,
     onIntrusive: createNewNoteFromShortcut,
     onUnhandledEscape: () => {
-      if (panelController.state() !== 'zen') return false;
-      setPanelState(panelController.returnState());
+      if (!panelController.zen()) return false;
+      setPanelState({zen: false});
       focusCurrentSourceEditor();
       return true;
     },
@@ -2677,11 +2812,8 @@
 
   window.VylkDefaultCommands.create({
     createNote: createNewNoteFromShortcut,
-    editTags: () => {
-      setDetailsExpanded(true);
-      tagInput.focus();
-    },
-    editTitle: openRenameNoteModal,
+    editTags: () => openNoteOptions({focusTags: true}),
+    editTitle: () => openNoteOptions(),
     focusSource: focusSourceEditor,
     format: insertFmt,
     openPreferences,
@@ -2689,8 +2821,8 @@
       noteSaver.cancelAutoSave();
       return saveCurrentNote();
     },
-    setSplitView: () => setWritingView('both'),
-    setWritingView,
+    setView: (view) => setWritingView({view}),
+    toggleZen: () => setWritingView({zen: !panelController.zen()}),
     switchEditorPreview,
   }).forEach(registerShortcutCommand);
 
@@ -2711,7 +2843,8 @@
   });
   function updateAIButton() {
     const button = $('#ai-launch');
-    button.hidden = !prefs.aiEnabled || panelController?.state() !== 'editor';
+    button.hidden =
+      !prefs.aiEnabled || panelController?.view() !== 'editor' || panelController.zen();
     const online = aiOnline();
     aiController?.setOnline(online);
     button.disabled = !online || !aiDefault || Boolean(aiController) || aiOpening;
@@ -2756,6 +2889,37 @@
     const confirmed = await current.confirmDiscard();
     return confirmed && (!aiController || aiController === current);
   }
+  function invalidateAIList() {
+    if (aiListRequest) aiListRequest.invalid = true;
+    aiListRequest = null;
+  }
+
+  async function aiAPI(path, options = {}) {
+    const list = '/api/ai/configurations';
+    if (!path.startsWith(list)) return api(path, options);
+    if (path !== list || (options.method && options.method !== 'GET')) {
+      try {
+        return await api(path, options);
+      } finally {
+        invalidateAIList();
+      }
+    }
+    // Each caller owns its own lifetime. Closing the picker must not cancel settings.
+    const revision = apiClient.authenticationRevision();
+    options.signal?.throwIfAborted();
+    if (aiListRequest?.revision !== revision) aiListRequest = {revision, promise: api(list)};
+    const current = aiListRequest;
+    try {
+      const configurations = await current.promise;
+      options.signal?.throwIfAborted();
+      if (revision !== apiClient.authenticationRevision() || current.invalid)
+        throw new DOMException('Session changed', 'AbortError');
+      return configurations;
+    } finally {
+      if (aiListRequest === current) aiListRequest = null;
+    }
+  }
+
   async function refreshAIUI() {
     const generation = ++aiConfigurationGeneration;
     aiSettings?.syncEnabled();
@@ -2769,7 +2933,7 @@
     updateAIButton();
     if (!aiOnline()) return;
     try {
-      const configurations = await api('/api/ai/configurations');
+      const configurations = await aiAPI('/api/ai/configurations');
       if (generation !== aiConfigurationGeneration || !prefs.aiEnabled) return;
       aiDefault =
         configurations.find((configuration) => configuration.is_default && configuration.checked) ||
@@ -2819,7 +2983,7 @@
       aiController = module.create({
         deviceState,
         document,
-        api,
+        api: aiAPI,
         online: aiOnline(),
         snapshot: () => (aiController ? aiSnapshot() : captured),
         modal: modalController,
@@ -2882,14 +3046,19 @@
         .then((module) => {
           aiSettings = module.create({
             document,
-            api,
+            api: aiAPI,
             errors,
             showToast,
             enabled: () => prefs.aiEnabled,
             setEnabled: async (enabled) => {
               if (!enabled && !(await confirmAIExit())) return false;
               await savePref('aiEnabled', enabled);
-              await syncNow();
+              // The AI API answers only once the server has this setting. A background
+              // sync already running answers "not now", so wait for it and push again.
+              if (!(await syncNow()) && !syncCoordinator.failed()) {
+                await syncCoordinator.waitForIdle();
+                await syncNow();
+              }
               await refreshAIUI();
             },
             onChanged: refreshAIUI,
@@ -2941,16 +3110,34 @@
     let localStartupReady = false;
     try {
       initializeHistoryRoute();
-      try {
-        await vaultSession.bootstrap();
-        vaultSetup.refresh();
-        cacheAppVersion(vaultSession.config());
-      } catch (error) {
-        if (error?.code === 'server_instance_changed') throw error;
-        if (await offlineStore.vaultLocalFormat()) throw error;
-        // Offline: the cached configuration still says whether notes are encrypted.
-        encryptionStatus.render();
-      }
+      const bootstrapped = (async () => {
+        try {
+          await vaultSession.bootstrap();
+          vaultSetup.refresh();
+          cacheAppVersion(vaultSession.config());
+        } catch (error) {
+          if (error?.code === 'server_instance_changed') throw error;
+          if (await offlineStore.vaultLocalFormat()) throw error;
+          // Offline: the cached configuration still says whether notes are encrypted.
+          encryptionStatus.render();
+        }
+      })();
+      bootstrapped.catch(() => {});
+      // A settled vault renders from its saved configuration while the server answers;
+      // the server rejects requests made under a stale mode.
+      const cached = await vaultSession.restoreCached().catch(() => null);
+      const early = ['legacy', 'encrypted'].includes(cached?.mode);
+      if (early) vaultSetup.refresh();
+      else await bootstrapped;
+      // A launch that rendered early reloads when the server's vault has since changed.
+      const reloadIfStale = () => {
+        const current = vaultSession.config();
+        const stale =
+          early &&
+          ['mode', 'vault_id', 'epoch'].some((field) => current?.[field] !== cached[field]);
+        if (stale) window.location.reload();
+        return stale;
+      };
       if (localStorage.getItem('vylk-local-signout') === '1') {
         vaultSession.lock();
         showLoginScreen();
@@ -2962,8 +3149,13 @@
           showToast('Sign in with your current Vylk password to resume encryption.');
         return;
       }
+      let resumed = null;
       if (vaultSession.encrypted()) {
-        const resumed = await vaultSession.resumeRemembered();
+        // A rejected session forgets the remembered key, and a replaced database rejects
+        // every session, so the dataset check comes first.
+        await bootstrapped;
+        if (reloadIfStale()) return;
+        resumed = await vaultSession.resumeRemembered();
         if (!resumed) {
           showLoginScreen();
           $('#app').classList.remove('booting');
@@ -2975,7 +3167,11 @@
       localStartupReady = true;
       $('#app').classList.remove('booting');
 
-      const res = await api('/api/check');
+      await bootstrapped;
+      if (reloadIfStale()) return;
+      // Resuming a remembered vault has just checked the session.
+      if (resumed && !resumed.offline) assertActiveDataset();
+      const res = resumed && !resumed.offline ? resumed : await api('/api/check');
       if (res) {
         cacheAppVersion(res);
         await handleServerIdentity(res.instance_id);
@@ -2995,7 +3191,6 @@
       } else {
         cacheAppVersion();
         setSyncStatus('offline');
-        showOfflineNotice();
       }
     } catch (error) {
       if (error?.code === 'authentication_superseded') return;
@@ -3044,12 +3239,21 @@
     }
   }
 
-  $$('.offline-retry').forEach((retry) =>
-    retry.addEventListener('click', async () => {
-      showOfflineNotice(true);
+  let retrying = false;
+  async function retrySync() {
+    if (retrying) return;
+    retrying = true;
+    try {
+      feedback.checkSyncPaused(true);
       const ok = await syncNow({preserveSnackbar: true, retryPaused: true});
-      if (ok) showSyncCompleteToast();
-    }),
+      if (ok) showSyncComplete();
+      else feedback.checkSyncPaused(false);
+    } finally {
+      retrying = false;
+    }
+  }
+  $$('.sync-paused-retry, .offline-btn').forEach((retry) =>
+    retry.addEventListener('click', () => void retrySync()),
   );
 
   // Service worker
@@ -3073,6 +3277,7 @@
 
   window.addEventListener('offline', updateAIButton);
   window.addEventListener('online', async () => {
+    invalidateAIList();
     updateAIButton();
     void refreshAIUI();
     if (window.isSecureContext === false) {
@@ -3102,7 +3307,7 @@
   setInterval(async () => {
     if (document.visibilityState !== 'visible' || syncCoordinator.inFlight()) return;
     try {
-      const pending = (await pendingOperations()).length > 0;
+      const pending = await hasPendingOperations();
       const sseHealthy = isServerEventsHealthy();
       const fallbackAge = sseHealthy ? healthySseFallbackSyncAgeMs : unhealthySseFallbackSyncAgeMs;
       const lastSuccessfulAt = syncCoordinator.lastSuccessfulAt();

@@ -25,7 +25,10 @@
 ## Verification
 
 - Add focused unit tests for isolated policy and characterization tests for cross-module behavior.
-- Before handoff, run formatting, linting, generated-CSS verification, Go tests/vet/Staticcheck, frontend tests, and relevant browser tests.
+- When a behavior changes on purpose, change or delete its tests in the same commit. A test that fails after an intended change is outdated, not a reason to keep the old behavior.
+- Write UI tests as jsdom tests in `test/*.behavior.test.js`, against the real server when they cross the API (`test/app-session.js`). Assert what a person observes; before asserting that something did not happen, wait until it would have.
+- There is no browser suite. A design rule the stylesheet can express is a stylelint rule (`frontend/stylelint-ui-contracts.js`, listed in `frontend/styles/DESIGN.md`); anything else is a jsdom test. Prove each new test or rule fails when the line it guards breaks.
+- Before handoff, run formatting, linting, generated-CSS verification, Go tests/vet/Staticcheck, and frontend tests.
 
 ## Documentation
 
@@ -33,7 +36,7 @@
 
 ## Pre-push checks
 
-- Before every push, run the entire test suite against the final changes being pushed: `go test ./...`, `bun run test:frontend`, and `bun run test:browser`. The browser command runs every spec, vault suites included, with a server per worker.
+- Before every push, run the entire test suite against the final changes being pushed: `go test ./...` and `bun run test:frontend`.
 - Formatting, linting, generated-CSS verification, `go vet ./...`, and `go tool staticcheck ./...` must also pass before pushing.
-- Focused tests, static browser fixtures, and results from another branch do not replace the full suite. If changes are made after validation, rerun the checks against the final version.
+- Focused tests and results from another branch do not replace the full suite. If changes are made after validation, rerun the checks against the final version.
 - Do not push if any test or required check fails, is skipped, cannot run, or has not finished. Report the failure or verification gap, fix it, and rerun the full checks before pushing. Treat flaky failures as failures; do not ignore or suppress them to push.

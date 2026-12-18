@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -45,14 +44,7 @@ func (w *deadlineSSERecorder) Flush() {
 }
 
 func TestEventsRevocationRenewsExpiredWriteDeadline(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "vylk.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatal(err)
-	}
+	db := testDatabase(t)
 	a := &app{db: db, sessions: auth.NewSessionStore(db), events: event.NewBroker()}
 	token, err := a.sessions.CreateDevice("events-device", "Test browser")
 	if err != nil {

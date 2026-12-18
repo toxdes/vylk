@@ -4,51 +4,18 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"vylk/internal/ai"
-	"vylk/internal/auth"
 	"vylk/internal/store"
-	"vylk/internal/web"
 )
 
 func TestAIBackgroundJobUsageAndSnapshotProtocol(t *testing.T) {
-	db, err := store.OpenDB(filepath.Join(t.TempDir(), "jobs.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = store.InitDB(db); err != nil {
-		t.Fatal(err)
-	}
-	a := &app{db: db, sessions: auth.NewSessionStore(db), notesDir: t.TempDir()}
-	defer func() {
-		if a.ai != nil {
-			a.ai.Stop()
-		}
-	}()
-	token, err := a.sessions.CreateDevice("", "AI jobs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	assets, err := web.New(web.DefaultName)
-	if err != nil {
-		t.Fatal(err)
-	}
-	handler := newHandler(a, assets, 0)
-	request := func(method, path string, body any) *httptest.ResponseRecorder {
-		t.Helper()
-		data, _ := json.Marshal(body)
-		r := httptest.NewRequest(method, path, strings.NewReader(string(data)))
-		r.AddCookie(&http.Cookie{Name: "session", Value: token})
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
-		return w
-	}
+	a, request := aiTestClient(t)
+	db := a.db
 	var calls atomic.Int32
 	var correction atomic.Bool
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

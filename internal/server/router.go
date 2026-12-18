@@ -73,7 +73,7 @@ func isPreferencesPath(path string) bool {
 
 	sectionPath := strings.TrimPrefix(path, "/preferences/")
 	switch sectionPath {
-	case "appearance", "editor", "zen", "shortcuts", "ai", "account", "encryption", "about":
+	case "appearance", "home", "editor", "zen", "shortcuts", "ai", "account", "encryption", "about":
 		return true
 	case "encryption/setup", "encryption/passphrase", "encryption/recovery":
 		return true

@@ -167,3 +167,29 @@ func TestAcceptEncoding(t *testing.T) {
 		}
 	}
 }
+
+func TestAssetRevalidation(t *testing.T) {
+	static := &staticFiles{files: fstest.MapFS{"app.js": &fstest.MapFile{Data: []byte("app")}}, revision: "v1"}
+	for _, method := range []string{"GET", "HEAD"} {
+		r := httptest.NewRequest(method, "/app.js", nil)
+		r.Header.Set("Accept-Encoding", "gzip")
+		w := httptest.NewRecorder()
+		static.serve(w, r)
+		tag := w.Header().Get("ETag")
+		if tag == "" {
+			t.Fatal("missing validator")
+		}
+		r.Header.Set("If-None-Match", tag)
+		w = httptest.NewRecorder()
+		static.serve(w, r)
+		if w.Code != 304 || w.Body.Len() != 0 || w.Header().Get("Vary") != "Accept-Encoding" {
+			t.Fatal(w)
+		}
+		r.Header.Del("Accept-Encoding")
+		w = httptest.NewRecorder()
+		static.serve(w, r)
+		if w.Code != 200 || w.Header().Get("ETag") == tag {
+			t.Fatal("reused validator across encodings")
+		}
+	}
+}

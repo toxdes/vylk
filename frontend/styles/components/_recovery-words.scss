@@ -6,7 +6,7 @@
   min-height: var(--control-compact-height);
   gap: var(--space-1-5);
   padding: 0 var(--space-2-5);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--card-bg);
   color: var(--fg);

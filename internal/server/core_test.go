@@ -58,18 +58,19 @@ func TestConfiguredAppName(t *testing.T) {
 }
 
 func TestRenderedAppShellEscapesConfiguredName(t *testing.T) {
-	shell, err := web.RenderAppShell(`Acme & <Notes> "today"`)
+	assets, err := web.New(`Acme & <Notes> "today"`)
 	if err != nil {
 		t.Fatalf("render app shell: %v", err)
 	}
-	if !strings.Contains(string(shell), "Acme &amp; &lt;Notes&gt; &#34;today&#34;") {
+	result := httptest.NewRecorder()
+	assets.Handler(func(string) bool { return false }).ServeHTTP(result, httptest.NewRequest(http.MethodGet, "/", nil))
+	shell := result.Body.String()
+	if !strings.Contains(shell, "Acme &amp; &lt;Notes&gt; &#34;today&#34;") {
 		t.Fatalf("rendered shell does not contain escaped app name")
 	}
-	if strings.Contains(string(shell), web.AppNamePlaceholder) {
+	if strings.Contains(shell, web.AppNamePlaceholder) {
 		t.Fatalf("rendered shell still contains app name placeholder")
 	}
-	result := httptest.NewRecorder()
-	web.ServeAppShell(result, httptest.NewRequest(http.MethodGet, "/", nil), shell)
 	if result.Header().Get("Cache-Control") != "no-cache, no-transform" {
 		t.Fatalf("app shell cache control = %q", result.Header().Get("Cache-Control"))
 	}
@@ -199,14 +200,7 @@ func TestLegacyIPBansAreClearedByMigration(t *testing.T) {
 }
 
 func TestRateLimiterLoginWindowResets(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	rl, err := auth.NewRateLimiter(db, false)
 	if err != nil {
 		t.Fatalf("new rate limiter: %v", err)
@@ -225,14 +219,7 @@ func TestRateLimiterLoginWindowResets(t *testing.T) {
 }
 
 func TestLoginRateLimitExpiresAfterAdvertisedBackoff(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	rl, err := auth.NewRateLimiter(db, false)
 	if err != nil {
 		t.Fatalf("new rate limiter: %v", err)
@@ -252,14 +239,7 @@ func TestLoginRateLimitExpiresAfterAdvertisedBackoff(t *testing.T) {
 }
 
 func TestLoginRateLimitDoesNotBlockAuthenticatedRoutes(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	rl, err := auth.NewRateLimiter(db, false)
 	if err != nil {
 		t.Fatalf("new rate limiter: %v", err)
@@ -298,14 +278,7 @@ func TestLoginRateLimitDoesNotBlockAuthenticatedRoutes(t *testing.T) {
 }
 
 func TestSuccessfulLoginReturnsAuthoritativeAppRevision(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "notes.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-	if err := initDB(db); err != nil {
-		t.Fatalf("init db: %v", err)
-	}
+	db := testDatabase(t)
 	rl, err := auth.NewRateLimiter(db, false)
 	if err != nil {
 		t.Fatalf("new rate limiter: %v", err)

@@ -39,7 +39,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-2) 0;
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
   font-size: var(--text-sm);
   line-height: var(--leading-snug);
   cursor: pointer;
@@ -177,19 +177,17 @@
 }
 
 .vault-info-copy {
+  display: grid;
+  gap: var(--field-gap);
   margin-block-start: var(--field-gap);
   padding: var(--panel-padding);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
 }
 
 .vault-info-copy p {
   margin: 0;
-}
-
-.vault-info-copy p + p {
-  margin-block-start: var(--field-gap);
 }
 
 .vault-option {
@@ -200,7 +198,7 @@
   gap: var(--space-3);
   min-height: var(--control-height);
   padding: var(--space-2) 0;
-  border-top: 0.0625rem solid var(--border);
+  border-top: var(--hairline) solid var(--border);
   border-radius: 0;
   background: transparent;
   color: var(--fg);
@@ -240,7 +238,7 @@
 
 .vault-option:disabled {
   cursor: not-allowed;
-  opacity: 0.6;
+  opacity: var(--opacity-disabled);
 }
 
 .vault-option:disabled:hover strong {
@@ -255,7 +253,7 @@
 }
 
 .vault-master-methods .vault-option:last-child {
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
 }
 
 .vault-master-fields {
@@ -300,7 +298,7 @@
   padding: var(--space-2) var(--space-2-5);
   color: var(--fg);
   background: var(--card-bg);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
   font: inherit;
   font-weight: var(--weight-regular);
@@ -365,7 +363,7 @@
 .vault-reset-warning {
   padding: var(--space-3);
   color: var(--fg);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
   line-height: var(--leading-normal);
@@ -458,7 +456,7 @@
   gap: var(--space-1);
   min-width: 0;
   padding: var(--space-2) var(--space-2);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
   font-size: var(--text-xs);
@@ -490,7 +488,7 @@
 
 .conflict-version {
   min-width: 0;
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   overflow: hidden;
 }
@@ -498,7 +496,7 @@
 .conflict-version h4 {
   margin: 0;
   padding: var(--space-2) var(--space-2);
-  border-bottom: 0.0625rem solid var(--border);
+  border-bottom: var(--hairline) solid var(--border);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
 }
@@ -514,7 +512,7 @@
 .conflict-version pre,
 .conflict-base pre {
   min-height: calc(2.5 * var(--control-height));
-  max-height: 17rem;
+  max-height: var(--conflict-base-max-height);
   margin: 0;
   padding: var(--space-2);
   overflow: auto;
@@ -558,7 +556,7 @@
   width: 100%;
   min-height: calc(3 * var(--space-16));
   padding: var(--space-2);
-  border: 0.0625rem solid var(--field-border);
+  border: var(--hairline) solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--field-bg);
   color: var(--fg);
@@ -569,7 +567,7 @@
 }
 
 .conflict-result textarea:focus {
-  border-color: var(--accent);
+  border-color: var(--focus-border);
   outline: 0;
   box-shadow: var(--field-focus-shadow);
 }
@@ -586,17 +584,12 @@
 
 .conflict-base pre {
   margin-top: var(--space-2);
-  border: 0.0625rem solid var(--border);
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
 }
 
 .conflict-actions {
   margin-top: var(--space-3);
-}
-
-.conflict-actions-top {
-  justify-content: flex-end;
-  margin-top: 0;
 }
 
 .conflict-actions-spacer {
@@ -609,10 +602,10 @@
   gap: var(--space-1);
   margin-left: var(--space-1-5);
   padding: var(--space-0-5) var(--space-1-5);
-  border: 0.0625rem solid color-mix(in srgb, var(--status-offline) 24%, var(--border));
+  border: var(--hairline) solid color-mix(in srgb, var(--status-error) 24%, var(--border));
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--status-offline) 8%, var(--card-bg));
-  color: var(--status-offline);
+  background: color-mix(in srgb, var(--status-error) 8%, var(--card-bg));
+  color: var(--status-error);
   font-size: var(--text-2xs);
   font-weight: var(--weight-medium);
   vertical-align: middle;
@@ -623,18 +616,18 @@
   height: var(--dot-size);
   border-radius: 50%;
   background: currentcolor;
-  box-shadow: 0 0 0 0.125rem color-mix(in srgb, currentcolor 13%, transparent);
+  box-shadow: 0 0 0 var(--stroke-indicator) color-mix(in srgb, currentcolor 13%, transparent);
   content: '';
 }
 
 .conflict-version.is-selected {
-  border: 0.125rem solid var(--accent);
-  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--accent) 16%, transparent);
+  border: var(--stroke-indicator) solid var(--accent);
+  box-shadow: 0 0 0 var(--ring-width) color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .conflict-version-remote.is-selected {
   border-color: var(--status-syncing);
-  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--status-syncing) 16%, transparent);
+  box-shadow: 0 0 0 var(--ring-width) color-mix(in srgb, var(--status-syncing) 16%, transparent);
 }
 
 .conflict-select {
@@ -671,7 +664,7 @@
   }
 
   .conflict-version pre {
-    max-height: 10rem;
+    max-height: var(--conflict-version-max-height);
   }
 
   .conflict-actions {
