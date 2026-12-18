@@ -336,8 +336,10 @@
         const bounds = this.visibleBounds();
         this.setSelection(event.key === 'Home' ? bounds.start : bounds.end);
       } else if (event.key === 'Tab' && !mod && !event.altKey) {
-        // Lists indent, code indents with spaces, and prose ignores Tab;
-        // Shift+Tab still leaves the editor. Tables handle Tab before this branch.
+        // Tab never sends focus to a control elsewhere in the note. Lists indent,
+        // code indents with spaces, a section title steps into its body and the
+        // body steps back. Shift+Tab in other prose leaves the editor, as does
+        // Escape. Tables handle Tab before this branch.
         const selection = this.selection();
         const first = this.offsets.locate(selection.start).line;
         const last = this.offsets.locate(selection.end).line;
@@ -346,24 +348,23 @@
           ['details-open', 'details-summary', 'details-close'].includes(line.block.type);
         const listRow = (line) =>
           helpers.doc.isList(line.block.type) || helpers.doc.isList(line.block.inner?.type);
-        if (rows.some(sectionRow)) return;
-        if (rows.some(listRow)) {
-          // Shift+Tab at the top level outdents as far as it can and then lets
-          // focus leave, like any other block.
-          if (this.indent(selection, event.shiftKey ? -1 : 1)) event.preventDefault();
+        if (rows.some(sectionRow)) {
+          const moved = first === last && this.sectionTab(first, event.shiftKey);
+          if (!moved && event.shiftKey) return;
+        } else if (rows.some(listRow)) {
+          // Shift+Tab at the top level outdents as far as it can, then acts as in prose.
+          const indented = this.indent(selection, event.shiftKey ? -1 : 1);
+          if (!indented && event.shiftKey && !this.sectionTab(first, true)) return;
         } else if (
           rows.some((line) => line.block.type === 'code' || line.fence.kind !== 'none') &&
           !rows.some((line) => line.block.type === 'math')
         ) {
-          if (event.shiftKey) {
-            if (this.outdentCode(selection)) event.preventDefault();
-          } else {
-            event.preventDefault();
-            this.replaceSelection('  ');
-          }
-        } else if (!event.shiftKey) {
-          event.preventDefault();
+          if (event.shiftKey) this.outdentCode(selection);
+          else this.replaceSelection('  ');
+        } else if (event.shiftKey && !this.sectionTab(first, true)) {
+          return;
         }
+        event.preventDefault();
       } else if (global.VylkZenBlocks?.blockShortcut(event)) {
         event.preventDefault();
         this.setBlock(global.VylkZenBlocks.blockShortcut(event));
@@ -665,7 +666,11 @@
       const toggle = event.target.closest?.('[data-zen-details-toggle]');
       if (toggle) {
         const line = this.lineAt(toggle);
-        if (line) this.toggleDetails(line);
+        if (!line) return;
+        this.toggleDetails(line);
+        // A press that also focused the editor leaves the caret in this title, not at
+        // whatever offset focus restored.
+        if (!this.focusedBeforePress) this.setSelection(this.titleEnd(line.index));
         return;
       }
       const checkbox = event.target.closest?.('.zen-todo-checkbox');
@@ -816,6 +821,13 @@
       const element = this.element.contains(selection?.focusNode)
         ? helpers.inline.closest(selection.focusNode, '[data-zen-line]')
         : null;
+      // The cell holding the caret, outlined so row and column actions have a visible target.
+      const cell = element?.closest?.('.zen-table-frame') ? this.currentCell?.()?.element : null;
+      if ((cell || null) !== (this.activeCell || null)) {
+        this.activeCell?.classList.remove('is-caret-cell');
+        this.activeCell = cell;
+        cell?.classList.add('is-caret-cell');
+      }
       if (element === this.activeLine) return;
       this.activeLine?.classList.remove('is-active');
       this.activeLine = element;

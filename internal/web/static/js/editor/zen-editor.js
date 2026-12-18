@@ -75,7 +75,12 @@
       // The native input event is the only record of what the browser wrote.
       listen('input', () => this.onNativeInput());
       listen('pointerdown', (event) => {
+        if (event.target.closest?.('[data-zen-table-resize]')) {
+          this.startColumnResize(event);
+          return;
+        }
         // The triangle toggles and the callout picker opens without moving the caret.
+        this.focusedBeforePress = this.element.ownerDocument.activeElement === this.element;
         if (
           event.target.closest?.(
             '[data-zen-details-toggle], [data-zen-callout-picker], [data-zen-table-action], [data-zen-table-menu]',
@@ -112,6 +117,9 @@
       listen('copy', (event) => this.onCopy(event));
       listen('cut', (event) => this.onCut(event));
       listen('click', (event) => this.onClick(event));
+      listen('dblclick', (event) => {
+        if (event.target.closest?.('[data-zen-table-resize]')) this.resetColumnWidths(event);
+      });
       listen('compositionstart', () => this.onCompositionStart());
       listen('compositionend', () => this.finishComposition());
       document.addEventListener(
@@ -158,6 +166,15 @@
         getEditor: () => this,
         window: global,
       });
+      // A phone keyboard shrinks the editor without moving the caret into view.
+      const keepCaret = () => {
+        if (document.activeElement !== element) return;
+        global.requestAnimationFrame(() =>
+          global.VylkZenNavigation?.revealFocus(this, this.selectionEnd),
+        );
+      };
+      global.addEventListener('resize', keepCaret, {signal});
+      global.visualViewport?.addEventListener('resize', keepCaret, {signal});
     }
 
     destroy() {
@@ -458,13 +475,19 @@
       this.syncCaretGaps();
     }
 
-    // The spacing of the blank line at `index`, from the blocks `blockAt` puts around it.
+    // The spacing of the blank line at `index`, from the blocks `blockAt` puts
+    // around it. A run of blanks opens with the gap its neighbours name; each
+    // further blank is an empty line, and a run of three or more closes with the
+    // gap again, so an empty paragraph keeps the spacing it had holding the caret.
     gapAt(index, blockAt = (i) => this.lines[i]?.block) {
-      const before = blockAt(index - 1);
-      return doc.blankGap(before, blockAt(index + 1), {
-        first: index === 0,
-        afterBlank: before?.type === 'blank',
-      });
+      if (index === 0) return 'first';
+      let start = index;
+      while (blockAt(start - 1)?.type === 'blank') start--;
+      let end = index;
+      while (blockAt(end + 1)?.type === 'blank') end++;
+      const closes = index === end && end - start >= 2 && start > 0;
+      if (index !== start && !closes) return 'line';
+      return doc.blankGap(blockAt(start - 1), blockAt(end + 1));
     }
 
     // A blank line holding the caret is spaced as the paragraph it is about to
@@ -642,7 +665,7 @@
             inline.visibleLength(this.lines[previous].element),
           );
       }
-      if (line?.block.table?.row === 'delimiter') {
+      if (['delimiter', 'widths'].includes(line?.block.table?.row)) {
         const next = this.nearestVisibleLine(location.line + 1, 1);
         if (next >= 0) return this.domPointForVisible(this.lines[next], 0);
         const previous = this.nearestVisibleLine(location.line - 1, -1);
@@ -666,7 +689,7 @@
         block.type === 'callout' ||
         block.type === 'math-open' ||
         block.type === 'math-close' ||
-        (block.table && block.table.row === 'delimiter') ||
+        (block.table && ['delimiter', 'widths'].includes(block.table.row)) ||
         Boolean(block.details?.hidden)
       );
     }

@@ -505,7 +505,7 @@ describe('preference sync coordination', () => {
       revision: 2,
       autoSave: true,
       startView: 'split',
-      collapseDetails: false,
+      showTags: false,
       hideCursorHighlight: false,
       theme: 'solarized-dark',
       accentColor: '',

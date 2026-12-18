@@ -109,6 +109,26 @@
     return found;
   }
 
+  const listTypes = new Set(['bullet', 'ordered', 'todo']);
+
+  // A list line with the lines nested under it. Each item drags and takes block
+  // actions on its own, as a list is a run of independent items.
+  function listItemUnit(editor, index) {
+    const block = editor.lines[index]?.block;
+    if (!listTypes.has(block?.type)) return null;
+    const box = unitForLine(editor, index);
+    if (!box?.element?.classList?.contains('zen-list')) return null;
+    let last = index;
+    while (last < box.last) {
+      const next = editor.lines[last + 1].block;
+      if (listTypes.has(next.type) && next.indent <= block.indent) break;
+      last++;
+    }
+    while (last > index && editor.lines[last].block.type === 'blank') last--;
+    const label = block.type === 'todo' ? 'to-do' : 'list item';
+    return {first: index, last, element: editor.lines[index].element, label, item: true};
+  }
+
   function editableType(editor, unit) {
     const index = editableLines(editor, unit)[0];
     return index === undefined ? null : editor.lines[index].block.type;
@@ -535,8 +555,10 @@
     extendParagraph,
     extendSelection,
     extendToBound,
+    listItemUnit,
     moveVertical,
     nextTextLine,
+    revealFocus,
     sectionUnit,
     selectableLabel,
     snapFocus,

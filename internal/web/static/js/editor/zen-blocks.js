@@ -163,6 +163,35 @@
       if (inside) this.setSelection(this.titleEnd(range.summary));
     }
 
+    // Tab in a section title moves into its body, opening it; Shift+Tab in the
+    // body returns to the end of the title.
+    sectionTab(index, backward) {
+      const line = this.lines[index];
+      const anchor = line?.block.details?.anchor;
+      if (anchor === undefined || anchor < 0) return false;
+      const range = this.detailsRange(anchor);
+      if (!range) return false;
+      if (line.block.type !== 'details-summary') {
+        if (!backward || index <= range.summary || index >= range.close) return false;
+        this.setSelection(this.titleEnd(range.summary));
+        return true;
+      }
+      if (backward) return false;
+      const first = range.summary + 1;
+      if (first >= range.close) {
+        this.enterSummary(range.summary);
+        return true;
+      }
+      if (!this.lines[range.summary].block.details.open) this.setDetailsOpen(range.anchor, true);
+      let target = first;
+      while (target < range.close - 1 && !this.lines[target].text.trim()) target++;
+      if (!this.lines[target].text.trim()) target = first;
+      this.setSelection(
+        this.offsets.prefix(target) + (this.lines[target].block.prefix?.length || 0),
+      );
+      return true;
+    }
+
     // Enter in the title starts the body: the caret moves into the first empty
     // body line, or a new body line opens above the existing ones.
     enterSummary(index) {

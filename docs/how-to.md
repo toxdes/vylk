@@ -7,12 +7,15 @@ If you have not used vylk before, start with [Getting started](getting-started.m
 ### Organize notes with tags
 
 1. Open a note.
-2. In **Tags**, enter one or more tags, separated by commas. For example, enter `home, recipes`.
-3. Select **Back to notes**.
+2. Select **Edit note** (the pencil) next to the note title.
+3. In **Tags**, enter one or more tags, separated by commas. For example, enter `home, recipes`.
+4. Select **Save**.
 
 The tags appear above the notes list. Select a tag to show only the notes that have it. Select **All** to show every note.
 
-If **Tags** is not visible, select **Details** above the editor.
+To change the order of a note's tags, drag a tag in **Edit note**. With the keyboard, press Backspace in the tags field to select a tag, then press `Alt+Left` or `Alt+Right`. Select **Save** to keep the new order.
+
+To show a note's tags above it, turn on **Preferences** > **Editor** > **Show tags**. Select **+** at the end of that line to edit them.
 
 ### Link one note to another
 
@@ -27,7 +30,7 @@ In the notes list, select **Pin note** on the note. Pinned notes appear first. T
 
 ### Choose a view
 
-Above the note, select a view in the view switcher. Each view is an icon; the current one is highlighted, and holding the pointer over an icon shows its name. If the view switcher is not visible, select **Details** above the editor; collapsing **Details** hides it to give the note more room.
+Select a view in the view switcher. Each view is an icon; the current one is highlighted, and holding the pointer over an icon shows its name. The switcher is in the top bar. To move it to the top corner of the note, or to a row above the note, change **Preferences** > **Editor** > **Switcher position**. On a phone the switcher is always in the bar at the bottom of the screen.
 
 | View         | Shows                                        | Shortcut |
 | ------------ | -------------------------------------------- | -------- |

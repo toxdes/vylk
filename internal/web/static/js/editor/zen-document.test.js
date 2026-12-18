@@ -283,9 +283,7 @@ test('$$ blocks convert on paste and never inline', () => {
 
 test('a blank line takes the gap its neighbours name', () => {
   const block = (type, values = {}) => ({type, ...values});
-  const gap = (previous, next, options) => doc.blankGap(previous, next, options);
-  expect(gap(null, block('paragraph'), {first: true})).toBe('first');
-  expect(gap(block('paragraph'), block('paragraph'), {afterBlank: true})).toBe('none');
+  const gap = (previous, next) => doc.blankGap(previous, next);
   expect(gap(block('paragraph'), block('heading', {level: 2}))).toBe('heading');
   expect(gap(block('paragraph'), block('heading', {level: 3}))).toBe('block');
   expect(gap(block('heading'), block('paragraph'))).toBe('none');

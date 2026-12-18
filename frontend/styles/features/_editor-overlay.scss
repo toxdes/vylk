@@ -39,6 +39,68 @@
   opacity: 1;
 }
 
+/* Coloured Markdown under the plain editor's transparent text (source-highlight.js). Colour only:
+   any change of weight or style would move the text away from the caret. */
+.source-highlight {
+  position: absolute;
+  z-index: 0;
+  overflow: hidden;
+  border-style: solid;
+  border-color: transparent;
+  color: var(--fg);
+  pointer-events: none;
+}
+
+.has-source-highlight #note-content {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.has-source-highlight #note-content::placeholder {
+  color: var(--muted);
+  -webkit-text-fill-color: var(--muted);
+}
+
+.has-source-highlight #note-content::selection {
+  -webkit-text-fill-color: var(--fg);
+}
+
+.source-highlight :is(.sh-mark, .sh-info) {
+  color: var(--muted);
+}
+
+.source-highlight :is(.sh-heading, .sh-link, .sh-task) {
+  color: var(--accent);
+}
+
+.source-highlight .sh-code {
+  color: var(--status-info);
+}
+
+.source-highlight .sh-math {
+  color: var(--tag-violet);
+}
+
+.source-highlight .sh-note {
+  color: var(--status-info);
+}
+
+.source-highlight .sh-tip {
+  color: var(--success);
+}
+
+.source-highlight .sh-important {
+  color: var(--tag-violet);
+}
+
+.source-highlight .sh-warning {
+  color: var(--warning);
+}
+
+.source-highlight .sh-caution {
+  color: var(--danger);
+}
+
 #note-content {
   padding-bottom: var(--space-4);
   scroll-padding-bottom: var(--space-4);
@@ -88,25 +150,16 @@
 }
 
 #editor:not(.zen-mode) {
-  --editor-content-gutter: var(--space-5);
-  --editor-writing-inset: var(--space-3);
-}
+  --editor-content-gutter: var(--space-3);
 
-#editor:not(.zen-mode) .panel-preview .preview {
-  padding-inline: var(--editor-content-gutter);
+  // One text inset for every view, Rich's block handles included.
+  --editor-text-inset: calc(var(--editor-content-gutter) + var(--doc-block-gutter));
 }
 
 @media (max-width: 40em) {
   #editor:not(.zen-mode) {
     --editor-content-gutter: var(--space-4);
   }
-}
-
-/* Single-panel views keep the pane's layout; it only spans the full width. */
-.editor-body.is-single-panel .meta-pane {
-  align-self: stretch;
-  width: 100%;
-  max-width: none;
 }
 
 #editor.zen-mode {
@@ -133,7 +186,7 @@ html.is-zen {
   padding: 0;
 }
 
-#editor.zen-mode .meta-pane,
+#editor.zen-mode .note-strip,
 #editor.zen-mode .editor-toolbar,
 #editor.zen-mode .panel-resizer {
   display: none;
@@ -228,7 +281,7 @@ html.is-zen {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  padding: var(--editor-writing-inset) var(--editor-content-gutter) max(var(--space-6), 50dvh);
+  padding: 0 0 max(var(--space-6), 50dvh);
   overflow: hidden auto;
   outline: 0;
   background: transparent;
@@ -240,7 +293,6 @@ html.is-zen {
   line-height: var(--doc-leading);
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
-  padding-inline-start: calc(var(--editor-content-gutter) + var(--doc-block-gutter));
   scroll-padding-block: 0 var(--space-10);
   scrollbar-gutter: stable both-edges;
   tab-size: 2;
@@ -382,13 +434,22 @@ html.is-zen {
     content: '';
   }
 
-  /* The chevron is a real 44 px box: a pseudo-element outside its line box is
-     not hit-tested above the summary. */
+  /* The chevron owns a disclosure column as wide as the title's indent and a
+     finger tall, so the title text stays editable to its first letter. A
+     pseudo-element outside its line box is not hit-tested above the summary. */
+  #editor.is-rich .zen-source-editor .zen-editor-line.zen-block-details-summary {
+    padding-inline-start: var(--doc-space-6);
+  }
+
   #editor.is-rich .zen-block-details-summary .zen-details-toggle {
-    inset-block-start: calc((var(--doc-leading) * 1em - var(--control-touch-size)) / 2);
-    inline-size: var(--control-touch-size);
+    inset-block-start: calc((var(--leading-snug) * 1em - var(--control-touch-size)) / 2);
+    inline-size: var(--doc-space-6);
     block-size: var(--control-touch-size);
-    place-items: center;
+    place-items: center start;
+  }
+
+  #editor.is-rich .zen-block-details-summary .zen-details-toggle::after {
+    content: none;
   }
 }
 
@@ -496,14 +557,59 @@ html.is-zen {
   pointer-events: auto;
 }
 
+/* The table spans the text column with even columns, unless the note stores
+   widths; it scrolls sideways only once every column is at its minimum. */
 #editor.is-rich .zen-table-frame {
   position: relative;
-  display: inline-block;
-  vertical-align: top;
+  width: var(--table-span, auto);
+  min-width: calc(var(--table-columns, 1) * var(--doc-table-cell-min));
 }
 
 #editor.is-rich .zen-table {
+  width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
+}
+
+/* Each handle straddles a column boundary; its line shows on hover and while dragging. */
+#editor.is-rich .zen-table-resize {
+  position: absolute;
+  inset-block: 0;
+  left: var(--resize-at);
+  width: var(--space-2);
+  transform: translateX(-50%);
+  cursor: col-resize;
+}
+
+#editor.is-rich .zen-table-resize::after {
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: var(--stroke-indicator);
+  transform: translateX(-50%);
+  background: var(--accent);
+  content: '';
+  opacity: 0;
+  transition: opacity var(--control-duration) var(--control-ease);
+}
+
+#editor.is-rich .zen-table-resize:is(:hover, .is-resizing)::after {
+  opacity: 1;
+}
+
+/* The table's right edge: its handle stays inside, clear of the add-column strip. */
+#editor.is-rich .zen-table-resize:last-child {
+  transform: translateX(-100%);
+}
+
+#editor.is-rich .zen-table-resize:last-child::after {
+  left: 100%;
+}
+
+/* The cell holding the caret, while the editor has focus. */
+#editor.is-rich .zen-source-editor:focus .zen-table-cell.is-caret-cell {
+  outline: var(--stroke-indicator) solid var(--accent);
+  outline-offset: calc(-1 * var(--stroke-indicator));
 }
 
 #editor.is-rich .zen-editor-line.zen-block-table {
@@ -526,7 +632,7 @@ html.is-zen {
   text-align: right;
 }
 
-#editor.is-rich .zen-table-delimiter {
+#editor.is-rich :is(.zen-table-delimiter, .zen-table-widths) {
   display: none;
 }
 
@@ -563,15 +669,18 @@ html.is-zen {
   height: var(--icon-button-size);
 }
 
+/* Row and column buttons fit inside the gutter, so none covers a cell's edge. */
 #editor.is-rich .zen-table-cell-menu[data-zen-table-menu='row'] {
   top: var(--space-0-5);
   right: auto;
   left: calc(-1 * var(--table-gutter) + var(--space-0-5));
+  width: calc(var(--table-gutter) - 2 * var(--space-0-5));
 }
 
 #editor.is-rich .zen-table-cell-menu[data-zen-table-menu='column'] {
   top: calc(-1 * var(--table-gutter) + var(--space-0-5));
   right: var(--space-0-5);
+  height: calc(var(--table-gutter) - 2 * var(--space-0-5));
 }
 
 #editor.is-rich .zen-table-row:hover .zen-table-cell-menu,
@@ -608,9 +717,11 @@ html.is-zen {
   color: var(--fg);
 }
 
-/* Add row sits under the table, add column beside it, the table menu in the corner. */
+/* Add row sits under the table, add column beside it, the table menu in the corner. They stack
+   over the column resize strips. */
 #editor.is-rich :is(.zen-table-actions, .zen-table-add-row, .zen-table-add-column) {
   position: absolute;
+  z-index: 1;
   inset: 100% auto auto 100%;
   width: var(--table-gutter);
   height: var(--table-band);
@@ -719,6 +830,11 @@ html.is-zen {
   --zen-blank-gap: var(--doc-gap-heading);
 }
 
+/* A second blank in a row is an empty line the writer asked for. */
+#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-gap='line'] {
+  --zen-blank-gap: var(--doc-line);
+}
+
 #editor.is-rich .zen-editor-line.zen-block-blank[data-zen-gap='none'],
 #editor.is-rich .zen-editor-line.zen-block-blank[data-zen-gap='first'] {
   --zen-blank-gap: 0;
@@ -735,6 +851,10 @@ html.is-zen {
 
 #editor.is-rich .zen-editor-line.zen-block-blank[data-zen-caret-gap='none'] {
   --zen-blank-gap: 0;
+}
+
+#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-caret-gap='line'] {
+  --zen-blank-gap: var(--doc-line);
 }
 
 #editor.is-rich .zen-editor-line.zen-block-blank.is-active {
@@ -792,6 +912,11 @@ html.is-zen {
   line-height: var(--leading-snug);
 }
 
+/* A closed section has no body below its title to space off. */
+#editor.is-rich .zen-editor-line.zen-block-details-summary[data-open='false'] {
+  margin-block-end: 0;
+}
+
 #editor.is-rich .zen-details-toggle {
   --icon-size: var(--doc-space-3);
 
@@ -809,10 +934,12 @@ html.is-zen {
   place-items: center;
 }
 
-/* A bigger hit area without changing the document's line geometry. */
+/* A bigger hit area without changing the document's line geometry. It stops where the title
+   starts, so the first letter stays a text target. */
 #editor.is-rich .zen-details-toggle::after {
   position: absolute;
   inset: calc(-0.5 * (var(--icon-button-size) - var(--doc-space-3)));
+  inset-inline-end: calc(var(--doc-space-3) - var(--doc-space-4));
   content: '';
 }
 
@@ -837,7 +964,6 @@ html.is-zen {
 
 #editor.is-rich .zen-block-details-summary[data-empty='true']::before {
   position: absolute;
-  inset-inline-start: var(--doc-space-4);
   color: var(--muted);
   content: 'Add section title…';
   pointer-events: none;
@@ -956,6 +1082,28 @@ html.is-zen {
   opacity: var(--opacity-dimmed);
 }
 
+/* The drag ghost sits in a bare copy of the editor box, so it keeps Rich's type. */
+#editor.is-rich .zen-source-editor.zen-drag-portal {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-drag);
+  padding: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+#editor.is-rich .zen-drag-portal > .preview-drag-ghost {
+  margin: 0;
+  border-radius: var(--radius-sm);
+  content-visibility: visible;
+  opacity: var(--opacity-dimmed);
+}
+
+/* While a block is carried, the handle stays out of the way. */
+.preview-drag-active .zen-block-gutter {
+  visibility: hidden;
+}
+
 #editor.is-rich [data-zen-drop='before'] {
   box-shadow: inset 0 var(--stroke-indicator) 0 var(--accent);
 }
@@ -980,7 +1128,7 @@ html.is-zen {
    narrow gutter keeps the text column wide; the handle fills the whole page
    margin at full finger height. */
 @media (any-pointer: coarse) {
-  #editor.is-rich {
+  #editor {
     --doc-block-gutter: var(--doc-space-2);
   }
 
@@ -1130,7 +1278,11 @@ html.is-zen {
   }
 }
 
-#editor:not(.zen-mode) #note-content,
-#editor:not(.zen-mode) .panel-preview .preview {
-  padding-block: var(--editor-writing-inset);
+/* Text starts at the same inset in every view, and its first line sits as far
+   from the top as from the side: the top drops the line's half-leading. Only
+   the trailing edge reserves scrollbar space, so the leading edge is exact. */
+#editor:not(.zen-mode) :is(#note-content, .panel-preview .preview, .zen-source-editor) {
+  padding-block-start: calc(var(--editor-text-inset) - var(--doc-half-leading));
+  padding-inline: var(--editor-text-inset);
+  scrollbar-gutter: stable;
 }

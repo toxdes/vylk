@@ -169,7 +169,8 @@
       body += '</tr>\n';
     }
     const tbody = body ? `<tbody>${body}</tbody>` : '';
-    return `<div class="preview-table-scroll"><table>\n<thead>\n<tr>\n${head}</tr>\n</thead>\n${tbody}</table></div>\n`;
+    const widths = token.widths ? ` data-widths="${token.widths.join(' ')}"` : '';
+    return `<div class="preview-table-scroll"><table${widths}>\n<thead>\n<tr>\n${head}</tr>\n</thead>\n${tbody}</table></div>\n`;
   }
 
   // A fence whose info string is `math` is one block of rendered MathML; every
@@ -206,16 +207,72 @@
       : null;
   }
 
-  function optionsFor(marked, escapeHTML) {
-    const options = {
-      breaks: true,
-      gfm: true,
-      extensions: root.VylkPreviewMarkdown?.extensions(),
+  const columnsComment = /^ {0,3}<!--[ \t]*vylk:columns(?:[ \t]+\d{1,3})+[ \t]*-->\s*$/;
+
+  // Markdown folds a run of blank lines into one gap. As in Rich, each blank line past the
+  // first is kept as an empty line and a run of three or more closes with the gap again,
+  // recorded on the block after the run. No gap opens at the top of the note or under a heading.
+  // Also hands a table the column widths stored in the comment after it.
+  function annotate(tokens) {
+    let newlines = 0;
+    let previous = null;
+    for (const token of tokens) {
+      const raw = typeof token.raw === 'string' ? token.raw : '';
+      if (previous?.type === 'table' && token.type === 'html' && columnsComment.test(raw)) {
+        const widths = raw.match(/\d+/g).map(Number);
+        if (widths.length === previous.header.length) previous.widths = widths;
+      }
+      if (token.type === 'space') {
+        newlines += raw.split('\n').length - 1;
+        continue;
+      }
+      // Blank lines in the run; a run of three or more closes with a second gap.
+      const blanks = previous ? newlines - 1 : newlines;
+      if (blanks > 1) {
+        const closed = Boolean(previous) && blanks > 2;
+        token.emptyLines = closed ? blanks - 2 : blanks - 1;
+        token.emptyClosed = closed;
+        token.emptyFlush = !previous || (previous.type === 'heading' && token.type !== 'heading');
+      }
+      previous = token;
+      newlines = raw.match(/\n*$/)[0].length;
+    }
+    return tokens;
+  }
+
+  function withEmptyLines(render) {
+    return function (token) {
+      const html = render.call(this, token);
+      if (!token?.emptyLines || typeof html !== 'string') return html;
+      const flush =
+        (token.emptyFlush ? ' data-empty-flush=""' : '') +
+        (token.emptyClosed ? ' data-empty-closed=""' : '');
+      return html.replace(/^<[a-z][a-z0-9]*/i, `$& data-empty-lines="${token.emptyLines}"${flush}`);
     };
+  }
+
+  let gappedExtensions = null;
+
+  function optionsFor(marked, escapeHTML) {
+    const base = root.VylkPreviewMarkdown?.extensions();
+    gappedExtensions ??= base && {
+      ...base,
+      renderers: Object.fromEntries(
+        Object.entries(base.renderers).map(([name, render]) => [name, withEmptyLines(render)]),
+      ),
+    };
+    const options = {breaks: true, gfm: true, extensions: gappedExtensions};
     if (typeof marked?.Renderer === 'function') {
       const renderer = new marked.Renderer();
-      renderer.html = (token) => escapeHTML(token.text ?? token.raw ?? '');
+      renderer.html = (token) =>
+        columnsComment.test(token.raw ?? '') ? '' : escapeHTML(token.text ?? token.raw ?? '');
+      for (const name of ['blockquote', 'heading', 'hr', 'list', 'paragraph'])
+        renderer[name] = withEmptyLines(renderer[name]);
       options.renderer = renderer;
+    }
+    if (typeof marked?.Hooks === 'function') {
+      options.hooks = new marked.Hooks();
+      options.hooks.processAllTokens = annotate;
     }
     return options;
   }
@@ -254,6 +311,7 @@
 
   root.VylkPreviewMarkdown = {
     describe,
+    annotate,
     optionsFor,
     tokenTag,
     // marked only reads extensions in the normalised shape `use()` builds.

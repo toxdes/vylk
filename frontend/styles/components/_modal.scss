@@ -2,7 +2,7 @@
 .modal {
   position: fixed;
   inset: 0;
-  z-index: var(--layer-modal);
+  z-index: calc(var(--layer-modal) + var(--modal-depth, 0));
   display: grid;
   padding: var(--space-3);
   place-items: center;
@@ -12,6 +12,10 @@
   position: absolute;
   inset: 0;
   background: var(--overlay-backdrop);
+}
+
+.modal.is-stacked > .modal-backdrop {
+  background: none;
 }
 
 .modal-body {

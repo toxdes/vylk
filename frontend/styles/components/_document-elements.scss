@@ -85,8 +85,8 @@
 /* The shared check is sized for the default box; scale it with this one. */
 .preview input[type='checkbox']::before,
 #editor.is-rich .zen-todo-checkbox::before {
-  inline-size: calc(0.75 * var(--todo-box));
-  block-size: calc(0.75 * var(--todo-box));
+  inline-size: calc(0.875 * var(--todo-box));
+  block-size: calc(0.875 * var(--todo-box));
 }
 
 /* A done to-do reads as finished. An item holding a nested list keeps its text, since the

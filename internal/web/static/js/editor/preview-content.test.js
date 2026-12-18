@@ -19,6 +19,41 @@ function setup() {
 }
 
 describe('preview content policy', () => {
+  test('sizes table columns from stored widths', () => {
+    const {document, policy} = setup();
+    const template = document.createElement('template');
+    template.innerHTML =
+      '<table data-widths="20 40"><tr><td>a</td><td>b</td></tr></table><table data-widths="x"></table>';
+
+    policy.sanitize(template.content);
+
+    const [sized, plain] = template.content.children;
+    expect([...sized.querySelectorAll('col')].map((col) => col.style.width)).toEqual([
+      '33.3333%',
+      '66.6667%',
+    ]);
+    expect(sized.style.getPropertyValue('--table-span')).toBe('60%');
+    expect(sized.hasAttribute('data-widths')).toBe(false);
+    expect(plain.querySelector('colgroup')).toBeNull();
+  });
+
+  test('turns an empty-line count into block spacing', () => {
+    const {document, policy} = setup();
+    const template = document.createElement('template');
+    template.innerHTML =
+      '<p data-empty-lines="2">a</p><h2 data-empty-lines="1" data-empty-flush="">b</h2><p data-empty-lines="x">c</p>';
+
+    policy.sanitize(template.content);
+
+    const [first, second, third] = template.content.children;
+    expect(first.className).toBe('preview-empty-lines');
+    expect(first.style.getPropertyValue('--empty-lines')).toBe('2');
+    expect(first.hasAttribute('data-empty-lines')).toBe(false);
+    expect(second.className).toBe('preview-empty-lines is-flush');
+    expect(third.hasAttribute('class')).toBe(false);
+    expect(third.hasAttribute('style')).toBe(false);
+  });
+
   test('removes executable markup and unsafe resource URLs', () => {
     const {document, policy} = setup();
     const template = document.createElement('template');

@@ -23,7 +23,7 @@ self.addEventListener('message', (event) => {
   try {
     const markdown = globalThis.VylkPreviewMarkdown;
     const options = markdown.optionsFor(marked, escapeHTML);
-    const tokens = marked.lexer(source, options);
+    const tokens = markdown.annotate(marked.lexer(source, options));
     const htmlChunks = [];
     let safe = true;
     const blocks = markdown.describe(

@@ -198,3 +198,45 @@ test('renders a math fence as one DIV block and keeps latex as code', () => {
   expect(result.blocks[2].html).toContain('<pre><code class="language-latex">');
   expect(result).not.toHaveProperty('source');
 });
+
+test('keeps blank lines past the first as empty lines on the next block', () => {
+  const worker = loadPreviewWorker();
+  worker.handlers.get('message')({
+    data: {
+      id: 9,
+      source:
+        '\n\nTop\n\nNormal\n\n\n\nTwo\n\n\nOne\n\n# Title\n\n\nUnder\n\n| a |\n|---|\n| 1 |\n<!-- vylk:columns 100 -->',
+    },
+  });
+
+  const result = worker.messages[0];
+  expect(result.incrementalSafe).toBe(true);
+  const html = result.blocks.map((block) => block.html).join('');
+  expect(html).toContain('<p data-empty-lines="1" data-empty-flush="">Top</p>');
+  expect(html).toContain('<p>Normal</p>');
+  expect(html).toContain('<p data-empty-lines="1" data-empty-closed="">Two</p>');
+  expect(html).toContain('<p data-empty-lines="1">One</p>');
+  expect(html).toContain('<h1>Title</h1>');
+  expect(html).toContain('<p data-empty-lines="1" data-empty-flush="">Under</p>');
+  expect(html).not.toContain('vylk:columns');
+});
+
+test('a table takes the column widths stored after it', () => {
+  const worker = loadPreviewWorker();
+  worker.handlers.get('message')({
+    data: {id: 10, source: '| a | b |\n| --- | --- |\n| 1 | 2 |\n<!-- vylk:columns 30 50 -->'},
+  });
+  const result = worker.messages[0];
+  const html =
+    result.html || result.htmlChunks?.join('') || result.blocks.map((b) => b.html).join('');
+  expect(html).toContain('<table data-widths="30 50">');
+  expect(html).not.toContain('vylk:columns');
+
+  worker.handlers.get('message')({
+    data: {id: 11, source: '| a | b |\n| --- | --- |\n<!-- vylk:columns 30 50 20 -->'},
+  });
+  const other = worker.messages[1];
+  expect(
+    other.html || other.htmlChunks?.join('') || other.blocks.map((b) => b.html).join(''),
+  ).toContain('<table>');
+});

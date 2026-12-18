@@ -4,6 +4,7 @@
   const model = global.VylkZenTableModel;
   const inline = global.VylkZenInline;
   const {SHOW_TEXT = 4, FILTER_ACCEPT = 1, FILTER_SKIP = 3} = global.NodeFilter || {};
+  const TEXT_NODE = 3;
   const END = Number.MAX_SAFE_INTEGER;
   const entities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
   const escapeHTML = (value) => String(value || '').replace(/[&<>"']/g, (char) => entities[char]);
@@ -50,6 +51,14 @@
       map: [],
       cells: [],
     };
+    if (table.row === 'widths') {
+      element.classList.add('zen-table-widths');
+      element.setAttribute('aria-hidden', 'true');
+      inline.skip(state, 0, source.length);
+      // The row is placed after rendering; its table takes the widths then.
+      global.queueMicrotask?.(() => applyWidths(element.closest?.('.zen-table'), table.widths));
+      return state;
+    }
     if (table.row === 'delimiter') {
       element.classList.add('zen-table-delimiter');
       element.setAttribute('aria-hidden', 'true');
@@ -87,6 +96,9 @@
         if (header) element_.setAttribute('scope', 'col');
         if (table.aligns[index]) element_.dataset.align = table.aligns[index];
         cell = renderCell(element_, source, sourceCell?.start ?? at, sourceCell?.end ?? at, block);
+        // A trailing break draws no line of its own; a zero-width anchor gives the
+        // caret one, as an empty Rich line has.
+        if (element_.lastChild?.nodeName === 'BR') element_.append('\u200b');
         if (header || index === 0) {
           const label = header ? 'Column actions' : 'Row actions';
           const data = {zenTableMenu: header ? 'column' : 'row', column: String(index)};
@@ -168,7 +180,27 @@
     return cells.find((cell) => visible <= cell.visibleEnd) || cells.at(-1);
   }
 
-  function cellPoint(cell, visible) {
+  const trailingBreak = /<br\s*\/?>$/i;
+  const leadingBreak = /^<br\s*\/?>/i;
+
+  // Whether the DOM point sits right before a `<br>` in its cell. A break takes
+  // no visible character, so this is what tells its two sides apart.
+  function beforeBreak(cellElement, node, offset) {
+    let next;
+    if (node.nodeType === TEXT_NODE && offset < node.data.length) return false;
+    if (node.nodeType !== TEXT_NODE && node.childNodes[offset]) next = node.childNodes[offset];
+    else {
+      next = node;
+      while (next && next !== cellElement && !next.nextSibling) next = next.parentNode;
+      next = next && next !== cellElement ? next.nextSibling : null;
+    }
+    while (next?.firstChild) next = next.firstChild;
+    return next?.nodeName === 'BR';
+  }
+
+  // `after` picks the start of the next text over the end of this one: a `<br>`
+  // between them takes no visible character, so both name the same position.
+  function cellPoint(cell, visible, after = false) {
     let remaining = Math.max(0, Math.min(cell.visibleEnd, visible) - cell.visibleStart);
     const walker = document.createTreeWalker(cell.element, SHOW_TEXT, {
       acceptNode: (node) =>
@@ -176,11 +208,15 @@
           ? FILTER_ACCEPT
           : FILTER_SKIP,
     });
+    let last = null;
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (remaining <= node.data.length) return {node, offset: remaining};
+      if (last) return {node, offset: 0};
+      if (remaining < node.data.length || (remaining === node.data.length && !after))
+        return {node, offset: remaining};
+      if (remaining === node.data.length) last = {node, offset: remaining};
       remaining -= node.data.length;
     }
-    return {node: cell.element, offset: 0};
+    return last || {node: cell.element, offset: 0};
   }
 
   // The scroll box is the top-level block. It owns the table and its add-row,
@@ -211,6 +247,53 @@
     return wrapper;
   }
 
+  // Column shares from the widths comment, or even columns without one. The
+  // resize handles sit on the boundaries between columns.
+  function applyWidths(table, widths) {
+    const frame = table?.closest('.zen-table-frame');
+    if (!frame) return;
+    const columns = Number(table.getAttribute('aria-colcount')) || widths?.length || 1;
+    // Widths are percentages of the available width; columns adding up to less narrow the frame.
+    const shares = widths?.length === columns ? widths : Array(columns).fill(100 / columns);
+    const total = shares.reduce((sum, value) => sum + value, 0);
+    const percent = shares.map((value) => (value / total) * 100);
+    const span = Math.min(100, total);
+    let colgroup = table.querySelector(':scope > colgroup');
+    if (!colgroup)
+      colgroup = table.insertBefore(document.createElement('colgroup'), table.firstChild);
+    while (colgroup.children.length > columns) colgroup.lastChild.remove();
+    while (colgroup.children.length < columns) colgroup.append(document.createElement('col'));
+    percent.forEach((value, index) => (colgroup.children[index].style.width = `${value}%`));
+    frame.style.setProperty('--table-columns', String(columns));
+    if (span < 100) frame.style.setProperty('--table-span', `${span}%`);
+    else frame.style.removeProperty('--table-span');
+    let handles = frame.querySelector('.zen-table-resizers');
+    if (!handles) {
+      handles = document.createElement('div');
+      handles.className = 'zen-table-resizers';
+      handles.contentEditable = 'false';
+      frame.append(handles);
+    }
+    // One handle per column's right edge; the last one sizes the table itself.
+    while (handles.children.length > columns) handles.lastChild.remove();
+    while (handles.children.length < columns) {
+      const handle = document.createElement('div');
+      handle.className = 'zen-table-resize';
+      handle.dataset.zenTableResize = '';
+      handle.dataset.column = String(handles.children.length);
+      handle.setAttribute('role', 'separator');
+      handle.setAttribute('aria-orientation', 'vertical');
+      handle.setAttribute('aria-label', 'Resize column');
+      handle.title = 'Drag to resize. Double-click for even columns.';
+      handles.append(handle);
+    }
+    let at = 0;
+    for (const [index, handle] of [...handles.children].entries()) {
+      at += percent[index];
+      handle.style.setProperty('--resize-at', `${at}%`);
+    }
+  }
+
   // The scroll box, its body and the source lines it holds, for `groupLines`.
   // Explicit counts keep assistive technology from counting the hidden
   // delimiter row or the control strips.
@@ -221,13 +304,17 @@
     const members = [];
     let cursor = index;
     let rows = 0;
+    let widths = null;
     for (; allLines[cursor]?.block.table?.anchor === anchor; cursor++) {
       members.push(allLines[cursor].element);
-      if (allLines[cursor].block.table.row !== 'delimiter') rows++;
+      const row = allLines[cursor].block.table;
+      if (row.row === 'widths') widths = row.widths;
+      else if (row.row !== 'delimiter') rows++;
     }
     const table = root.querySelector('.zen-table');
     table.setAttribute('aria-rowcount', String(rows));
     table.setAttribute('aria-colcount', String(first.block.table.columns));
+    applyWidths(table, widths);
     return {root, body: table.tBodies[0], members, cursor};
   }
 
@@ -279,10 +366,11 @@
       const cached = this.tableExtent;
       if (cached?.version === this.structureVersion && cached.range.header === start)
         return cached.range;
-      const range = {header: start, delimiter: -1, rows: [], end: start};
+      const range = {header: start, delimiter: -1, widths: -1, rows: [], end: start};
       for (let index = start; this.lines[index]?.block.table?.anchor === start; index++) {
         const row = this.lines[index].block.table.row;
         if (row === 'delimiter') range.delimiter = index;
+        else if (row === 'widths') range.widths = index;
         else if (row === 'body') range.rows.push(index);
         range.end = index;
       }
@@ -296,7 +384,9 @@
       const rows = [range.header, ...range.rows].map((index) =>
         this.lines[index].block.table.cells.map((cell) => cell.raw),
       );
-      return model.padAll(rows, this.lines[range.header].block.table.aligns);
+      const data = model.padAll(rows, this.lines[range.header].block.table.aligns);
+      data.widths = this.lines[range.widths]?.block.table.widths || null;
+      return data;
     }
 
     tableBodyRows(anchor) {
@@ -326,7 +416,7 @@
         this.replaceTableLines(
           range.header,
           range.end,
-          model.canonicalTable(data.rows, data.aligns),
+          model.canonicalTable(data.rows, data.aligns, data.widths),
           inputType,
         );
     }
@@ -338,14 +428,23 @@
       if (rows.length) this.replaceTableLines(rows[0], rows.at(-1), texts.join('\n'));
     }
 
-    cellCaret(lineIndex, column, visible = 0) {
+    // The source offset of a visible position in a cell, on the chosen side of a break.
+    cellSource(lineIndex, cell, visible, onBreak = false) {
+      const at = cell.state.map[visible] ?? cell.start;
+      const before = this.lines[lineIndex].text.slice(cell.start, at).match(trailingBreak);
+      return onBreak && before ? at - before[0].length : at;
+    }
+
+    cellCaret(lineIndex, column, visible = 0, onBreak = false) {
       this.tablePendingSpace = null;
       const cell = this.lines[lineIndex]?.state.cells?.[column];
       if (!cell) return false;
       const local = Math.max(0, Math.min(cell.visibleEnd - cell.visibleStart, visible));
-      const point = cellPoint(cell, cell.visibleStart + local);
+      const at = this.cellSource(lineIndex, cell, local, onBreak);
+      const afterBreak = trailingBreak.test(this.lines[lineIndex].text.slice(cell.start, at));
+      const point = cellPoint(cell, cell.visibleStart + local, afterBreak);
       global.getSelection?.()?.setBaseAndExtent(point.node, point.offset, point.node, point.offset);
-      const source = this.offsets.prefix(lineIndex) + (cell.state.map[local] ?? cell.start);
+      const source = this.offsets.prefix(lineIndex) + at;
       this.lastSelection = {start: source, end: source, direction: 'forward'};
       this.updateActiveLine?.();
       return true;
@@ -368,7 +467,8 @@
         visible = range.toString().replaceAll('​', '').length;
       } catch (_) {}
       visible = Math.min(cell.visibleEnd - cell.visibleStart, visible);
-      return {line, cell, element: cellElement, column, visible};
+      const onBreak = beforeBreak(cellElement, node, offset);
+      return {line, cell, element: cellElement, column, visible, onBreak};
     }
 
     cellAtLine(line, column) {
@@ -453,7 +553,7 @@
     replaceInCell(cellInfo, text, inputType) {
       const {cell, line, column} = cellInfo;
       const base = this.offsets.prefix(line.index);
-      const caret = (visible) => this.cellCaret(line.index, column, visible);
+      const caret = (visible) => this.cellCaret(line.index, column, visible, cellInfo.onBreak);
       if (this.tableRangeSelection) this.clearTableRange();
       if (cell.virtual) {
         const cells = line.block.table.cells.map((entry) => entry.raw);
@@ -482,7 +582,9 @@
       const inserted = pending ? ' '.repeat(pending.count) + text : text;
       this.tablePendingSpace = null;
       const escaped = model.escapeCell(inserted);
-      let from = collapsed ? (cell.state.map[at] ?? cell.start) : selection.start;
+      let from = collapsed
+        ? this.cellSource(line.index, cell, at, cellInfo.onBreak)
+        : selection.start;
       let to = collapsed ? from : selection.end;
       if (!collapsed) {
         const source = (left, right) => this.textBetween(base + left, base + right);
@@ -522,6 +624,18 @@
         this.tablePendingSpace = null;
         return true;
       }
+      // A line break in the cell is `<br>` in the source; Backspace after it or
+      // Delete before it removes the break, not the letter beyond it.
+      const caretSource = this.cellSource(line.index, cell, local, cellInfo.onBreak);
+      const text = line.text;
+      const brk = forward
+        ? text.slice(caretSource, cell.end).match(leadingBreak)
+        : text.slice(cell.start, caretSource).match(trailingBreak);
+      if (brk && !byWord) {
+        const from = forward ? caretSource : caretSource - brk[0].length;
+        this.replaceRange(base + from, base + from + brk[0].length, '', {inputType});
+        return this.cellCaret(line.index, column, local);
+      }
       if (forward ? local >= total : local <= 0) return true;
       let from = forward ? local : local - 1;
       let to = from + 1;
@@ -536,7 +650,7 @@
       const start = cell.state.chars[from]?.start ?? cell.state.map[from] ?? cell.start;
       const end = cell.state.chars[to - 1]?.end ?? cell.state.map[to] ?? cell.end;
       this.replaceRange(base + start, base + end, '', {inputType});
-      return this.cellCaret(line.index, column, from);
+      return this.cellCaret(line.index, column, from, cellInfo.onBreak);
     }
 
     tablePayload(anchor, range = null) {
@@ -695,6 +809,12 @@
       const swapped = [];
       for (let index = range.header; index <= range.end; index++) {
         const text = this.lines[index].text;
+        if (index === range.widths) {
+          const widths = this.lines[index].block.table.widths.slice();
+          [widths[column], widths[to]] = [widths[to], widths[column]];
+          swapped.push(model.widthsLine(widths));
+          continue;
+        }
         const cells = model.splitRow(text).cells;
         if (!cells[column] || !cells[to]) return false;
         const [left, right] = [cells[column], cells[to]].sort((a, b) => a.start - b.start);
@@ -760,7 +880,7 @@
       const index = where === 'left' ? column : column + 1;
       return this.rewriteColumns(
         anchor,
-        (data) => model.insertColumn(data.rows, data.aligns, index),
+        (data) => model.insertColumn(data.rows, data.aligns, index, data.widths),
         () => index,
       );
     }
@@ -769,7 +889,7 @@
     tableAddColumn(anchor) {
       return this.rewriteColumns(
         anchor,
-        (data) => model.insertColumn(data.rows, data.aligns, data.aligns.length),
+        (data) => model.insertColumn(data.rows, data.aligns, data.aligns.length, data.widths),
         (data) => data.aligns.length - 1,
       );
     }
@@ -778,7 +898,7 @@
       if ((this.lines[anchor]?.block.table?.columns ?? 0) <= 1) return this.tableDelete(anchor);
       return this.rewriteColumns(
         anchor,
-        (data) => model.removeColumn(data.rows, data.aligns, column),
+        (data) => model.removeColumn(data.rows, data.aligns, column, data.widths),
         (data) => Math.min(column, data.aligns.length - 1),
         'deleteContentBackward',
       );
@@ -841,6 +961,101 @@
       );
       this.setSelection(start);
       return true;
+    }
+
+    // Writes the widths comment, or removes it for even columns, as one undo step
+    // that leaves the caret on the same text.
+    setTableWidths(anchor, widths) {
+      const range = this.tableRange(anchor);
+      if (!range) return false;
+      const line = widths && model.widthsLine(widths);
+      let edit;
+      if (range.widths >= 0) {
+        const start = this.offsets.prefix(range.widths);
+        const end = this.lineEnd(range.widths);
+        edit = line ? {from: start, to: end, text: line} : {from: start - 1, to: end, text: ''};
+      } else if (line) {
+        const at = this.lineEnd(range.end);
+        edit = {from: at, to: at, text: `\n${line}`};
+      } else return false;
+      const before = this.selection();
+      const keep = (offset) =>
+        offset <= edit.from
+          ? offset
+          : Math.max(edit.from, offset + edit.text.length - (edit.to - edit.from));
+      this.clearTableRange();
+      this.replaceRange(edit.from, edit.to, edit.text, {
+        inputType: edit.text ? 'insertReplacementText' : 'deleteContentBackward',
+      });
+      this.setSelection(keep(before.start), keep(before.end), before.direction);
+      this.amendLastStep(before);
+      return true;
+    }
+
+    // A drag on a column boundary trades width between its two columns; the
+    // table's right edge sizes the last column and so the table. The note
+    // changes once, on release.
+    startColumnResize(event) {
+      const handle = event.target.closest('[data-zen-table-resize]');
+      const frame = handle?.closest('.zen-table-frame');
+      const table = frame?.querySelector('.zen-table');
+      const anchor =
+        table && this.lineAt(table.querySelector('[data-zen-line]'))?.block.table?.anchor;
+      if (anchor === undefined || event.button !== 0) return false;
+      event.preventDefault();
+      const column = Number(handle.dataset.column);
+      const header = this.lines[this.tableRange(anchor).header].state.cells || [];
+      const span = Number.parseFloat(frame.style.getPropertyValue('--table-span')) || 100;
+      const total = (frame.getBoundingClientRect().width * 100) / span;
+      if (!total || header.length < column + 1) return false;
+      const start = header.map(
+        (cell) => (cell.element.getBoundingClientRect().width / total) * 100,
+      );
+      const edge = column === header.length - 1;
+      const pair = edge
+        ? 100 - start.slice(0, -1).reduce((sum, value) => sum + value, 0)
+        : start[column] + start[column + 1];
+      const minimum = Math.min(
+        (Number.parseFloat(global.getComputedStyle(header[column].element).minWidth) / total) *
+          100 || 0,
+        edge ? start[column] : pair / 2,
+      );
+      let widths = start;
+      const resize = (move) => {
+        const delta = ((move.clientX - event.clientX) / total) * 100;
+        const width = Math.max(
+          minimum,
+          Math.min(pair - (edge ? 0 : minimum), start[column] + delta),
+        );
+        widths = start.slice();
+        widths[column] = width;
+        if (!edge) widths[column + 1] = pair - width;
+        applyWidths(table, widths);
+      };
+      const finish = () => {
+        handle.removeEventListener('pointermove', resize);
+        handle.removeEventListener('pointerup', finish);
+        handle.removeEventListener('lostpointercapture', finish);
+        handle.classList.remove('is-resizing');
+        if (widths !== start) this.setTableWidths(anchor, widths);
+      };
+      handle.setPointerCapture?.(event.pointerId);
+      handle.classList.add('is-resizing');
+      handle.addEventListener('pointermove', resize);
+      handle.addEventListener('pointerup', finish);
+      handle.addEventListener('lostpointercapture', finish);
+      return true;
+    }
+
+    // A double-click on a boundary evens the columns out again.
+    resetColumnWidths(event) {
+      const table = event.target
+        .closest('[data-zen-table-resize]')
+        ?.closest('.zen-table-frame')
+        ?.querySelector('.zen-table');
+      const anchor =
+        table && this.lineAt(table.querySelector('[data-zen-line]'))?.block.table?.anchor;
+      return anchor !== undefined && this.setTableWidths(anchor, null);
     }
 
     tableMenuAction(action, target) {
@@ -1049,7 +1264,7 @@
     enterInCell(cellInfo, inputType) {
       const {cell, line, column, visible} = cellInfo;
       const base = this.offsets.prefix(line.index);
-      const point = base + (cell.state.map[visible] ?? cell.start);
+      const point = base + this.cellSource(line.index, cell, visible, cellInfo.onBreak);
       const empty = !line.text.slice(cell.segmentStart, cell.segmentEnd).trim();
       // In the last row, Enter on an empty cell or a second Enter at a cell's
       // end leaves the table, as a second Enter leaves a list.
@@ -1205,6 +1420,7 @@
     renderRow,
     patchRow,
     group,
+    applyWidths,
     cellAtVisible,
     cellPoint,
   };

@@ -19,8 +19,11 @@ type Preferences struct {
 	StartZen                  bool                        `json:"startZen"`
 	HideSaveButton            bool                        `json:"hideSaveButton"`
 	SaveButtonLocation        string                      `json:"saveButtonLocation,omitempty"`
-	CollapseDetails           bool                        `json:"collapseDetails"`
+	CollapseDetails           bool                        `json:"collapseDetails"` // Retired with the Details pane; older clients still send it.
+	ShowTags                  bool                        `json:"showTags"`
+	ViewControlsPosition      string                      `json:"viewControlsPosition,omitempty"`
 	HideCursorHighlight       bool                        `json:"hideCursorHighlight"`
+	HideSyntaxHighlight       bool                        `json:"hideSyntaxHighlight"`
 	InteractivePreview        bool                        `json:"interactivePreview"`
 	HomeHideContent           bool                        `json:"homeHideContent"`
 	ShowAppVersion            bool                        `json:"showAppVersion"`
@@ -71,6 +74,7 @@ func Defaults() *Preferences {
 		ReduceMotion:              "system",
 		AutoSave:                  true,
 		StartView:                 "rich",
+		ViewControlsPosition:      "top-bar",
 		HideSaveButton:            true,
 		InteractivePreview:        true,
 		ShowEncryptionStatus:      true,
@@ -97,7 +101,7 @@ var fieldNames = map[string]struct{}{
 	"aiEnabled":    {},
 	"reduceMotion": {},
 	"autoSave":     {}, "startView": {}, "startZen": {}, "hideToolbar": {}, "hideSaveButton": {},
-	"saveButtonLocation": {}, "collapseDetails": {}, "hideCursorHighlight": {},
+	"saveButtonLocation": {}, "collapseDetails": {}, "showTags": {}, "viewControlsPosition": {}, "hideCursorHighlight": {}, "hideSyntaxHighlight": {},
 	"interactivePreview": {}, "homeHideContent": {}, "homeDefaultLayout": {}, "showAppVersion": {}, "showEncryptionStatus": {}, "statusDisplay": {}, "contentWidth": {},
 	"zenPageWidth": {}, "theme": {}, "accentColor": {}, "fontFamily": {},
 	"fontFamilyGoogle": {}, "fontSize": {}, "editorFontFamily": {},
@@ -118,6 +122,15 @@ var fontSizes = map[string]struct{}{
 func validContentWidth(value string) bool {
 	switch value {
 	case "compact", "medium", "standard", "wide", "extra-wide", "full":
+		return true
+	default:
+		return false
+	}
+}
+
+func validViewControlsPosition(value string) bool {
+	switch value {
+	case "top-bar", "editor-corner", "above-editor":
 		return true
 	default:
 		return false
@@ -213,6 +226,11 @@ func ValidateField(key string, value json.RawMessage) error {
 		if err := json.Unmarshal(value, &v); err != nil || !validStartView(v) {
 			return fmt.Errorf("invalid preference value for %q", key)
 		}
+	case "viewControlsPosition":
+		var v string
+		if err := json.Unmarshal(value, &v); err != nil || !validViewControlsPosition(v) {
+			return fmt.Errorf("invalid preference value for %q", key)
+		}
 	case "contentWidth", "zenPageWidth":
 		var v string
 		if err := json.Unmarshal(value, &v); err != nil || !validContentWidth(v) {
@@ -279,6 +297,9 @@ func Validate(p *Preferences) error {
 	}
 	if !validStartView(p.StartView) {
 		return fmt.Errorf("invalid preference value for %q", "startView")
+	}
+	if p.ViewControlsPosition != "" && !validViewControlsPosition(p.ViewControlsPosition) {
+		return fmt.Errorf("invalid preference value for %q", "viewControlsPosition")
 	}
 	if p.HomeDefaultLayout != "" && !validHomeLayout(p.HomeDefaultLayout) {
 		return fmt.Errorf("invalid preference value for %q", "homeDefaultLayout")

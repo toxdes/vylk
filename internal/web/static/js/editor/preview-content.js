@@ -323,6 +323,22 @@
       }
     }
 
+    // Stored column widths are percentages of the available width; columns adding up to
+    // less make a narrower table. Built after filtering, through the CSSOM.
+    function sizeColumns(table, widths) {
+      const values = widths.split(' ').map(Number);
+      const total = values.reduce((sum, value) => sum + value, 0);
+      if (!total) return;
+      const group = document.createElement('colgroup');
+      for (const value of values) {
+        const col = group.appendChild(document.createElement('col'));
+        col.style.width = `${(value / total) * 100}%`;
+      }
+      table.prepend(group);
+      table.classList.add('has-widths');
+      table.style.setProperty('--table-span', `${Math.min(100, total)}%`);
+    }
+
     function sanitize(container) {
       [...container.querySelectorAll('*')].forEach((element) => {
         const namespace = element.namespaceURI;
@@ -386,11 +402,23 @@
             else if (clean !== attribute.value) element.setAttribute(attribute.name, clean);
           }
         } else if (!svg) {
+          const emptyLines = element.getAttribute('data-empty-lines');
+          const emptyFlush = element.hasAttribute('data-empty-flush');
+          const widths = name === 'TABLE' && element.getAttribute('data-widths');
+          const emptyClosed = element.hasAttribute('data-empty-closed');
           [...element.attributes].forEach((attribute) => {
             const attributeName = attribute.name.toLowerCase();
             if (!ALLOWED_ATTRIBUTES.has(attributeName) || attributeName.startsWith('on'))
               element.removeAttribute(attribute.name);
           });
+          // Inline styles break a strict CSP; a CSSOM write does not.
+          if (/^[1-9]\d{0,2}$/.test(emptyLines || '')) {
+            element.classList.add('preview-empty-lines');
+            if (emptyFlush) element.classList.add('is-flush');
+            if (emptyClosed) element.classList.add('is-closed');
+            element.style.setProperty('--empty-lines', emptyLines);
+          }
+          if (widths && /^\d{1,3}(?: \d{1,3})*$/.test(widths)) sizeColumns(element, widths);
         }
         if (svg) {
           const allowed = SVG_ATTRIBUTES[name];

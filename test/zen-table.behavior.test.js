@@ -146,6 +146,25 @@ test('Enter inserts <br> in the cell and typing a pipe stores the escape', () =>
   expect(editor.value).toBe('| aX<br>Y<br> | b |\n| --- | --- |\n| c | d |');
 });
 
+test('Backspace after a cell break and Delete before one remove the break', () => {
+  const table = '| apple | b |\n| --- | --- |\n| c | d |';
+  const {editor, type, press} = createZen(table, 4, 4);
+  press('insertParagraph');
+  expect(editor.value).toBe('| ap<br>ple | b |\n| --- | --- |\n| c | d |');
+  press('deleteContentBackward');
+  expect(editor.value).toBe(table);
+  press('insertParagraph');
+  type('X');
+  expect(editor.value).toBe('| ap<br>Xple | b |\n| --- | --- |\n| c | d |');
+
+  // The caret at the end of the text before a break, where a click puts it.
+  const before = '| ab<br>cd | b |\n| --- | --- |\n| c | d |';
+  const end = createZen(before);
+  end.window.getSelection().collapse(cell(end.element, 0, 0).firstChild, 2);
+  end.press('deleteContentForward');
+  expect(end.editor.value).toBe('| abcd | b |\n| --- | --- |\n| c | d |');
+});
+
 test('Backspace and Delete never merge cells or join the table to its neighbours', () => {
   const table = '| a | b |\n| --- | --- |\n| c | d |';
   const start = createZen(table, 2, 2);
@@ -542,4 +561,37 @@ test('copied prose that contains a table pastes as its text, not as the table al
     'text/html': '<h1>Notes</h1><table><tr><th>a</th></tr><tr><td>1</td></tr></table><p>After</p>',
   });
   expect(editor.value).toBe('# Notes\n\n| a |\n| --- |\n| 1 |\n\nAfter');
+});
+
+test('stored column widths size the columns, stay hidden and follow column edits', () => {
+  const widths = '<!-- vylk:columns 30 70 -->';
+  const {editor, element} = createZen(`${source}\n${widths}\n\nAfter`);
+  expect(element.textContent).not.toContain('vylk:columns');
+  const cols = [...element.querySelectorAll('.zen-table > colgroup > col')];
+  expect(cols.map((col) => col.style.width)).toEqual(['30%', '70%']);
+  // One handle per column edge, the last sizing the table.
+  expect(element.querySelectorAll('.zen-table-resize')).toHaveLength(2);
+  expect(element.querySelector('.zen-table').getAttribute('aria-rowcount')).toBe('3');
+
+  const anchor = 0;
+  editor.tableInsertColumn(anchor, 1, 'right');
+  expect(editor.value).toContain('<!-- vylk:columns 20 47 33 -->');
+  editor.undo();
+  expect(editor.value).toBe(`${source}\n${widths}\n\nAfter`);
+  editor.moveColumnBy(anchor, 0, 1);
+  expect(editor.value).toContain('<!-- vylk:columns 70 30 -->');
+});
+
+test('resizing writes the widths comment once and even columns remove it', () => {
+  const {editor} = createZen(`${source}\n\nAfter`, source.length + 2);
+  expect(editor.setTableWidths(0, [40, 60])).toBe(true);
+  expect(editor.value).toBe(`${source}\n<!-- vylk:columns 40 60 -->\n\nAfter`);
+  expect(editor.selection().start).toBe(editor.value.indexOf('After'));
+  expect(editor.setTableWidths(0, [55, 45])).toBe(true);
+  expect(editor.value).toBe(`${source}\n<!-- vylk:columns 55 45 -->\n\nAfter`);
+  expect(editor.setTableWidths(0, null)).toBe(true);
+  expect(editor.value).toBe(`${source}\n\nAfter`);
+  editor.undo();
+  editor.undo();
+  expect(editor.value).toBe(`${source}\n<!-- vylk:columns 40 60 -->\n\nAfter`);
 });

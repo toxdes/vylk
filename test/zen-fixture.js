@@ -139,7 +139,7 @@ export function createZen(
                 const value = node.getAttribute(name);
                 return `${name}=${JSON.stringify(
                   name === 'class'
-                    ? value.replace(/ ?is-caret-active/, '').replace(/ ?is-active/, '')
+                    ? value.replace(/ ?is-caret-(active|cell)/, '').replace(/ ?is-active/, '')
                     : value,
                 )}`;
               })

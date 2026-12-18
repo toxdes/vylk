@@ -7,6 +7,9 @@
   /* Type. */
   --doc-leading: 1.65;
   --doc-line: calc(var(--doc-leading) * 1em);
+
+  // Space above a line's glyphs inside its line box.
+  --doc-half-leading: calc((var(--doc-line) - 1em) / 2);
   --doc-text-h1: 2em;
   --doc-text-h2: 1.625em;
   --doc-text-h3: 1.3125em;

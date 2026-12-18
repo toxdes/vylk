@@ -390,6 +390,11 @@
     window,
     wrap: editorSourceWrap,
   });
+  const sourceHighlight = window.VylkSourceHighlight.create({
+    textarea: editorSourceTextarea,
+    window,
+    wrap: editorSourceWrap,
+  });
   const cancelScheduledZenCaretCenter = caretController.cancelZenCenter;
   const centerEditorCaretInView = caretController.center;
   const centerZenCaretNow = caretController.centerZen;
@@ -716,7 +721,7 @@
       $('#note-title').value = savedSnapshot.title;
       updateEditorCrumb();
     }
-    if (tagsChanged) tagInput.setValue(savedSnapshot.tags);
+    if (tagsChanged) setNoteTags(savedSnapshot.tags);
     if (!markdownChanged) return;
     setEditorSourceValue(savedSnapshot.content);
     aiController?.rebase();
@@ -1288,6 +1293,7 @@
     cache: tagSettingsCache,
     onChange: () => {
       tagInput.refresh();
+      renderTagsLine();
       void refreshDashboard();
     },
   });
@@ -1318,11 +1324,55 @@
   window.addEventListener('online', () => void tagColors.flush());
   const tagInput = window.VylkTagInput.create({
     document,
-    field: $('#note-tags'),
+    field: $('#note-options-tags'),
     entry: $('#note-tags-entry'),
     loadNotes: getNoteSummaries,
     tagColors,
   });
+
+  // `#note-tags` holds the saved tags; Edit note edits a draft of them.
+  function setNoteTags(value) {
+    $('#note-tags').value = value || '';
+    renderTagsLine();
+  }
+
+  // The optional tags line above the note.
+  function renderTagsLine() {
+    $('.note-tags-line-chips').replaceChildren(
+      ...window.VylkTags.split($('#note-tags').value).map((tag) => {
+        const chip = document.createElement('li');
+        chip.className = 'tag';
+        chip.dataset.color = tagColors.get(tag) || '';
+        const dot = document.createElement('span');
+        dot.className = 'tag-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        const name = document.createElement('span');
+        name.className = 'tag-name';
+        name.textContent = tag;
+        chip.append(dot, name);
+        return chip;
+      }),
+    );
+  }
+
+  // Phones dock the view controls below the note; wider screens follow the preference.
+  const narrowScreen = window.matchMedia('(max-width: 40em)');
+  function placeNoteChrome() {
+    const position = narrowScreen.matches ? 'docked' : prefs.viewControlsPosition;
+    const editor = $('#editor');
+    editor.dataset.viewControls = position;
+    $('.note-tags-line').hidden = !prefs.showTags;
+    editor.classList.toggle('shows-note-strip', prefs.showTags || position === 'above-editor');
+    const toolbar = $('#editor .editor-toolbar');
+    const [home, place] = {
+      'top-bar': [$('#editor .header-right'), 'prepend'],
+      'editor-corner': [$('#editor-panels'), 'prepend'],
+      'above-editor': [$('#editor .note-strip'), 'append'],
+      docked: [$('#editor .editor-body'), 'append'],
+    }[position];
+    if (toolbar.parentElement !== home) home[place](toolbar);
+  }
+  narrowScreen.addEventListener('change', placeNoteChrome);
 
   // Renames `from` to `to` on every note, or removes it when `to` is null. Each change is
   // an ordinary queued save; notes with an unresolved conflict are left for the resolver.
@@ -1374,6 +1424,7 @@
     modal: {open: (modal) => openModal(modal), close: (modal) => closeModal(modal)},
     onChange: () => {
       tagInput.refresh();
+      renderTagsLine();
       void refreshDashboard();
     },
     retag: retagNotes,
@@ -1435,9 +1486,8 @@
   }
 
   function applyEditorPrefs() {
-    const collapsed = Boolean(prefs.collapseDetails);
-    $('.meta-pane').classList.toggle('collapsed', collapsed);
-    $('.meta-toggle').setAttribute('aria-expanded', String(!collapsed));
+    placeNoteChrome();
+    sourceHighlight.setEnabled(!prefs.hideSyntaxHighlight);
     $('#editor').classList.toggle('header-hidden', panelController.zen());
     document.documentElement.dataset.statusDisplay = prefs.statusDisplay;
     updateZenOverlays();
@@ -1478,7 +1528,7 @@
     savedSnapshot = {title: '', tags: '', content: ''};
     $('#note-title').value = title;
     updateEditorCrumb();
-    tagInput.setValue('');
+    setNoteTags('');
     setEditorSourceValue('');
     setIdleSyncStatus();
     cachePreviewBlocks();
@@ -1501,7 +1551,7 @@
     savedSnapshot = {title: data.title || '', tags: data.tags || '', content: data.content || ''};
     $('#note-title').value = data.title || '';
     updateEditorCrumb();
-    tagInput.setValue(data.tags || '');
+    setNoteTags(data.tags);
     setEditorSourceValue(data.content || '');
     setIdleSyncStatus();
     applyEditorPrefs();
@@ -1709,14 +1759,6 @@
     updateZenTitle();
     updateEditorCrumb();
   });
-  // Tags are the last field before the note, so Tab skips Delete and the view controls.
-  $('#note-tags-entry').addEventListener('keydown', (event) => {
-    if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
-      return;
-    event.preventDefault();
-    if (panelController.view() === 'preview') focusPreview();
-    else focusCurrentSourceEditor();
-  });
   $('#note-tags').addEventListener('input', () => {
     markDirty();
     scheduleSave();
@@ -1767,13 +1809,6 @@
     }
     formatSource(type);
   };
-
-  // --- Meta pane toggle ---
-  $('.meta-toggle')?.addEventListener('click', () => {
-    const pane = $('.meta-pane');
-    const collapsed = pane.classList.toggle('collapsed');
-    $('.meta-toggle').setAttribute('aria-expanded', String(!collapsed));
-  });
 
   // --- Panel toggle ---
   function setPanelState(state, options) {
@@ -1916,28 +1951,67 @@
     window,
   });
 
-  // --- Rename ---
-  const renameNoteModal = $('#rename-note-modal');
-  const renameInput = $('#rename-note-input');
-  function openRenameNoteModal() {
+  // --- Edit note: title, tags and delete. Title and tags change only on Save. ---
+  const noteOptionsModal = $('#note-options-modal');
+  const noteOptionsTitle = $('#note-options-title');
+  function openNoteOptions({focusTags = false} = {}) {
     // AI review makes the note read-only.
     if (!currentNoteId || $('#note-title').readOnly) return;
-    renameInput.value = $('#note-title').value;
-    openModal(renameNoteModal);
-    renameInput.select();
+    noteOptionsTitle.value = $('#note-title').value;
+    tagInput.setValue($('#note-tags').value);
+    showNoteOptionsChanges();
+    openModal(noteOptionsModal);
+    if (focusTags) tagInput.focus();
+    else {
+      noteOptionsTitle.focus();
+      noteOptionsTitle.select();
+    }
   }
-  const closeRenameNoteModal = () => closeModal(renameNoteModal);
-  $('#rename-btn').addEventListener('click', openRenameNoteModal);
-  $('#rename-note-close').addEventListener('click', closeRenameNoteModal);
-  $('#rename-note-cancel').addEventListener('click', closeRenameNoteModal);
-  renameNoteModal.querySelector('.modal-backdrop').addEventListener('click', closeRenameNoteModal);
-  $('#rename-note-form').addEventListener('submit', (event) => {
+  const closeNoteOptions = () => closeModal(noteOptionsModal);
+
+  // Save stays off until something changes; Cancel or closing drops the edits.
+  function noteOptionsChanges() {
+    const {split} = window.VylkTags;
+    const saved = split($('#note-tags').value);
+    const draft = split($('#note-options-tags').value);
+    const added = draft.filter((tag) => !saved.includes(tag));
+    const removed = saved.filter((tag) => !draft.includes(tag));
+    const reordered = !added.length && !removed.length && draft.join() !== saved.join();
+    const titleChanged = noteOptionsTitle.value.trim() !== $('#note-title').value;
+    const count = titleChanged + added.length + removed.length + reordered;
+    return {added, count};
+  }
+  function showNoteOptionsChanges() {
+    const {added, count} = noteOptionsChanges();
+    for (const chip of noteOptionsModal.querySelectorAll('.tag-input-chips .tag')) {
+      chip.classList.toggle('is-added', added.includes(chip.dataset.tag));
+    }
+    $('#note-options-changes').textContent = count
+      ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}`
+      : '';
+    $('#note-options-save').disabled = !count;
+    noteOptionsModal.classList.toggle('has-changes', count > 0);
+  }
+  noteOptionsTitle.addEventListener('input', showNoteOptionsChanges);
+  $('#note-options-tags').addEventListener('input', showNoteOptionsChanges);
+  $('#note-options-btn').addEventListener('click', () => openNoteOptions());
+  $('.note-tags-add').addEventListener('click', () => openNoteOptions({focusTags: true}));
+  $('#note-options-close').addEventListener('click', closeNoteOptions);
+  $('#note-options-cancel').addEventListener('click', closeNoteOptions);
+  noteOptionsModal.querySelector('.modal-backdrop').addEventListener('click', closeNoteOptions);
+  $('#note-options-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    const title = renameInput.value.trim();
-    closeRenameNoteModal();
-    if (title === $('#note-title').value) return;
-    $('#note-title').value = title;
-    $('#note-title').dispatchEvent(new Event('input'));
+    const title = noteOptionsTitle.value.trim();
+    if (title !== $('#note-title').value) {
+      $('#note-title').value = title;
+      $('#note-title').dispatchEvent(new Event('input'));
+    }
+    const tags = $('#note-options-tags').value;
+    if (tags !== $('#note-tags').value) {
+      setNoteTags(tags);
+      $('#note-tags').dispatchEvent(new Event('input'));
+    }
+    closeNoteOptions();
   });
 
   // --- Delete ---
@@ -1967,6 +2041,7 @@
     }
     const noteID = currentNoteId;
     closeDeleteNoteModal();
+    closeNoteOptions();
     if (isDirty || noteSaver.hasPendingSave()) {
       const saved = await saveCurrentNote(false);
       if (saved === false || currentNoteId !== noteID) return;
@@ -2327,7 +2402,7 @@
       getEntries: richBlockEntries,
       getRevision: () => editorSource.zenEditor()?.documentRevision,
       getSource: editorSourceValue,
-      ghost: false,
+      ghostHost: richEditorWrap,
       handleRoot: richEditorWrap,
       handleSelector: '.zen-block-drag',
       interactive: window.VylkInteractive,
@@ -2336,6 +2411,7 @@
       layout: previewDragLayout,
       onTap: () => editorSource.zenEditor()?.chrome?.onTap(),
       placeholder: false,
+      portalClass: 'zen-source-editor zen-drag-portal',
       preview: richEditorElement,
       setLocked: () => {},
       surface: richEditorElement,
@@ -2604,11 +2680,6 @@
     return panelController?.view() === 'editor' && !panelController.zen();
   }
 
-  function setDetailsExpanded(expanded) {
-    $('.meta-pane').classList.toggle('collapsed', !expanded);
-    $('.meta-toggle').setAttribute('aria-expanded', String(expanded));
-  }
-
   function focusPreview() {
     $('#preview').focus({preventScroll: true});
   }
@@ -2740,11 +2811,8 @@
 
   window.VylkDefaultCommands.create({
     createNote: createNewNoteFromShortcut,
-    editTags: () => {
-      setDetailsExpanded(true);
-      tagInput.focus();
-    },
-    editTitle: openRenameNoteModal,
+    editTags: () => openNoteOptions({focusTags: true}),
+    editTitle: () => openNoteOptions(),
     focusSource: focusSourceEditor,
     format: insertFmt,
     openPreferences,

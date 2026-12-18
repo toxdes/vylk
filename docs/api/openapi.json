@@ -2270,8 +2270,10 @@
                   "startView": "split",
                   "hideSaveButton": true,
                   "saveButtonLocation": "panel",
-                  "collapseDetails": false,
+                  "showTags": false,
+                  "viewControlsPosition": "top-bar",
                   "hideCursorHighlight": false,
+                  "hideSyntaxHighlight": false,
                   "interactivePreview": true,
                   "contentWidth": "standard",
                   "zenPageWidth": "standard",
@@ -2374,8 +2376,10 @@
                 "startView": "split",
                 "hideSaveButton": true,
                 "saveButtonLocation": "panel",
-                "collapseDetails": false,
+                "showTags": false,
+                "viewControlsPosition": "top-bar",
                 "hideCursorHighlight": false,
+                "hideSyntaxHighlight": false,
                 "interactivePreview": true,
                 "contentWidth": "standard",
                 "zenPageWidth": "standard",
@@ -2423,8 +2427,10 @@
                   "startView": "split",
                   "hideSaveButton": true,
                   "saveButtonLocation": "panel",
-                  "collapseDetails": false,
+                  "showTags": false,
+                  "viewControlsPosition": "top-bar",
                   "hideCursorHighlight": false,
+                  "hideSyntaxHighlight": false,
                   "interactivePreview": true,
                   "contentWidth": "standard",
                   "zenPageWidth": "standard",
@@ -7588,11 +7594,26 @@
           },
           "collapseDetails": {
             "type": "boolean",
-            "description": "Collapse the title and tags fields when a note opens."
+            "description": "Retired with the Details pane. Accepted from older clients; it has no effect."
+          },
+          "showTags": {
+            "type": "boolean",
+            "default": false,
+            "description": "Show the note's tags in a line above the editor."
+          },
+          "viewControlsPosition": {
+            "type": "string",
+            "enum": ["", "top-bar", "editor-corner", "above-editor"],
+            "default": "top-bar",
+            "description": "Where the view switcher sits on wider screens. Phones dock it at the bottom."
           },
           "hideCursorHighlight": {
             "type": "boolean",
             "description": "Turn off the preview highlight of the block at the cursor."
+          },
+          "hideSyntaxHighlight": {
+            "type": "boolean",
+            "description": "Turn off Markdown syntax colors in the Markdown view and Split."
           },
           "interactivePreview": {
             "type": "boolean",

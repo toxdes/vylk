@@ -511,3 +511,38 @@ test('a table directly after a list item or quote renders as a table, as in Prev
     expect(window.marked.parse(value, {gfm: true})).toContain('<table');
   }
 });
+
+test('Tab steps from a section title into its body and Shift+Tab steps back', () => {
+  const source = '> [!NOTE]\n> callout\n\n<details>\n<summary>title</summary>\n\nbody\n</details>';
+  const title = source.indexOf('</summary>');
+  const {editor, key} = createZen(source, title, title);
+  expect(key('Tab').defaultPrevented).toBe(true);
+  expect(editor.value).toContain('<details open>');
+  const body = editor.value.indexOf('body');
+  expect(editor.selection().start).toBe(body);
+  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(true);
+  expect(editor.selection().start).toBe(editor.value.indexOf('</summary>'));
+
+  const empty = '<details open>\n<summary>new</summary>\n</details>';
+  editor.setValue(empty, empty.indexOf('</summary>'), empty.indexOf('</summary>'));
+  expect(key('Tab').defaultPrevented).toBe(true);
+  expect(editor.value).toBe('<details open>\n<summary>new</summary>\n\n</details>');
+  expect(editor.selection().start).toBe(editor.value.indexOf('</summary>') + 11);
+});
+
+test('a slash command runs on a tap, not when a swipe starts on it', () => {
+  const {editor, window, type} = createZen('');
+  type('/head');
+  const row = () => window.document.querySelector('.zen-slash-row.is-selected');
+  const pointer = (target, kind, y) =>
+    target.dispatchEvent(
+      new window.MouseEvent(kind, {bubbles: true, cancelable: true, clientX: 10, clientY: y}),
+    );
+  pointer(row(), 'pointerdown', 100);
+  pointer(row(), 'pointerup', 60);
+  expect(editor.value).toBe('/head');
+  expect(editor.slash.isOpen()).toBe(true);
+  pointer(row(), 'pointerdown', 100);
+  pointer(row(), 'pointerup', 102);
+  expect(editor.value).toBe('# ');
+});

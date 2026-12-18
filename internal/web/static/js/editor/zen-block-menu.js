@@ -12,8 +12,12 @@
       const navigation = global.VylkZenNavigation;
       const list = navigation?.blockUnits(editor) || [];
       const moving = list.find((entry) => entry.first === unit.first) || unit;
-      const before = list.some((entry) => entry.last < moving.first);
-      const after = list.some((entry) => entry.first > moving.last);
+      const {before, after} = unit.item
+        ? editor.listItemNeighbours(unit)
+        : {
+            before: list.some((entry) => entry.last < moving.first),
+            after: list.some((entry) => entry.first > moving.last),
+          };
       return [
         {label: 'Move up', action: 'move-up', icon: 'arrow-up', disabled: !before},
         {label: 'Move down', action: 'move-down', icon: 'arrow-down', disabled: !after},

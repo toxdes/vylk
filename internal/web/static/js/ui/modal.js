@@ -31,10 +31,14 @@
       }
     }
 
+    // Later modals stack above earlier ones, whatever their order in the page, and only the
+    // first dims the page.
     function syncActiveModal() {
       const active = openModals.at(-1);
-      for (const modal of openModals) {
+      for (const [depth, modal] of openModals.entries()) {
         const isActive = modal === active;
+        modal.style.setProperty('--modal-depth', String(depth));
+        modal.classList.toggle('is-stacked', depth > 0);
         modal.toggleAttribute('inert', !isActive);
         modal.setAttribute('aria-hidden', String(!isActive));
       }

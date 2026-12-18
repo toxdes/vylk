@@ -80,15 +80,18 @@ test('deleting a note asks first, then removes it', async () => {
   const noteStatus = async () => (await session.fetchImpl(`/api/notes/${noteID}`)).status;
   await until(async () => expect(await noteStatus()).toBe(200));
 
+  await click(document.querySelector('#note-options-btn'));
   await click(document.querySelector('#delete-btn'));
   await until(() => expect(visible(document.querySelector('#delete-note-modal'))).toBe(true));
   await click(document.querySelector('#delete-note-cancel'));
   await until(() => expect(visible(document.querySelector('#delete-note-modal'))).toBe(false));
+  expect(document.activeElement).toBe(document.querySelector('#delete-btn'));
   expect(document.querySelector('#note-title').value).toBe('Note to delete');
 
   await click(document.querySelector('#delete-btn'));
   await click(document.querySelector('#delete-note-confirm'));
   await until(() => expect(visible(dashboard(document))).toBe(true));
+  expect(visible(document.querySelector('#note-options-modal'))).toBe(false);
   expect(document.querySelector(`.note-item[data-id="${noteID}"]`)).toBeNull();
   await until(async () => expect(await noteStatus()).toBe(404));
 });

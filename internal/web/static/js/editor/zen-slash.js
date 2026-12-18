@@ -20,6 +20,7 @@
     let open = false;
     let state = null;
     let dismissed = null;
+    let press = null;
     // The stylesheet's cap (about seven rows); the menu may shrink to fit the
     // free space but never grows past this.
     const menuCap =
@@ -114,12 +115,24 @@
             shortcut.append(key);
           }
         row.append(icon, label, shortcut);
-        if (item.block)
+        if (item.block) {
+          // A command runs on a finished tap. A finger that moves or scrolls the
+          // list is browsing, not choosing.
           row.addEventListener('pointerdown', (event) => {
             event.preventDefault();
+            press = {id: event.pointerId, x: event.clientX, y: event.clientY, top: panel.scrollTop};
+          });
+          row.addEventListener('pointerup', (event) => {
+            const tap =
+              press?.id === event.pointerId &&
+              Math.hypot(event.clientX - press.x, event.clientY - press.y) < 8 &&
+              panel.scrollTop === press.top;
+            press = null;
+            if (!tap) return;
             state.index = position;
             insert();
           });
+        }
         list.append(row);
       });
       list.querySelector('.zen-slash-row.is-selected')?.scrollIntoView?.({block: 'nearest'});
@@ -311,6 +324,8 @@
       }
       return false;
     }
+
+    panel.addEventListener('pointercancel', () => (press = null));
 
     backdrop.addEventListener('pointerdown', () => {
       close();

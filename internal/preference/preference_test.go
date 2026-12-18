@@ -70,6 +70,30 @@ func TestContentWidths(t *testing.T) {
 	}
 }
 
+func TestViewControlsPositions(t *testing.T) {
+	if Defaults().ViewControlsPosition != "top-bar" || Defaults().ShowTags {
+		t.Fatalf("unexpected note chrome defaults: %+v", Defaults())
+	}
+	for _, position := range []string{"top-bar", "editor-corner", "above-editor"} {
+		p := Defaults()
+		p.ViewControlsPosition = position
+		if err := Validate(p); err != nil {
+			t.Fatalf("%s: %v", position, err)
+		}
+		if err := ValidateField("viewControlsPosition", json.RawMessage(`"`+position+`"`)); err != nil {
+			t.Fatalf("%s: %v", position, err)
+		}
+	}
+	p := Defaults()
+	p.ViewControlsPosition = "footer"
+	if Validate(p) == nil || ValidateField("viewControlsPosition", json.RawMessage(`"footer"`)) == nil {
+		t.Fatal("an unknown position was accepted")
+	}
+	if err := ValidateField("collapseDetails", json.RawMessage(`true`)); err != nil {
+		t.Fatalf("older clients still send collapseDetails: %v", err)
+	}
+}
+
 func TestEveryFieldSyncs(t *testing.T) {
 	fields, err := Fields(Defaults())
 	if err != nil {

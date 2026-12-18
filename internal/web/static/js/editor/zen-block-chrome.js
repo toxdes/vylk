@@ -1,9 +1,6 @@
 (function (global) {
   'use strict';
 
-  // Blocks that own a type picker or a triangle instead of the shared handle.
-  const ownChrome = new Set(['callout', 'details-summary', 'details-open', 'details-close']);
-
   // One shared handle in the Rich editor's left gutter. A pointer follows the
   // block under it; on a touch screen the handle follows the caret's block
   // instead, so the caret always has a way to its block actions. A press and
@@ -35,8 +32,7 @@
     function chromeUnit(index) {
       const type = editor.lines[index]?.block.type;
       if (type === undefined || type === 'blank') return null;
-      const unit = nav.blockUnitForLine(editor, index);
-      return ownChrome.has(editor.lines[unit?.first]?.block.type) ? null : unit;
+      return nav.listItemUnit(editor, index) || nav.blockUnitForLine(editor, index);
     }
 
     // The box nearest a gutter point. Boxes are in document order, so a binary
@@ -64,7 +60,23 @@
       const above = previous >= 0 ? boxes[previous].element.getBoundingClientRect() : null;
       const pick =
         above && (!below || y - above.bottom < below.rect.top - y) ? previous : below?.index;
-      return pick === undefined ? null : chromeUnit(boxes[pick].first);
+      return pick === undefined ? null : chromeUnit(lineInBox(boxes[pick], y));
+    }
+
+    // A list's items each have a handle, so the point picks the line beside it.
+    function lineInBox(box, y) {
+      if (!box.element.classList?.contains('zen-list')) return box.first;
+      let line = box.first;
+      for (let index = box.first; index <= box.last; index++) {
+        const element = editor.lines[index].element;
+        const rect = element.getBoundingClientRect();
+        if (!rect.height) continue;
+        line = index;
+        // A nested list renders inside its parent item; the parent ends where it starts.
+        const nested = element.querySelector(':scope > .zen-list-nested');
+        if (y <= (nested ? nested.getBoundingClientRect().top : rect.bottom)) break;
+      }
+      return line;
     }
 
     function unitAtEvent(event) {
@@ -86,7 +98,10 @@
         if (caretDriven || inGutter(pointer)) show(unitAtEvent(pointer));
         else hide();
         pointer = null;
-        if (!current) return (frame = null);
+        if (!current) {
+          layer.classList.remove('is-visible');
+          return (frame = null);
+        }
       }
       frame = null;
       const rect = current?.element?.getBoundingClientRect?.();
@@ -99,7 +114,17 @@
       const glyph = handle.offsetHeight || rect.height;
       const top = rect.top - stageRect.top + Math.max(0, (Math.min(rect.height, line) - glyph) / 2);
       layer.style.setProperty('--zen-chrome-top', `${top}px`);
-      layer.style.setProperty('--zen-chrome-left', `${rect.left - stageRect.left}px`);
+      // A list item's marker or to-do box hangs in its list's gutter; the handle sits outside it.
+      // On a touch screen it keeps to the page margin, clear of a nested to-do's wide hit area.
+      let left = current.item
+        ? current.element.parentElement.getBoundingClientRect().left
+        : rect.left;
+      if (caretDriven)
+        left = Math.min(
+          left,
+          view.left + (Number.parseFloat(window.getComputedStyle(editor.element).paddingLeft) || 0),
+        );
+      layer.style.setProperty('--zen-chrome-left', `${left - stageRect.left}px`);
       layer.classList.add('is-visible');
     }
 

@@ -18,7 +18,8 @@
         (source.start < entry.end && entry.start < source.end)
       )
         continue;
-      const rect = visual.getBoundingClientRect();
+      // An entry may measure itself, such as a list item without its nested list.
+      const rect = entry.rect?.() || visual.getBoundingClientRect();
       if (!rect.height) continue;
       if (rect.top < boxes.at(-1)?.rect.bottom) ordered = false;
       boxes.push({entry, rect});
@@ -69,11 +70,14 @@
     for (let i = low; i < boxes.length; i++) if (!consider(i)) break;
     for (let i = low - 1; i >= 0; i--) if (!consider(i)) break;
     if (!best) return null;
+    const placement = clientY < best.rect.top + best.rect.height / 2 ? 'before' : 'after';
     return {
       element: best.entry.element,
+      // A drop after an item lands below its nested items, so the line is drawn there.
+      dropElement: (placement === 'after' && best.entry.afterElement) || best.entry.element,
       start: best.entry.start,
       scope: best.entry.scope,
-      placement: clientY < best.rect.top + best.rect.height / 2 ? 'before' : 'after',
+      placement,
     };
   }
 

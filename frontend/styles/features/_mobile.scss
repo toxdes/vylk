@@ -12,6 +12,19 @@
     padding: 0 var(--space-3);
   }
 
+  /* In a note the bar spans the screen edge to edge, its content on the text's inset. */
+  #editor:not(.zen-mode) > header {
+    padding: 0;
+  }
+
+  #editor:not(.zen-mode) > header > .header-inner {
+    margin-inline: 0;
+    padding-inline: var(--editor-text-inset);
+    border-width: 0 0 var(--hairline);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
   .ai-configuration-actions,
   .about-version {
     --icon-button-size: var(--control-touch-size);
@@ -37,34 +50,34 @@
   }
 
   /* Back is the chevron alone, so the title gets the bar. */
-  .editor-crumbs {
-    gap: 0;
-  }
-
   .editor-crumb-sep,
   .editor-crumb-root-label {
     display: none;
   }
 
+  /* Back is a bare glyph at the header's icon size; its touch area extends past it. */
   .editor-crumb-root {
-    --icon-size: var(--icon-size-lg);
-
-    width: var(--control-touch-size);
-    min-height: var(--control-touch-size);
-    margin-inline-start: calc(-1 * var(--space-3));
+    position: relative;
     padding: 0;
     color: var(--accent);
+  }
+
+  .editor-crumb-root::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--control-touch-size);
+    height: var(--control-touch-size);
+    content: '';
+    translate: -50% -50%;
   }
 
   .editor-crumb-title {
     font-size: var(--text-md);
   }
 
-  .editor-rename {
+  .editor-note-options {
     --icon-button-size: var(--control-height);
-
-    margin-inline: var(--space-3)
-      calc(var(--control-height) - var(--icon-size-sm) - var(--space-2-5));
   }
 
   /* Dashboard */
@@ -253,14 +266,15 @@
     display: none;
   }
 
-  /* Editor: content runs edge to edge; only the details keep the gutter. */
+  /* Editor: content runs edge to edge; only the tags line keeps the gutter. */
   #editor:not(.zen-mode) .editor-body {
     gap: 0;
     padding: 0;
   }
 
-  #editor:not(.zen-mode) .meta-pane {
-    padding: var(--space-2) var(--page-gutter) var(--space-3);
+  #editor:not(.zen-mode) .note-strip {
+    margin: 0;
+    padding: var(--space-2) var(--page-gutter);
   }
 
   #editor:not(.zen-mode) .editor-panels {
@@ -309,6 +323,27 @@
     min-height: var(--control-touch-size);
   }
 
+  /* Edit note: fields large enough not to zoom on focus. The buttons keep their
+     look; a pseudo-element grows each hit area to a finger's height. */
+  #note-options-form input {
+    font-size: var(--text-field);
+  }
+
+  .note-options-actions button,
+  .note-options-delete {
+    position: relative;
+  }
+
+  .note-options-actions button::after,
+  .note-options-delete::after {
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    height: var(--control-touch-size);
+    transform: translateY(-50%);
+    content: '';
+  }
+
   /* Shortcut hints are for a hardware keyboard; here they only truncate. */
   .zen-slash-row .zen-slash-shortcut {
     display: none;
@@ -335,7 +370,8 @@
      room only while the caret is in the table, so a resting table keeps the
      document's normal gap below it. */
   #editor.is-rich .zen-table-add-row {
-    position: static;
+    position: relative;
+    inset: auto;
     width: calc(100% - 2 * var(--control-touch-size));
   }
 
@@ -360,22 +396,17 @@
      edge makes a 20 px band without moving either neighbour (the negative
      margin gives the space back). The next block paints over the bottom
      padding, so only the top side is extended. */
-  #editor.is-rich .zen-block-blank {
+  #editor.is-rich .zen-editor-line.zen-block-blank {
     box-sizing: content-box;
     padding-block-start: calc(2 * var(--space-1));
     margin-block-start: calc(-2 * var(--space-1));
   }
 
-  /* A 16 px inline box fits a 26.4 px line at 24 px without moving the text,
-     and the label's pseudo-element carries the full 44 px target. */
-  #editor.is-rich .zen-todo-checkbox {
-    --todo-box: calc(1.5 * var(--doc-checkbox-size));
-  }
-
+  /* The box stays text-sized; its label's pseudo-element carries the touch target. */
   #editor.is-rich .zen-todo-hit::after {
     position: absolute;
     content: '';
-    inset: calc(-0.5 * (var(--control-touch-size) - 1.5 * var(--doc-checkbox-size)));
+    inset: calc(-0.5 * (var(--control-touch-size) - var(--doc-checkbox-size)));
   }
 
   /* The caret block's actions live in the docked bar on a phone. */

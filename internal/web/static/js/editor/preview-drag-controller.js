@@ -18,6 +18,7 @@
     getSource,
     getRevision = getSource,
     ghost = true,
+    ghostHost = null,
     handleRoot = null,
     handleSelector = '.preview-drag-handle',
     interactive,
@@ -27,6 +28,7 @@
     onDrop,
     onTap = null,
     placeholder = true,
+    portalClass = 'preview preview-drag-portal interactive-preview-active',
     preview,
     setLocked,
     surface = null,
@@ -91,8 +93,8 @@
         previous?.element !== nextTarget?.element ||
         previous?.placement !== nextTarget?.placement
       ) {
-        if (previous) delete previous.element.dataset[dropAttribute];
-        if (nextTarget) nextTarget.element.dataset[dropAttribute] = nextTarget.placement;
+        if (previous) delete previous.dropElement.dataset[dropAttribute];
+        if (nextTarget) nextTarget.dropElement.dataset[dropAttribute] = nextTarget.placement;
         drag.target = nextTarget;
         if (nextTarget && placeholder) {
           const parent = nextTarget.element.parentNode;
@@ -121,12 +123,11 @@
           ? layout.capture(drag.placeholder?.parentNode, drag.sourceElement)
           : null;
       if (drag.armed) {
-        drag.sourceElement?.classList.remove(draggingClass);
-        drag.visualElement?.classList.remove(draggingClass);
+        for (const element of drag.dimmed || []) element.classList.remove(draggingClass);
         if (drag.sourceElement && restoreSource && placeholder)
           drag.sourceElement.style.display = drag.sourceDisplay;
       }
-      if (drag.target?.element) delete drag.target.element.dataset[dropAttribute];
+      if (drag.target?.dropElement) delete drag.target.dropElement.dataset[dropAttribute];
       drag.placeholder?.remove();
       if (returnLayout) layout.animate(window, returnLayout);
       drag.portal?.remove();
@@ -134,6 +135,38 @@
       document.documentElement.classList.remove('preview-drag-active', 'preview-drag-outside');
       activeDrag = null;
       if (drag.armed) setLocked(false);
+    }
+
+    // One element copies itself; several go into a copy of their shared list
+    // or a plain box, sized to cover them all.
+    function ghostCopy(drag, parts, visualRect) {
+      const entry = drag.entry;
+      let element;
+      let rect = visualRect;
+      if (parts.length === 1 && !entry.shell) {
+        element = parts[0].cloneNode(true);
+        element.style.height = `${rect.height}px`;
+      } else {
+        const rects = parts.map((part) => part.getBoundingClientRect());
+        const shell = entry.shell?.getBoundingClientRect();
+        const top = Math.min(...rects.map((part) => part.top));
+        const bottom = Math.max(...rects.map((part) => part.bottom));
+        const left = shell?.left ?? Math.min(...rects.map((part) => part.left));
+        const right = shell?.right ?? Math.max(...rects.map((part) => part.right));
+        rect = {left, top, width: right - left, height: bottom - top};
+        element = entry.shell ? entry.shell.cloneNode(false) : document.createElement('div');
+        element.removeAttribute('id');
+        for (const part of parts) element.append(part.cloneNode(true));
+      }
+      element.removeAttribute('data-interactive-start');
+      element.removeAttribute('data-interactive-scope');
+      element.classList.remove(draggingClass);
+      for (const copy of element.querySelectorAll(`.${draggingClass}`))
+        copy.classList.remove(draggingClass);
+      element.classList.add('preview-drag-ghost');
+      element.style.width = `${rect.width}px`;
+      drag.ghostRect = rect;
+      return element;
     }
 
     function arm(drag = activeDrag) {
@@ -168,27 +201,27 @@
         drag.sourceElement.style.display = 'none';
         drag.sourceElement.before(drag.placeholder);
       }
+      // An entry may span several elements, such as a list item and its nested
+      // items; all of them dim, and the ghost copies them together.
+      const parts = drag.entry.dragElements?.length
+        ? drag.entry.dragElements
+        : [drag.visualElement];
+      drag.dimmed = [...new Set([drag.sourceElement, drag.visualElement, ...parts])];
       if (ghost) {
-        const ghostElement = drag.visualElement.cloneNode(true);
-        ghostElement.removeAttribute('data-interactive-start');
-        ghostElement.removeAttribute('data-interactive-scope');
-        ghostElement.classList.add('preview-drag-ghost');
-        ghostElement.style.width = `${visualRect.width}px`;
-        ghostElement.style.height = `${visualRect.height}px`;
+        const ghostElement = ghostCopy(drag, parts, visualRect);
         drag.ghost = ghostElement;
         const portal = document.createElement('div');
-        portal.className = 'preview preview-drag-portal interactive-preview-active';
+        portal.className = portalClass;
         portal.setAttribute('aria-hidden', 'true');
         portal.append(ghostElement);
         drag.portal = portal;
-        document.body.append(portal);
+        (ghostHost || document.body).append(portal);
         const portalRect = portal.getBoundingClientRect();
-        ghostElement.style.left = `${visualRect.left - portalRect.left}px`;
-        ghostElement.style.top = `${visualRect.top - portalRect.top}px`;
+        ghostElement.style.left = `${drag.ghostRect.left - portalRect.left}px`;
+        ghostElement.style.top = `${drag.ghostRect.top - portalRect.top}px`;
       }
       setLocked(true);
-      drag.sourceElement.classList.add(draggingClass);
-      drag.visualElement.classList.add(draggingClass);
+      for (const element of drag.dimmed) element.classList.add(draggingClass);
       document.documentElement.classList.add('preview-drag-active');
       if (drag.frame === null) drag.frame = window.requestAnimationFrame(render);
       return true;
@@ -281,7 +314,13 @@
         const moved = Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 6;
         if (moved) drag.hasMoved = true;
         if (!drag.armed) {
-          if (drag.pointerType === 'touch' || !moved) return;
+          // A touch drag starts with a still hold; a finger that travels first is swiping.
+          if (drag.pointerType === 'touch') {
+            if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 10)
+              cancel({animateReturn: false});
+            return;
+          }
+          if (!moved) return;
           event.preventDefault();
           if (!arm(drag)) return;
         }

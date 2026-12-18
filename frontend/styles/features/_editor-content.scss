@@ -250,6 +250,12 @@
   line-height: var(--leading-snug);
 }
 
+/* Stored column widths, as in Rich: the table spans their share of the width. */
+.preview .preview-table-scroll table.has-widths {
+  width: var(--table-span, 100%);
+  table-layout: fixed;
+}
+
 .preview th[align='center'],
 .preview td[align='center'] {
   text-align: center;
@@ -399,6 +405,55 @@
 .preview-block-content > :last-child,
 .preview-list-item-body > :last-child {
   margin-bottom: 0;
+}
+
+// Blank lines past the first, kept as empty lines (see preview-markdown.js). The lengths are
+// registered so they resolve in the note's text size, not a heading's. The margin outgrows
+// the gap above and collapses with it, inside a block card too.
+@property --preview-empty-line {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --preview-empty-gap {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --preview-empty-heading-gap {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.preview {
+  --preview-empty-line: var(--doc-line);
+  --preview-empty-gap: var(--doc-gap-block);
+  --preview-empty-heading-gap: var(--doc-gap-heading);
+}
+
+// A run of three or more blank lines closes with a second gap.
+.preview .preview-empty-lines {
+  --preview-empty-gaps: 1;
+  --preview-empty-space: calc(var(--empty-lines) * var(--preview-empty-line));
+
+  margin-block-start: calc(
+    var(--preview-empty-gaps) * var(--preview-empty-gap) + var(--preview-empty-space)
+  );
+}
+
+.preview .preview-empty-lines.is-closed {
+  --preview-empty-gaps: 2;
+}
+
+.preview :is(h1, h2, h3, h4, h5, h6).preview-empty-lines {
+  --preview-empty-gap: var(--preview-empty-heading-gap);
+}
+
+.preview .preview-empty-lines.is-flush {
+  --preview-empty-gap: 0;
 }
 
 // Margins alone set the rhythm, as in the other views; the hover frame reaches past the card.

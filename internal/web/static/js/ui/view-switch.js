@@ -2,7 +2,7 @@
   'use strict';
 
   const VIEWS = [
-    {panel: 'rich', label: 'Rich', icon: '#icon-edit'},
+    {panel: 'rich', label: 'Rich', icon: '#icon-file-text'},
     {panel: 'editor', label: 'Markdown', icon: '#icon-code'},
     {panel: 'preview', label: 'Preview', icon: '#icon-eye-bolt'},
     {panel: 'both', label: 'Split', icon: '#icon-layout-columns'},

@@ -322,6 +322,7 @@
         ),
       );
       element.dataset.empty = String(!block.body);
+      element.dataset.open = String(block.open);
     }
     const suffix = block.suffix?.length || 0;
     const end = source.length - suffix;

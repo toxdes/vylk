@@ -174,3 +174,27 @@ test('row and column operations keep the header and every cell', () => {
     aligns: ['right', 'left'],
   });
 });
+
+test('a widths comment after the last row is part of the table only when it fits', () => {
+  const header = model.state('| a | b |', none, null, 0, '| --- | --- |');
+  const delimiter = model.state('| --- | --- |', none, header, 1, '| 1 | 2 |');
+  const body = model.state('| 1 | 2 |', none, delimiter, 2, '<!-- vylk:columns 30 70 -->');
+  const widths = model.state('<!-- vylk:columns 30 70 -->', none, body, 3, 'after');
+  expect(widths).toMatchObject({anchor: 0, row: 'widths', widths: [30, 70]});
+  expect(model.state('| 3 | 4 |', none, widths, 4, '')).toBeNull();
+  expect(model.state('<!-- vylk:columns 30 70 10 -->', none, body, 3, '')).toBeNull();
+  expect(model.state('<!-- note -->', none, body, 3, '')).toBeNull();
+});
+
+test('widths are written as whole percentages and follow column edits', () => {
+  expect(model.widthsLine([40, 40, 40])).toBe('<!-- vylk:columns 34 33 33 -->');
+  expect(model.widthsLine([33.3, 33.4, 33.2])).toBe('<!-- vylk:columns 33 34 33 -->');
+  // Columns that add up to less than the width keep a narrower table.
+  expect(model.widthsLine([20.4, 30.2, 10])).toBe('<!-- vylk:columns 21 30 10 -->');
+  expect(model.canonicalTable([['a', 'b']], [], [25, 75])).toBe(
+    '| a | b |\n| --- | --- |\n<!-- vylk:columns 25 75 -->',
+  );
+  expect(model.canonicalTable([['a', 'b']], [], [100])).toBe('| a | b |\n| --- | --- |');
+  expect(model.insertColumn([['a', 'b']], [null, null], 1, [20, 80]).widths).toEqual([20, 50, 80]);
+  expect(model.removeColumn([['a', 'b']], [null, null], 0, [20, 80]).widths).toEqual([80]);
+});

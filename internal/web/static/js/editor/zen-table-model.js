@@ -16,6 +16,39 @@
 
   const ALIGNMENTS = Object.freeze(['left', 'center', 'right']);
 
+  // Column widths ride in a comment on the line after the table, one share per
+  // column. Other Markdown readers hide the comment and size columns themselves.
+  const widthsComment = /^ {0,3}<!--[ \t]*vylk:columns((?:[ \t]+\d{1,3})+)[ \t]*-->[ \t]*$/;
+
+  function columnWidths(text, columns) {
+    const match = widthsComment.exec(text);
+    if (!match) return null;
+    const values = match[1]
+      .trim()
+      .split(/[ \t]+/)
+      .map(Number);
+    return values.length === columns && values.every((value) => value > 0) ? values : null;
+  }
+
+  // Whole percentages of the available width, so the comment stays short. Columns
+  // that add up to less than 100 make a narrower table; more than 100 scale down.
+  function normalWidths(values) {
+    const total = values.reduce((sum, value) => sum + value, 0);
+    const target = total > 99.5 ? 100 : Math.max(values.length, Math.round(total));
+    const exact = values.map((value) => (value / total) * target);
+    const result = exact.map((value) => Math.max(1, Math.floor(value)));
+    const order = exact
+      .map((value, index) => ({index, rest: value - Math.floor(value)}))
+      .sort((left, right) => right.rest - left.rest);
+    for (let left = target - result.reduce((sum, value) => sum + value, 0), i = 0; left > 0; left--)
+      result[order[i++ % order.length].index]++;
+    return result;
+  }
+
+  function widthsLine(values) {
+    return `<!-- vylk:columns ${normalWidths(values).join(' ')} -->`;
+  }
+
   function blockStarts(text) {
     return (
       !text.trim() ||
@@ -126,6 +159,18 @@
           visualRow: inherited.visualRow ?? 0,
         };
       }
+      if (inherited.row === 'widths') return null;
+      const widths = columnWidths(text, inherited.columns);
+      if (widths)
+        return {
+          anchor: inherited.anchor,
+          row: 'widths',
+          columns: inherited.columns,
+          aligns: inherited.aligns,
+          cells: [],
+          widths,
+          visualRow: inherited.visualRow ?? 0,
+        };
       if (blockStarts(text)) return null;
       const row = splitRow(text);
       return {
@@ -172,12 +217,14 @@
     return result;
   }
 
-  function canonicalTable(rows, aligns = []) {
+  // Widths survive only while they still match the column count.
+  function canonicalTable(rows, aligns = [], widths = null) {
     const width = Math.max(1, ...rows.map((row) => row.length));
     const headerCells = padRow(rows[0] || [], width);
     const markerCells = Array.from({length: width}, (_, index) => marker(aligns[index]));
     const lines = [canonicalRow(headerCells), canonicalRow(markerCells)];
     for (const row of rows.slice(1)) lines.push(canonicalRow(padRow(row, width)));
+    if (widths?.length === width) lines.push(widthsLine(widths));
     return lines.join('\n');
   }
 
@@ -236,17 +283,21 @@
     );
   }
 
-  function insertColumn(rows, aligns, index) {
+  // A new column takes an even share; the others shrink in proportion.
+  function insertColumn(rows, aligns, index, widths = null) {
+    const share = widths && widths.reduce((sum, value) => sum + value, 0) / widths.length;
     return {
       rows: rows.map((row) => spliced(row, index, 0, '')),
       aligns: spliced(aligns, index, 0, null),
+      ...(widths && {widths: spliced(widths, index, 0, share)}),
     };
   }
 
-  function removeColumn(rows, aligns, index) {
+  function removeColumn(rows, aligns, index, widths = null) {
     return {
       rows: rows.map((row) => spliced(row, index, 1)),
       aligns: spliced(aligns, index, 1),
+      ...(widths && {widths: spliced(widths, index, 1)}),
     };
   }
 
@@ -350,6 +401,8 @@
     isHeaderCandidate,
     canonicalRow,
     canonicalTable,
+    columnWidths,
+    widthsLine,
     escapeCell,
     plainCell,
     tsv,

@@ -118,13 +118,13 @@ export async function newNote(document, content) {
 }
 
 export async function renameNote(document, title) {
-  await click(document.querySelector('#rename-btn'));
-  const input = document.querySelector('#rename-note-input');
+  await click(document.querySelector('#note-options-btn'));
+  const input = document.querySelector('#note-options-title');
   await until(() => expect(visible(input)).toBe(true));
   fill(input, title);
-  await click(document.querySelector('#rename-note-save'));
+  await click(document.querySelector('#note-options-save'));
   await until(() =>
-    expect(document.querySelector('#rename-note-modal').classList).toContain('hidden'),
+    expect(document.querySelector('#note-options-modal').classList).toContain('hidden'),
   );
 }
 

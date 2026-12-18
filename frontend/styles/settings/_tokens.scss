@@ -20,7 +20,7 @@
   --space-4: var(--font-size);
   --space-6: calc(1.5 * var(--font-size));
 
-  /* Type scale: 3xs incidental metadata (app version); 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg section headings; xl page and note titles. */
+  /* Type scale: 3xs incidental metadata (app version); 2xs badges and keys; xs captions and hints; sm UI text; base body; md titles; lg section headings; xl page and note titles; field UI text a phone will not zoom into. */
   --text-3xs: calc(0.6875 * var(--font-size));
   --text-2xs: calc(0.75 * var(--font-size));
   --text-xs: calc(0.8125 * var(--font-size));
@@ -29,6 +29,7 @@
   --text-md: calc(1.0625 * var(--font-size));
   --text-lg: calc(1.25 * var(--font-size));
   --text-xl: calc(1.75 * var(--font-size));
+  --text-field: max(var(--input-min-font-size), var(--text-sm));
   --leading-none: 1;
   --leading-tight: 1.25;
   --leading-snug: 1.4;
@@ -101,7 +102,6 @@
   --layer-alert: 150;
 
   /* Component dimensions. */
-  --app-min-width: 20rem;
   --prefs-width: 64rem;
   --prefs-height: 46rem;
   --modal-form-max-height: 52rem;

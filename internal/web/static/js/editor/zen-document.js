@@ -455,13 +455,11 @@
 
   // The height a blank source line takes in the Rich view, following Preview's
   // rhythm: one block gap between blocks and a wider one before a top-level
-  // heading. A heading's own line box is its gap after, and later blanks in a
-  // run or a section's tags add nothing.
-  function blankGap(previous, next, {first = false, afterBlank = false} = {}) {
-    if (first) return 'first';
+  // heading. A heading's own line box is its gap after. Every later blank in a
+  // run is an empty line of its own.
+  function blankGap(previous, next) {
     if (next?.type === 'heading') return next.level <= 2 ? 'heading' : 'block';
-    if (afterBlank || previous?.type === 'heading' || previous?.type === 'details-summary')
-      return 'none';
+    if (previous?.type === 'heading' || previous?.type === 'details-summary') return 'none';
     if (next?.type === 'details-close' || next?.type === 'details-summary') return 'none';
     return 'block';
   }

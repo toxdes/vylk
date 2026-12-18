@@ -116,7 +116,7 @@ describe('keyboard shortcuts', () => {
     });
   });
 
-  test('uses the configurable Mod+E sequence to open the rename dialog and rename the note', async () => {
+  test('uses the configurable Mod+E sequence to open Edit note and rename the note', async () => {
     const app = track(await createApp());
     const document = app.window.document;
     app.hooks.showNoteInEditor({id: 'note-a', title: 'Rename me', tags: 'work', content: 'body'});
@@ -131,17 +131,110 @@ describe('keyboard shortcuts', () => {
     document.dispatchEvent(
       new app.window.KeyboardEvent('keydown', {key: 't', bubbles: true, cancelable: true}),
     );
-    const input = document.querySelector('#rename-note-input');
-    expect(document.querySelector('#rename-note-modal').classList.contains('hidden')).toBe(false);
+    const input = document.querySelector('#note-options-title');
+    expect(document.querySelector('#note-options-modal').classList.contains('hidden')).toBe(false);
     expect(document.activeElement).toBe(input);
     expect(input.value).toBe('Rename me');
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe(input.value.length);
 
     input.value = 'Renamed';
-    document.querySelector('#rename-note-form').requestSubmit();
+    input.dispatchEvent(new app.window.Event('input'));
+    expect(document.querySelector('#note-title').value).toBe('Rename me');
+    document.querySelector('#note-options-form').requestSubmit();
     expect(document.querySelector('#note-title').value).toBe('Renamed');
     expect(document.querySelector('#editor-crumb-title').textContent).toBe('Renamed');
+    expect(document.querySelector('#note-options-modal').matches('.hidden, .is-closing')).toBe(
+      true,
+    );
+  });
+
+  test('Edit note discards title and tag edits unless saved', async () => {
+    const app = track(await createApp());
+    const document = app.window.document;
+    app.hooks.showNoteInEditor({id: 'note-a', title: 'Keep me', tags: 'work, books', content: ''});
+    document.querySelector('#note-options-btn').click();
+    const input = document.querySelector('#note-options-title');
+    input.value = 'Oops';
+    input.dispatchEvent(new app.window.Event('input'));
+    document.querySelector('.tag-input-chips .tag-remove').click();
+    document.querySelector('#note-options-cancel').click();
+    expect(document.querySelector('#note-title').value).toBe('Keep me');
+    expect(document.querySelector('#note-tags').value).toBe('work, books');
+
+    document.querySelector('#note-options-btn').click();
+    expect(input.value).toBe('Keep me');
+    const chips = [...document.querySelectorAll('.tag-input-chips .tag-name')];
+    expect(chips.map((chip) => chip.textContent)).toEqual(['work', 'books']);
+  });
+
+  test('Edit note counts unsaved changes and saves only when there are some', async () => {
+    const app = track(await createApp());
+    const document = app.window.document;
+    app.hooks.showNoteInEditor({id: 'note-a', title: 'Keep me', tags: 'work, books', content: ''});
+    document.querySelector('#note-options-btn').click();
+    const save = document.querySelector('#note-options-save');
+    const changes = document.querySelector('#note-options-changes');
+    expect(save.disabled).toBe(true);
+
+    const input = document.querySelector('#note-options-title');
+    input.value = 'Renamed';
+    input.dispatchEvent(new app.window.Event('input'));
+    document.querySelector('.tag-input-chips .tag-remove').click();
+    expect(changes.textContent).toBe('2 unsaved changes');
+    expect(save.disabled).toBe(false);
+
+    input.value = 'Keep me';
+    input.dispatchEvent(new app.window.Event('input'));
+    expect(changes.textContent).toBe('1 unsaved change');
+
+    document.querySelector('#note-options-cancel').click();
+    document.querySelector('#note-options-btn').click();
+    expect(changes.textContent).toBe('');
+    expect(save.disabled).toBe(true);
+  });
+
+  test('Show tags lists the tags above the note, and its + opens Edit note at the tags', async () => {
+    const app = track(await createApp());
+    const document = app.window.document;
+    app.hooks.showNoteInEditor({id: 'note-a', title: 'Tagged', tags: 'work, books', content: ''});
+    const line = document.querySelector('.note-tags-line');
+    expect(line.hidden).toBe(true);
+    await app.hooks.savePref('showTags', true);
+    expect(line.hidden).toBe(false);
+    const names = () => [...line.querySelectorAll('.tag-name')].map((name) => name.textContent);
+    expect(names()).toEqual(['work', 'books']);
+
+    line.querySelector('.note-tags-add').click();
+    expect(document.querySelector('#note-options-modal').classList.contains('hidden')).toBe(false);
+    expect(document.activeElement).toBe(document.querySelector('#note-tags-entry'));
+    document.querySelector('.tag-input-chips .tag-remove').click();
+    expect(names()).toEqual(['work', 'books']);
+    document.querySelector('#note-options-form').requestSubmit();
+    expect(names()).toEqual(['books']);
+  });
+
+  test('Switcher position moves the view controls', async () => {
+    const app = track(await createApp());
+    const document = app.window.document;
+    app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', tags: '', content: ''});
+    const home = () =>
+      document.querySelector('#view-controls').closest('.editor-toolbar').parentElement;
+    expect(home()).toBe(document.querySelector('#editor .header-right'));
+    await app.hooks.savePref('viewControlsPosition', 'editor-corner');
+    expect(home()).toBe(document.querySelector('#editor-panels'));
+    await app.hooks.savePref('viewControlsPosition', 'above-editor');
+    expect(home()).toBe(document.querySelector('#editor .note-strip'));
+    expect(document.querySelector('#editor').classList.contains('shows-note-strip')).toBe(true);
+  });
+
+  test('phones dock the view controls below the note whatever the position', async () => {
+    const app = track(await createApp({media: (query) => query === '(max-width: 40em)'}));
+    const document = app.window.document;
+    app.hooks.showNoteInEditor({id: 'note-a', title: 'Note', tags: '', content: ''});
+    await app.hooks.savePref('viewControlsPosition', 'editor-corner');
+    const toolbar = document.querySelector('#editor .editor-toolbar');
+    expect(toolbar.parentElement).toBe(document.querySelector('#editor .editor-body'));
   });
 
   test('starts global sequences from the dashboard', async () => {
@@ -875,7 +968,7 @@ describe('editor display preferences', () => {
     const app = track(await createApp());
     await app.hooks.savePref('contentWidth', 'wide');
     await app.hooks.savePref('fontFamily', 'Aptos');
-    await app.hooks.savePref('collapseDetails', true);
+    await app.hooks.savePref('showTags', true);
 
     app.window.document.querySelector('#prefs-btn').click();
     app.window.document.querySelector('#prefs-tab-account').click();
@@ -908,7 +1001,7 @@ describe('editor display preferences', () => {
     });
     expect(app.window.document.querySelector('#pref-content-width').value).toBe('standard');
     expect(app.window.document.querySelector('#pref-font').value).toBe('system-sans');
-    expect(app.window.document.querySelector('#pref-collapse').checked).toBe(false);
+    expect(app.window.document.querySelector('#pref-show-tags').checked).toBe(false);
 
     app.hooks.cancelScheduledSync();
     const pending = await app.hooks.pendingOperations();

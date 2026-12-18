@@ -41,8 +41,10 @@
       $('#pref-start-view').value = preferences.startView;
       $('#pref-start-zen').checked = preferences.startZen;
       updateManualSaveControl();
-      $('#pref-collapse').checked = preferences.collapseDetails;
+      $('#pref-show-tags').checked = preferences.showTags;
+      $('#pref-view-controls-position').value = preferences.viewControlsPosition;
       $('#pref-hidecursor').checked = preferences.hideCursorHighlight;
+      $('#pref-syntax-highlight').checked = !preferences.hideSyntaxHighlight;
       $('#pref-interactive-preview').checked = preferences.interactivePreview;
       $('#pref-home-hide-content').checked = preferences.homeHideContent;
       $('#pref-show-app-version').checked = preferences.showAppVersion;
@@ -190,8 +192,10 @@
     });
     bindValue('#pref-start-view', 'startView');
     bindCheckbox('#pref-start-zen', 'startZen');
-    bindCheckbox('#pref-collapse', 'collapseDetails');
+    bindCheckbox('#pref-show-tags', 'showTags');
+    bindValue('#pref-view-controls-position', 'viewControlsPosition');
     bindCheckbox('#pref-hidecursor', 'hideCursorHighlight');
+    bindCheckbox('#pref-syntax-highlight', 'hideSyntaxHighlight', true);
     bindCheckbox('#pref-interactive-preview', 'interactivePreview');
     bindCheckbox('#pref-home-hide-content', 'homeHideContent');
     bindCheckbox('#pref-show-app-version', 'showAppVersion');

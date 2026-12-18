@@ -103,6 +103,12 @@ SOFTWARE.
         <path d="M4 20h4l10.5-10.5a2.83 2.83 0 0 0-4-4L4 16v4Z" />
         <path d="m13.5 6.5 4 4" />
       </symbol>
+      <symbol id="icon-file-text" viewBox="0 0 24 24">
+        <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+        <path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z" />
+        <path d="M9 13h6" />
+        <path d="M9 17h4" />
+      </symbol>
       <symbol id="icon-trash" viewBox="0 0 24 24">
         <path d="M4 7l16 0" />
         <path d="M10 11l0 6" />
@@ -1248,11 +1254,25 @@ SOFTWARE.
                     ><span
                       ><strong>Start in Zen</strong
                       ><small>Opens notes in Zen, around the view above.</small></span
-                    ><input type="checkbox" id="pref-start-zen" /></label
-                  ><label class="pref-row"
-                    ><span><strong>Collapse Details by default</strong></span
-                    ><input type="checkbox" id="pref-collapse"
+                    ><input type="checkbox" id="pref-start-zen"
                   /></label>
+                </section>
+                <section class="pref-subsection" aria-label="Note chrome">
+                  <label class="pref-row"
+                    ><span
+                      ><strong>Show tags</strong
+                      ><small>Lists the note's tags above it. Edit note changes them.</small></span
+                    ><input type="checkbox" id="pref-show-tags" /></label
+                  ><label class="pref-control"
+                    ><span><strong>Switcher position</strong></span
+                    ><span class="select"
+                      ><select id="pref-view-controls-position">
+                        <option value="top-bar">Top bar</option>
+                        <option value="editor-corner">Editor corner</option>
+                        <option value="above-editor">Above editor</option></select
+                      ><svg class="icon select-chevron" aria-hidden="true">
+                        <use href="#icon-chevron-down"></use></svg></span
+                  ></label>
                 </section>
                 <section class="pref-subsection" aria-labelledby="prefs-editor-writing-title">
                   <h3 id="prefs-editor-writing-title">Writing</h3>
@@ -1367,6 +1387,11 @@ SOFTWARE.
                     </div>
                   </div>
                   <label class="pref-row"
+                    ><span
+                      ><strong>Highlight Markdown syntax</strong
+                      ><small>Color Markdown in the Markdown view and Split.</small></span
+                    ><input type="checkbox" id="pref-syntax-highlight" /></label
+                  ><label class="pref-row"
                     ><span
                       ><strong>Hide the caret highlight in Split</strong
                       ><small>Split marks the Preview block the caret is in.</small></span
@@ -2363,36 +2388,82 @@ SOFTWARE.
         </div>
       </div>
 
-      <div id="rename-note-modal" class="modal hidden" aria-hidden="true">
+      <div id="note-options-modal" class="modal hidden" aria-hidden="true">
         <div class="modal-backdrop"></div>
         <form
-          id="rename-note-form"
-          class="modal-body"
+          id="note-options-form"
+          class="modal-body note-options"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="rename-note-heading"
+          aria-labelledby="note-options-heading"
           tabindex="-1"
         >
           <div class="modal-heading">
-            <h3 id="rename-note-heading">Rename note</h3>
-            <button id="rename-note-close" class="modal-close" type="button" aria-label="Cancel">
+            <h3 id="note-options-heading">Edit note</h3>
+            <button id="note-options-close" class="modal-close" type="button" aria-label="Close">
               <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
             </button>
           </div>
-          <div class="meta-field label-input rename-note-field">
-            <input
-              class="label-input__control"
-              type="text"
-              id="rename-note-input"
-              placeholder=" "
-              autocomplete="off"
-              autofocus
-            />
-            <label class="label-input__label" for="rename-note-input">Title</label>
-          </div>
-          <div class="modal-actions">
-            <button id="rename-note-cancel" class="btn-secondary" type="button">Cancel</button>
-            <button id="rename-note-save" class="btn-primary" type="submit">Rename</button>
+          <div class="note-options-body">
+            <div class="note-options-card">
+              <div class="note-options-row">
+                <div class="label-input">
+                  <input
+                    class="label-input__control"
+                    type="text"
+                    id="note-options-title"
+                    placeholder=" "
+                    autocomplete="off"
+                  />
+                  <label class="label-input__label" for="note-options-title">Title</label>
+                </div>
+              </div>
+              <div class="note-options-row">
+                <div class="meta-field note-tags-field">
+                  <input type="hidden" id="note-options-tags" />
+                  <input
+                    type="text"
+                    id="note-tags-entry"
+                    class="tag-input-entry"
+                    placeholder="Add tags"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-describedby="note-tags-keys"
+                  />
+                  <label class="label-input__label note-tags-label" for="note-tags-entry"
+                    >Tags</label
+                  >
+                  <span id="note-tags-keys" class="sr-only"
+                    >Enter or comma adds a tag. Backspace selects the last tag; Alt+Left and
+                    Alt+Right move it.</span
+                  >
+                </div>
+              </div>
+              <div class="note-options-actions">
+                <span
+                  id="note-options-changes"
+                  class="note-options-changes"
+                  aria-live="polite"
+                ></span>
+                <button id="note-options-cancel" class="btn-secondary" type="button">Cancel</button>
+                <button id="note-options-save" class="btn-primary" type="submit" disabled>
+                  Save
+                </button>
+              </div>
+            </div>
+            <h4 class="note-options-group">Danger zone</h4>
+            <div class="note-options-card">
+              <div class="note-options-row is-split">
+                <span class="note-options-copy"
+                  ><strong>Delete note</strong
+                  ><small>Also deletes it on your other devices.</small></span
+                >
+                <button id="delete-btn" class="note-options-delete" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#icon-trash"></use></svg>
+                  Delete
+                </button>
+              </div>
+            </div>
           </div>
         </form>
       </div>
@@ -2795,11 +2866,13 @@ SOFTWARE.
                   >Untitled</span
                 >
                 <button
-                  id="rename-btn"
-                  class="btn-text icon-btn editor-rename"
+                  id="note-options-btn"
+                  class="btn-text icon-btn editor-note-options"
                   type="button"
-                  title="Rename"
-                  aria-label="Rename note"
+                  title="Edit note"
+                  aria-label="Edit note"
+                  aria-haspopup="dialog"
+                  aria-controls="note-options-modal"
                 >
                   <svg class="icon" aria-hidden="true"><use href="#icon-edit"></use></svg>
                 </button>
@@ -2867,84 +2940,62 @@ SOFTWARE.
           <button type="button" class="btn-secondary sync-paused-retry">Retry</button>
         </div>
         <div class="editor-body">
-          <div class="meta-pane">
-            <button
-              class="meta-toggle"
-              type="button"
-              title="Toggle details"
-              aria-expanded="true"
-              aria-controls="note-details"
-            >
-              <svg class="icon" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
-              <span>Details</span>
-            </button>
-            <div id="note-details" class="meta-body">
-              <div class="meta-fields">
-                <div class="meta-field note-tags-field">
-                  <input type="hidden" id="note-tags" />
-                  <label class="sr-only" for="note-tags-entry">Add a tag</label>
-                  <input
-                    type="text"
-                    id="note-tags-entry"
-                    class="tag-input-entry"
-                    placeholder="Add tags"
-                    autocomplete="off"
-                    spellcheck="false"
-                    aria-describedby="note-tags-hint"
-                  />
-                  <span id="note-tags-hint" class="sr-only"
-                    >Enter or comma adds a tag. Backspace selects the last tag.</span
-                  >
-                </div>
-              </div>
-              <div class="meta-actions">
-                <button
-                  id="delete-btn"
-                  class="btn-secondary meta-delete"
-                  type="button"
-                  aria-label="Delete note"
-                >
-                  <svg class="icon" aria-hidden="true"><use href="#icon-trash"></use></svg>
-                  <span>Delete</span>
-                </button>
-              </div>
+          <div class="note-strip">
+            <input type="hidden" id="note-tags" />
+            <div class="note-tags-line" hidden>
+              <ul class="note-tags-line-chips" aria-label="Tags"></ul>
+              <button
+                type="button"
+                class="icon-btn note-tags-add"
+                title="Edit tags"
+                aria-label="Edit tags"
+                aria-haspopup="dialog"
+                aria-controls="note-options-modal"
+              >
+                <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+              </button>
             </div>
-          </div>
-          <div class="editor-toolbar">
-            <div class="editor-toolbar-actions">
-              <span id="view-controls" class="view-controls" role="group" aria-label="Editor view">
-                <button
-                  id="ai-launch"
-                  type="button"
-                  class="ai-launch"
-                  title="Open AI"
-                  aria-label="Open AI"
-                  hidden
-                  disabled
+            <div class="editor-toolbar">
+              <div class="editor-toolbar-actions">
+                <span
+                  id="view-controls"
+                  class="view-controls"
+                  role="group"
+                  aria-label="Editor view"
                 >
-                  <svg class="icon" aria-hidden="true"><use href="#icon-sparkles"></use></svg>
-                </button>
-                <button
-                  type="button"
-                  class="view-control rich-block-menu"
-                  title="Block actions"
-                  aria-label="Block actions"
-                  aria-haspopup="menu"
-                  data-rich-block-menu
-                >
-                  <svg class="icon" aria-hidden="true"><use href="#icon-dots"></use></svg>
-                </button>
-                <div class="view-switch" role="group" aria-label="View" data-view-switch></div>
-                <button
-                  type="button"
-                  class="view-control zen-toggle"
-                  title="Zen (Escape to exit)"
-                  aria-label="Zen"
-                  aria-pressed="false"
-                >
-                  <svg class="icon" aria-hidden="true"><use href="#icon-zen"></use></svg>
-                </button>
-              </span>
+                  <button
+                    id="ai-launch"
+                    type="button"
+                    class="ai-launch"
+                    title="Open AI"
+                    aria-label="Open AI"
+                    hidden
+                    disabled
+                  >
+                    <svg class="icon" aria-hidden="true"><use href="#icon-sparkles"></use></svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="view-control rich-block-menu"
+                    title="Block actions"
+                    aria-label="Block actions"
+                    aria-haspopup="menu"
+                    data-rich-block-menu
+                  >
+                    <svg class="icon" aria-hidden="true"><use href="#icon-dots"></use></svg>
+                  </button>
+                  <div class="view-switch" role="group" aria-label="View" data-view-switch></div>
+                  <button
+                    type="button"
+                    class="view-control zen-toggle"
+                    title="Zen (Escape to exit)"
+                    aria-label="Zen"
+                    aria-pressed="false"
+                  >
+                    <svg class="icon" aria-hidden="true"><use href="#icon-zen"></use></svg>
+                  </button>
+                </span>
+              </div>
             </div>
           </div>
           <div class="editor-panels" id="editor-panels">
@@ -3068,6 +3119,7 @@ SOFTWARE.
     <script src="/js/editor/source-adapter.js"></script>
     <script src="/js/editor/zen-overlays.js"></script>
     <script src="/js/editor/caret-controller.js"></script>
+    <script src="/js/editor/source-highlight.js"></script>
     <script src="/js/ui/tags.js"></script>
     <script src="/js/ui/device-state.js"></script>
     <script src="/js/ui/tag-colors.js"></script>

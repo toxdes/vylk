@@ -20,10 +20,49 @@
     let drag = null;
     let frame = null;
 
+    // A press in a table cell's padding belongs to that cell, but the nearest
+    // caret position the browser finds can be in the cell beside it. The point
+    // moves into the cell's content box, and an empty cell takes its start.
+    // A cell's start shares its offset with the previous cell's end, so the
+    // press also keeps the cell, for placing the caret in it.
+    let pressedCell = null;
+
+    function cellHit(cell, x, y) {
+      const line = editor.lineAt(cell);
+      const own = line?.state.cells?.[Number(cell.dataset.column)];
+      if (!own) return null;
+      const box = cell.getBoundingClientRect();
+      const style = window.getComputedStyle(cell);
+      const inset = (side) => Number.parseFloat(style[`padding${side}`]) || 0;
+      const left = box.left + inset('Left') + 1;
+      const right = box.right - inset('Right') - 1;
+      const top = box.top + inset('Top') + 1;
+      const bottom = box.bottom - inset('Bottom') - 1;
+      const point = caretAt(Math.max(left, Math.min(right, x)), Math.max(top, Math.min(bottom, y)));
+      const column = Number(cell.dataset.column);
+      if (point && cell.contains(point.node) && !point.node.parentElement?.closest('button')) {
+        const visible = editor.cellAtPoint(point.node, point.offset)?.visible ?? 0;
+        pressedCell = {line: line.index, column, visible};
+        return editor.pointOffset(point.node, point.offset);
+      }
+      pressedCell = {line: line.index, column, visible: 0};
+      return editor.offsets.prefix(line.index) + (own.state.map[0] ?? own.start);
+    }
+
+    function caretAt(x, y) {
+      const position = document.caretPositionFromPoint?.(x, y);
+      const range = position ? null : document.caretRangeFromPoint?.(x, y);
+      const node = position?.offsetNode || range?.startContainer;
+      return node ? {node, offset: position?.offset ?? range?.startOffset} : null;
+    }
+
     function hit(x, y) {
+      pressedCell = null;
       const rect = element.getBoundingClientRect();
       x = Math.max(rect.left + 1, Math.min(rect.right - 1, x));
       y = Math.max(rect.top + 1, Math.min(rect.bottom - 1, y));
+      const cell = document.elementFromPoint?.(x, y)?.closest?.('.zen-table-cell');
+      if (cell && element.contains(cell)) return cellHit(cell, x, y);
       const position = document.caretPositionFromPoint?.(x, y);
       const range = position ? null : document.caretRangeFromPoint?.(x, y);
       const node = position?.offsetNode || range?.startContainer;
@@ -123,7 +162,8 @@
           event.ctrlKey ||
           event.metaKey ||
           event.altKey ||
-          element.scrollHeight <= element.clientHeight + 1
+          (element.scrollHeight <= element.clientHeight + 1 &&
+            !event.target.closest?.('.zen-table-cell'))
         )
           return;
         const offset = hit(event.clientX, event.clientY);
@@ -148,11 +188,14 @@
           startY: event.clientY,
           time: null,
         };
-        editor.setSelection(
-          Math.min(anchor, offset),
-          Math.max(anchor, offset),
-          offset < anchor ? 'backward' : 'forward',
-        );
+        if (anchor === offset && pressedCell)
+          editor.cellCaret(pressedCell.line, pressedCell.column, pressedCell.visible);
+        else
+          editor.setSelection(
+            Math.min(anchor, offset),
+            Math.max(anchor, offset),
+            offset < anchor ? 'backward' : 'forward',
+          );
       },
       {signal},
     );

@@ -85,11 +85,15 @@ test('blank lines are stamped with the gap their neighbours name', () => {
     .map((blank) => blank.dataset.zenGap);
   expect(closedGaps).toEqual(['none', 'none']);
 
-  const doubled = createZen('One\n\n\nTwo');
-  const doubledBlanks = [...doubled.element.children].filter((child) =>
-    child.classList.contains('zen-block-blank'),
-  );
-  expect(doubledBlanks.map((blank) => blank.dataset.zenGap)).toEqual(['block', 'none']);
+  // Blanks past the first are empty lines; a run of three or more closes with the gap.
+  const runGaps = (source) =>
+    [...createZen(source).element.children]
+      .filter((child) => child.classList.contains('zen-block-blank'))
+      .map((blank) => blank.dataset.zenGap);
+  expect(runGaps('One\n\n\nTwo')).toEqual(['block', 'line']);
+  expect(runGaps('One\n\n\n\n\nTwo')).toEqual(['block', 'line', 'line', 'block']);
+  expect(runGaps('# H\n\n\n\nTwo')).toEqual(['none', 'line', 'none']);
+  expect(runGaps('\n\n\nTwo')).toEqual(['first', 'line', 'line']);
   const first = createZen('\nTwo');
   expect(first.element.querySelector('.zen-block-blank').dataset.zenGap).toBe('first');
 });
@@ -386,7 +390,8 @@ test('an empty line holding the caret is spaced as the paragraph it becomes', ()
   expect(gaps(element)).toEqual(['block', 'block']);
   editor.setSelection(0);
   editor.updateActiveLine();
-  expect(gaps(element)).toEqual(['block', 'none', 'none']);
+  // Left behind, the empty paragraph stays one line between two gaps.
+  expect(gaps(element)).toEqual(['block', 'line', 'block']);
 
   const heading = createZen('A\n\n\n\n## H', 3);
   heading.editor.updateActiveLine();
