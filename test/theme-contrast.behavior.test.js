@@ -41,8 +41,8 @@ describe('theme contrast', () => {
     expect(failures).toEqual([]);
   });
 
-  // Accent and danger colour text; status colours mark the sync dot and toast icons (WCAG 1.4.11).
-  // Offline is neutral and uses muted ink.
+  // Every theme colour that tints text meets 4.5:1: accent and danger, and the status, info and
+  // violet colours of callout labels and Markdown highlighting. Offline uses muted ink.
   test('text and status colours meet WCAG AA on every surface in every theme', async () => {
     const app = track(await createApp());
     const root = app.window.document.documentElement;
@@ -54,8 +54,10 @@ describe('theme contrast', () => {
         ['muted', 4.5],
         ['accent', 4.5],
         ['danger', 4.5],
-        ['online', 3],
-        ['syncing', 3],
+        ['online', 4.5],
+        ['syncing', 4.5],
+        ['info', 4.5],
+        ['violet', 4.5],
       ])
         for (const surface of ['bg', 'card-bg', 'surface']) {
           const background = root.style.getPropertyValue(`--${surface}`).trim();

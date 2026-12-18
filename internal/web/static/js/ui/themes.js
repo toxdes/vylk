@@ -1,5 +1,7 @@
 // UI theme definitions. Adding or removing a preset only requires changing
-// this data list; themes do not affect Markdown syntax highlighting.
+// this data list. Every colour that tints text meets WCAG AA (4.5:1) on the
+// theme's surfaces: info and violet colour notes, code and math, and online and
+// syncing also colour tip and warning labels.
 window.VylkThemes = [
   {
     id: 'default-light',
@@ -19,6 +21,8 @@ window.VylkThemes = [
       highlight: '#fef9c3',
       online: '#167a42',
       syncing: '#a65f00',
+      info: '#1c70c7',
+      violet: '#6e56cf',
     },
   },
   {
@@ -39,6 +43,8 @@ window.VylkThemes = [
       highlight: '#3b3b1a',
       online: '#55d58a',
       syncing: '#f5b84b',
+      info: '#3988e2',
+      violet: '#8772ee',
     },
   },
   {
@@ -57,8 +63,10 @@ window.VylkThemes = [
       surface: '#eee8d5',
       shadow: '0 0.0625rem 0.1875rem rgba(0,43,54,.12)',
       highlight: '#eee8d5',
-      online: '#7a8c02',
-      syncing: '#a67e08',
+      online: '#5e6e00',
+      syncing: '#876000',
+      info: '#0069ae',
+      violet: '#5b5fb0',
     },
   },
   {
@@ -79,6 +87,8 @@ window.VylkThemes = [
       highlight: '#073642',
       online: '#859900',
       syncing: '#b58900',
+      info: '#3698df',
+      violet: '#8288dd',
     },
   },
   {
@@ -97,8 +107,10 @@ window.VylkThemes = [
       surface: '#e6e9ef',
       shadow: '0 0.0625rem 0.1875rem rgba(76,79,105,.12)',
       highlight: '#dfdfe6',
-      online: '#369720',
-      syncing: '#bb7405',
+      online: '#0c7a00',
+      syncing: '#9b5600',
+      info: '#135cea',
+      violet: '#8535eb',
     },
   },
   {
@@ -119,6 +131,8 @@ window.VylkThemes = [
       highlight: '#51576d',
       online: '#a6d189',
       syncing: '#e5c890',
+      info: '#8caaee',
+      violet: '#ca9ee6',
     },
   },
   {
@@ -139,6 +153,8 @@ window.VylkThemes = [
       highlight: '#494d64',
       online: '#a6da95',
       syncing: '#eed49f',
+      info: '#8aadf4',
+      violet: '#c6a0f6',
     },
   },
   {
@@ -159,6 +175,8 @@ window.VylkThemes = [
       highlight: '#45475a',
       online: '#a6e3a1',
       syncing: '#f9e2af',
+      info: '#89b4fa',
+      violet: '#cba6f7',
     },
   },
   {
@@ -179,6 +197,8 @@ window.VylkThemes = [
       highlight: '#44475a',
       online: '#50fa7b',
       syncing: '#ffb86c',
+      info: '#8be9fd',
+      violet: '#bd93f9',
     },
   },
   {
@@ -199,6 +219,8 @@ window.VylkThemes = [
       highlight: '#49483e',
       online: '#a6e22e',
       syncing: '#e6db74',
+      info: '#66d9ef',
+      violet: '#ae81ff',
     },
   },
   {
@@ -219,6 +241,8 @@ window.VylkThemes = [
       highlight: '#3e4451',
       online: '#98c379',
       syncing: '#e5c07b',
+      info: '#61afef',
+      violet: '#c678dd',
     },
   },
   // Everforest's hard backgrounds. Light accents, danger and status colours keep their hue
@@ -239,8 +263,10 @@ window.VylkThemes = [
       surface: '#f2efdf',
       shadow: '0 0.0625rem 0.1875rem rgba(92,106,114,.12)',
       highlight: '#fef2d5',
-      online: '#239a70',
-      syncing: '#b37f02',
+      online: '#007b54',
+      syncing: '#936100',
+      info: '#00709f',
+      violet: '#af3d8e',
     },
   },
   {
@@ -261,6 +287,8 @@ window.VylkThemes = [
       highlight: '#45443c',
       online: '#83c092',
       syncing: '#dbbc7f',
+      info: '#7fbbb3',
+      violet: '#d699b6',
     },
   },
 ];

@@ -194,7 +194,8 @@
   --status-syncing: var(--warning);
   --status-offline: var(--muted);
   --status-error: var(--danger);
-  --status-info: var(--info, #2f7fd8);
+  --status-info: var(--info, #1c70c7);
+  --status-violet: var(--violet, #6e56cf);
   color-scheme: light;
 }
 
@@ -4237,7 +4238,7 @@ header .prefs-btn {
 
 .preview .preview-callout-important,
 #editor.is-rich .zen-quote-group[data-callout='important'] {
-  --callout-tone: var(--tag-violet);
+  --callout-tone: var(--status-violet);
 }
 
 .preview .preview-callout-warning,
@@ -5777,7 +5778,7 @@ header .prefs-btn {
 }
 
 .source-highlight .sh-math {
-  color: var(--tag-violet);
+  color: var(--status-violet);
 }
 
 .source-highlight .sh-note {
@@ -5789,7 +5790,7 @@ header .prefs-btn {
 }
 
 .source-highlight .sh-important {
-  color: var(--tag-violet);
+  color: var(--status-violet);
 }
 
 .source-highlight .sh-warning {
@@ -7041,14 +7042,19 @@ html.is-zen {
   cursor: default;
 }
 
-.zen-slash-row .zen-slash-shortcut {
-  display: flex;
+/* Not built yet. Outlined like a key cap, in small capitals; the label takes the
+   rest of the row. */
+.zen-slash-row > .zen-slash-soon {
   flex: none;
-  gap: var(--space-0-5);
-}
-
-.zen-slash-group-gap {
-  height: var(--space-1-5);
+  padding: 0 var(--space-1);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--text-3xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  line-height: var(--leading-normal);
+  text-transform: uppercase;
 }
 
 .zen-slash-empty {
@@ -9075,10 +9081,6 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
     height: var(--control-touch-size);
     transform: translateY(-50%);
     content: '';
-  }
-  /* Shortcut hints are for a hardware keyboard; here they only truncate. */
-  .zen-slash-row .zen-slash-shortcut {
-    display: none;
   }
   /* No strips beside or above the table, so it sits on the text column: the
      table menu's Row and Column actions replace the per-row and per-column
