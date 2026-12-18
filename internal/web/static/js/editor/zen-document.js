@@ -707,37 +707,30 @@
     return output.join('\n');
   }
 
-  // Commands without a Zen DOM model stay visible but disabled; placeholder
-  // Markdown would falsely present them as working insertions. `hidden` rows
-  // appear only in search results.
+  // Listed A to Z. Commands without a Zen DOM model stay visible but disabled,
+  // marked Soon; placeholder Markdown would falsely present them as working
+  // insertions. `hidden` rows appear only in search results.
   const slashItemList = [
     {
       label: 'Heading 1',
-      shortcut: 'Ctrl Alt 1',
-      group: 'headings',
       match: 'heading h1',
       icon: 'h1',
       block: 'heading-1',
     },
     {
       label: 'Heading 2',
-      shortcut: 'Ctrl Alt 2',
-      group: 'headings',
       match: 'heading h2',
       icon: 'h2',
       block: 'heading-2',
     },
     {
       label: 'Heading 3',
-      shortcut: 'Ctrl Alt 3',
-      group: 'headings',
       match: 'heading h3',
       icon: 'h3',
       block: 'heading-3',
     },
     {
       label: 'Heading 4',
-      group: 'headings',
       match: 'heading h4',
       icon: 'h4',
       block: 'heading-4',
@@ -745,81 +738,65 @@
     },
     {
       label: 'Bulleted list',
-      shortcut: 'Ctrl Shift 8',
-      group: 'lists',
       match: 'bulleted list unordered',
       icon: 'list',
       block: 'bullet',
     },
     {
       label: 'Numbered list',
-      shortcut: 'Ctrl Shift 9',
-      group: 'lists',
       match: 'numbered list ordered',
       icon: 'list-ordered',
       block: 'ordered',
     },
     {
       label: 'Checklist',
-      shortcut: 'Ctrl Shift 7',
-      group: 'lists',
       match: 'todo check checklist task list',
       icon: 'check-square',
       block: 'todo',
     },
-    {label: 'Insert media…', group: 'media', match: 'insert media image video', icon: 'image'},
-    {label: 'Attach files…', group: 'media', match: 'attach files upload', icon: 'cloud-upload'},
+    {label: 'Insert media…', match: 'insert media image video', icon: 'image'},
+    {label: 'Attach files…', match: 'attach files upload', icon: 'cloud-upload'},
     {
       label: 'Blockquote',
-      shortcut: 'Alt Shift .',
-      group: 'blocks',
       match: 'quote blockquote',
       icon: 'quote',
       block: 'quote',
     },
     {
       label: 'Callout',
-      group: 'blocks',
       match: 'callout note',
       icon: 'info-circle',
       block: 'callout',
     },
     {
       label: 'Collapsible section',
-      shortcut: 'Ctrl Shift 6',
-      group: 'blocks',
       match: 'collapsible section toggle collapse',
       icon: 'chevron-right',
       block: 'collapsible',
     },
     {
       label: 'Code block',
-      shortcut: 'Ctrl Shift \\',
-      group: 'blocks',
       match: 'code block pre',
       icon: 'code-block',
       block: 'code',
     },
-    {label: 'Table', group: 'blocks', match: 'table grid', icon: 'table', block: 'table'},
+    {label: 'Table', match: 'table grid', icon: 'table', block: 'table'},
     {
       label: 'Divider',
-      shortcut: 'Ctrl Shift -',
-      group: 'blocks',
       match: 'divider hr rule horizontal',
       icon: 'minus',
       block: 'divider',
     },
-    {label: 'Date', group: 'inline', match: 'date time', icon: 'tag'},
-    {label: 'Diagram', group: 'blocks', match: 'diagram media mermaid', icon: 'image'},
+    {label: 'Date', match: 'date time', icon: 'tag'},
+    {label: 'Diagram', match: 'diagram media mermaid', icon: 'image'},
     {
       label: 'LaTeX math block',
-      group: 'blocks',
       match: 'latex math block quote formula equation',
       icon: 'code',
       block: 'math',
     },
-    {label: 'Page', group: 'blocks', match: 'page table', icon: 'layout-grid', hidden: true},
-  ];
+    {label: 'Page', match: 'page table', icon: 'layout-grid', hidden: true},
+  ].sort((a, b) => a.label.localeCompare(b.label));
 
   global.VylkZenDocument = {
     changedRange,

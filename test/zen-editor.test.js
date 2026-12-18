@@ -258,14 +258,6 @@ test('Tab nests list items, and elsewhere Shift+Tab leaves the editor', () => {
   expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(false);
 });
 
-test('block shortcuts convert the current line', () => {
-  const {editor, key} = createZen('text', 2, 2);
-  key('1', {code: 'Digit1', ctrlKey: true, altKey: true});
-  expect(editor.value).toBe('# text');
-  key('8', {code: 'Digit8', ctrlKey: true, shiftKey: true});
-  expect(editor.value).toBe('- text');
-});
-
 test('typed rules, checklists and fences transform on the trigger keystroke', () => {
   const {editor, element, type} = createZen();
   type('---');
@@ -545,4 +537,23 @@ test('a slash command runs on a tap, not when a swipe starts on it', () => {
   pointer(row(), 'pointerdown', 100);
   pointer(row(), 'click', 102);
   expect(editor.value).toBe('# ');
+});
+
+test('the slash menu lists items A to Z, marks unbuilt ones Soon and starts on one that inserts', () => {
+  const {window, type} = createZen('');
+  type('/');
+  const rows = [...window.document.querySelectorAll('.zen-slash-row')];
+  const labels = rows.map((row) => row.querySelector('.zen-slash-label').textContent);
+  expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
+  for (const row of rows)
+    expect(row.querySelector('.zen-slash-soon')?.textContent ?? null).toBe(
+      row.classList.contains('is-disabled') ? 'Soon' : null,
+    );
+  expect(rows.some((row) => row.classList.contains('is-disabled'))).toBe(true);
+  const selected = window.document.querySelector('.zen-slash-row.is-selected');
+  expect(selected.classList.contains('is-disabled')).toBe(false);
+  expect(rows.indexOf(selected)).toBe(
+    rows.findIndex((row) => !row.classList.contains('is-disabled')),
+  );
+  expect(window.document.querySelector('.zen-slash-shortcut, .kbd')).toBeNull();
 });

@@ -365,9 +365,6 @@
           return;
         }
         event.preventDefault();
-      } else if (global.VylkZenBlocks?.blockShortcut(event)) {
-        event.preventDefault();
-        this.setBlock(global.VylkZenBlocks.blockShortcut(event));
       } else if (mod && !event.altKey) {
         const key = event.key.toLowerCase();
         const kind = formatShortcuts[key];

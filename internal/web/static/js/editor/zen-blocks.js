@@ -3,41 +3,6 @@
 
   let helpers = null;
 
-  // Chords that convert the caret's lines, matched on the physical key so
-  // Shift does not change the digit. These are the shortcuts the slash menu lists.
-  const blockKeys = [
-    {
-      mod: true,
-      alt: true,
-      shift: false,
-      codes: {Digit1: 'heading-1', Digit2: 'heading-2', Digit3: 'heading-3'},
-    },
-    {
-      mod: true,
-      alt: false,
-      shift: true,
-      codes: {
-        Digit7: 'todo',
-        Digit8: 'bullet',
-        Digit9: 'ordered',
-        Digit6: 'collapsible',
-        Backslash: 'code',
-        Minus: 'divider',
-      },
-    },
-    {mod: false, alt: true, shift: true, codes: {Period: 'quote'}},
-  ];
-
-  function blockShortcut(event) {
-    // AltGr layouts report Ctrl+Alt for ordinary characters.
-    if (event.getModifierState?.('AltGraph')) return null;
-    const mod = event.ctrlKey || event.metaKey;
-    const keys = blockKeys.find(
-      (entry) => entry.mod === mod && entry.alt === event.altKey && entry.shift === event.shiftKey,
-    );
-    return keys?.codes[event.code] || null;
-  }
-
   function isBlock(block, kind) {
     if (kind.startsWith('heading-'))
       return block.type === 'heading' && kind === `heading-${block.level}`;
@@ -984,7 +949,6 @@
   }
 
   global.VylkZenBlocks = {
-    blockShortcut,
     applyDetails,
     clearDetails,
     attach(prototype, injected) {

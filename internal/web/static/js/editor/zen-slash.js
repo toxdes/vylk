@@ -36,9 +36,18 @@
       signal: viewportListeners.signal,
     });
 
+    // The highlight starts on the first item that can be inserted.
+    const result = (items) => ({
+      items,
+      index: Math.max(
+        0,
+        items.findIndex((item) => item.block),
+      ),
+    });
+
     function matches(query) {
       const all = doc.slashItems();
-      if (!query) return {items: all.filter((item) => !item.hidden), index: 0};
+      if (!query) return result(all.filter((item) => !item.hidden));
       const full = query.toLowerCase().trim();
       const tokens = full.split(/\s+/).filter(Boolean);
       const scored = all.map((item, index) => {
@@ -58,13 +67,13 @@
         .filter((entry) => entry.prefix)
         .sort((a, b) => b.score - a.score || a.index - b.index)
         .map((entry) => entry.item);
-      if (found.length) return {items: found, index: 0};
+      if (found.length) return result(found);
       // Substring matching is a fallback only, so a query like `/ead` still
       // finds headings without widening the exact §11c result sets.
       const substrings = all.filter((item) =>
         tokens.some((token) => `${item.match} ${item.label.toLowerCase()}`.includes(token)),
       );
-      return {items: substrings, index: 0};
+      return result(substrings);
     }
 
     function render() {
@@ -77,16 +86,7 @@
         list.append(empty);
         return;
       }
-      let group = null;
       items.forEach((item, position) => {
-        if (item.group !== group) {
-          group = item.group;
-          if (position) {
-            const gap = document.createElement('div');
-            gap.className = 'zen-slash-group-gap';
-            list.append(gap);
-          }
-        }
         const row = document.createElement('div');
         row.className = 'menu-item zen-slash-row';
         row.setAttribute('role', 'option');
@@ -105,17 +105,15 @@
         const label = document.createElement('span');
         label.className = 'zen-slash-label';
         label.textContent = item.label;
-        const shortcut = document.createElement('span');
-        shortcut.className = 'zen-slash-shortcut';
-        if (item.shortcut)
-          for (const part of item.shortcut.split(' ')) {
-            const key = document.createElement('kbd');
-            key.className = 'kbd';
-            key.textContent = part;
-            shortcut.append(key);
-          }
-        row.append(icon, label, shortcut);
+        row.append(icon, label);
         if (item.block) row.dataset.index = String(position);
+        else {
+          // Not built yet: listed as a reminder, marked Soon.
+          const soon = document.createElement('span');
+          soon.className = 'zen-slash-soon';
+          soon.textContent = 'Soon';
+          row.append(soon);
+        }
         list.append(row);
       });
       list.querySelector('.zen-slash-row.is-selected')?.scrollIntoView?.({block: 'nearest'});
@@ -237,7 +235,9 @@
       const query = prefix.slice(slash + 1);
       const start = editor.sourceForVisible(location.line, slash);
       const next = {...matches(query), query, start, caret: selection.start, line: location.line};
-      if (open && state) next.index = Math.min(state.index, Math.max(0, next.items.length - 1));
+      // A new query highlights its best match; the same query keeps the row the arrows chose.
+      if (open && state?.query === query)
+        next.index = Math.min(state.index, Math.max(0, next.items.length - 1));
       show(next);
     }
 

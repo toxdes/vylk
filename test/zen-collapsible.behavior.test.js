@@ -21,9 +21,10 @@ test('a section renders a title, a toggle and its body without its tags', () => 
   expect(element.querySelectorAll('[data-zen-line].zen-block-details-close')).toHaveLength(1);
 });
 
-test('Ctrl+Shift+6 inserts an open section and the caret edits its title', () => {
+test('the slash menu inserts an open section and the caret edits its title', () => {
   const {editor, element, key, type, press} = createZen('', 0, 0);
-  expect(key('6', {code: 'Digit6', ctrlKey: true, shiftKey: true}).defaultPrevented).toBe(true);
+  type('/collapsible');
+  key('Enter');
   expect(editor.value).toBe('<details open>\n<summary></summary>\n\n</details>');
   expect(summaryLine(element).getAttribute('data-empty')).toBe('true');
   type('Title');

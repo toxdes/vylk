@@ -344,11 +344,6 @@
     content: '';
   }
 
-  /* Shortcut hints are for a hardware keyboard; here they only truncate. */
-  .zen-slash-row .zen-slash-shortcut {
-    display: none;
-  }
-
   /* No strips beside or above the table, so it sits on the text column: the
      table menu's Row and Column actions replace the per-row and per-column
      buttons, which only fit in reserved touch-sized strips. */
