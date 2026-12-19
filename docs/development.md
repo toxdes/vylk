@@ -36,14 +36,14 @@ into `dist/` alongside the Linux packages and archives.
 ```sh
 docker buildx build --target downloads --build-arg VERSION="$(cat VERSION)" \
     --output type=local,dest=artifacts .
-uvx yesb@0.3.2 build
-uvx yesb@0.3.2 lint
+uvx yesb@0.3.3 build
+uvx yesb@0.3.3 lint
 ```
 
 For signed RPMs, pass `--env "$RPM_ENV"` before both `build` and `lint`.
 Set `RPM_ENV` and `APT_ENV` to the paths of the respective signing files.
-Test each repository separately with `uvx yesb@0.3.2 --env "$APT_ENV" serve apt`
-and `uvx yesb@0.3.2 --env "$RPM_ENV" serve rpm`. Follow the printed Docker
+Test each repository separately with `uvx yesb@0.3.3 --env "$APT_ENV" serve apt`
+and `uvx yesb@0.3.3 --env "$RPM_ENV" serve rpm`. Follow the printed Docker
 commands. When the repositories use different signing keys, plan and publish
 each target separately with its own env file.
 
