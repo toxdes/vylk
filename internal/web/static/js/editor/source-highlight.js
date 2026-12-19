@@ -358,6 +358,8 @@
     let release = null;
     const observer = new window.ResizeObserver(([entry]) => {
       visible = entry.contentRect.width > 0;
+      const returning = visible && mirror.hidden;
+      mirror.hidden = !visible;
       window.clearTimeout(release);
       if (!visible) {
         release = window.setTimeout(() => {
@@ -367,6 +369,10 @@
         return;
       }
       revealCaret();
+      if (returning && rendered !== null) {
+        if (frame !== null) window.cancelAnimationFrame(frame);
+        update();
+      }
       if (wrap.classList.contains('has-source-highlight')) place();
       else schedule();
     });

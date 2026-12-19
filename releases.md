@@ -5,6 +5,14 @@ Dates identify PR merges or GitHub Release publication, as labelled.
 
 <!-- prettier-ignore-start -->
 
+## v3.1.7
+
+Merged: 2026-12-19
+Source: [Pull request #57](https://github.com/toxdes/vylk/pull/57)
+
+1. fix(editor): Prevent highlighted Markdown from overlapping text in Rich and AI review.
+2. fix(editor): Show the current note and its latest edits in Markdown and Split after switching notes or views.
+
 ## v3.1.6
 
 Merged: 2026-12-19

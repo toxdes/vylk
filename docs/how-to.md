@@ -57,7 +57,7 @@ To open every note in Zen, open **Preferences**, select **Editor**, and turn on 
 
 ### Write in the Rich view
 
-The Rich view shows formatted text while the note stays Markdown. Type a prefix at the start of a line and press Space to change the line into a block. The prefix is not shown in the formatted text.
+The **Rich** view shows formatted text while the note stays Markdown. Type a prefix at the start of a line and press Space to change the line into a block. The prefix is not shown in the formatted text.
 
 | Type                | Block                 |
 | ------------------- | --------------------- |
@@ -96,7 +96,7 @@ Shortcuts for moving blocks:
 | Move the block down | `Alt+Shift+Down` |
 | Block menu          | `Alt+F10`        |
 
-The caret moves through visible characters only. Undo restores earlier Markdown, including the syntax used to create formatting. To edit Markdown syntax directly, use the **Markdown** view.
+The caret moves through visible characters only. Undo restores earlier Markdown, including the syntax used to create formatting. Switch to **Markdown** to see your latest edits and change the syntax directly.
 
 ### Change how vylk looks
 
