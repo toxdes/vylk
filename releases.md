@@ -5,6 +5,23 @@ Dates identify PR merges or GitHub Release publication, as labelled.
 
 <!-- prettier-ignore-start -->
 
+## v3.1.6
+
+Merged: 2026-12-19
+Source: [Pull request #56](https://github.com/toxdes/vylk/pull/56)
+
+1. feat(editor): Give Rich its own view alongside Markdown, Preview and Split. Switch views with `Ctrl+1` to `Ctrl+4` and toggle Zen in any view with `Ctrl+5`.
+2. feat(editor): Edit tables, callouts, collapsible sections and LaTeX formulas directly in Rich. Use the slash menu to insert blocks and the block handle to move or duplicate them.
+3. feat(editor): Resize table columns in Rich and keep their widths in Preview.
+4. feat(editor): Highlight Markdown syntax in Markdown and Split, with an option to turn it off in Editor preferences.
+5. feat(ui): Add Everforest Light and Dark, Medium and Extra wide page widths, and an option to hide the encryption status.
+6. fix(editor): Keep blank lines and nested lists consistent between Rich and Preview.
+7. fix(ui): Keep the caret above the keyboard on phones and let the slash menu scroll without selecting an item.
+8. fix(server): Serve the app when reloading `/preferences/home`.
+9. perf(editor): Reuse unchanged paragraphs and table cells while typing in long notes, and release editor and preview state when leaving a note.
+10. perf(sync): Skip unchanged note bodies during sync and search, and index sync revisions and the updated and pinned note lists.
+11. ci(release): Build and publish tagged releases with yesb 0.3.3 and preserve other projects' packages in the shared RPM index.
+
 ## v3.1.5
 
 Merged: 2026-12-04
