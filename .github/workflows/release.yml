@@ -150,6 +150,18 @@ jobs:
       - name: Check release configuration
         run: uvx yesb@0.3.3 check
 
+      - name: Check Docker Hub login before publishing packages
+        env: &docker_credentials
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PAT: ${{ secrets.DOCKER_PAT }}
+        run: |
+          set -euo pipefail
+          : "${DOCKER_USERNAME:?Missing Docker Hub username}"
+          : "${DOCKER_PAT:?Missing Docker Hub access token}"
+          config="$(mktemp -d)"
+          trap 'rm -rf "$config"' EXIT
+          printf '%s' "$DOCKER_PAT" | docker --config "$config" login docker.io -u "$DOCKER_USERNAME" --password-stdin
+
       - name: Build and sign packages
         env:
           GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
@@ -327,9 +339,7 @@ jobs:
           cosign-release: 'v3.1.6'
 
       - name: Authenticate to Docker Hub
-        env:
-          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
-          DOCKER_PAT: ${{ secrets.DOCKER_PAT }}
+        env: *docker_credentials
         run: printf '%s' "$DOCKER_PAT" | docker login docker.io -u "$DOCKER_USERNAME" --password-stdin
 
       - name: Publish verified image

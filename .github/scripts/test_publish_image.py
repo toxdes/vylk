@@ -34,8 +34,32 @@ class ImageTests(unittest.TestCase):
         self.assertEqual(verify[:2], ["cosign", "verify"])
         self.assertTrue(latest[-2].endswith(":latest"))
 
+    @patch("time.sleep")
+    def test_waits_for_new_signature_before_promoting(self, sleep):
+        self.run.side_effect = [None, subprocess.CalledProcessError(10, "cosign"), None, None, None]
+        sign, first, retry, version, latest = self.publish(None, None, self.digest, self.digest)
+        self.assertEqual(sign[1], "sign")
+        self.assertEqual(first[1], "verify")
+        self.assertEqual(first, retry)
+        sleep.assert_called_once()
+        self.assertEqual([version[-2], latest[-2]], ["docker.io/toxdes/vylk:3.1.6", "docker.io/toxdes/vylk:latest"])
+
+    @patch("time.sleep")
+    def test_missing_signature_stops_promotion_after_retries(self, sleep):
+        self.run.side_effect = [None] + [subprocess.CalledProcessError(10, "cosign")] * 6
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.publish(None)
+        self.assertEqual(sleep.call_count, 5)
+        self.assertTrue(all(call.args[0][1] == "verify" for call in self.run.call_args_list[1:]))
+
+    def test_mismatched_signature_fails_immediately(self):
+        self.run.side_effect = [None, subprocess.CalledProcessError(12, "cosign")]
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.publish(None)
+        self.assertEqual(self.run.call_count, 2)
+
     def test_unsigned_existing_image_is_never_signed(self):
-        self.run.side_effect = subprocess.CalledProcessError(1, "cosign")
+        self.run.side_effect = subprocess.CalledProcessError(10, "cosign")
         with self.assertRaises(subprocess.CalledProcessError):
             self.publish(self.digest)
         self.assertEqual(self.run.call_count, 1)
