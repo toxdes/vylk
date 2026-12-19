@@ -81,6 +81,11 @@ notes, builds downloads and unsigned packages, runs lint and checksum checks,
 and builds both runtime images locally on the runner. It uses no release
 secrets and skips uploads, signing, publishing and deployment.
 
+Set `DOCKER_USERNAME` to the Docker ID and `DOCKER_PAT` to a read/write access
+token for that account in the `ci-approval` environment. Tagged releases check
+the login before publishing packages. If Docker Hub rejects the credentials,
+update both secrets and rerun the failed jobs on the same tag.
+
 To redeploy an existing stable tag, select `rollback` on `main`, enter the
 tag and confirm with `ROLLBACK <tag>`. This only dispatches deployment hooks.
 Normal releases reject older versions.
