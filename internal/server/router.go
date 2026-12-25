@@ -1,10 +1,12 @@
 package server
 
 import (
+	"io"
 	"net/http"
 	"strings"
 	"time"
 
+	"vylk/acknowledgements"
 	notepkg "vylk/internal/note"
 	"vylk/internal/web"
 )
@@ -25,6 +27,7 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("POST /api/vault/migration/verify", a.auth(a.vaultChange(a.handleVaultMigrationVerify)))
 	mux.HandleFunc("POST /api/vault/migration/commit", a.auth(a.vaultChange(a.handleVaultMigrationCommit)))
 	mux.HandleFunc("GET /manifest.json", assets.Manifest)
+	mux.HandleFunc("GET /licenses", handleLicenses)
 	mux.HandleFunc("POST /api/logout", a.handleLogout)
 	mux.HandleFunc("GET /api/check", a.auth(a.handleCheck))
 	mux.HandleFunc("GET /api/devices", a.auth(a.handleDevices))
@@ -80,4 +83,11 @@ func isPreferencesPath(path string) bool {
 	default:
 		return false
 	}
+}
+
+// handleLicenses shows the licenses of the code Vylk ships. Anyone may read them: the same
+// list is public in the source repository.
+func handleLicenses(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = io.WriteString(w, acknowledgements.Text())
 }

@@ -421,8 +421,15 @@
     return calloutMarkerMatch(text) !== null;
   }
 
-  function tableState(text, fence, previous = null, index = 0, nextText = null) {
-    return tableModel.state(text, fence, previous, index, nextText);
+  // As in GFM, a table cannot interrupt the text of a list item or quote from
+  // outside it: such a row continues that text. Indented into the item, it can.
+  function tableState(text, fence, previous = null, index = 0, nextText = null, context = null) {
+    const state = tableModel.state(text, fence, previous, index, nextText);
+    if (!state || previous || !continuable(context)) return state;
+    const owner = context.type === 'continuation' ? context.owner : context;
+    if (owner.type === 'quote') return null;
+    const marker = owner.prefix.match(/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+/)?.[0].length ?? 0;
+    return text.match(/^ */)[0].length < marker ? null : state;
   }
 
   // A fence whose info string is `math` is a math block: the opener, every body

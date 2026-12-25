@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
-	"github.com/ccojocar/zxcvbn-go"
 	"vylk/internal/store"
 	"vylk/internal/web"
 )
@@ -33,10 +33,17 @@ func validateRuntimeCredentials(config runtimeConfig, vault *store.VaultConfig) 
 	if (vault == nil || vault.Mode == store.VaultPreparing) && config.Password == "" {
 		return fmt.Errorf("VYLK_PASSWORD environment variable is required until the vault is encrypted")
 	}
-	if config.RequireStrongPasswords && config.Password != "" && zxcvbn.PasswordStrength(config.Password, nil).Score < 4 {
+	if config.RequireStrongPasswords && config.Password != "" && !strongPassword(config.Password) {
 		return fmt.Errorf("VYLK_PASSWORD must be strong when VYLK_REQUIRE_STRONG_PASSWORDS is enabled")
 	}
 	return nil
+}
+
+// strongPassword is the rule browsers apply to encryption passwords (vault-setup.js passwordGaps).
+func strongPassword(password string) bool {
+	return utf8.RuneCountInString(password) >= 8 &&
+		strings.ContainsFunc(password, func(r rune) bool { return 'A' <= r && r <= 'Z' }) &&
+		strings.ContainsAny(password, "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 }
 
 func loadRuntimeConfig(args []string, getenv func(string) string, secret func(string) (string, error)) (runtimeConfig, error) {

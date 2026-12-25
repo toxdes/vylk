@@ -332,17 +332,11 @@
   margin: 0;
 }
 
-.vault-hint[data-score='0'],
-.vault-hint[data-score='1'] {
+.vault-hint[data-strength='weak'] {
   color: var(--danger);
 }
 
-.vault-hint[data-score='2'],
-.vault-hint[data-score='3'] {
-  color: var(--warning);
-}
-
-.vault-hint[data-score='4'] {
+.vault-hint[data-strength='strong'] {
   color: var(--success);
 }
 

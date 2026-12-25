@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"vylk/acknowledgements"
 	"vylk/internal/auth"
 	"vylk/internal/web"
 )
@@ -308,4 +309,37 @@ func (r *sseTestRecorder) Flush() {
 
 func (r *sseTestRecorder) Unwrap() http.ResponseWriter {
 	return r.ResponseRecorder
+}
+
+func TestLicensesAreReadableWithoutSigningIn(t *testing.T) {
+	shell, err := web.New(web.DefaultName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := newHandler(&app{}, shell, 0)
+	result := httptest.NewRecorder()
+	handler.ServeHTTP(result, httptest.NewRequest(http.MethodGet, "/licenses", nil))
+	if result.Code != http.StatusOK || result.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+		t.Fatalf("GET /licenses = %d %q", result.Code, result.Header().Get("Content-Type"))
+	}
+	if result.Body.String() != acknowledgements.Text() {
+		t.Fatal("GET /licenses does not serve the acknowledgements")
+	}
+}
+
+func TestInfoFlagsPrintAndExit(t *testing.T) {
+	for args, want := range map[string]string{
+		"--version":             version + "\n",
+		"-v":                    version + "\n",
+		"--licenses":            acknowledgements.Text(),
+		"--port 3000 -licenses": acknowledgements.Text(),
+	} {
+		got, ok := infoFlag(strings.Fields(args))
+		if !ok || got != want {
+			t.Errorf("infoFlag(%s) = %q, %v", args, got[:min(len(got), 40)], ok)
+		}
+	}
+	if _, ok := infoFlag([]string{"--port", "3000"}); ok {
+		t.Error("infoFlag answered a flag that starts the server")
+	}
 }

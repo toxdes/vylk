@@ -42,7 +42,6 @@ var revisionFiles = []string{
 	"static/vendor/temml.min.js",
 	"static/vendor/libsodium-sumo.min.js",
 	"static/vendor/bip39.min.js",
-	"static/vendor/zxcvbn.js",
 	"static/manifest.json",
 	"static/favicon.ico",
 	"static/icon-192.png",

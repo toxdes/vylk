@@ -1,0 +1,11 @@
+# Acknowledgements
+
+Vylk includes code from the projects in this folder. Each file names a project, its version
+and license, and holds the project's own license files.
+
+`python3 .github/scripts/acknowledgements.py` writes the files for the Go modules in the
+binary and the npm packages in the browser app; CI runs it with `--check`. `go.txt`,
+`marked.txt` and `temml.txt` are kept by hand: update them when Go's license or a vendored
+file changes.
+
+The app shows the same text at `/licenses`, and `vylk --licenses` prints it.

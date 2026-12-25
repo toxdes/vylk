@@ -22,6 +22,7 @@ export function accessibleName(element) {
 
 const ROLES = {
   button: 'button, [role="button"]',
+  link: 'a[href], [role="link"]',
   combobox: 'select, [role="combobox"]',
   dialog: '[role="dialog"], [role="alertdialog"]',
   // Password fields have no ARIA role; people still find them as text fields.

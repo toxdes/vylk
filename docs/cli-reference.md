@@ -5,16 +5,18 @@
 ```text
 vylk [--no-browser]
 vylk --version
+vylk --licenses
 ```
 
 `vylk` runs the server in the foreground until it receives `SIGINT` or `SIGTERM`. Configuration comes from environment variables. vylk has no configuration file and no subcommands.
 
 ## Options
 
-| Option                        | Effect                                                                      |
-| ----------------------------- | --------------------------------------------------------------------------- |
-| `--no-browser`                | Do not open a browser after startup. Equivalent to `VYLK_NO_BROWSER=1`.     |
-| `--version`, `-version`, `-v` | Print the version and exit. vylk reads no configuration and opens no files. |
+| Option                        | Effect                                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `--no-browser`                | Do not open a browser after startup. Equivalent to `VYLK_NO_BROWSER=1`.                                            |
+| `--version`, `-version`, `-v` | Print the version and exit. vylk reads no configuration and opens no files.                                        |
+| `--licenses`, `-licenses`     | Print the licenses of the projects whose code vylk includes, and exit. The app shows the same text at `/licenses`. |
 
 vylk ignores every other argument.
 
@@ -38,7 +40,7 @@ vylk ignores every other argument.
 
 `VYLK_REQUIRE_STRONG_PASSWORDS` and `VYLK_DISABLE_VAULT_CHANGES` accept `true`, `false`, `1`, `0`, and the other values that Go's `strconv.ParseBool` accepts. Any other value stops startup.
 
-A password is strong when the zxcvbn estimator gives it a score of 4.
+A password is strong when it has at least 8 characters, a capital letter from A to Z, and an ASCII punctuation symbol such as `!`, `#` or `~`. A space does not count as a symbol.
 
 ### Reverse proxy headers
 
@@ -82,7 +84,7 @@ vylk prints the error and exits with status 1.
 | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `VYLK_PASSWORD environment variable is required until the vault is encrypted`         | No password is set, and the vault is not encrypted.                                                                                                              |
 | `password: open PATH: no such file or directory`                                      | `VYLK_PASSWORD_FILE` points to a file that does not exist.                                                                                                       |
-| `VYLK_PASSWORD must be strong when VYLK_REQUIRE_STRONG_PASSWORDS is enabled`          | `VYLK_REQUIRE_STRONG_PASSWORDS` is true, and the password scores below 4.                                                                                        |
+| `VYLK_PASSWORD must be strong when VYLK_REQUIRE_STRONG_PASSWORDS is enabled`          | `VYLK_REQUIRE_STRONG_PASSWORDS` is true, and the password is not strong.                                                                                         |
 | `VYLK_DISABLE_VAULT_CHANGES cannot be enabled while a vault migration is in progress` | An encryption conversion is unfinished. Finish it, or start without this setting.                                                                                |
 | `NAME is no longer supported: server-side encryption was removed; ...`                | A removed server-side encryption setting is set. See [Server-side encryption from earlier versions](encryption.md#server-side-encryption-from-earlier-versions). |
 | `notes storage: server-side encryption metadata found; ...`                           | The notes folder contains files from removed server-side encryption.                                                                                             |
