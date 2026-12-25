@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 import tomllib
 from pathlib import Path
 
@@ -48,11 +49,23 @@ def publish(config, version, sha):
     if not existing:
         subprocess.run(["cosign", "sign", "--yes", ref], check=True)
     identity = f"https://github.com/toxdes/vylk/.github/workflows/release.yml@refs/tags/v{version}"
-    subprocess.run([
+    verify = [
         "cosign", "verify", "--certificate-identity", identity,
         "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com",
         "--certificate-github-workflow-sha", sha, ref,
-    ], check=True)
+    ]
+    # Docker Hub can take time to list a new signature. Cosign exits 10 if none is visible.
+    delays = iter((2, 4, 8, 16, 30) if not existing else ())
+    while True:
+        try:
+            subprocess.run(verify, check=True)
+            break
+        except subprocess.CalledProcessError as error:
+            delay = next(delays, None)
+            if error.returncode != 10 or delay is None:
+                raise
+            print(f"Signature not visible yet. Retrying verification in {delay}s.", flush=True)
+            time.sleep(delay)
     if inspect_digest(tag) != existing:
         raise RuntimeError(f"{tag} changed during publication")
     tags = [] if existing else [tag]
