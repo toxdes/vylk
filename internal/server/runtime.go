@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"vylk/acknowledgements"
 	"vylk/internal/auth"
 	"vylk/internal/event"
 	notepkg "vylk/internal/note"
@@ -24,15 +25,26 @@ var version = "dev"
 
 var appRevision string
 
+// infoFlag answers --version and --licenses, which read no configuration and open no files.
+func infoFlag(args []string) (string, bool) {
+	for _, arg := range args {
+		switch arg {
+		case "-v", "--version", "-version":
+			return version + "\n", true
+		case "--licenses", "-licenses":
+			return acknowledgements.Text(), true
+		}
+	}
+	return "", false
+}
+
 // Main runs the Vylk server process. Process-level exit handling remains in
 // this package so startup and shutdown behavior can be characterized without
 // coupling the implementation to the executable package.
 func Main() {
-	for _, a := range os.Args[1:] {
-		if a == "-v" || a == "--version" || a == "-version" {
-			fmt.Println(version)
-			return
-		}
+	if text, ok := infoFlag(os.Args[1:]); ok {
+		fmt.Print(text)
+		return
 	}
 
 	config, err := loadRuntimeConfig(os.Args[1:], os.Getenv, readSecret)

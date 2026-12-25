@@ -137,12 +137,31 @@ func TestValidateRuntimeCredentialsAppliesStrongPasswordPolicy(t *testing.T) {
 		t.Fatal("accepted a weak VYLK_PASSWORD")
 	}
 	if err := validateRuntimeCredentials(runtimeConfig{
-		Password: "correct horse battery staple!", RequireStrongPasswords: true,
+		Password: "Correct horse!", RequireStrongPasswords: true,
 	}, ready); err != nil {
 		t.Fatalf("rejected a strong VYLK_PASSWORD: %v", err)
 	}
 	if err := validateRuntimeCredentials(runtimeConfig{Password: "password"}, ready); err != nil {
 		t.Fatalf("default policy rejected a weak VYLK_PASSWORD: %v", err)
+	}
+}
+
+func TestStrongPasswordNeedsLengthCapitalAndSymbol(t *testing.T) {
+	for password, want := range map[string]bool{
+		"Abcdef!1":  true,
+		"Abcdef!":   false, // 7 characters
+		"abcdefg!":  false, // no A to Z capital
+		"Abcdefgh":  false, // no symbol
+		"Abcdefg ":  false, // space is not a symbol
+		"Ébcdefg!":  false, // only A to Z counts as a capital
+		"Abcdef~é":  true,  // 8 characters, not bytes
+		"Abcde!😀":   false, // 7 characters, 10 bytes
+		"ÁÁÁÁÁÁA`":  true,
+		"Abcdefg\\": true,
+	} {
+		if got := strongPassword(password); got != want {
+			t.Errorf("strongPassword(%q) = %t, want %t", password, got, want)
+		}
 	}
 }
 

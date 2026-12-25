@@ -3,7 +3,6 @@ import {entropyToMnemonic, mnemonicToEntropy} from '@scure/bip39';
 import {wordlist} from '@scure/bip39/wordlists/english.js';
 import sodium from 'libsodium-wrappers-sumo';
 import {afterEach, expect, test, vi} from 'vitest';
-import zxcvbn from 'zxcvbn';
 import {
   PASSWORD,
   newNote,
@@ -32,9 +31,6 @@ async function installVaultPlatform(window) {
   const vendor = {
     '/vendor/bip39.min.js': () => {
       window.VylkBIP39 ??= {entropyToMnemonic, mnemonicToEntropy, wordlist};
-    },
-    '/vendor/zxcvbn.js': () => {
-      window.zxcvbn ??= zxcvbn;
     },
   };
   new window.MutationObserver((records) => {
@@ -795,7 +791,10 @@ test('the encryption password and recovery key can be rotated', async () => {
   await until(() =>
     expect(visible(document.querySelector('#vault-new-weak-confirm-row'))).toBe(true),
   );
-  fill(document.querySelector('#vault-new-master'), 'another strong encryption password phrase');
+  expect(document.querySelector('#vault-new-master-strength').textContent).toBe(
+    'Add a capital letter and a symbol such as ! or #.',
+  );
+  fill(document.querySelector('#vault-new-master'), 'Another encryption password!');
   await until(() =>
     expect(visible(document.querySelector('#vault-new-weak-confirm-row'))).toBe(false),
   );

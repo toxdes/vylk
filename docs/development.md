@@ -24,6 +24,11 @@ bundles are regenerated with `bun run build:crypto`. Read [AGENTS.md](../AGENTS.
 for module ownership and engineering standards, and update the
 [API reference](api/README.md) when changing endpoints.
 
+`acknowledgements/` holds the license of each project whose code ships in vylk. Run
+`python3 .github/scripts/acknowledgements.py` after changing Go modules or the `dependencies`
+in `package.json`; CI fails until the folder matches. Update `marked.txt` and `temml.txt`
+by hand when you replace those vendored files.
+
 `python3 build.py` cross-compiles release binaries. It uses Bun to minify
 and precompress web assets. `go build ./cmd/vylk` embeds the plain sources
 for development.

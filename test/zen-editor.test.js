@@ -493,15 +493,39 @@ test('block syntax inside a fence stays code, including a quote marker', () => {
   expect(element.querySelectorAll('.zen-code-line')).toHaveLength(7);
 });
 
-test('a table directly after a list item or quote renders as a table, as in Preview', () => {
-  for (const before of ['- item', '1. item', '> quote']) {
-    const value = `${before}\n| a | b |\n| --- | --- |\n| 1 | 2 |`;
+test('Rich and Preview agree on which rows beside a list item or quote are a table', () => {
+  const rows = '| a | b |\n| --- | --- |\n| 1 | 2 |';
+  const indented = rows.replace(/^/gm, '  ');
+  const cases = [
+    [`- item\n${rows}`, 0],
+    [`1. item\n${rows}`, 0],
+    [`- [ ] item\n${rows}`, 0],
+    [`> quote\n${rows}`, 0],
+    [`- item\nmore\n${rows}`, 0],
+    [`- item\n${indented}`, 1],
+    [`1. item\n${indented}`, 0],
+    [`- item\n\n${rows}`, 1],
+    [`> quote\n\n${rows}`, 1],
+    [`text\n${rows}`, 1],
+  ];
+  for (const [value, tables] of cases) {
     const {editor, element, window} = createZen(value);
     expect(editor.value).toBe(value);
-    expect(element.querySelectorAll('table')).toHaveLength(1);
-    expect(editor.lines[0].block.type).not.toBe('table');
-    expect(window.marked.parse(value, {gfm: true})).toContain('<table');
+    expect(element.querySelectorAll('table'), value).toHaveLength(tables);
+    const preview = window.marked.parse(value, {gfm: true});
+    expect(preview.split('<table').length - 1, value).toBe(tables);
   }
+});
+
+test('a table turns to text and back as the line above it joins or leaves a list', () => {
+  const rows = '| a | b |\n| --- | --- |\n| 1 | 2 |';
+  const {editor, element} = createZen(`item\n${rows}`);
+  expect(element.querySelectorAll('table')).toHaveLength(1);
+  editor.replaceRange(0, 0, '- ');
+  expect(element.querySelectorAll('table')).toHaveLength(0);
+  expect(element.textContent).toContain('| a | b |');
+  editor.undo();
+  expect(element.querySelectorAll('table')).toHaveLength(1);
 });
 
 test('Tab steps from a section title into its body and Shift+Tab steps back', () => {

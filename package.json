@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "bun@1.4.2",
   "scripts": {
-    "build:crypto": "bun build --target=browser --format=iife --minify --outfile=internal/web/static/vendor/libsodium-sumo.min.js frontend/crypto-entry.js && bun build --target=browser --format=iife --minify --outfile=internal/web/static/vendor/bip39.min.js frontend/bip39-entry.js && cp node_modules/zxcvbn/dist/zxcvbn.js internal/web/static/vendor/zxcvbn.js",
+    "build:crypto": "bun build --target=browser --format=iife --minify --outfile=internal/web/static/vendor/libsodium-sumo.min.js frontend/crypto-entry.js && bun build --target=browser --format=iife --minify --outfile=internal/web/static/vendor/bip39.min.js frontend/bip39-entry.js",
     "build:css": "sass --no-source-map --style=expanded frontend/styles/app.scss internal/web/static/style.css && prettier --write internal/web/static/style.css",
     "check:css-build": "sass --no-source-map --style=expanded frontend/styles/app.scss /tmp/vylk-style.css && prettier --config .prettierrc.json --write /tmp/vylk-style.css && cmp internal/web/static/style.css /tmp/vylk-style.css",
     "format": "prettier --write . && gofmt -w $(git ls-files '*.go') && bun run build:css",
@@ -17,25 +17,24 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "axe-core": "4.10.3",
+    "axe-core": "4.14.1",
     "esbuild": "0.28.2",
-    "eslint": "10.16.0",
-    "fake-indexeddb": "^6.2.8",
-    "globals": "17.14.0",
+    "eslint": "10.17.0",
+    "fake-indexeddb": "^6.2.9",
+    "globals": "17.15.1",
     "html-minifier-terser": "7.2.0",
     "htmlhint": "1.9.2",
-    "jsdom": "^31.0.1",
-    "prettier": "3.10.1",
+    "jsdom": "31.0.1",
+    "prettier": "3.10.3",
     "sass": "1.108.2",
-    "stylelint": "18.1.0",
+    "stylelint": "18.3.0",
     "stylelint-config-standard": "41.1.0",
     "stylelint-config-standard-scss": "^18.0.0",
     "terser": "5.51.4",
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "libsodium-wrappers-sumo": "0.8.4",
-    "@scure/bip39": "2.4.0",
-    "zxcvbn": "4.4.2"
+    "@scure/bip39": "2.5.0",
+    "libsodium-wrappers-sumo": "0.9.0"
   }
 }

@@ -1,33 +1,18 @@
 (function (root) {
   'use strict';
 
-  let estimatorPromise;
+  // Same rule as strongPassword in internal/server/config.go.
+  function passwordGaps(password) {
+    const gaps = [];
+    if ([...password].length < 8) gaps.push('at least 8 characters');
+    if (!/[A-Z]/.test(password)) gaps.push('a capital letter');
+    if (!/[!-/:-@[-`{-~]/.test(password)) gaps.push('a symbol such as ! or #');
+    return gaps;
+  }
 
-  function loadEstimator() {
-    if (root.zxcvbn) return Promise.resolve(root.zxcvbn);
-    if (!estimatorPromise) {
-      const script = document.createElement('script');
-      estimatorPromise = new Promise((resolve, reject) => {
-        script.src = '/vendor/zxcvbn.js';
-        script.onload = () =>
-          root.zxcvbn
-            ? resolve(root.zxcvbn)
-            : reject(new Error('Password strength could not be checked.'));
-        script.onerror = () => reject(new Error('could not load password strength checker'));
-        document.head.append(script);
-      })
-        .catch((error) => {
-          // A failed resource fetch must not poison later checks after reconnect.
-          estimatorPromise = null;
-          throw error;
-        })
-        .finally(() => {
-          script.onload = null;
-          script.onerror = null;
-          script.remove();
-        });
-    }
-    return estimatorPromise;
+  function describeGaps(gaps) {
+    const list = gaps.length > 1 ? `${gaps.slice(0, -1).join(', ')} and ${gaps.at(-1)}` : gaps[0];
+    return `Add ${list}.`;
   }
 
   function showRecoveryWords(document, list, key) {
@@ -275,36 +260,26 @@
       resetAck.required = resetMode;
     }
 
-    async function showStrength(input, previous, element, row, confirm) {
+    function showStrength(input, element, row, confirm) {
       if (!input.value) {
         element.textContent = '';
-        delete element.dataset.score;
+        delete element.dataset.strength;
         row.hidden = true;
         confirm.checked = false;
-        return 0;
+        return false;
       }
-      let score = 0;
-      try {
-        const estimator = await loadEstimator();
-        const result = estimator(input.value, [previous, 'vylk']);
-        score = result.score;
-        element.textContent =
-          score === 4
-            ? 'Strong password'
-            : result.feedback?.warning || result.feedback?.suggestions?.[0] || 'Easy to guess';
-      } catch (_) {
-        element.textContent = 'Password strength could not be checked.';
-      }
-      element.dataset.score = String(score);
-      row.hidden = score === 4 || vaultSession.config()?.require_strong_passwords === true;
+      const gaps = passwordGaps(input.value);
+      const strong = gaps.length === 0;
+      element.textContent = strong ? 'Strong password' : describeGaps(gaps);
+      element.dataset.strength = strong ? 'strong' : 'weak';
+      row.hidden = strong || vaultSession.config()?.require_strong_passwords === true;
       if (row.hidden) confirm.checked = false;
-      return score;
+      return strong;
     }
 
     function assessStrength() {
       return showStrength(
         master,
-        oldPassword.value,
         document.querySelector('#vault-strength'),
         weakConfirmRow,
         weakConfirm,
@@ -466,7 +441,6 @@
     function assessNewMaster() {
       return showStrength(
         newMaster,
-        verifiedMasterSecret,
         document.querySelector('#vault-new-master-strength'),
         newWeakConfirmRow,
         newWeakConfirm,
@@ -780,10 +754,7 @@
       document.querySelector(cancelID).addEventListener('click', () => dismiss(modal));
     }
     master.addEventListener('input', () => {
-      if (resetMode) void assessStrength();
-    });
-    oldPassword.addEventListener('input', () => {
-      if (resetMode) void assessStrength();
+      if (resetMode) assessStrength();
     });
     recoveryDownload.addEventListener('click', () => {
       if (generatedRecoveryKey) downloadRecoveryKey(document, generatedRecoveryKey);
@@ -873,10 +844,10 @@
           errors.field($('#vault-master-confirm'), 'Passwords do not match.');
           return;
         }
-        const score = await assessStrength();
+        const strong = assessStrength();
         if (
           chosen === oldPassword.value ||
-          (score !== 4 && vaultSession.config()?.require_strong_passwords === true)
+          (!strong && vaultSession.config()?.require_strong_passwords === true)
         ) {
           errors.field(
             master,
@@ -884,7 +855,7 @@
           );
           return;
         }
-        if (score < 4 && !weakConfirm.checked) {
+        if (!strong && !weakConfirm.checked) {
           errors.field(weakConfirm, 'Confirm that you understand this password is easy to guess.');
           weakConfirm.focus();
           return;
@@ -904,9 +875,7 @@
       }
       void runSetup();
     });
-    newMaster.addEventListener('input', () => {
-      void assessNewMaster();
-    });
+    newMaster.addEventListener('input', assessNewMaster);
     recoveryCurrent.addEventListener('input', () => hideNewRecovery());
     recoveryVerify.addEventListener('click', () => void verifyCurrentForRecovery());
     document.querySelector('#vault-new-recovery-download').addEventListener('click', () => {
@@ -963,17 +932,17 @@
         return;
       }
       if (isMaster) {
-        const score = await assessNewMaster();
+        const strong = assessNewMaster();
         if (
           !next ||
           next !== document.querySelector('#vault-new-master-confirm').value ||
           next === currentValue ||
-          (score !== 4 && vaultSession.config()?.require_strong_passwords === true)
+          (!strong && vaultSession.config()?.require_strong_passwords === true)
         ) {
           errors.field(newMaster, 'Confirm a strong password different from the current one.');
           return;
         }
-        if (score < 4 && !newWeakConfirm.checked) {
+        if (!strong && !newWeakConfirm.checked) {
           errors.field(
             newWeakConfirm,
             'Confirm that you understand this password is easy to guess.',
@@ -1024,5 +993,5 @@
     };
   }
 
-  root.VylkVaultSetup = {bind, formatError: setupErrorMessage, formatRecoveryKey};
+  root.VylkVaultSetup = {bind, formatError: setupErrorMessage, formatRecoveryKey, passwordGaps};
 })(globalThis);

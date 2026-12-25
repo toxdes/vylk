@@ -54,6 +54,9 @@ jobs:
       - name: Install frontend dependencies
         run: bun ci
 
+      - name: Check acknowledgements
+        run: python3 .github/scripts/acknowledgements.py --check
+
       - name: Check frontend formatting
         run: bun run format:check
 

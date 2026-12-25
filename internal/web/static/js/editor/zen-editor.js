@@ -299,7 +299,7 @@
       const fence = doc.fenceState(sourceText, previousFence);
       const details = doc.detailsState(sourceText, fence, previousDetails, index, next);
       const callout = doc.calloutState(sourceText, fence, context, index, next);
-      const table = doc.tableState(sourceText, fence, previousTable, index, next);
+      const table = doc.tableState(sourceText, fence, previousTable, index, next, context);
       const math = doc.mathState(fence, previousMath, index);
       const block = doc.describe(sourceText, fence, context, details, callout, table, math);
       const built = inline.build(text, block);
@@ -394,7 +394,7 @@
         const context = previous?.block;
         const previousTable = previous?.table;
         const callout = doc.calloutState(sourceText, fence, context, index, next);
-        const table = doc.tableState(sourceText, fence, previousTable, index, next);
+        const table = doc.tableState(sourceText, fence, previousTable, index, next, context);
         const math = doc.mathState(fence, previous?.math, index);
         previous = line;
         const signature = this.lineSignature(

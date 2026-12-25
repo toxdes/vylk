@@ -5,9 +5,8 @@ go 1.27
 tool honnef.co/go/tools/cmd/staticcheck
 
 require (
-	github.com/ccojocar/zxcvbn-go v1.0.4
-	github.com/yuin/goldmark/v2 v2.1.16
-	modernc.org/sqlite v1.63.0
+	github.com/yuin/goldmark/v2 v2.2.1
+	modernc.org/sqlite v1.64.0
 )
 
 require (
