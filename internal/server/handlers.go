@@ -32,7 +32,6 @@ func randID() (string, error) {
 }
 
 func (a *app) handleListNotes(w http.ResponseWriter, r *http.Request) {
-	tag := r.URL.Query().Get("tag")
 	limitParam := r.URL.Query().Get("limit")
 	if limitParam != "" {
 		limit, err := strconv.Atoi(limitParam)
@@ -40,7 +39,7 @@ func (a *app) handleListNotes(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_page_limit", "invalid page limit")
 			return
 		}
-		page, err := store.ListNotesPage(a.db, tag, r.URL.Query().Get("cursor"), limit)
+		page, err := store.ListNotesPage(a.db, r.URL.Query().Get("cursor"), limit)
 		if err != nil {
 			if errors.Is(err, store.ErrInvalidCursor) {
 				httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_cursor", "invalid cursor")
@@ -52,10 +51,10 @@ func (a *app) handleListNotes(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, page)
 		return
 	}
-	if tag == "" && a.notesUnchanged(w, r, false) {
+	if a.notesUnchanged(w, r, false) {
 		return
 	}
-	notes, err := store.ListNotes(a.db, tag)
+	notes, err := store.ListNotes(a.db)
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "list_notes_failed", "could not list notes")
 		return
@@ -384,18 +383,6 @@ func (a *app) handleDeleteNote(w http.ResponseWriter, r *http.Request) {
 	}
 	a.publishChange("notes")
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (a *app) handleListTags(w http.ResponseWriter, r *http.Request) {
-	tags, err := store.ListTags(a.db)
-	if err != nil {
-		httpx.WriteAPIError(w, http.StatusInternalServerError, "list_tags_failed", "could not list tags")
-		return
-	}
-	if tags == nil {
-		tags = []string{}
-	}
-	httpx.WriteJSON(w, tags)
 }
 
 func (a *app) handleGetPrefs(w http.ResponseWriter, r *http.Request) {

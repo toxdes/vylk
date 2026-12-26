@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -44,36 +43,6 @@ func TestReadSecretFromFile(t *testing.T) {
 func TestNormalizeTags(t *testing.T) {
 	if got, want := notepkg.NormalizeTags(" work,personal, work, , personal "), "work,personal"; got != want {
 		t.Fatalf("notepkg.NormalizeTags() = %q, want %q", got, want)
-	}
-}
-
-func TestNoteTagsAreIndexedAndSorted(t *testing.T) {
-	db := testDatabase(t)
-	if err := upsertNote(db, "first", "First", "first.md", "zebra,alpha"); err != nil {
-		t.Fatalf("insert first: %v", err)
-	}
-	if err := upsertNote(db, "second", "Second", "second.md", "alpha"); err != nil {
-		t.Fatalf("insert second: %v", err)
-	}
-	tags, err := listTags(db)
-	if err != nil {
-		t.Fatalf("list tags: %v", err)
-	}
-	if len(tags) != 2 || tags[0] != "alpha" || tags[1] != "zebra" {
-		t.Fatalf("tags = %#v", tags)
-	}
-	notes, err := listNotes(db, "alpha")
-	if err != nil {
-		t.Fatalf("filter notes: %v", err)
-	}
-	if len(notes) != 2 {
-		t.Fatalf("filtered notes = %d, want 2", len(notes))
-	}
-	if err := deleteNote(db, "first"); err != nil {
-		t.Fatalf("delete first: %v", err)
-	}
-	if tags, err := listTags(db); err != nil || !slices.Equal(tags, []string{"alpha"}) {
-		t.Fatalf("tags after a delete = %v, %v; want alpha", tags, err)
 	}
 }
 

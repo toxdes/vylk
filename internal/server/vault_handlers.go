@@ -61,10 +61,6 @@ func (a *app) readVaultContent(n store.VaultNote) (vaultNoteWire, error) {
 }
 
 func (a *app) handleVaultListNotes(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Query().Get("tag") != "" {
-		httpx.WriteAPIError(w, http.StatusConflict, "client_search_required", "filter tags on this device")
-		return
-	}
 	limit := 500
 	paged := r.URL.Query().Has("limit")
 	if paged {
@@ -216,8 +212,4 @@ func (a *app) handleVaultDeleteNote(w http.ResponseWriter, r *http.Request) {
 	}
 	a.publishChange("notes")
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (a *app) handleVaultClientSearch(w http.ResponseWriter, r *http.Request) {
-	httpx.WriteAPIError(w, http.StatusConflict, "client_search_required", "search encrypted notes on this device")
 }

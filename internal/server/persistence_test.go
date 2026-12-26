@@ -216,14 +216,14 @@ func TestListNotesPageUsesStableCursor(t *testing.T) {
 			t.Fatalf("insert %s: %v", id, err)
 		}
 	}
-	first, err := listNotesPage(db, "", "", 2)
+	first, err := listNotesPage(db, "", 2)
 	if err != nil {
 		t.Fatalf("first page: %v", err)
 	}
 	if len(first.Notes) != 2 || first.NextCursor == "" {
 		t.Fatalf("first page = %#v", first)
 	}
-	second, err := listNotesPage(db, "", first.NextCursor, 2)
+	second, err := listNotesPage(db, first.NextCursor, 2)
 	if err != nil {
 		t.Fatalf("second page: %v", err)
 	}

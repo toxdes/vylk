@@ -650,17 +650,9 @@
             }
           },
           {
-            "name": "tag",
-            "in": "query",
-            "description": "Returns only notes with this exact tag. Plaintext vault only.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "If-None-Match",
             "in": "header",
-            "description": "Names the copies this client holds, without `limit` or `tag`: the SHA-256, in hex and quoted, of one `id:revision` line for each note, sorted by ID, each ending in a line feed.",
+            "description": "Names the copies this client holds, without `limit`: the SHA-256, in hex and quoted, of one `id:revision` line for each note, sorted by ID, each ending in a line feed.",
             "schema": {
               "type": "string"
             }
@@ -747,25 +739,6 @@
                     "value": {
                       "error": "unauthorized",
                       "code": "authentication_required"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "client_search_required": {
-                    "summary": "The vault is encrypted. Decrypt the note summaries and search or filter them on the client.",
-                    "value": {
-                      "error": "filter tags on this device",
-                      "code": "client_search_required"
                     }
                   }
                 }
@@ -1399,130 +1372,6 @@
                     "value": {
                       "error": "delete failed",
                       "code": "delete_note_failed"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/tags": {
-      "get": {
-        "operationId": "listTags",
-        "tags": ["Notes"],
-        "summary": "List tags",
-        "description": "Lists every tag in use, sorted without regard to case. Plaintext vault only.",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/VaultProtocol"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The tags.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "example": ["errands", "home", "travel"]
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "authentication_required": {
-                    "summary": "The request has no valid session cookie.",
-                    "value": {
-                      "error": "unauthorized",
-                      "code": "authentication_required"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "client_search_required": {
-                    "summary": "The vault is encrypted. Decrypt the note summaries and search or filter them on the client.",
-                    "value": {
-                      "error": "search encrypted notes on this device",
-                      "code": "client_search_required"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "423": {
-            "description": "Locked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "vault_maintenance_in_progress": {
-                    "summary": "The server is removing plaintext data after encryption setup.",
-                    "value": {
-                      "error": "vault maintenance is in progress",
-                      "code": "vault_maintenance_in_progress"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "Upgrade required.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "encrypted_client_required": {
-                    "summary": "The vault is encrypted and the request has no `X-Vylk-Vault-Protocol: 1` header.",
-                    "value": {
-                      "error": "update Vylk to sync this encrypted vault",
-                      "code": "encrypted_client_required"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error. The `code` field names the step that failed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "list_tags_failed": {
-                    "summary": "The server could not complete the request.",
-                    "value": {
-                      "error": "could not list tags",
-                      "code": "list_tags_failed"
                     }
                   }
                 }

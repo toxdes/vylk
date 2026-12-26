@@ -45,7 +45,6 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("GET /api/notes/{id}", compressJSON(a.vaultRoute(a.handleGetNote, a.handleVaultGetNote, false)))
 	mux.HandleFunc("POST /api/notes", a.vaultRoute(a.handleSaveNote, a.handleVaultSaveNote, true))
 	mux.HandleFunc("DELETE /api/notes/{id}", a.vaultRoute(a.handleDeleteNote, a.handleVaultDeleteNote, true))
-	mux.HandleFunc("GET /api/tags", a.vaultRoute(a.handleListTags, a.handleVaultClientSearch, false))
 	mux.HandleFunc("GET /api/device-state", a.auth(a.handleGetDeviceState))
 	mux.HandleFunc("PUT /api/device-state", a.auth(a.handlePutDeviceState))
 	mux.HandleFunc("GET /api/tag-settings", a.vaultRoute(a.handleListTagSettings, a.handleListTagSettings, false))

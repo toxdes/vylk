@@ -94,19 +94,8 @@ func SavePrefs(db *sql.DB, p *preference.Preferences, expectedRevision *int64) e
 	return tx.Commit()
 }
 
-func ListNotes(db *sql.DB, tag string) ([]note.Note, error) {
-	var rows *sql.Rows
-	var err error
-	if tag != "" {
-		rows, err = db.Query(`
-			SELECT n.id, n.title, n.filename, n.tags, n.pinned, n.pin_order, n.created_at, n.updated_at, n.revision
-			FROM notes n
-			JOIN note_tags nt ON nt.note_id = n.id
-			WHERE nt.tag = ?
-			ORDER BY n.updated_at DESC`, tag)
-	} else {
-		rows, err = db.Query("SELECT id, title, filename, tags, pinned, pin_order, created_at, updated_at, revision FROM notes ORDER BY updated_at DESC")
-	}
+func ListNotes(db *sql.DB) ([]note.Note, error) {
+	rows, err := db.Query("SELECT id, title, filename, tags, pinned, pin_order, created_at, updated_at, revision FROM notes ORDER BY updated_at DESC")
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +128,7 @@ func DecodeNoteCursor(cursor string) (updatedAt, id string, err error) {
 	return updatedAt, id, nil
 }
 
-func ListNotesPage(db *sql.DB, tag, cursor string, limit int) (note.Page, error) {
+func ListNotesPage(db *sql.DB, cursor string, limit int) (note.Page, error) {
 	if limit < 1 || limit > 100 {
 		return note.Page{}, fmt.Errorf("invalid page limit")
 	}
@@ -153,22 +142,13 @@ func ListNotesPage(db *sql.DB, tag, cursor string, limit int) (note.Page, error)
 		}
 	}
 
-	query := "SELECT n.id, n.title, n.filename, n.tags, n.pinned, n.pin_order, n.created_at, n.updated_at, n.revision FROM notes n"
+	query := "SELECT id, title, filename, tags, pinned, pin_order, created_at, updated_at, revision FROM notes"
 	args := make([]any, 0, 4)
-	where := make([]string, 0, 2)
-	if tag != "" {
-		query += " JOIN note_tags nt ON nt.note_id = n.id"
-		where = append(where, "nt.tag = ?")
-		args = append(args, tag)
-	}
 	if cursor != "" {
-		where = append(where, "(n.updated_at < ? OR (n.updated_at = ? AND n.id < ?))")
+		query += " WHERE updated_at < ? OR (updated_at = ? AND id < ?)"
 		args = append(args, updatedAt, updatedAt, id)
 	}
-	if len(where) > 0 {
-		query += " WHERE " + strings.Join(where, " AND ")
-	}
-	query += " ORDER BY n.updated_at DESC, n.id DESC LIMIT ?"
+	query += " ORDER BY updated_at DESC, id DESC LIMIT ?"
 	args = append(args, limit+1)
 
 	rows, err := db.Query(query, args...)
@@ -437,24 +417,6 @@ func CompactSyncChangesTx(tx *sql.Tx) error {
 	}
 	_, err := tx.Exec("DELETE FROM sync_changes WHERE sequence <= ?", newest.Int64-maxSyncChanges)
 	return err
-}
-
-func ListTags(db *sql.DB) ([]string, error) {
-	rows, err := db.Query("SELECT DISTINCT tag FROM note_tags ORDER BY tag COLLATE NOCASE")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var result []string
-	for rows.Next() {
-		var tag string
-		if err := rows.Scan(&tag); err != nil {
-			return nil, err
-		}
-		result = append(result, tag)
-	}
-	return result, rows.Err()
 }
 
 func ParseTags(s string) []string {

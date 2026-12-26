@@ -2,7 +2,6 @@ package store
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -175,8 +174,9 @@ func TestMigrationClearsTagsOfDeletedNotes(t *testing.T) {
 	if err := InitDB(db); err != nil {
 		t.Fatal(err)
 	}
-	if tags, err := ListTags(db); err != nil || !slices.Equal(tags, []string{"work"}) {
-		t.Fatalf("tags = %v, %v; want work", tags, err)
+	var tags string
+	if err := db.QueryRow("SELECT group_concat(tag) FROM note_tags").Scan(&tags); err != nil || tags != "work" {
+		t.Fatalf("tags = %q, %v; want work", tags, err)
 	}
 }
 
