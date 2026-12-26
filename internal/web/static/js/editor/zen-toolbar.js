@@ -1,9 +1,9 @@
 (function (global) {
   'use strict';
 
-  // AI stays out of Zen mode. Paragraph style and lists are buttons, not dropdowns.
+  // AI stays out of Zen mode.
   const actions = [
-    {id: 'paragraph', label: 'Regular text', icon: 'heading', block: 'paragraph'},
+    {id: 'style', label: 'Text style', icon: 'letter-case', block: 'paragraph'},
     {id: 'bold', label: 'Bold', icon: 'bold', kind: 'strong'},
     {id: 'italic', label: 'Italic', icon: 'italic', kind: 'em'},
     {id: 'strike', label: 'Strikethrough', icon: 'strikethrough', kind: 'del'},
@@ -18,6 +18,12 @@
     {id: 'divider', label: 'Divider', icon: 'minus', block: 'divider'},
   ];
   const byID = new Map(actions.map((action) => [action.id, action]));
+  const styles = [
+    {action: 'paragraph', label: 'Text', icon: 'letter-t'},
+    {action: 'heading-1', label: 'Heading 1', icon: 'h1'},
+    {action: 'heading-2', label: 'Heading 2', icon: 'h2'},
+    {action: 'heading-3', label: 'Heading 3', icon: 'h3'},
+  ];
 
   // Shared by the Zen toolbar and the AI selection launcher. The element's own
   // padding is the gutter; topBoundary keeps it below sticky editor chrome.
@@ -87,6 +93,10 @@
       button.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#icon-${action.icon}"></use></svg>`;
       toolbar.append(button);
     }
+    const styleButton = toolbar.querySelector('[data-zen-format="style"]');
+    styleButton.setAttribute('aria-haspopup', 'menu');
+    styleButton.setAttribute('aria-expanded', 'false');
+    const styleMenu = global.VylkZenMenu.create({document, window});
     const popup = document.createElement('div');
     popup.id = 'zen-link-popup';
     popup.className = 'popover zen-link-popup';
@@ -155,7 +165,7 @@
       frame = null;
       const editor = available();
       if (!editor) return hide();
-      if (!popup.hidden || toolbar.contains(document.activeElement)) return;
+      if (!popup.hidden || styleMenu.isOpen() || toolbar.contains(document.activeElement)) return;
       const selection = window.getSelection();
       if (
         !selection?.rangeCount ||
@@ -200,10 +210,11 @@
         return hide();
       toolbar.hidden = false;
       const states = editor.inlineFormatStates(offsets.start, offsets.end);
+      const blocks = editor.canSetBlock();
       for (const button of toolbar.querySelectorAll('button')) {
         const action = byID.get(button.dataset.zenFormat);
         const kind = action?.kind;
-        button.disabled = selection.isCollapsed && !kind && !action?.block && action?.id !== 'link';
+        if (action?.block) button.disabled = !blocks;
         if (kind) button.setAttribute('aria-pressed', String(states[kind] ?? false));
         if (button.dataset.zenFormat === 'link') {
           button.disabled = !editor.canLinkSelection(offsets.start, offsets.end);
@@ -274,6 +285,24 @@
       first.select();
     }
 
+    function openStyles(editor) {
+      const current = editor.textStyle();
+      styleMenu.open({
+        editor,
+        focusOnClose: 'editor',
+        items: styles.map((style) => ({...style, checked: style.action === current})),
+        label: 'Text style',
+        onChoose(style) {
+          if (style !== current) editor.setBlock(style);
+          editor.settle();
+          schedule();
+        },
+        revision: editor.documentRevision,
+        trigger: styleButton,
+      });
+      styleButton.setAttribute('aria-expanded', 'true');
+    }
+
     function format(type) {
       const focused = toolbarSelection;
       if (focused && document.activeElement?.closest('.zen-selection-toolbar')) {
@@ -285,6 +314,7 @@
       const editor = available();
       const action = byID.get(type);
       if (!editor || !action) return;
+      if (type === 'style') return openStyles(editor);
       if (action.block) {
         editor.setBlock(action.block);
         editor.settle();
@@ -442,7 +472,11 @@
     document.addEventListener(
       'pointerdown',
       (event) => {
-        if (!toolbar.contains(event.target) && !popup.contains(event.target)) {
+        if (
+          !styleMenu.isOpen() &&
+          !toolbar.contains(event.target) &&
+          !popup.contains(event.target)
+        ) {
           dismissed = null;
           hide();
         }
@@ -455,6 +489,7 @@
       'keydown',
       (event) => {
         if (event.isComposing || event.keyCode === 229 || getEditor()?.composing) return;
+        if (styleMenu.isOpen()) return;
         if (!toolbar.hidden && event.altKey && event.key === 'F10') {
           const editor = available();
           if (!editor) return;
@@ -503,7 +538,7 @@
       () => {
         // Mobile keyboards may resize the viewport while this input is focused.
         if (!popup.hidden && anchor) placeNearSelection(window, popup, anchor);
-        else hide();
+        else if (!styleMenu.isOpen()) hide();
       },
       {signal},
     );
@@ -522,6 +557,7 @@
       destroy() {
         hide();
         listeners.abort();
+        styleMenu.destroy();
         toolbar.remove();
         popup.remove();
       },

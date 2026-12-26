@@ -462,27 +462,41 @@
       return true;
     }
 
+    selectedLines(line) {
+      const {start, end} = this.selection();
+      const first = line ?? this.visibleLocation(start).line;
+      const last = line ?? this.visibleLocation(end).line;
+      return {first, last, lines: this.lines.slice(first, last + 1)};
+    }
+
+    // Code, tables, sections and callouts are not per-line transforms: converting
+    // their rows would strand a fence, a tag or a marker.
+    canSetBlock({lines} = this.selectedLines()) {
+      return !lines.some(
+        (line) =>
+          line.fence.kind !== 'none' ||
+          line.block.callout ||
+          ['table', 'details-open', 'details-summary', 'details-close', 'callout'].includes(
+            line.block.type,
+          ),
+      );
+    }
+
+    // `paragraph` or `heading-N` when every selected line with text has that style.
+    textStyle() {
+      const lines = this.selectedLines().lines.filter((line) => line.text.trim());
+      const {type, level} = lines[0]?.block || {type: 'paragraph'};
+      const style = type === 'heading' ? `heading-${level}` : type;
+      return lines.every((line) => isBlock(line.block, style)) ? style : null;
+    }
+
     setBlock(kind, options = {}) {
       const selection = this.selection();
-      const first = options.line ?? this.visibleLocation(selection.start).line;
-      const last = options.line ?? this.visibleLocation(selection.end).line;
-      const lines = this.lines.slice(first, last + 1);
+      const selected = this.selectedLines(options.line);
+      const {first, last, lines} = selected;
       if (first === last && options.body !== undefined && helpers.doc.isList(lines[0].block.type))
         return this.insertBlockFromListItem(kind, lines[0], options);
-      if (lines.some((line) => line.fence.kind !== 'none')) return;
-      if (lines.some((line) => line.block.type === 'table')) return;
-      // Section and callout structure is not a per-line transform, and converting
-      // its own rows would strand the tags or the marker.
-      if (
-        lines.some(
-          (line) =>
-            line.block.callout ||
-            ['details-open', 'details-summary', 'details-close', 'callout'].includes(
-              line.block.type,
-            ),
-        )
-      )
-        return;
+      if (!this.canSetBlock(selected)) return;
       if (kind === 'table') {
         const body = options.body ?? lines[0].text.slice(bodyStart(lines[0].block));
         const caret = options.caret ?? body.length;
@@ -564,19 +578,40 @@
         kind = 'paragraph';
       let source;
       let caret;
+      let kept = null;
       if (kind === 'code' || kind === 'math') {
         const block = helpers.doc.blockSource(kind, bodies.join('\n'));
         source = block.source;
         caret = block.bodyStart + (options.caret ?? bodies.join('\n').length);
       } else {
-        const converted = bodies.map((body) => helpers.doc.blockSource(kind, body));
+        // The empty line between two paragraphs does not become an empty heading.
+        const converted = bodies.map((body) =>
+          helpers.doc.blockSource(
+            lines.length > 1 && !body.trim() && kind.startsWith('heading-') ? 'paragraph' : kind,
+            body,
+          ),
+        );
         if (converted.some((block) => !block)) return;
         source = converted.map((block) => block.source).join('\n');
         caret =
           options.caret === undefined ? source.length : converted[0].bodyStart + options.caret;
+        if (options.body === undefined) {
+          // The selected text stays selected.
+          const place = (offset) => {
+            const at = this.offsets.locate(offset);
+            const index = at.line - first;
+            const before = converted
+              .slice(0, index)
+              .reduce((length, block) => length + block.source.length + 1, 0);
+            const visible = Math.max(0, at.offset - bodyStart(lines[index].block));
+            return start + before + converted[index].bodyStart + visible;
+          };
+          kept = {start: place(selection.start), end: place(selection.end)};
+        }
       }
       this.replaceRange(start, end, source, {inputType: 'insertReplacementText'});
-      this.setSelection(start + caret);
+      if (kept) this.setSelection(kept.start, kept.end, selection.direction);
+      else this.setSelection(start + caret);
       this.amendLastStep(options.selectionBefore || selection);
     }
 

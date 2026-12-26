@@ -102,11 +102,92 @@ test('block buttons convert the selected lines', () => {
   const {editor, toolbar} = withToolbar('item', 0, 0);
   toolbar.format('bullet');
   expect(editor.value).toBe('- item');
-  toolbar.format('paragraph');
+  toolbar.format('bullet');
   expect(editor.value).toBe('item');
   editor.setValue('first\nsecond', 0, 12);
   toolbar.format('codeblock');
   expect(editor.value).toBe('```\nfirst\nsecond\n```');
+});
+
+// Opens the Text style list and returns it.
+async function textStyles(window) {
+  await click(get(await shown(window), 'button', 'Text style'));
+  return get(window.document, 'menu', 'Text style');
+}
+
+const selectedText = (editor) => {
+  const {start, end} = editor.selection();
+  return editor.visibleTextBetween(start, end);
+};
+
+const ticked = (menu) =>
+  [...menu.querySelectorAll('[aria-checked="true"]')].map((item) => item.textContent);
+
+test('the text style list shows the current style and changes it, keeping the selection', async () => {
+  const {editor, window, key} = withToolbar('one **two** three', 6, 9);
+  let menu = await textStyles(window);
+  expect([...menu.querySelectorAll('button')].map((item) => item.textContent)).toEqual([
+    'Text',
+    'Heading 1',
+    'Heading 2',
+    'Heading 3',
+  ]);
+  expect(ticked(menu)).toEqual(['Text']);
+  await click(get(menu, 'menuitemradio', 'Heading 2'));
+  expect(editor.value).toBe('## one **two** three');
+  expect(selectedText(editor)).toBe('two');
+  expect(window.document.activeElement).toBe(editor.element);
+
+  // The ticked row changes nothing; Text turns the heading back.
+  menu = await textStyles(window);
+  expect(ticked(menu)).toEqual(['Heading 2']);
+  await click(get(menu, 'menuitemradio', 'Heading 2'));
+  expect(editor.value).toBe('## one **two** three');
+  menu = await textStyles(window);
+  await click(get(menu, 'menuitemradio', 'Text'));
+  expect(editor.value).toBe('one **two** three');
+  expect(selectedText(editor)).toBe('two');
+  key('z', {ctrlKey: true});
+  expect(editor.value).toBe('## one **two** three');
+});
+
+test('a text style applies to every selected paragraph and to no empty line', async () => {
+  const {editor, window} = withToolbar('one\n\n# two', 1, 9);
+  let menu = await textStyles(window);
+  expect(ticked(menu)).toEqual([]);
+  await click(get(menu, 'menuitemradio', 'Heading 1'));
+  expect(editor.value).toBe('# one\n\n# two');
+  expect(editor.selection()).toMatchObject({start: 3, end: 11});
+  menu = await textStyles(window);
+  expect(ticked(menu)).toEqual(['Heading 1']);
+});
+
+test('Escape closes the text style list and leaves the toolbar on the selection', async () => {
+  const {editor, window, key} = withToolbar('one', 0, 3);
+  const menu = await textStyles(window);
+  window.document.dispatchEvent(new window.Event('selectionchange'));
+  await new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
+  expect(toolbarElement(window).hidden).toBe(false);
+  menu
+    .querySelector('button')
+    .dispatchEvent(
+      new window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}),
+    );
+  expect(menu.hidden).toBe(true);
+  expect(editor.selection()).toMatchObject({start: 0, end: 3});
+  expect((await shown(window)).hidden).toBe(false);
+  key('Escape');
+  expect(toolbarElement(window).hidden).toBe(true);
+});
+
+test('block buttons are off where they cannot apply', async () => {
+  const {editor, window} = withToolbar('```\ncode\n```\n\ntext', 4, 8);
+  expect(get(await shown(window), 'button', 'Text style').disabled).toBe(true);
+  expect(get(toolbarElement(window), 'button', 'Quote').disabled).toBe(true);
+  editor.setSelection(14, 18);
+  await until(() =>
+    expect(get(toolbarElement(window), 'button', 'Text style').disabled).toBe(false),
+  );
 });
 
 test('the selection toolbar formats, undoes, and edits or removes a link', async () => {

@@ -31,6 +31,7 @@ const ROLES = {
   spinbutton: 'input[type="number"], [role="spinbutton"]',
   checkbox: 'input[type="checkbox"], [role="checkbox"]',
   tab: '[role="tab"]',
+  menu: '[role="menu"]',
   menuitem: '[role="menuitem"]',
   menuitemradio: '[role="menuitemradio"]',
 };
