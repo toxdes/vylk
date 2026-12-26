@@ -382,6 +382,43 @@ test('a dragged block moves to the drop line in one undo step', async () => {
   expect(editor.value).toBe('One\n\nTwo\n\nThree');
 });
 
+test('the block handle follows the pointer over text and hides while typing', async () => {
+  const {editor, element, window, type} = createZen('One\n\nTwo');
+  const rect = (top, height, left = 60) => ({
+    top,
+    bottom: top + height,
+    left,
+    right: 400,
+    width: 400 - left,
+    height,
+  });
+  const lines = [...element.querySelectorAll('[data-zen-line]')];
+  lines.forEach((line, index) => (line.getBoundingClientRect = () => rect(index * 20, 20)));
+  element.getBoundingClientRect = () => rect(0, 600, 0);
+  element.style.lineHeight = '20px';
+  const gutter = window.document.querySelector('.zen-block-gutter');
+  const handle = gutter.firstElementChild;
+  const move = async (target, clientX, clientY, buttons = 0) => {
+    const event = new window.Event('pointermove', {bubbles: true});
+    Object.assign(event, {clientX, clientY, buttons});
+    target.dispatchEvent(event);
+    await new Promise((resolve) => window.requestAnimationFrame(resolve));
+    return gutter.classList.contains('is-visible') && Number(handle.dataset.unitFirst);
+  };
+  expect(await move(lines[0], 100, 10, 1)).toBe(false);
+  expect(await move(lines[0], 100, 10)).toBe(0);
+  // The line between two blocks belongs to the nearest one, and the margin to its block.
+  expect(await move(lines[1], 100, 38)).toBe(2);
+  expect(await move(element, 5, 50)).toBe(2);
+  editor.setSelection(editor.length);
+  type('!');
+  expect(gutter.classList.contains('is-visible')).toBe(false);
+  expect(await move(element, 5, 50)).toBe(false);
+  expect(await move(lines[2], 100, 50)).toBe(2);
+  // Far below the last block there is nothing to grab.
+  expect(await move(element, 100, 500)).toBe(false);
+});
+
 test('clicking below the last block starts a paragraph there', () => {
   const source = 'Before\n\n| a | b |\n| --- | --- |\n| c | d |';
   const {editor, element, window, type} = createZen(source);
