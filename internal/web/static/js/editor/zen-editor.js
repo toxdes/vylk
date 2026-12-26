@@ -372,7 +372,7 @@
       this.draft = null;
       this.history = [];
       this.future = [];
-      this.element.replaceChildren(...inline.groupLines(this.lines));
+      this.element.replaceChildren(...inline.paginate(inline.groupLines(this.lines)));
       this.structureVersion++;
       this.applyGaps(0, this.lines.length - 1);
       this.syncSectionPlaceholders();
@@ -599,8 +599,8 @@
     }
 
     pointOffset(node, offset) {
-      if (node === this.element) {
-        const child = this.element.childNodes[offset];
+      if (node === this.element || node.classList?.contains('zen-page')) {
+        const child = node.childNodes[offset] || (node !== this.element && node.nextSibling);
         const line = this.lineAt(
           child?.matches?.('[data-zen-line]') ? child : child?.querySelector?.('[data-zen-line]'),
         );
@@ -623,7 +623,7 @@
       }
       const visible = range.toString().replaceAll('\u200b', '').length;
       const base = this.offsets.prefix(line.index);
-      const mapped = line.state.map[visible] ?? line.text.length;
+      const mapped = inline.boundary(line.state, visible) ?? line.text.length;
       // A caret at the end of a link label sits before the hidden closing
       // bracket. The visible boundary alone cannot tell it from the caret after
       // the link, so the selection names the label end while the DOM caret is

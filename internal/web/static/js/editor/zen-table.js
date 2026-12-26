@@ -35,7 +35,7 @@
 
   function renderCell(element, source, start, end, block) {
     const state = inline.createState(source, block);
-    Object.assign(state, {bodyStart: start, end, map: [start]});
+    Object.assign(state, {bodyStart: start, end, after: start});
     if (!inline.renderBody(element, source, state, start, end)) inline.appendCaretAnchor(element);
     return state;
   }
@@ -48,7 +48,6 @@
     const state = {
       ...inline.createState(source, block),
       bodyStart: 0,
-      map: [],
       cells: [],
     };
     if (table.row === 'widths') {
@@ -114,22 +113,14 @@
         else element.append(element_);
       }
       const visibleStart = state.visible;
-      const contentStart = cell.map[0] ?? at;
-      const contentEnd = cell.map[cell.visible] ?? at;
-      if (!state.map.length) state.map[0] = contentStart;
-      for (let visible = 0; visible < cell.visible; visible++) {
-        state.map[visibleStart + visible + 1] = cell.map[visible + 1];
-        state.chars[visibleStart + visible] = cell.chars[visible];
-      }
+      const contentStart = inline.boundary(cell, 0) ?? at;
+      const contentEnd = inline.boundary(cell, cell.visible) ?? at;
       if (contentStart > lastEnd)
         state.syntax.push({from: lastEnd, to: contentStart, visible: visibleStart});
       state.spans.push(...cell.spans);
       state.links.push(...cell.links);
       state.text += cell.text;
       state.visible += cell.visible;
-      // An empty cell shares its boundary with the next one; keep the first
-      // cell's insertion point.
-      if (cell.visible || !state.cells.length) state.map[state.visible] = contentEnd;
       state.cells.push({
         index,
         element: element_,
@@ -333,7 +324,11 @@
 
   function cellBounds(cell) {
     const total = cell.visibleEnd - cell.visibleStart;
-    return {total, start: cell.state.map[0] ?? cell.start, end: cell.state.map[total] ?? cell.end};
+    return {
+      total,
+      start: inline.boundary(cell.state, 0) ?? cell.start,
+      end: inline.boundary(cell.state, total) ?? cell.end,
+    };
   }
 
   // Menu actions as [method, ...arguments after the table anchor].
@@ -431,7 +426,7 @@
 
     // The source offset of a visible position in a cell, on the chosen side of a break.
     cellSource(lineIndex, cell, visible, onBreak = false) {
-      const at = cell.state.map[visible] ?? cell.start;
+      const at = inline.boundary(cell.state, visible) ?? cell.start;
       const before = this.lines[lineIndex].text.slice(cell.start, at).match(trailingBreak);
       return onBreak && before ? at - before[0].length : at;
     }
@@ -566,7 +561,7 @@
     visibleOffsetInCell(cell, source) {
       const total = cell.visibleEnd - cell.visibleStart;
       for (let visible = 0; visible <= total; visible++)
-        if ((cell.state.map[visible] ?? cell.start) >= source) return visible;
+        if ((inline.boundary(cell.state, visible) ?? cell.start) >= source) return visible;
       return total;
     }
 
@@ -675,8 +670,10 @@
         if (word && forward) to = local + word.length;
         else if (word) from = local - word.length;
       }
-      const start = cell.state.chars[from]?.start ?? cell.state.map[from] ?? cell.start;
-      const end = cell.state.chars[to - 1]?.end ?? cell.state.map[to] ?? cell.end;
+      const start =
+        inline.charAt(cell.state, from)?.start ?? inline.boundary(cell.state, from) ?? cell.start;
+      const end =
+        inline.charAt(cell.state, to - 1)?.end ?? inline.boundary(cell.state, to) ?? cell.end;
       this.replaceRange(base + start, base + end, '', {inputType});
       this.cellCaret(line.index, column, from, cellInfo.onBreak);
       this.keepPlace(base + start);

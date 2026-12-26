@@ -134,7 +134,8 @@ export function createZen(
       clipboard(kind, {setData: (type, value) => (data[type] = value)});
       return {text: data['text/plain'], html: data['text/html']};
     },
-    // The rendered document with attributes sorted, for comparing renders.
+    // The rendered document with attributes sorted, for comparing renders. Edits may split
+    // the pages that hold the blocks differently from a fresh render.
     html(root = element) {
       const canon = (node) =>
         node.nodeType !== 1
@@ -156,7 +157,7 @@ export function createZen(
             ]
               .map(canon)
               .join('')}</${node.localName}>`;
-      return [...root.childNodes].map(canon).join('');
+      return [...root.children].flatMap((page) => [...page.childNodes].map(canon)).join('');
     },
   };
 }
@@ -173,7 +174,10 @@ const lineState = ({index, details, callout, table, math, block}) => {
 };
 
 // Random edits, each checked against the same note opened afresh.
-export function checkEdits(pieces, {seed, rounds, steps, span = 3, lines = false}) {
+export function checkEdits(
+  pieces,
+  {seed, rounds, steps, span = 3, lines = false, length: least = lines ? 3 : 2},
+) {
   const random = (limit) => {
     seed = (seed * 48271) % 0x7fffffff;
     return seed % limit;
@@ -186,7 +190,7 @@ export function checkEdits(pieces, {seed, rounds, steps, span = 3, lines = false
     for (let round = 0; round < rounds; round++) {
       live.editor.setValue(
         Array.from(
-          {length: (lines ? 3 : 2) + random(6)},
+          {length: least + random(6)},
           () => piece() + (lines ? (random(2) ? '\n' : '') : piece()),
         ).join('\n'),
       );
@@ -196,6 +200,8 @@ export function checkEdits(pieces, {seed, rounds, steps, span = 3, lines = false
         live.editor.replaceRange(start, Math.min(length, start + random(span)), piece());
         oracle.setValue(live.editor.value);
         expect(live.html(), `round ${round}, edit ${step}`).toBe(live.html(expected));
+        const pages = [...live.element.children].map((page) => page.childElementCount);
+        expect(pages.every((count) => count > 0 && count <= 128)).toBe(true);
         expect(live.editor.lines.map(lineState), `round ${round}, edit ${step}`).toEqual(
           oracle.lines.map(lineState),
         );

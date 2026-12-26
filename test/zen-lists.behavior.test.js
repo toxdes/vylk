@@ -99,7 +99,9 @@ test('Tab moves the items of a selection together', () => {
 
 test('a nested item after a blank line is set in', () => {
   const {element} = createZen('- a\n\n  - b\n\n- c');
-  const depths = [...element.children].map((box) => box.style.getPropertyValue('--zen-list-depth'));
+  const depths = [...element.children[0].children].map((box) =>
+    box.style.getPropertyValue('--zen-list-depth'),
+  );
   expect(depths).toEqual(['', '', '1', '', '']);
 });
 

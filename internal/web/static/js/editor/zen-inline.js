@@ -38,8 +38,7 @@
   }
 
   // Syntax lives only in the source. The DOM holds visible characters in real
-  // block elements. `map` maps each visible caret boundary to a source offset,
-  // `chars` maps each visible character to its exact source range, and
+  // block elements. `runs` maps visible text to its source, and
   // `syntax` maps skipped source ranges to the boundary that owns them.
   function createState(source, block) {
     return {
@@ -49,18 +48,80 @@
       links: [],
       bodyStart: block.prefix.length,
       end: source.length,
-      map: [block.prefix.length],
-      chars: [],
+      runs: [],
+      after: block.prefix.length,
       syntax: [],
       visible: 0,
       text: '',
     };
   }
 
+  // `runs` holds visible text as {visible, start, length, size}; `size` is the
+  // source length of one character, above 1 only for an escape. `after` is the
+  // source offset of the caret boundary behind the last run.
   function skip(state, from, to) {
     if (to <= from) return;
-    state.map[state.visible] = to;
+    state.after = to;
     state.syntax.push({from, to, visible: state.visible});
+  }
+
+  function runAt(state, visible) {
+    const {runs} = state;
+    let low = 0;
+    let high = runs.length - 1;
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      const run = runs[middle];
+      if (visible < run.visible) high = middle - 1;
+      else if (visible >= run.visible + run.length) low = middle + 1;
+      else return run;
+    }
+    return null;
+  }
+
+  // The source offset of a visible caret boundary, or undefined past the end. In
+  // a table row, the joint of two cells belongs to the earlier one.
+  function boundary(state, visible) {
+    if (state.cells?.length) {
+      const cell = state.cells.find((entry) => visible <= entry.visibleEnd);
+      return cell && boundary(cell.state, visible - cell.visibleStart);
+    }
+    if (visible === state.visible) return state.after;
+    const run = runAt(state, visible);
+    return run ? run.start + visible - run.visible : undefined;
+  }
+
+  // The source range of a visible character.
+  function charAt(state, visible) {
+    if (state.cells?.length) {
+      const cell = state.cells.find((entry) => visible < entry.visibleEnd);
+      return cell && charAt(cell.state, visible - cell.visibleStart);
+    }
+    const run = runAt(state, visible);
+    if (!run) return undefined;
+    const start = run.start + visible - run.visible;
+    return {start, end: start + run.size};
+  }
+
+  const charsOf = (state) =>
+    Array.from({length: state.visible}, (_, index) => charAt(state, index));
+
+  // The last visible boundary at or before a source offset outside hidden syntax.
+  function visibleAt(state, offset) {
+    if (state.cells?.length) {
+      const cell = state.cells.findLast((entry) => entry.start <= offset);
+      return cell ? cell.visibleStart + visibleAt(cell.state, offset) : 0;
+    }
+    if (offset >= state.after) return state.visible;
+    let low = 0;
+    let high = state.runs.length - 1;
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      if (state.runs[middle].start > offset) high = middle - 1;
+      else low = middle + 1;
+    }
+    const run = state.runs[high];
+    return run ? run.visible + Math.min(offset - run.start, run.length - 1) : 0;
   }
 
   // Hidden syntax after the visible text maps to the end of that text without
@@ -72,11 +133,8 @@
   function text(state, parent, raw, start) {
     if (!raw) return;
     if (parent) parent.append(document.createTextNode(raw));
-    for (let index = 0; index < raw.length; index++) {
-      state.chars[state.visible + index] = {start: start + index, end: start + index + 1};
-      state.map[state.visible + index] = start + index;
-    }
-    state.map[state.visible + raw.length] = start + raw.length;
+    state.runs.push({visible: state.visible, start, length: raw.length, size: 1});
+    state.after = start + raw.length;
     state.visible += raw.length;
     state.text += raw;
   }
@@ -137,12 +195,12 @@
         // character takes both.
         const character = token.raw.slice(1);
         target.append(document.createTextNode(character));
-        state.chars[state.visible] = {start: offset, end: offset + token.raw.length};
-        state.map[state.visible] = offset;
+        const {visible} = state;
+        state.runs.push({visible, start: offset, length: 1, size: token.raw.length});
         state.visible++;
         state.text += character;
         offset += token.raw.length;
-        state.map[state.visible] = offset;
+        state.after = offset;
         continue;
       }
       if (token.type === 'image' && image(state, target, token, offset)) {
@@ -777,9 +835,18 @@
   function regroup(root, allLines, from, to) {
     const box = (line) => {
       let node = line?.element || null;
-      while (node && node.parentNode !== root) node = node.parentNode;
+      while (node && node.parentNode?.parentNode !== root) node = node.parentNode;
       return node;
     };
+    // `node`, or the first box of a later page when `page` has no more.
+    const orLater = (page, node) => {
+      while (!node && page.nextSibling) {
+        page = page.nextSibling;
+        node = page.firstChild;
+      }
+      return node;
+    };
+    const following = (node) => orLater(node.parentNode, node.nextSibling);
     // Mirrors `groupLines`: a continuation joins its owner, and a list, quote,
     // code or callout line joins the run before it when the containers match.
     const startsBox = (index) => {
@@ -822,19 +889,46 @@
     let end = to + 1;
     let after = null;
     while (end < allLines.length && !(startsBox(end) && (after = startedBox(end)))) end++;
-    const before = first?.previousSibling || null;
+    const before = first?.previousSibling || first?.parentNode.previousSibling?.lastChild;
     // Grouping moves lines into containers, so the window is read after it.
     const boxes = groupLines(allLines.slice(start, end));
-    let current = before ? before.nextSibling : root.firstChild;
+    let current = before ? following(before) : root.firstChild.firstChild;
     for (const node of boxes) {
-      if (current === node) current = current.nextSibling;
-      else root.insertBefore(node, current);
+      if (current === node) current = following(current);
+      else if (current) current.before(node);
+      else root.lastChild.append(node);
     }
     while (current && current !== after) {
-      const next = current.nextSibling;
+      const next = following(current);
       current.remove();
       current = next;
     }
+    for (const entry of [...root.children]) {
+      if (!entry.firstChild && root.children.length > 1) entry.remove();
+      else if (entry.childElementCount > pageSize * 2)
+        entry.after(...paginate([...entry.children].slice(pageSize)));
+    }
+  }
+
+  // Boxes sit in pages, so the browser skips, lays out and observes a page at a
+  // time instead of every block and blank line of a long note. The editor always
+  // has a page, and only a lone one may be empty.
+  const pageSize = 64;
+
+  function newPage() {
+    const page = document.createElement('div');
+    page.className = 'zen-page';
+    return page;
+  }
+
+  function paginate(boxes) {
+    const pages = [];
+    for (let index = 0; index < boxes.length; index += pageSize) {
+      const page = newPage();
+      page.append(...boxes.slice(index, index + pageSize));
+      pages.push(page);
+    }
+    return pages.length ? pages : [newPage()];
   }
 
   function state(element) {
@@ -854,22 +948,18 @@
     if (!entry) return 0;
     const run = entry.syntax.find((item) => offset >= item.from && offset < item.to);
     if (run) return run.visible;
-    let visible = 0;
-    for (let index = 0; index < entry.map.length; index++) {
-      if (entry.map[index] > offset) break;
-      visible = index;
-    }
-    return Math.min(visible, entry.visible);
+    return Math.min(visibleAt(entry, offset), entry.visible);
   }
 
   function sourceFromVisible(element, visible) {
     const entry = state(element);
     if (!entry) return 0;
-    return entry.map[Math.max(0, Math.min(entry.visible, visible))] ?? entry.source.length;
+    return boundary(entry, Math.max(0, Math.min(entry.visible, visible))) ?? entry.source.length;
   }
 
   function charRange(element, visible) {
-    return state(element)?.chars[visible] || null;
+    const entry = state(element);
+    return (entry && charAt(entry, visible)) || null;
   }
 
   function visibleLength(element) {
@@ -1290,6 +1380,7 @@
     build,
     render,
     groupLines,
+    paginate,
     regroup,
     state,
     spans,
@@ -1304,6 +1395,9 @@
     appendCaretAnchor,
     iconButton,
     skip,
+    boundary,
+    charAt,
+    charsOf,
     fragment,
     visibleEdit,
     mergedSeam,

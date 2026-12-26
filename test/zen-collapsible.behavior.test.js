@@ -209,6 +209,20 @@ test('incremental rendering matches a fresh render where sections, tables and ca
   checkEdits(pieces, {seed: 22, rounds: 70, steps: 8, span: 30, lines: true});
 });
 
+test('incremental rendering matches a fresh render in a note of several pages', () => {
+  const pieces = [
+    'text\n',
+    '\n',
+    '\n\n',
+    '# h\n',
+    '- item\n',
+    '> quote\n',
+    '```\n',
+    'a\n'.repeat(90),
+  ];
+  checkEdits(pieces, {seed: 7, rounds: 4, steps: 12, span: 400, lines: true, length: 90});
+});
+
 test.each([
   ['a list item that becomes text', '- |\n- i\n  - j\n', 3, 9, '| a | b |\n| - | - |\n'],
   [

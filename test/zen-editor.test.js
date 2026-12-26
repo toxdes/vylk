@@ -49,7 +49,7 @@ test('typing at a link start stays outside it; typing inside its label edits it'
 test('typing after a link stays outside it', () => {
   const source = 'see [label](https://example.com) end';
   const {editor, element, type, window} = createZen(source, 0, 0);
-  const following = [...element.firstElementChild.childNodes].find(
+  const following = [...element.firstElementChild.firstElementChild.childNodes].find(
     (node) => node.nodeType === 3 && node.data.startsWith(' end'),
   );
   window.getSelection().setBaseAndExtent(following, 0, following, 0);
@@ -69,17 +69,19 @@ test('Backspace and Delete at a link label edge keep the link syntax intact', ()
 
 test('consecutive blocks share one container and indentation nests a list', () => {
   const {editor, element} = createZen('- one\n  - two\n    - three\n- four');
-  expect(element.querySelectorAll(':scope > ul')).toHaveLength(1);
+  expect(element.querySelectorAll(':scope > .zen-page > ul')).toHaveLength(1);
   expect(element.querySelectorAll('ul ul ul li')).toHaveLength(1);
   editor.setValue('> a\n> b\n\n```\nx\n```');
   expect(element.querySelectorAll('blockquote')).toHaveLength(1);
   expect(element.querySelectorAll('pre')).toHaveLength(1);
   editor.setValue('- one\n1. two\n- [ ] three');
-  expect(element.querySelectorAll(':scope > ul, :scope > ol')).toHaveLength(3);
+  expect(element.querySelectorAll(':scope > .zen-page > ul, :scope > .zen-page > ol')).toHaveLength(
+    3,
+  );
   // Bullets and to-dos share a list; a deeper item of either family nests.
   editor.setValue('- one\n- [ ] two\n  - [x] three\n  1. four');
-  expect(element.querySelectorAll(':scope > ul > li')).toHaveLength(2);
-  const nested = element.querySelectorAll(':scope > ul > li:last-child > :is(ul, ol)');
+  expect(element.querySelectorAll(':scope > .zen-page > ul > li')).toHaveLength(2);
+  const nested = element.querySelectorAll(':scope > .zen-page > ul > li:last-child > :is(ul, ol)');
   expect([...nested].map((list) => list.textContent)).toEqual(['three', 'four']);
 });
 
@@ -205,7 +207,7 @@ test('Enter continues a list, and on an empty item leaves it', () => {
   type('after');
   expect(element.querySelectorAll('li')).toHaveLength(1);
   expect(element.querySelector('li').textContent).toBe('one');
-  expect(element.querySelector(':scope > p:last-child').textContent).toBe('after');
+  expect(element.querySelector(':scope > .zen-page > p:last-child').textContent).toBe('after');
 });
 
 test('leaving a callout keeps the paragraph outside its quote', () => {
@@ -582,4 +584,35 @@ test('an action item removes the query and asks the app to act', () => {
   expect(actions).toEqual(['attach-files']);
   expect(editor.value).toBe('Intro ');
   expect(editor.slash.isOpen()).toBe(false);
+});
+
+test('every visible character maps to its own source, across marks, escapes and cells', () => {
+  const {editor, window} = createZen(
+    'a \\*b\\* **c** [d](https://e.test) `f` g\n\n| a\\|b | **cd** |  |\n| --- | --- | --- |\n| e | f | g |',
+  );
+  const inline = window.VylkZenInline;
+  for (const {element, state} of editor.lines) {
+    for (let index = 0; index < state.visible; index++) {
+      const {start, end} = inline.charRange(element, index);
+      expect(state.source.slice(start, end).replace(/^\\/, '')).toBe(state.text[index]);
+      expect(inline.visibleFromSource(element, start)).toBe(index);
+    }
+    expect(inline.charRange(element, state.visible)).toBeNull();
+  }
+  // Inside an escape the caret is still before its character.
+  const [text, , row] = editor.lines;
+  expect(inline.visibleFromSource(text.element, 3)).toBe(2);
+  // Where two cells meet, the caret belongs to the earlier one.
+  const joint = inline.sourceFromVisible(row.element, 3);
+  expect(row.state.source.slice(0, joint)).toBe('| a\\|b');
+});
+
+test('a point beside the blocks of a page is the start of the block after it', () => {
+  const {editor, element} = createZen(`${'x\n'.repeat(80)}end`);
+  const [first, second] = element.children;
+  expect(editor.pointOffset(first, 2)).toBe(4);
+  expect(editor.pointOffset(first, first.childNodes.length)).toBe(editor.pointOffset(second, 0));
+  expect(editor.pointOffset(second, 0)).toBe(2 * first.childNodes.length);
+  expect(editor.pointOffset(second, second.childNodes.length)).toBe(editor.length);
+  expect(editor.pointOffset(element, 1)).toBe(2 * first.childNodes.length);
 });

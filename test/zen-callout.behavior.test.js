@@ -148,7 +148,7 @@ test('a code fence inside a callout stays in one callout box', () => {
   expect(pre).not.toBeNull();
   expect(pre.textContent).toContain('code');
   expect(pre.textContent).not.toContain('>');
-  expect(element.querySelectorAll(':scope > pre')).toHaveLength(0);
+  expect(element.querySelectorAll(':scope > .zen-page > pre')).toHaveLength(0);
   expect(groups[0].textContent).toContain('After');
 });
 

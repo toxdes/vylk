@@ -72,14 +72,15 @@ function windowFor(editor) {
 
 test('blank lines are stamped with the gap their neighbours name', () => {
   const {element} = createZen(mixed);
-  const blanks = [...element.children].filter((child) =>
+  const blanks = [...element.children[0].children].filter((child) =>
     child.classList.contains('zen-block-blank'),
   );
   const gaps = blanks.map((blank) => blank.dataset.zenGap);
   expect(gaps).not.toContain(undefined);
   expect(new Set(gaps)).toEqual(new Set(['heading', 'block', 'none']));
   const closedGaps = [
-    ...createZen('<details>\n<summary>S</summary>\n\nBody\n\n</details>').element.children,
+    ...createZen('<details>\n<summary>S</summary>\n\nBody\n\n</details>').element.children[0]
+      .children,
   ]
     .filter((child) => child.classList.contains('zen-block-blank'))
     .map((blank) => blank.dataset.zenGap);
@@ -87,7 +88,7 @@ test('blank lines are stamped with the gap their neighbours name', () => {
 
   // Blanks past the first are empty lines; a run of three or more closes with the gap.
   const runGaps = (source) =>
-    [...createZen(source).element.children]
+    [...createZen(source).element.children[0].children]
       .filter((child) => child.classList.contains('zen-block-blank'))
       .map((blank) => blank.dataset.zenGap);
   expect(runGaps('One\n\n\nTwo')).toEqual(['block', 'line']);
@@ -320,7 +321,7 @@ test('the block menu of a list item indents and outdents it', () => {
 
 test('a dragged block moves to the drop line in one undo step', async () => {
   const {editor, element, window} = createZen('One\n\nTwo\n\nThree');
-  const boxes = [...element.children];
+  const boxes = [...element.children[0].children];
   const rect = (top) => ({
     top,
     bottom: top + 26,

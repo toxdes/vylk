@@ -46,7 +46,10 @@
         return editor.pointOffset(point.node, point.offset);
       }
       pressedCell = {line: line.index, column, visible: 0};
-      return editor.offsets.prefix(line.index) + (own.state.map[0] ?? own.start);
+      return (
+        editor.offsets.prefix(line.index) +
+        (window.VylkZenInline.boundary(own.state, 0) ?? own.start)
+      );
     }
 
     function caretAt(x, y) {

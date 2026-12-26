@@ -332,11 +332,16 @@ html.is-zen {
   margin: 0;
 }
 
-// Off-screen blocks skip layout and paint, so an edit lays out only what is
-// near the viewport. A skipped block keeps its last rendered height.
-#editor.is-rich .zen-source-editor > * {
+// Off-screen pages of blocks skip layout and paint, so an edit lays out only what is
+// near the viewport. A skipped page keeps its last rendered height. Each block keeps
+// its margins to itself.
+#editor.is-rich .zen-page {
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 1.65em;
+  contain-intrinsic-block-size: auto 100em;
+}
+
+#editor.is-rich .zen-page > * {
+  contain: layout;
   margin-inline-start: calc(var(--zen-details-depth, 0) * var(--doc-space-4));
 }
 
@@ -751,9 +756,9 @@ html.is-zen {
 
 /* List, quote and code containers reset their margins, so the section indent
    is applied again after them with a more specific selector. */
-#editor.is-rich .zen-source-editor > .zen-list,
-#editor.is-rich .zen-source-editor > .zen-quote-group,
-#editor.is-rich .zen-source-editor > .zen-code-group {
+#editor.is-rich .zen-page > .zen-list,
+#editor.is-rich .zen-page > .zen-quote-group,
+#editor.is-rich .zen-page > .zen-code-group {
   --zen-list-inset: calc(var(--zen-list-depth, 0) * var(--doc-list-gutter));
 
   margin-inline-start: calc(

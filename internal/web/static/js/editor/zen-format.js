@@ -156,8 +156,8 @@
       const parts = this.inlineSelections(start, end).flatMap(({element, ...part}, index) => {
         const base = this.offsets.prefix(first + index);
         const chars = helpers.inline
-          .state(element)
-          .chars.filter((char) => char.end > part.start && char.start < part.end);
+          .charsOf(helpers.inline.state(element))
+          .filter((char) => char.end > part.start && char.start < part.end);
         while (chars.length && /\s/.test(part.source.slice(chars[0].start, chars[0].end)))
           chars.shift();
         while (chars.length && /\s/.test(part.source.slice(chars.at(-1).start, chars.at(-1).end)))
@@ -306,9 +306,9 @@
       const cell = line.block.table && this.currentCell?.();
       const state = cell ? cell.cell.state : line.state;
       const visible = cell ? cell.visible : at;
-      if (!state?.chars) return offset;
+      if (!state?.runs) return offset;
       if (!visible) return base + state.bodyStart;
-      const before = state.chars[visible - 1];
+      const before = helpers.inline.charAt(state, visible - 1);
       if (!before) return offset;
       let place = before.end;
       let end = place;
@@ -354,12 +354,14 @@
       const {line: index} = this.offsets.locate(offset);
       const base = this.offsets.prefix(index);
       const [from, to] = [Math.min(caret, offset) - base, Math.max(caret, offset) - base];
-      const {syntax, chars} = this.lines[index].state;
+      const {state} = this.lines[index];
+      const {syntax} = state;
       const same =
         !syntax.some((run) => offset - base > run.from && offset - base < run.to) &&
         from >= 0 &&
         to <= this.lines[index].text.length &&
-        !chars?.some((char) => char.start >= from && char.end <= to);
+        (from === to ||
+          !helpers.inline.charsOf(state).some((char) => char.start >= from && char.end <= to));
       this.pendingFormats =
         same && this.typingPlace(caret) !== offset
           ? {caret, offset, active: this.marksAt(offset), raw: true}

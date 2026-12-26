@@ -737,7 +737,10 @@
       for (const line of this.lines) {
         const {state} = line;
         if (remaining <= state.visible)
-          return this.offsets.prefix(line.index) + (state.map[remaining] ?? line.text.length);
+          return (
+            this.offsets.prefix(line.index) +
+            (helpers.inline.boundary(state, remaining) ?? line.text.length)
+          );
         remaining -= state.visible + 1;
       }
       return this.length;

@@ -52,16 +52,9 @@
       ? new global.Intl.Segmenter(undefined, {granularity: 'grapheme'})
       : null;
     if (!graphemes) return backward ? Math.max(0, offset - 1) : offset + 1;
-    const entries = [...graphemes.segment(text)];
-    let result = backward ? 0 : text.length;
-    for (const entry of entries) {
-      const end = entry.index + entry.segment.length;
-      if (backward ? end >= offset : end > offset) {
-        result = backward ? entry.index : end;
-        break;
-      }
-    }
-    return result;
+    if (backward ? offset <= 0 : offset >= text.length) return backward ? 0 : text.length;
+    const {index, segment} = graphemes.segment(text).containing(backward ? offset - 1 : offset);
+    return backward ? index : index + segment.length;
   }
 
   class FenwickTree {

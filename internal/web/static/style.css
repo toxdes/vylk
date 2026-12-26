@@ -7333,9 +7333,13 @@ html.is-zen {
   margin: 0;
 }
 
-#editor.is-rich .zen-source-editor > * {
+#editor.is-rich .zen-page {
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 1.65em;
+  contain-intrinsic-block-size: auto 100em;
+}
+
+#editor.is-rich .zen-page > * {
+  contain: layout;
   margin-inline-start: calc(var(--zen-details-depth, 0) * var(--doc-space-4));
 }
 
@@ -7739,9 +7743,9 @@ html.is-zen {
 
 /* List, quote and code containers reset their margins, so the section indent
    is applied again after them with a more specific selector. */
-#editor.is-rich .zen-source-editor > .zen-list,
-#editor.is-rich .zen-source-editor > .zen-quote-group,
-#editor.is-rich .zen-source-editor > .zen-code-group {
+#editor.is-rich .zen-page > .zen-list,
+#editor.is-rich .zen-page > .zen-quote-group,
+#editor.is-rich .zen-page > .zen-code-group {
   --zen-list-inset: calc(var(--zen-list-depth, 0) * var(--doc-list-gutter));
   margin-inline-start: calc(
     var(--zen-details-depth, 0) * var(--doc-space-4) + var(--zen-list-inset)

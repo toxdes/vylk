@@ -9,7 +9,7 @@
     const version = editor.structureVersion;
     if (editor.unitCache?.version === version) return editor.unitCache.units;
     const list = [];
-    for (const box of editor.element.children) {
+    for (const box of editor.element.querySelectorAll(':scope > .zen-page > *')) {
       const nodes = box.matches?.('[data-zen-line]')
         ? [box]
         : box.querySelectorAll?.('[data-zen-line]') || [];
@@ -341,7 +341,10 @@
         // A caret exactly on a cell boundary maps to the previous cell; keep
         // the focus one character inside the chosen cell.
         if (local === 0 && length > 0) local = 1;
-        return editor.offsets.prefix(index) + (cell.state.map[local] ?? cell.start);
+        return (
+          editor.offsets.prefix(index) +
+          (global.VylkZenInline.boundary(cell.state, local) ?? cell.start)
+        );
       }
       return editor.sourceForVisible(index, direction < 0 ? visibleLength(editor, index) : 0);
     }
