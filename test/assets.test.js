@@ -80,6 +80,7 @@ function service({
   cipher,
   assets = [],
   request = async () => ({sequence: 1, assets, deleted: [], max_size: maxSize}),
+  ...options
 } = {}) {
   return create({
     window: {
@@ -94,6 +95,7 @@ function service({
     request,
     cipher,
     XMLHttpRequest: fakeXHR(server),
+    ...options,
   });
 }
 
@@ -472,6 +474,38 @@ describe('asset service', () => {
     for (const id of ids.slice(0, 4))
       expect(assets.info(id)).toMatchObject({state: 'ready', local: false});
     expect(server.requests.filter((request) => request === 'HEAD')).toHaveLength(1);
+  });
+
+  test('makes a preview from its own copy when the server lists the file first', async () => {
+    let assets;
+    let row = null;
+    const fetched = [];
+    const image = {image: true, width: 40, height: 30, mime: 'image/png', name: 'a.png'};
+    assets = service({
+      prepareFile: async (blob) => ({...image, blob}),
+      thumbnails: () => true,
+      makeThumb: async (blob) => new Blob(['thumb of ', blob]),
+      request: async () => ({sequence: row ? 2 : 1, assets: row ? [row] : [], deleted: []}),
+      fetch: async (url, {method = 'GET', body}) => {
+        fetched.push([method, url, await body?.text()]);
+        return {ok: true, blob: async () => new Blob(['downloaded'])};
+      },
+    });
+    const [markdown] = await assets.addFiles([new File(['mine'], 'a.png')]);
+    const [, id] = markdown.match(/\/assets\/([a-z2-7]{26})/);
+    server.announce(id, 4);
+    const handle = server.handle.bind(server);
+    server.handle = async (...args) => {
+      const response = await handle(...args);
+      if (args[0] !== 'PATCH') return response;
+      row = {id, state: 'ready', size: 4, meta: {...image, w: 40, h: 30}, notes: []};
+      await assets.refresh();
+      return response;
+    };
+    assets.resume();
+    for (let i = 0; i < 5; i++) await settle();
+    expect(fetched).toEqual([['PUT', `/api/assets/${id}/thumb`, 'thumb of mine']]);
+    expect(assets.info(id)).toMatchObject({state: 'ready', local: false});
   });
 
   test('asks for one listing at a time, and once more for changes that arrive meanwhile', async () => {

@@ -80,6 +80,8 @@
     // Server rows by ID, and this device's files that are not ready yet.
     const server = new Map();
     const local = new Map();
+    // Files this page is uploading right now.
+    const sending = new Set();
     const listeners = new Set();
     let uploading = null;
     let retry = 0;
@@ -317,7 +319,10 @@
         if (!row.thumb) dropThumbURL(row.id);
         server.set(row.id, row);
         changed.push(row.id);
-        if (row.state === 'ready' && local.has(row.id)) await forget(row.id);
+        // The server can list a file before this device has seen its own upload finish, which
+        // still needs the copy for the preview.
+        if (row.state === 'ready' && local.has(row.id) && !sending.has(row.id))
+          await forget(row.id);
       }
       for (const id of page.deleted || []) {
         dropThumbURL(id);
@@ -560,7 +565,8 @@
         // A file added meanwhile takes its turn too.
         for (let id; !stop && (id = [...local.keys()].find((key) => !started.has(key)));) {
           started.add(id);
-          const outcome = await uploadOne(id);
+          sending.add(id);
+          const outcome = await uploadOne(id).finally(() => sending.delete(id));
           // 'wait': the server has not seen asset.create yet; the next sync resumes.
           if (outcome !== 'done' && stop !== 'retry') stop = outcome;
         }
