@@ -302,10 +302,31 @@
         this.setSelection(from + closed.length + caret);
         return true;
       }
-      const indent = /^[ \t]*/.exec(line.text.slice(0, selection.start - base))[0];
+      const quote = line.block.prefix;
+      const indent =
+        quote + /^[ \t]*/.exec(line.text.slice(quote.length, selection.start - base))[0];
       if (!indent) return false;
       this.replaceRange(selection.start, selection.start, `\n${indent}`, {inputType});
       return true;
+    }
+
+    // The closing backticks typed on their own line end the block there, with the caret in
+    // a new paragraph below. Code after them stays in a block of its own.
+    closeCode(index, inputType) {
+      const {open, close} = this.codeBlock(index);
+      const {marker} = this.lines[index].fence.next;
+      const last = close < 0 ? this.lines.length : close;
+      const rest = this.lines.slice(index + 1, last).map((line) => line.text);
+      while (rest.length && !rest[0].trim()) rest.shift();
+      const from = this.lineEnd(index - 1);
+      const to = close < 0 ? this.length : this.lineEnd(close);
+      // An emptied block keeps one line to type on.
+      const closed = `${index === open + 1 ? '\n' : ''}\n${marker}`;
+      const {gap, caret} = rest.length ? {gap: '\n\n', caret: 2} : this.paragraphBelow(last);
+      const after = rest.length ? ['\n', this.lines[open].text, ...rest, marker].join('\n') : '';
+      this.replaceRange(from, to, closed + gap + after, {inputType});
+      this.setSelection(from + closed.length + caret);
+      this.closedCode = this.history.at(-1);
     }
 
     // The line breaks that open an empty paragraph below line `index`, with a blank
@@ -318,40 +339,26 @@
     }
 
     enter(selection, soft) {
-      const hadRange = selection.start !== selection.end;
-      if (hadRange) {
+      if (selection.start === selection.end) return this.breakLine(selection, soft);
+      this.inOneStep(() => {
         this.replaceVisibleRange(selection.start, selection.end, '', {
           inputType: 'deleteContentBackward',
         });
-        selection = this.selection();
-      }
-      const inputType = soft ? 'insertLineBreak' : 'insertParagraph';
-      // A range is replaced by a single break. When the source at the seam
-      // already holds the blank line, the break is there; otherwise insert the
-      // one or two newlines the seam needs. This keeps one blank line between
-      // paragraphs and never leaves the old block syntax behind.
-      if (hadRange) {
-        const after = this.source.slice(selection.start, selection.start + 2);
-        if (soft) {
-          if (!after.startsWith('\n')) {
-            this.replaceVisibleRange(selection.start, selection.start, '\n', {inputType});
-          }
-          this.setSelection(selection.start + (after.startsWith('\n') ? 0 : 1));
-          return;
-        }
-        if (after.startsWith('\n\n')) {
-          this.setSelection(selection.start + 2);
-          return;
-        }
-        if (after.startsWith('\n')) {
-          this.replaceVisibleRange(selection.start, selection.start, '\n', {inputType});
-          this.setSelection(selection.start + 1);
-          return;
-        }
-        this.replaceVisibleRange(selection.start, selection.start, '\n\n', {inputType});
-        this.setSelection(selection.start + 2);
+        this.breakLine(this.selection(), soft);
+      });
+    }
+
+    breakLine(selection, soft) {
+      // Enter right after the closing backticks: the new line is there already.
+      const closed = this.closedCode;
+      this.closedCode = null;
+      if (
+        closed &&
+        closed === this.history.at(-1) &&
+        closed.selectionAfter.start === selection.start
+      )
         return;
-      }
+      const inputType = soft ? 'insertLineBreak' : 'insertParagraph';
       // An image cannot be split: a new line in its caption goes below it.
       const image = this.inlineSpans(selection.start).find(
         (span) =>
@@ -386,13 +393,18 @@
         return;
       if (block.details?.anchor >= 0 && this.sectionTail(index)) return this.exitSection(index);
       if (this.enterItem(index, location.visible, soft, inputType)) return;
+      const empty = !block.body.trim();
+      // Enter on an empty heading makes it a paragraph, as on an empty list item.
+      if (empty && block.type === 'heading') {
+        this.replaceParagraph(index, '', 0, inputType);
+        return;
+      }
       // A line break keeps the next line in the same paragraph or quote.
       if (soft) {
         const lineBreak = helpers.doc.lineBreak(block);
         this.replaceVisibleRange(selection.start, selection.start, lineBreak, {inputType});
         return;
       }
-      const empty = !block.body.trim();
       const atEnd = location.visible === helpers.inline.visibleLength(line.element);
       if (empty && atEnd && block.callout && !block.callout.header) {
         if (this.calloutTail(index)) return this.exitCallout(index, inputType);
@@ -469,16 +481,21 @@
       return {first, last, lines: this.lines.slice(first, last + 1)};
     }
 
-    // Code, tables, sections and callouts are not per-line transforms: converting
-    // their rows would strand a fence, a tag or a marker.
+    // Code, tables, dividers, sections and callouts are not per-line transforms:
+    // converting their rows would strand a fence, a tag or a marker.
     canSetBlock({lines} = this.selectedLines()) {
       return !lines.some(
         (line) =>
           line.fence.kind !== 'none' ||
           line.block.callout ||
-          ['table', 'details-open', 'details-summary', 'details-close', 'callout'].includes(
-            line.block.type,
-          ),
+          [
+            'table',
+            'divider',
+            'details-open',
+            'details-summary',
+            'details-close',
+            'callout',
+          ].includes(line.block.type),
       );
     }
 

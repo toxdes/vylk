@@ -33,6 +33,12 @@
           } else if (event.key === 'Home' || event.key === 'End') {
             event.preventDefault();
             options[event.key === 'Home' ? 0 : options.length - 1].focus();
+          } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+            const {menuAction} = options[index]?.dataset || {};
+            const submenu = state.items.find((item) => item.action === menuAction)?.submenu;
+            if (event.key === 'ArrowRight' ? !submenu : !state.onBack) return;
+            event.preventDefault();
+            apply(event.key === 'ArrowRight' ? menuAction : 'back');
           } else if (event.key === 'Tab') {
             event.preventDefault();
             close({refocus: true});
@@ -148,6 +154,7 @@
         menu.append(button);
       }
       (
+        menu.querySelector(`[data-menu-action="${state.current}"]`) ||
         menu.querySelector('[aria-checked="true"]') ||
         menu.querySelector('.zen-menu-item:not(:disabled)')
       )?.focus();
@@ -165,6 +172,8 @@
       menu.hidden = true;
       current.trigger?.setAttribute('aria-expanded', 'false');
       current.onChoose(action);
+      // The action may have opened a submenu, which has the focus.
+      if (state) return;
       if (current.editor && document.activeElement !== current.editor.element) {
         const selection = current.editor.selection();
         current.editor.focus();
@@ -174,9 +183,11 @@
 
     // `items` is a flat list; `icon` leads an item, a boolean `checked` makes it
     // a radio item, `disabled` blocks it. `onBack` turns the popover into a submenu with a Back row.
+    // `current` is the action to focus first.
     // An optional `header` ({title, lines}) names what the menu acts on.
     function open({
       anchor = null,
+      current = null,
       editor,
       focusOnClose = 'trigger',
       header = null,
@@ -195,6 +206,7 @@
       const entries = onBack ? [{label: 'Back', action: 'back'}, ...items] : items;
       state = {
         anchor: anchor || trigger || editor?.caretRect?.() || null,
+        current,
         editor,
         focusOnClose,
         header,

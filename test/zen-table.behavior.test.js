@@ -179,7 +179,7 @@ test('Backspace and Delete never merge cells, and select the table from beside i
   expect(after.editor.value).toBe(`${table}\n\nnext`);
   expect(after.editor.nodeSelection.label).toBe('Table');
   after.press('deleteContentBackward');
-  expect(after.editor.value).toBe('\n\nnext');
+  expect(after.editor.value).toBe('next');
 
   const empty = createZen(`${table}\n\n`, table.length + 2, table.length + 2);
   // An empty line goes first, and the caret moves into the table.
@@ -619,4 +619,31 @@ test('an empty cell is one line high, and a cell ending in a break has two', () 
   const lines = (cell) => cell.innerHTML.split('<br>').map((part) => part.includes('\u200b'));
   expect(lines(empty)).toEqual([true, false]);
   expect(lines(broken)).toEqual([false, true]);
+});
+
+test('the arrow keys open a submenu of the table menu and go back', () => {
+  const {editor, key, window} = createZen('| a |\n| --- |\n| b |', 18, 18);
+  const {document} = window;
+  const press = (name) =>
+    document.activeElement.dispatchEvent(
+      new window.KeyboardEvent('keydown', {key: name, bubbles: true, cancelable: true}),
+    );
+  const focused = () => document.activeElement.textContent.trim();
+  key('F10', {altKey: true});
+  press('ArrowRight');
+  expect(focused()).toBe('Add row');
+  press('ArrowDown');
+  press('ArrowDown');
+  press('ArrowRight');
+  expect(focused()).toBe('Back');
+  press('ArrowLeft');
+  expect(focused()).toBe('Row actions');
+
+  // A chosen submenu keeps the focus, so the arrows choose in it.
+  document.activeElement.click();
+  press('ArrowDown');
+  expect(focused()).toBe('Insert row above');
+  document.activeElement.click();
+  expect(editor.value).toBe('| a |\n| --- |\n|  |\n| b |');
+  expect(document.activeElement).toBe(editor.element);
 });

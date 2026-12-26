@@ -66,16 +66,17 @@
       ];
     }
 
-    function show(kind, target, trigger, parent = null) {
+    function show(kind, target, trigger, parent = null, current = null) {
       const editor = getEditor();
       if (!editor) return;
       state = {editor, kind, target, trigger, parent, revision: editor.documentRevision};
       menu.open({
+        current,
         editor,
         items: items(kind, target),
         label: labels[kind],
         // A submenu keeps the cell it belongs to and returns to the table menu.
-        onBack: parent ? () => show('table', target, trigger, null) : null,
+        onBack: parent ? () => show('table', target, trigger, null, `${kind}-menu`) : null,
         onChoose: (action) => apply(action, target, trigger, parent),
         revision: editor.documentRevision,
         trigger,

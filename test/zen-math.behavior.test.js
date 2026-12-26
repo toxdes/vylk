@@ -165,9 +165,9 @@ test('Delete never joins the closer and Backspace selects the formula node', () 
   after.press('deleteContentBackward');
   expect(after.editor.value).toBe(note);
   expect(after.element.querySelector('.is-node-selected')).not.toBeNull();
-  // The second press removes the whole formula, leaving one empty line.
+  // The second press removes the whole formula and the gap below it.
   after.press('deleteContentBackward');
-  expect(after.editor.value).toBe('\nAfter');
+  expect(after.editor.value).toBe('After');
   after.editor.undo();
   expect(after.editor.value).toBe(note);
   expect(after.editor.selection().start).toBe('```math\nE = mc^2\n```\n'.length);

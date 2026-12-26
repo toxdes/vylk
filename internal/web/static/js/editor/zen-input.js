@@ -26,6 +26,7 @@
           return;
         }
         if (this.leaveNodeSelection() && /^insert(Paragraph|LineBreak)$/.test(type)) {
+          this.typingGroup = null;
           event.preventDefault();
           return;
         }
@@ -136,6 +137,9 @@
       if (image) this.enter({start: end, end}, false);
       else if (this.lines[first].block.type !== 'divider' || caretLine !== first) return false;
       else this.insertOwnParagraph({start: end, end}, '', 'insertParagraph');
+      // The text typed next and its paragraph are one undo step.
+      this.history.at(-1).selectionAfter = this.selection();
+      this.typingGroup = 'type';
       return true;
     }
 
@@ -270,6 +274,9 @@
           this.keepTyped(run, {base, old, text, typed: typedAt, escapes, change});
         };
         if (data === ' ' && this.changeBlock(location)) return keepTyped();
+        const {fence} = line;
+        if (fence.kind === 'inside' && (old + data).trim() === fence.next.marker)
+          return this.closeCode(location.line, inputType);
         const rule = helpers.doc.inputRule(
           line.text.slice(0, local),
           data,

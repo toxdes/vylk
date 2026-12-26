@@ -250,7 +250,7 @@ test('in Rich view a player keeps playing through edits and keys stay out of the
   await chooseItem(document, 'Remove from note');
   expect(player(document, 'audio', '#zen-source-editor')).toBeNull();
   await chooseView(document, 'Markdown');
-  expect(source.value).toBe('Harbour:\n');
+  expect(source.value).toBe('Harbour:');
 });
 
 test('a line pointed at another file gets that file’s player', async () => {

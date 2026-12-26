@@ -115,15 +115,22 @@
     });
   }
 
-  // Removing a block also removes one neighbouring blank separator, so the
-  // blocks on each side keep a single empty line between them.
+  // Removing a block takes the smaller of the gaps beside it along, so its neighbours
+  // stay as far apart as they were. Without a gap, only a picture's go together.
   function removalRange(editor, unit, range) {
-    const separated = unit.first > 0 && editor.lines[unit.first - 1]?.text === '';
-    const start = separated && unit.first >= 2 ? range.start - 2 : range.start;
-    const before = editor.lines[separated ? unit.first - 2 : unit.first - 1];
-    const after = editor.lines[unit.last + 1];
-    const replacement = !separated && before?.text.trim() && after?.text.trim() ? '\n' : '';
-    return {start, end: range.end, replacement};
+    const blank = (index) => editor.lines[index]?.text.trim() === '';
+    let first = unit.first;
+    let last = unit.last;
+    while (blank(first - 1)) first--;
+    while (blank(last + 1)) last++;
+    const after = editor.lines[last + 1];
+    const start = first ? editor.lineEnd(first - 1) : 0;
+    if (!after) return {start, end: range.end, replacement: ''};
+    const end = editor.offsets.prefix(last + 1);
+    if (!first) return {start, end, replacement: ''};
+    const least = soleImage(editor, unit.first) ? 0 : 1;
+    const gap = Math.max(least, unit.first - first, last - unit.last);
+    return {start, end, replacement: '\n'.repeat(gap + 1)};
   }
 
   // Block moves, duplication and deletion, and node selection of structural

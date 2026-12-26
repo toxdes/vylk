@@ -1,22 +1,6 @@
 import {describe, expect, test} from 'vitest';
 import {createZen} from './zen-fixture.js';
-
-// `|` marks the caret in a note's source, and two of them a selection. A pipe of
-// the note itself is written `¦`.
-const pipes = (text) => text.replaceAll('¦', '|');
-
-function open(marked) {
-  const start = marked.indexOf('|');
-  const end = marked.lastIndexOf('|');
-  return createZen(pipes(marked.replaceAll('|', '')), start, end > start ? end - 1 : start);
-}
-
-function shown({editor}) {
-  const {start, end} = editor.selection();
-  const {value} = editor;
-  const middle = start === end ? '' : `${value.slice(start, end)}|`;
-  return `${value.slice(0, start)}|${middle}${value.slice(end)}`;
-}
+import {after, becomes, open, pipes, press, shown} from './zen-marked.js';
 
 const enter = (zen) => zen.press('insertParagraph');
 const back = (zen) => zen.press('deleteContentBackward');
@@ -25,30 +9,6 @@ const type = (text) => (zen) => zen.type(text);
 const key = (name, options) => (zen) => zen.key(name, options);
 const bold = (zen) => zen.editor.applyFormat('strong');
 const moved = ({window}) => window.document.dispatchEvent(new window.Event('selectionchange'));
-
-function after(before, ...actions) {
-  const zen = open(before);
-  for (const action of actions) action(zen);
-  return zen;
-}
-
-function becomes(before, actions, expected) {
-  const zen = after(before, ...[actions].flat());
-  expect(shown(zen), before).toBe(pipes(expected));
-  return zen;
-}
-
-// One press, which one undo takes back whole.
-function press(action, before, expected) {
-  const zen = becomes(before, action, expected);
-  const source = pipes(before.replaceAll('|', ''));
-  if (zen.editor.value === source) return zen;
-  zen.editor.undo();
-  expect(shown(zen), `undo of ${before}`).toBe(pipes(before));
-  zen.editor.redo();
-  expect(shown(zen), `redo of ${before}`).toBe(pipes(expected));
-  return zen;
-}
 
 const selects = (action, before, label) => {
   const zen = open(before);
@@ -147,7 +107,7 @@ describe('Backspace and Delete at the edge of a line', () => {
     for (const [label, source] of Object.entries(blocks)) {
       const above = selects(back, `${source}\n\n|After`, label);
       back(above);
-      expect(shown(above), label).toBe('|\n\nAfter');
+      expect(shown(above), label).toBe('|After');
       const below = selects(del, `Up|\n\n${source}`, label);
       del(below);
       expect(shown(below), label).toBe('Up|');
@@ -337,4 +297,103 @@ test('common words find their block in the slash menu', () => {
     const selected = window.document.querySelector('.zen-slash-row.is-selected');
     expect(selected.querySelector('.zen-slash-label').textContent).toBe(label);
   }
+});
+
+describe('a selection', () => {
+  test('Enter replaces it, and one undo brings it back', () => {
+    press(enter, 'one |two| three', 'one \n\n| three');
+    press(enter, '- one |two| three', '- one \n-  |three');
+    press(enter, 'a **|bo| ld** c', 'a \n\n| **ld** c');
+    press(key('Enter', {shiftKey: true}), 'one |two|', 'one |two|');
+    press((zen) => zen.press('insertLineBreak'), 'one |two| three', 'one \n| three');
+  });
+});
+
+describe('a code block', () => {
+  test('its closing backticks end it', () => {
+    becomes('|', type('```a\n```b'), '```\na\n```\n\nb|');
+    press(type('`'), '```\na\n``|\n```\n\nnext', '```\na\n```\n\n|\n\nnext');
+    press(type('`'), '```\na\n``|\n```\nnext', '```\na\n```\n\n|\n\nnext');
+    press(type('`'), '```\n``|\n```', '```\n\n```\n\n|');
+    press(type('~'), '~~~~\na\n~~~|\n~~~~', '~~~~\na\n~~~~\n\n|');
+    // Enter after them goes to the line that is there.
+    becomes('```\na\n``|\n```', [type('`'), enter, type('b')], '```\na\n```\n\nb|');
+    becomes('```\na\n``|\n```', [type('`b'), enter], '```\na\n```\n\nb\n\n|');
+  });
+
+  test('closing it before other code keeps that as code', () => {
+    press(
+      type('`'),
+      '```js\na\n``|\n\nb\n```\n\nnext',
+      '```js\na\n```\n\n|\n\n```js\nb\n```\n\nnext',
+    );
+  });
+
+  test('backticks that do not close it are code', () => {
+    press(type('`'), '````\na\n``|\n````', '````\na\n```|\n````');
+    press(type('`'), '```\na``|\n```', '```\na```|\n```');
+    press(type('`'), '```\n``|b\n```', '```\n```|b\n```');
+  });
+
+  test('Enter in quoted code stays in the quote', () => {
+    press(enter, '> ```\n>   a|\n> ```', '> ```\n>   a\n>   |\n> ```');
+  });
+});
+
+test('Enter on an empty heading makes it a paragraph', () => {
+  press(enter, 'a\n\n# |', 'a\n\n|');
+  press(enter, '## |\n\nb', '|\n\nb');
+});
+
+describe('removing a block', () => {
+  const remove = (zen) => {
+    const line = zen.editor.lines.find(({text}) => text === '---' || text.startsWith('!'));
+    zen.editor.selectNodeUnit(zen.editor.blockUnitAt(line.index));
+    back(zen);
+  };
+  const left = (source) => shown(after(`|${source}`, remove));
+
+  test('leaves its neighbours as far apart as they were', () => {
+    for (const block of ['---', '![pic](/a.png)']) {
+      expect(left(`a\n\n${block}\n\nb`)).toBe('a|\n\nb');
+      expect(left(`a\n\n${block}\nb`)).toBe('a|\n\nb');
+      expect(left(`a\n\n\n${block}\n\nb`)).toBe('a|\n\n\nb');
+      expect(left(`a\n${block}\n\n\nb`)).toBe('a|\n\n\nb');
+      expect(left(`${block}\n\nb`)).toBe('|b');
+      expect(left(`a\n\n${block}\n`)).toBe('a|\n');
+      expect(left(`a\n\n${block}`)).toBe('a|');
+    }
+    expect(left('a\n![pic](/a.png)\n![pic](/b.png)')).toBe('a|\n![pic](/b.png)');
+    // Text on both sides of a divider is two paragraphs.
+    expect(left('- a\n---\nb')).toBe('- a|\n\nb');
+  });
+});
+
+test('text typed on a selected picture is one undo step with its paragraph', () => {
+  const {editor, element, type: write, press: send} = open('![pic](/a.png)\n\nb|');
+  editor.selectImage(element.querySelector('.zen-image'));
+  write('cap');
+  expect(editor.value).toBe('![pic](/a.png)\n\ncap\n\nb');
+  editor.undo();
+  expect(editor.value).toBe('![pic](/a.png)\n\nb');
+
+  // Enter makes the paragraph on its own.
+  editor.selectImage(element.querySelector('.zen-image'));
+  send('insertParagraph');
+  write('cap');
+  editor.undo();
+  expect(editor.value).toBe('![pic](/a.png)\n\n\n\nb');
+});
+
+test('a divider between paragraphs keeps them from becoming a list', () => {
+  const source = 'a\n\n---\n\nb';
+  for (const kind of ['ordered', 'todo', 'quote', 'heading-1'])
+    expect(after(`|${source}|`, ({editor}) => editor.setBlock(kind)).editor.value).toBe(source);
+});
+
+test('Enter on a slash command that does not exist starts a new line', () => {
+  const zen = open('|');
+  zen.type('/nothing');
+  const event = zen.key('Enter');
+  expect(event.defaultPrevented).toBe(false);
 });

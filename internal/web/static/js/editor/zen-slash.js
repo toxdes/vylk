@@ -37,7 +37,7 @@
     });
 
     // A block item converts the line; an action item asks the app to do something.
-    const usable = (item) => Boolean(item.block || item.action);
+    const usable = (item) => Boolean(item?.block || item?.action);
 
     // The highlight starts on the first item that can be inserted.
     const result = (items) => ({
@@ -241,7 +241,7 @@
     function insert() {
       const editor = getEditor();
       const item = state?.items[state.index];
-      if (!editor || !item || !usable(item)) return close();
+      if (!editor || !usable(item)) return close();
       if (item.action) {
         dropQuery();
         const detail = {action: item.action};
@@ -285,6 +285,11 @@
         return true;
       }
       if (event.key === 'Enter') {
+        // With nothing to insert, the slash is text and Enter starts a new line.
+        if (!usable(state.items[state.index])) {
+          close();
+          return false;
+        }
         event.preventDefault();
         insert();
         return true;
