@@ -72,8 +72,9 @@
   --switch-width: calc(2.25 * var(--font-size));
   --switch-height: calc(1.25 * var(--font-size));
   --switch-inset: var(--space-0-5);
-  /* An audio player or a file's row in a note. */
+  /* A file's row in a note, and an audio player, whose waveform needs room to seek in. */
   --asset-row-width: calc(30 * var(--font-size));
+  --audio-player-width: calc(40 * var(--font-size));
   /* A tappable list row on phones. */
   --row-touch-height: max(3.25rem, calc(3.25 * var(--font-size)));
   /* Strokes: hairline borders and separators, selection indicators, focus rings. */
@@ -5368,7 +5369,7 @@ zen-formula {
 }
 
 .media-player.is-audio {
-  width: var(--asset-row-width);
+  width: var(--audio-player-width);
   padding: var(--space-3) var(--space-4);
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
