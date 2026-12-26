@@ -59,7 +59,6 @@
       if (!isCurrent()) return false;
       showNoteInEditor(data);
       if (route === 'push') routes.setNote(id);
-      else if (route === 'replace') routes.setNote(id, {replace: true});
       await showConflictResolverFor(id, isCurrent);
       return isCurrent();
     }
@@ -68,6 +67,7 @@
       return title.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
     }
 
+    // A followed link stacks: Back returns to the note that holds it.
     async function followWikiLink(title) {
       title = title.trim().replace(/\s+/g, ' ');
       if (!title) return;
@@ -76,7 +76,7 @@
         (note) => normalizeWikiTitle(note.title || '') === normalizeWikiTitle(title),
       );
       if (existing) {
-        await openNote(existing.id, {route: 'replace'});
+        await openNote(existing.id);
         return;
       }
       if (!(await beforeLeave())) return;
