@@ -299,6 +299,25 @@ test('the block menu moves, duplicates and deletes from the keyboard', () => {
   expect(editor.value).toBe('One\n\nTwo\n\nThree');
 });
 
+test('the block menu of a list item indents and outdents it', () => {
+  const {editor, window, key} = createZen('- One\n- Two');
+  const items = () => {
+    key('F10', {altKey: true});
+    return [...window.document.querySelectorAll('.zen-menu-item')];
+  };
+  const named = (name) => items().find((item) => item.textContent === name);
+  place(editor, '- One');
+  const off = (name) =>
+    named(name).disabled || named(name).getAttribute('aria-disabled') === 'true';
+  expect([off('Indent'), off('Outdent')]).toEqual([true, true]);
+  place(editor, '- Two');
+  named('Indent').click();
+  expect(editor.value).toBe('- One\n  - Two');
+  expect(caret(editor)).toMatchObject({line: 1, visible: 3});
+  named('Outdent').click();
+  expect(editor.value).toBe('- One\n- Two');
+});
+
 test('a dragged block moves to the drop line in one undo step', async () => {
   const {editor, element, window} = createZen('One\n\nTwo\n\nThree');
   const boxes = [...element.children];

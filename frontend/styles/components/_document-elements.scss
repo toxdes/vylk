@@ -51,6 +51,20 @@
   font-size: var(--doc-text-sm);
 }
 
+.preview kbd {
+  padding: var(--doc-code-padding);
+  border: var(--hairline) solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: var(--doc-text-sm);
+}
+
+.preview mark {
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warning) 25%, transparent);
+  color: inherit;
+}
+
 .preview a,
 .zen-source-editor .zen-md-link {
   color: var(--accent);

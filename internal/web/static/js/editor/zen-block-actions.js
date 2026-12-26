@@ -331,10 +331,23 @@
       this.announce(message);
     }
 
+    // Tab and Shift+Tab, for a phone and for the menu.
+    indentUnit(unit, direction) {
+      const at = this.offsets.prefix(unit.first);
+      const {start, end, direction: way} = this.selection();
+      const [from, to] = [start, end].map((offset) => this.visibleLocation(offset));
+      if (!this.indent({start: at, end: at}, direction)) return false;
+      const place = ({line, visible}) => this.sourceForVisible(line, visible);
+      this.setSelection(place(from), place(to), way);
+      return true;
+    }
+
     blockMenuAction(action, unit = null) {
       const run = {
         'move-up': () => this.moveBlock(-1, unit),
         'move-down': () => this.moveBlock(1, unit),
+        indent: () => this.indentUnit(unit, 1),
+        outdent: () => this.indentUnit(unit, -1),
         duplicate: () => this.duplicateBlock(unit),
         delete: () => this.deleteBlock(unit),
       }[action];

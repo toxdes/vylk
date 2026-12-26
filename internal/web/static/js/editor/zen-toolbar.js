@@ -231,23 +231,30 @@
     function closeLink() {
       const previous = saved;
       hide();
-      if (previous && available() === previous.editor) restore(previous.editor, previous.selection);
+      if (previous && available() === previous.editor) restore(previous.editor, previous.back);
     }
 
     function openLink() {
       const editor = available();
       if (!editor) return;
-      const selection = editor.selection();
-      if (!editor.canLinkSelection(selection.start, selection.end)) return;
-      const link = selectedLink(editor, selection);
-      // Insertion is a selection action; an existing link also works at a caret.
-      if (!link && selection.start === selection.end) return;
+      const back = editor.selection();
+      const link = selectedLink(editor, back);
+      // At a caret it links the word there, or adds a link with its own text.
+      const atCaret = !link && back.start === back.end;
+      const selection = atCaret ? editor.wordAt(back.start) : back;
+      if (
+        atCaret
+          ? !editor.canAddLink(back.start)
+          : !editor.canLinkSelection(selection.start, selection.end)
+      )
+        return;
       const text = link
         ? editor.visibleTextBetween(link.labelStart, link.labelEnd)
         : editor.visibleTextBetween(selection.start, selection.end);
       saved = {
         editor,
         selection,
+        back,
         link,
         value: editor.source,
         revision: editor.documentRevision,
@@ -262,8 +269,9 @@
       textInput.value = text;
       input.value = link?.href || '';
       if (anchor) placeNearSelection(window, popup, anchor);
-      input.focus({preventScroll: true});
-      input.select();
+      const first = text ? input : textInput;
+      first.focus({preventScroll: true});
+      first.select();
     }
 
     function format(type) {
@@ -298,7 +306,9 @@
         state.editor.documentRevision !== state.revision
       )
         return hide();
-      const typed = textInput.value.replace(/\s*\n\s*/g, ' ');
+      const inserts = !state.link && state.selection.start === state.selection.end;
+      const typed =
+        textInput.value.replace(/\s*\n\s*/g, ' ') || (inserts ? input.value.trim() : '');
       const unlink = !input.value.trim();
       const href = global.VylkMarkdownLinks.inputHref(input.value);
       if (state.link && input.value === state.link.href && typed === state.text) return closeLink();
@@ -324,9 +334,11 @@
       const rawEnd = link?.end ?? selection.end;
       // A new link wraps whole format tokens: selecting "Docs" in "**Docs**"
       // links "**Docs**". An existing link keeps its bounds.
-      const {start, end} = link
-        ? {start: rawStart, end: rawEnd}
-        : editor.expandVisibleRange(rawStart, rawEnd);
+      const place = inserts ? editor.typingPlace(rawStart) : rawStart;
+      const {start, end} =
+        link || inserts
+          ? {start: place, end: inserts ? place : rawEnd}
+          : editor.expandVisibleRange(rawStart, rawEnd);
       // Unchanged text keeps the source label so its inline formatting stays.
       const label =
         typed === state.text

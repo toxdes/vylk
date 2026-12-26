@@ -19,7 +19,9 @@
     'HR',
     'IMG',
     'INPUT',
+    'KBD',
     'LI',
+    'MARK',
     'OL',
     'P',
     'PRE',
@@ -35,6 +37,7 @@
     'TH',
     'THEAD',
     'TR',
+    'U',
     'UL',
   ]);
   const ALLOWED_ATTRIBUTES = new Set([
@@ -335,7 +338,6 @@
         col.style.width = `${(value / total) * 100}%`;
       }
       table.prepend(group);
-      table.classList.add('has-widths');
       table.style.setProperty('--table-span', `${Math.min(100, total)}%`);
     }
 
@@ -418,6 +420,8 @@
             if (emptyClosed) element.classList.add('is-closed');
             element.style.setProperty('--empty-lines', emptyLines);
           }
+          if (name === 'TABLE')
+            element.style.setProperty('--table-columns', element.rows[0]?.cells.length || 1);
           if (widths && /^\d{1,3}(?: \d{1,3})*$/.test(widths)) sizeColumns(element, widths);
         }
         if (svg) {

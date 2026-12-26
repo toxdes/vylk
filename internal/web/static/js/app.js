@@ -743,6 +743,9 @@
       const {start, end} = zenEditor.selection();
       const [before, after] = window.VylkAssetLinks.breaksAround(zenEditor.source, start, end);
       zenEditor.replaceSelection(before + inserted.join('\n') + after, 'insertFromPaste');
+      // Text typed next goes below a file that has a line of its own.
+      const line = zenEditor.visibleLocation(zenEditor.selection().start).line;
+      if (zenEditor.lines[line].text === inserted.at(-1)) zenEditor.startParagraphBelow(line);
       return zenEditor.selection();
     }
     const textarea = document.querySelector('#note-content');

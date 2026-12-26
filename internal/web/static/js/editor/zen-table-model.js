@@ -5,7 +5,7 @@
   // and the preview must agree on what is a table, so the recognition rules here
   // follow marked's block tokenizer: a header line, a delimiter line with the same
   // cell count, then body rows until a blank line or another block starts.
-  const rule = /^ {0,3}(?:-{3,}|\*{3,}|_{3,})[ \t]*$/;
+  const rule = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
   const heading = /^ {0,3}#{1,6}(?:[ \t]|$)/;
   const quote = /^ {0,3}>/;
   const fence = /^ {0,3}(`{3,}|~{3,})/;

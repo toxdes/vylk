@@ -130,9 +130,8 @@
     return index < 0 ? undefined : index;
   }
 
-  // `<br>` is the only raw HTML vylk renders. It is the GFM spelling for a line
-  // break inside a table cell, and allowing just this tag keeps other HTML
-  // escaped.
+  // `<br>` is the GFM spelling for a line break inside a table cell. With the plain
+  // pairs below it is the only raw HTML vylk renders; other HTML stays escaped.
   function brTokenizer(source) {
     const match = /^<br\s*\/?>/i.exec(source);
     if (!match) return undefined;
@@ -141,6 +140,29 @@
 
   function brRenderer() {
     return '<br>';
+  }
+
+  // Text marks that Markdown has no sign for. Rich writes `<u>`; the others are
+  // common in notes from elsewhere. A tag with attributes stays text.
+  function pairTokenizer(source) {
+    const match = /^<(u|kbd|mark|sub|sup)>([^]{0,5000}?)<\/\1>/i.exec(source);
+    if (!match) return undefined;
+    return {
+      type: 'pair',
+      raw: match[0],
+      tag: match[1].toLowerCase(),
+      tokens: this.lexer.inlineTokens(match[2], []),
+    };
+  }
+
+  function pairRenderer(token) {
+    return `<${token.tag}>${this.parser.parseInline(token.tokens)}</${token.tag}>`;
+  }
+
+  // A comment is a note to whoever reads the source.
+  function commentTokenizer(source) {
+    const match = /^<!--[^]*?-->/.exec(source);
+    return match ? {type: 'comment', raw: match[0]} : undefined;
   }
 
   function escapeText(value) {
@@ -209,6 +231,16 @@
 
   const columnsComment = /^ {0,3}<!--[ \t]*vylk:columns(?:[ \t]+\d{1,3})+[ \t]*-->\s*$/;
 
+  function onlyComments(raw) {
+    let rest = raw.trimStart();
+    while (rest.startsWith('<!--')) {
+      const end = rest.indexOf('-->', 4);
+      if (end < 0) return false;
+      rest = rest.slice(end + 3).trimStart();
+    }
+    return !rest;
+  }
+
   // Markdown folds a run of blank lines into one gap. As in Rich, each blank line past the
   // first is kept as an empty line and a run of three or more closes with the gap again,
   // recorded on the block after the run. No gap opens at the top of the note or under a heading.
@@ -265,7 +297,7 @@
     if (typeof marked?.Renderer === 'function') {
       const renderer = new marked.Renderer();
       renderer.html = (token) =>
-        columnsComment.test(token.raw ?? '') ? '' : escapeHTML(token.text ?? token.raw ?? '');
+        onlyComments(token.raw ?? '') ? '' : escapeHTML(token.text ?? token.raw ?? '');
       for (const name of ['blockquote', 'heading', 'hr', 'list', 'paragraph'])
         renderer[name] = withEmptyLines(renderer[name]);
       options.renderer = renderer;
@@ -318,11 +350,13 @@
     extensions() {
       extensions ??= Object.freeze({
         block: [tokenize, calloutTokenizer],
-        inline: [brTokenizer],
+        inline: [brTokenizer, pairTokenizer, commentTokenizer],
         renderers: {
           details: renderer,
           callout: calloutRenderer,
           br: brRenderer,
+          pair: pairRenderer,
+          comment: () => '',
           code: codeRenderer,
           table: tableRenderer,
         },

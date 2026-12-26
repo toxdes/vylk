@@ -134,9 +134,22 @@
       const start = direction < 0 ? 0 : this.length;
       if (inserted) {
         this.replaceRange(start, start, inserted, {record: false, draft: true});
-        this.draft = {start, removed: '', inserted, selectionBefore};
+        const caret = direction < 0 ? 0 : this.length;
+        this.draft = {start, removed: '', inserted, selectionBefore, caret};
       }
       this.setSelection(direction < 0 ? 0 : this.length);
+    }
+
+    // The same below line `index`, for text that goes on after a picture or a file.
+    startParagraphBelow(index) {
+      this.dropDraft();
+      const selectionBefore = this.selection();
+      const {gap: inserted, caret: at} = this.paragraphBelow(index);
+      const start = this.lineEnd(index);
+      const caret = start + at;
+      this.replaceRange(start, start, inserted, {record: false, draft: true});
+      this.draft = {start, removed: '', inserted, selectionBefore, caret};
+      this.setSelection(caret);
     }
 
     dropDraft() {
@@ -155,8 +168,7 @@
     leaveDraft() {
       if (!this.draft || this.composing) return;
       const {start, end} = this.selection();
-      const at = this.draft.start ? this.length : 0;
-      if (start !== at || end !== at) this.dropDraft();
+      if (start !== this.draft.caret || end !== this.draft.caret) this.dropDraft();
     }
   }
 

@@ -767,10 +767,12 @@
         this.setSelection(bounds.start, bounds.end);
         return true;
       }
+      const {anchor} = cell.line.block.table;
+      // A selection that reaches the table from outside is already past it.
+      if (this.offsets.locate(this.selection().start).line < anchor) return false;
       const {total, start, end} = cellBounds(cell.cell);
       const selection = this.selectionInCell(cell);
-      if (!total || (selection.start <= start && selection.end >= end))
-        this.selectTable(cell.line.block.table.anchor);
+      if (!total || (selection.start <= start && selection.end >= end)) this.selectTable(anchor);
       else this.selectCellText(cell);
       return true;
     }
@@ -1176,7 +1178,7 @@
         return handled(true);
       }
       if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a')
-        return handled(this.selectAllInTable());
+        return this.selectAllInTable() && handled(true);
       if (event.key === 'Tab' && plain) {
         event.preventDefault();
         this.resetTableRange();

@@ -292,3 +292,49 @@ test('Ctrl+Enter ticks the tasks of the selection', () => {
   becomes('- [ ] |a\n- [x] b|', tick, '- [x] |a\n- [x] b|');
   becomes('- [ ] |a\n- [x] b|', [tick, tick], '- [ ] |a\n- [ ] b|');
 });
+
+test('text typed after a file goes below it, and nothing is added without it', () => {
+  const image = '![cat](/assets/ab3dkq7mzx2vlp5r6yfh4wncte)';
+  for (const [source, expected] of [
+    [image, `${image}\n\nx`],
+    [`${image}\n\nnext`, `${image}\n\nx\n\nnext`],
+    [`${image}\nnext`, `${image}\n\nx\n\nnext`],
+  ]) {
+    const zen = createZen(source, source.indexOf(')') + 1);
+    zen.editor.startParagraphBelow(0);
+    expect(zen.editor.value).toBe(source);
+    zen.type('x');
+    expect(zen.editor.value).toBe(expected);
+    zen.editor.undo();
+    expect(zen.editor.value).toBe(source);
+
+    const left = createZen(source, source.indexOf(')') + 1);
+    left.editor.startParagraphBelow(0);
+    left.editor.setSelection(2);
+    left.window.document.dispatchEvent(new left.window.Event('selectionchange'));
+    expect(left.editor.source).toBe(source);
+  }
+});
+
+test('a line of spaced dashes, stars or underscores is a divider', () => {
+  for (const source of ['* * *', '- - -', '_ _ _', ' ** * '])
+    expect(createZen(source).editor.lines[0].block.type).toBe('divider');
+  expect(createZen('- -').editor.lines[0].block.type).toBe('bullet');
+  expect(createZen('* * a').editor.lines[0].block.type).toBe('bullet');
+});
+
+test('common words find their block in the slash menu', () => {
+  for (const [word, label] of [
+    ['image', 'Attach files…'],
+    ['video', 'Attach files…'],
+    ['ol', 'Numbered list'],
+    ['ul', 'Bulleted list'],
+    ['tip', 'Callout'],
+    ['line', 'Divider'],
+  ]) {
+    const {window, type} = createZen('');
+    type(`/${word}`);
+    const selected = window.document.querySelector('.zen-slash-row.is-selected');
+    expect(selected.querySelector('.zen-slash-label').textContent).toBe(label);
+  }
+});

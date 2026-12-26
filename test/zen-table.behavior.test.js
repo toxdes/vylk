@@ -428,6 +428,15 @@ test('a copied range carries HTML, TSV and Markdown; paste fills cells and expan
   expect(markdown.editor.value).toBe('| a | b |\n| --- | :---: |\n| c | d |\n| UI | In progress |');
 });
 
+test('Ctrl+A pressed again outside a table keeps the whole note selected', () => {
+  const {editor, key, type} = createZen('Text\n\n| A | B |\n| --- | --- |\n| c | d |');
+  editor.setSelection(0);
+  key('a', {ctrlKey: true});
+  key('a', {ctrlKey: true});
+  type('z');
+  expect(editor.value).toBe('z');
+});
+
 test('pasting a table outside the table inserts a real table and keeps alignment', () => {
   const tsv = createZen('', 0, 0);
   paste(tsv.editor, tsv.window, {'text/plain': 'p\tq\nr\ts'});

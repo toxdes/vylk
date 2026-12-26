@@ -192,11 +192,36 @@
   margin: 0 0 var(--doc-space-3);
 }
 
+/* The marker is Rich's section chevron, in the same place. */
 .preview summary {
+  position: relative;
+  padding-inline-start: var(--doc-space-4);
   border-radius: var(--radius-sm);
+  list-style: none;
   cursor: pointer;
   font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
+}
+
+.preview summary::-webkit-details-marker {
+  display: none;
+}
+
+.preview summary::before {
+  position: absolute;
+  inset-block-start: calc((var(--leading-snug) * 1em - var(--doc-space-3)) / 2);
+  inset-inline-start: 0;
+  width: var(--doc-space-3);
+  height: var(--doc-space-3);
+  background: var(--muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6l-6 6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  content: '';
+  transition: transform var(--control-duration) var(--control-ease);
+}
+
+.preview details[open] > summary::before {
+  transform: rotate(90deg);
 }
 
 .preview summary:focus-visible {
@@ -238,21 +263,18 @@
   max-width: 100%;
   margin: 0 0 var(--doc-space-4);
   overflow-x: auto;
-  scrollbar-gutter: stable;
 }
 
+/* As in Rich, a table spans the text column with even columns, or the share its stored
+   widths name, and scrolls sideways once every column is at its minimum. */
 .preview .preview-table-scroll table {
   display: table;
-  width: max-content;
+  width: var(--table-span, 100%);
+  min-width: calc(var(--table-columns, 1) * var(--doc-table-cell-min));
   margin: 0;
   border-collapse: collapse;
   font-size: var(--doc-text-sm);
   line-height: var(--leading-snug);
-}
-
-/* Stored column widths, as in Rich: the table spans their share of the width. */
-.preview .preview-table-scroll table.has-widths {
-  width: var(--table-span, 100%);
   table-layout: fixed;
 }
 
@@ -521,6 +543,8 @@
 .interactive-preview-block-card:has(> .preview-block-content > .preview-table-scroll) {
   --preview-line-offset: calc(var(--hairline) + var(--doc-text-sm) / 2);
   --preview-line: calc(var(--doc-text-sm) * var(--leading-snug));
+
+  width: 100%;
 }
 
 // A divider keeps --doc-space-6 on each side, as the hr does elsewhere.

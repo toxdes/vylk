@@ -12,7 +12,7 @@
   const todo = /^([ \t]*)(?:[-+*][ \t]+)?\[([ xX]?)\](?:[ \t]+|$)/;
   const fence = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/;
   const fenceMarker = (line) => line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1] || null;
-  const rule = /^ {0,3}(?:-{3,}|\*{3,}|_{3,})[ \t]*$/;
+  const rule = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
   const detailsOpen = /^( {0,3})(<details([ \t]+open)?[ \t]*>)[ \t]*$/i;
   const detailsCombined =
     /^( {0,3})(<details([ \t]+open)?[ \t]*>)([ \t]*<summary[ \t]*>)(.*)(<\/summary[ \t]*>[ \t]*)$/i;
@@ -826,13 +826,13 @@
     },
     {
       label: 'Bulleted list',
-      match: 'bulleted list unordered',
+      match: 'bulleted list unordered ul bullets',
       icon: 'list',
       block: 'bullet',
     },
     {
       label: 'Numbered list',
-      match: 'numbered list ordered',
+      match: 'numbered list ordered ol',
       icon: 'list-ordered',
       block: 'ordered',
     },
@@ -842,10 +842,10 @@
       icon: 'check-square',
       block: 'todo',
     },
-    {label: 'Insert media…', match: 'insert media image video', icon: 'image'},
+    {label: 'Insert media…', match: 'insert media', icon: 'image'},
     {
       label: 'Attach files…',
-      match: 'attach files upload',
+      match: 'attach files upload image photo picture video audio',
       icon: 'cloud-upload',
       action: 'attach-files',
     },
@@ -857,7 +857,7 @@
     },
     {
       label: 'Callout',
-      match: 'callout note',
+      match: 'callout note tip important warning caution',
       icon: 'info-circle',
       block: 'callout',
     },
@@ -876,7 +876,7 @@
     {label: 'Table', match: 'table grid', icon: 'table', block: 'table'},
     {
       label: 'Divider',
-      match: 'divider hr rule horizontal',
+      match: 'divider hr rule horizontal line',
       icon: 'minus',
       block: 'divider',
     },

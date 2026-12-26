@@ -18,9 +18,19 @@
             before: list.some((entry) => entry.last < moving.first),
             after: list.some((entry) => entry.first > moving.last),
           };
+      const indent = [
+        {label: 'Indent', action: 'indent', icon: 'arrow-right', disabled: !before},
+        {
+          label: 'Outdent',
+          action: 'outdent',
+          icon: 'arrow-left',
+          disabled: !editor.listItemAt(unit.first)?.indent,
+        },
+      ];
       return [
         {label: 'Move up', action: 'move-up', icon: 'arrow-up', disabled: !before},
         {label: 'Move down', action: 'move-down', icon: 'arrow-down', disabled: !after},
+        ...(unit.item ? indent : []),
         {label: 'Duplicate', action: 'duplicate', icon: 'copy'},
         {label: 'Delete', action: 'delete', icon: 'trash', danger: true},
       ];

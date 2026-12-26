@@ -103,6 +103,26 @@ test('a table keeps column alignment and renders <br> inside a cell', () => {
   );
 });
 
+test('the plain inline tags render with the Markdown inside them, and other HTML does not', () => {
+  expect(parse('a <u>b **c**</u> <kbd>Esc</kbd> H<sub>2</sub>O x<sup>2</sup> <mark>d</mark>')).toBe(
+    '<p>a <u>b <strong>c</strong></u> <kbd>Esc</kbd> H<sub>2</sub>O x<sup>2</sup> <mark>d</mark></p>\n',
+  );
+  for (const source of ['<u onclick="x">b</u>', '<u>b', '<b>b</b>', 'a <img src="x">'])
+    expect(parse(source)).toContain('&lt;');
+  expect(parse('`<u>b</u>`')).toBe('<p><code>&lt;u&gt;b&lt;/u&gt;</code></p>\n');
+});
+
+test('comments do not show', () => {
+  expect(parse('a <!-- note --> b')).toBe('<p>a  b</p>\n');
+  const {renderer} = globalThis.VylkPreviewMarkdown.optionsFor(marked, (text) => `[${text}]`);
+  expect(renderer.html({raw: '<!-- one -->\n<!-- two\nlines -->\n'})).toBe('');
+  expect(renderer.html({raw: '<!-- one --><form>'})).toBe('[<!-- one --><form>]');
+  expect(renderer.html({raw: '<!-- one'})).toBe('[<!-- one]');
+  // Forty comments took minutes with a pattern that could split them in many ways.
+  const many = `${'<!--a-->'.repeat(40)}x`;
+  expect(renderer.html({raw: many})).toBe(`[${many}]`);
+});
+
 test('a math fence renders one preview block with MathML', () => {
   const html = parse('Before\n\n```math\nE = mc^2\n```\n\nAfter');
   expect(html).toContain('<p>Before</p>');

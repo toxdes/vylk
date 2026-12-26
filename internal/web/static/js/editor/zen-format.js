@@ -236,6 +236,33 @@
       );
     }
 
+    // Whether a link can be written at a caret.
+    canAddLink(offset) {
+      const line = this.lines[this.offsets.locate(offset).line];
+      return (
+        line.fence.kind === 'none' &&
+        !this.inlineSpans(offset).some(
+          (span) =>
+            ['codespan', 'image'].includes(span.kind) &&
+            offset > span.contentStart &&
+            offset < span.contentEnd,
+        )
+      );
+    }
+
+    // The word around a caret, or the caret where there is none to link.
+    wordAt(offset) {
+      const {line: index, visible} = this.visibleLocation(offset);
+      const text = helpers.inline.visibleText(this.lines[index].element);
+      const before = /[\p{L}\p{N}_'’-]*$/u.exec(text.slice(0, visible))[0].length;
+      const after = /^[\p{L}\p{N}_'’-]*/u.exec(text.slice(visible))[0].length;
+      const start = this.sourceForVisible(index, visible - before);
+      const end = this.sourceForVisible(index, visible + after);
+      return before + after && this.canAddLink(offset) && this.canLinkSelection(start, end)
+        ? {start, end, direction: 'forward'}
+        : {start: offset, end: offset, direction: 'forward'};
+    }
+
     togglePendingFormat(kind) {
       this.typingGroup = null;
       const selection = this.selection();

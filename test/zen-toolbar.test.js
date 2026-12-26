@@ -167,6 +167,42 @@ test('a new link takes its text from the link editor', async () => {
   expect(editor.value).toBe('[Two words](/docs)');
 });
 
+test('Link at a caret takes the word there, or adds a link of its own', async () => {
+  const link = async (source, caret, text, url) => {
+    const {editor, window, toolbar} = withToolbar(source, caret);
+    toolbar.format('link');
+    if (popup(window).hidden) return null;
+    const field = get(window.document, 'textbox', 'Link text');
+    const word = field.value;
+    if (text !== null) fill(field, text);
+    fill(get(window.document, 'textbox', 'Link URL'), url);
+    await click(get(window.document, 'button', 'Apply link'));
+    return [word, editor.value];
+  };
+  expect(await link('see the docs now', 9, null, '/d')).toEqual(['docs', 'see the [docs](/d) now']);
+  expect(await link('**bold** x', 4, null, '/d')).toEqual(['bold', '[**bold**](/d) x']);
+  expect(await link('a  b', 2, 'c', '/d')).toEqual(['', 'a [c](/d) b']);
+  // Without a text the link shows its address.
+  expect(await link('', 0, null, 'https://a.test')).toEqual([
+    '',
+    '[https://a.test](https://a.test)',
+  ]);
+  // It goes where typed text would, so beside bold text it is bold.
+  expect(await link('**a.** x', 6, 'c', '/d')).toEqual(['', '**a.[c](/d)** x']);
+  expect(await link('```\ncode\n```', 6, null, '/d')).toBeNull();
+  expect(await link('a `code` b', 5, null, '/d')).toBeNull();
+});
+
+test('closing the link editor puts the caret back where it was', async () => {
+  const {editor, window, toolbar} = withToolbar('see docs', 6);
+  toolbar.format('link');
+  popup(window).dispatchEvent(
+    new window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}),
+  );
+  expect(popup(window).hidden).toBe(true);
+  expect(editor.selection()).toMatchObject({start: 6, end: 6});
+});
+
 test('editing only a link URL keeps its formatted label', async () => {
   const {editor, window} = withToolbar('[D**oc**s](/docs) world');
   clickLink(window);
