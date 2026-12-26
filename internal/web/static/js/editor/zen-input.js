@@ -252,6 +252,7 @@
           // The gap keeps two blank lines around the new paragraph; the caret
           // lands in the middle one, so the menu must look again from there.
           this.slash?.sync();
+          this.mention?.sync();
           return;
         }
       }
@@ -372,7 +373,8 @@
         !event.shiftKey &&
         (event.key === 'ArrowUp' || event.key === 'ArrowDown');
       if (!shiftArrowKey && !modifierOnly && !verticalArrow) this.selectionGoalX = null;
-      if (this.slash?.isOpen() && this.slash.onKey(event)) return;
+      for (const list of [this.slash, this.mention])
+        if (list?.isOpen() && list.onKey(event)) return;
       if (this.keyTable?.(event)) return;
       if (this.keyFormula?.(event)) return;
       if (this.blockArrow?.(event)) return;

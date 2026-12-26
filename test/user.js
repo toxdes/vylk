@@ -34,6 +34,8 @@ const ROLES = {
   menu: '[role="menu"]',
   menuitem: '[role="menuitem"]',
   menuitemradio: '[role="menuitemradio"]',
+  listbox: '[role="listbox"]',
+  option: '[role="option"]',
 };
 
 // Hidden by the `hidden` attribute or the app's `.hidden` class, on itself or an ancestor,

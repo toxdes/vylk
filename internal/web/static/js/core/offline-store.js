@@ -593,6 +593,15 @@
       return (deleted ? summaries : summaries.filter((note) => !note.deleted)).sort(compareNotes);
     }
 
+    // One live note without its body, or null.
+    async function getNoteSummary(id) {
+      await ensureSummaries();
+      const summary = await withOfflineStore(['notes'], 'readonly', (stores) =>
+        requestValue(stores.note_meta.get(id)),
+      );
+      return summary && !summary.deleted ? summary : null;
+    }
+
     // Notes whose title, tags, or body contain every term, by id, each with its body's
     // first matching line ('' when only the title or tags match). Bodies are read a batch
     // at a time and dropped, so memory stays flat; `within` narrows the scan to earlier
@@ -1123,6 +1132,7 @@
       getAllLocalNotes,
       getLocalNote,
       getNoteSummaries,
+      getNoteSummary,
       getOfflineState,
       getUnresolvedConflict,
       hasPendingOperation,

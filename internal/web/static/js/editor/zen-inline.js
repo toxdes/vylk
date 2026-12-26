@@ -255,6 +255,7 @@
         content.target = '_blank';
         content.rel = 'noopener noreferrer';
         global.VylkAssetView?.decorate(content);
+        global.VylkNoteLinkView?.decorate(content);
         if (content.matches('.asset-file')) content.setAttribute('spellcheck', 'false');
       }
       if (token.tokens) emitTokens(state, content, token.tokens, contentStart, source, linkStarts);

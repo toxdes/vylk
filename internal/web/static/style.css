@@ -4741,6 +4741,13 @@ zen-formula {
   text-underline-offset: var(--underline-offset);
 }
 
+/* A link to a note that is gone. */
+.preview a.note-link.is-missing,
+.zen-source-editor a.note-link.is-missing {
+  color: var(--muted);
+  text-decoration-style: dashed;
+}
+
 .preview blockquote,
 #editor.is-rich .zen-quote-group,
 #editor.is-rich .zen-editor-line.zen-block-quote {
@@ -8353,6 +8360,16 @@ html.is-zen {
   margin: 0;
 }
 
+/* The fields stay beside the text: the list grows below them, or above them when the box
+   opens above the text. */
+.zen-link-popup .zen-suggest-list {
+  margin-inline: calc(-1 * var(--space-1));
+}
+
+.zen-link-popup.is-above .zen-suggest-list {
+  order: -1;
+}
+
 @media (pointer: coarse) {
   .zen-link-popup {
     --icon-button-size: var(--control-touch-size);
@@ -8361,16 +8378,16 @@ html.is-zen {
     height: var(--control-touch-size);
   }
 }
-/* Slash menu: a fixed panel below the caret over a transparent full-viewport
-   backdrop. It appears instantly and follows the tag menu's look. */
-.zen-slash-backdrop {
+/* The list at the caret, for blocks and links: a fixed panel that appears instantly and
+   follows the tag menu's look. The slash menu puts a transparent backdrop behind it. */
+.zen-suggest-backdrop {
   position: fixed;
   z-index: var(--layer-popover);
   inset: 0;
   background: transparent;
 }
 
-.zen-slash-menu {
+.zen-suggest {
   position: fixed;
   z-index: calc(var(--layer-popover) + 1);
   top: 0;
@@ -8380,18 +8397,41 @@ html.is-zen {
   overflow: hidden auto;
 }
 
-.zen-slash-row.is-selected {
+.zen-suggest-row.is-selected {
   background: var(--surface-hover);
 }
 
-.zen-slash-row.is-disabled {
+.zen-suggest-row.is-disabled {
   color: var(--muted);
   cursor: default;
 }
 
+/* What tells two rows of one name apart, such as a note's date. */
+.zen-suggest-detail {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+/* Titles need more room than block names. On a phone the list spans the screen above the
+   keyboard, its best match at the bottom. */
+.zen-suggest.zen-mention {
+  width: var(--overlay-width-sm);
+}
+
+.zen-suggest.is-docked {
+  width: calc(100% - 2 * var(--space-2));
+  --control-compact-height: var(--control-touch-size);
+}
+
+.zen-suggest.is-docked > .zen-suggest-list {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
 /* Not built yet. Outlined like a key cap, in small capitals; the label takes the
    rest of the row. */
-.zen-slash-row > .zen-slash-soon {
+.zen-suggest-row > .zen-slash-soon {
   flex: none;
   padding: 0 var(--space-1);
   border: var(--hairline) solid var(--border);
@@ -8404,7 +8444,7 @@ html.is-zen {
   text-transform: uppercase;
 }
 
-.zen-slash-empty {
+.zen-suggest-empty {
   display: grid;
   min-height: var(--control-compact-height);
   padding: 0 var(--space-2);

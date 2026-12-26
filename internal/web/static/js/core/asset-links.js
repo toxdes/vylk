@@ -60,15 +60,19 @@
     );
   }
 
+  // The text with its code blanked out, so every offset stays.
+  function proseOf(markdown) {
+    const blank = (code) => code.replace(/[^\n]/g, ' ');
+    return markdown
+      .replace(/^( {0,3})(`{3,}|~{3,})[^\n]*\n(?:[\s\S]*?\n)?(?: {0,3}\2|$(?![\s\S]))/gm, blank)
+      .replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, blank);
+  }
+
   // Captions the image of `id` that is number `index` in this text, not counting code.
   function captionNth(markdown, id, index, caption) {
     if (!idPattern.test(id)) return markdown;
-    const blank = (code) => code.replace(/[^\n]/g, ' ');
-    const prose = markdown
-      .replace(/^( {0,3})(`{3,}|~{3,})[^\n]*\n(?:[\s\S]*?\n)?(?: {0,3}\2|$(?![\s\S]))/gm, blank)
-      .replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, blank);
     const image = new RegExp(`!\\[(?:\\\\.|[^\\]\\\\])*\\]\\(/assets/${id}[^)]*\\)`, 'g');
-    const match = [...prose.matchAll(image)][index];
+    const match = [...proseOf(markdown).matchAll(image)][index];
     if (!match) return markdown;
     const start = match.index;
     const end = start + match[0].length;
@@ -149,6 +153,7 @@
     newID,
     assetIDsIn,
     markdownFor,
+    proseOf,
     replaceWith,
     repoint,
     unlink,

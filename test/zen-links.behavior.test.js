@@ -1,0 +1,287 @@
+// Links in Rich: the list that `@` and `[[` open, and the link box.
+import {expect, test} from 'vitest';
+import {createZen} from './zen-fixture.js';
+import {open, pipes, shown} from './zen-marked.js';
+import {click, fill, get, press, until} from './user.js';
+
+const file = 'ab3dkq7mzx2vlp5r6yfh4wncte';
+const notes = [
+  {id: 'list', title: 'Shopping list', updated_at: '2026-12-20T10:00:00Z'},
+  {id: 'hours', title: 'Bike shop hours', updated_at: '2026-03-01T10:00:00Z'},
+  {id: 'diary1', title: 'Diary', updated_at: '2026-01-02T10:00:00Z'},
+  {id: 'diary2', title: 'Diary', updated_at: '2026-01-01T10:00:00Z'},
+  {id: 'pipe', title: 'This | that', updated_at: '2025-01-01T10:00:00Z'},
+  {id: 'here', title: 'Shop open now', updated_at: '2026-12-21T10:00:00Z'},
+];
+const files = [
+  {id: file, name: 'shop-front.webp', kind: 'image', size: 430080, createdAt: '2026-12-01'},
+];
+
+function connect(window) {
+  const created = [];
+  let reads = 0;
+  window.VylkLinkTargets.connect({
+    notes: async () => {
+      reads++;
+      return notes;
+    },
+    files: () => files,
+    note: async (id) => notes.find((note) => note.id === id) || null,
+    currentNoteID: () => 'here',
+    when: () => '2 days ago',
+    createNote(title) {
+      created.push(title);
+      return 'made';
+    },
+  });
+  window.VylkAssets = {formatBytes: () => '420 KB'};
+  return {created, reads: () => reads};
+}
+
+const panel = (window) => window.document.querySelector('.zen-mention');
+const rows = (window) =>
+  panel(window).hidden
+    ? null
+    : [...panel(window).querySelectorAll('.zen-suggest-label')].map((row) => row.textContent);
+const highlighted = (window) =>
+  panel(window).querySelector('.is-selected .zen-suggest-label')?.textContent ?? null;
+
+function note(marked, options) {
+  const zen = options ? createZen(marked, 0, 0, options) : open(marked);
+  return {...zen, service: connect(zen.window)};
+}
+// Types and waits until the notes have been read, so that a closed list is a closed list.
+async function type(zen, text) {
+  zen.type(text);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
+
+test('@ lists the notes and files that fit, best first, and Enter links the first', async () => {
+  const zen = note('Pack |');
+  await type(zen, '@shop');
+  expect(rows(zen.window)).toEqual([
+    'Shopping list',
+    'shop-front.webp',
+    'Bike shop hours',
+    'New note “shop”',
+  ]);
+  expect(highlighted(zen.window)).toBe('Shopping list');
+  expect(panel(zen.window).querySelector('b').textContent).toBe('Shop');
+  expect(panel(zen.window).querySelector('small').textContent).toBe('2 days ago');
+  zen.key('Enter');
+  expect(shown(zen)).toBe('Pack [Shopping list|](/list)');
+  expect(rows(zen.window)).toBeNull();
+  zen.type(' and');
+  expect(zen.editor.value).toBe('Pack [Shopping list](/list) and');
+  zen.editor.undo();
+  zen.editor.undo();
+  // Undone, the typed name is text again and the list stays away.
+  expect(shown(zen)).toBe('Pack @shop|');
+  await type(zen, 'p');
+  expect(rows(zen.window)).toBeNull();
+  expect(zen.service.reads()).toBe(1);
+});
+
+test('the arrows, Tab and a click choose a row; Escape and moving away keep the text', async () => {
+  const start = async () => {
+    const zen = note('|');
+    await type(zen, '@shop');
+    return zen;
+  };
+  let zen = await start();
+  zen.key('ArrowDown');
+  zen.key('Tab');
+  expect(zen.editor.value).toBe(`[shop-front.webp](/assets/${file})`);
+
+  zen = await start();
+  zen.key('ArrowUp');
+  zen.key('Enter');
+  expect(zen.editor.value).toBe('[shop](/made)');
+  expect(zen.service.created).toEqual(['shop']);
+
+  zen = await start();
+  const row = panel(zen.window).querySelectorAll('.zen-suggest-row')[2];
+  row.dispatchEvent(new zen.window.MouseEvent('pointerdown', {bubbles: true, cancelable: true}));
+  row.click();
+  expect(zen.editor.value).toBe('[Bike shop hours](/hours)');
+
+  zen = await start();
+  zen.key('Escape');
+  expect(rows(zen.window)).toBeNull();
+  await type(zen, 's');
+  expect(rows(zen.window)).toBeNull();
+  await type(zen, ' @di');
+  expect(rows(zen.window)).toEqual(['Diary', 'Diary', 'New note “di”']);
+
+  zen = await start();
+  zen.key('ArrowLeft');
+  expect(rows(zen.window)).toBeNull();
+  expect(zen.editor.value).toBe('@shop');
+});
+
+test('Enter after a name nobody has starts a new line, never a new note', async () => {
+  const zen = note('Meet me |');
+  await type(zen, '@noon');
+  expect(rows(zen.window)).toEqual(['New note “noon”']);
+  expect(highlighted(zen.window)).toBeNull();
+  zen.key('Enter');
+  zen.press('insertParagraph');
+  expect(zen.editor.value).toBe('Meet me @noon\n\n');
+  expect(zen.service.created).toEqual([]);
+});
+
+test('text that goes on after an @ stops being a search', async () => {
+  let zen = note('|');
+  await type(zen, '@home, then');
+  expect(rows(zen.window)).toBeNull();
+  zen = note('|');
+  await type(zen, '@home we will all go out');
+  expect(rows(zen.window)).toBeNull();
+  // Words of a title keep it open.
+  zen = note('|');
+  await type(zen, '@hours bike');
+  expect(rows(zen.window)[0]).toBe('Bike shop hours');
+});
+
+test('an @ inside a word, before a space, or in code is only an @', async () => {
+  for (const [before, text] of [
+    ['mail |', 'ana@shop'],
+    ['|', '@ shop'],
+    ['```\n|\n```', '@shop'],
+    ['a `b|c` d', ' @shop'],
+    ['```math\nx|\n```', ' @shop'],
+    ['see [the |docs](/x)', '@shop'],
+  ]) {
+    const zen = note(before);
+    await type(zen, text);
+    expect(rows(zen.window), before + text).toBeNull();
+  }
+});
+
+test('a link goes in wherever text does', async () => {
+  for (const [before, expected] of [
+    ['|', '[Shopping list|](/list)'],
+    ['# |', '# [Shopping list|](/list)'],
+    ['- a\n- |', '- a\n- [Shopping list|](/list)'],
+    ['- [ ] |', '- [ ] [Shopping list|](/list)'],
+    ['> |', '> [Shopping list|](/list)'],
+    ['> [!NOTE]\n> |', '> [!NOTE]\n> [Shopping list|](/list)'],
+    ['one | two', 'one [Shopping list|](/list) two'],
+    ['**bold | x**', '**bold [Shopping list|](/list) x**'],
+    ['**bold |**', '**bold [Shopping list](/list)**|'],
+    ['**| bold**', '**[Shopping list|](/list) bold**'],
+    ['¦ a ¦ b ¦\n¦ - ¦ - ¦\n¦ | ¦ d ¦', '¦ a ¦ b ¦\n¦ - ¦ - ¦\n¦ [Shopping list|](/list) ¦ d ¦'],
+  ]) {
+    const zen = note(before);
+    await type(zen, '@shopp');
+    expect(highlighted(zen.window), before).toBe('Shopping list');
+    zen.key('Enter');
+    expect(shown(zen), before).toBe(pipes(expected));
+  }
+});
+
+test('a cell starts a new text: an @ at its start opens the list', async () => {
+  const zen = note('¦ a ¦ b ¦\n¦ - ¦ - ¦\n¦ c| ¦ d ¦');
+  zen.editor.cellCaret(2, 1, 0);
+  await type(zen, '@shopp');
+  zen.key('Enter');
+  expect(zen.editor.value.split('\n')[2]).toBe('| c | [Shopping list](/list)d |');
+});
+
+test('a title with a pipe stays inside its table cell', async () => {
+  const zen = note('¦ a ¦ b ¦\n¦ - ¦ - ¦\n¦ | ¦ d ¦');
+  await type(zen, '@this');
+  zen.key('Enter');
+  expect(zen.editor.value.split('\n')[2]).toBe('| [This \\| that](/pipe) | d |');
+});
+
+test('[[ opens the same list, and a title typed in full becomes its link', async () => {
+  let zen = note('See|');
+  await type(zen, '[[shop');
+  expect(rows(zen.window)[0]).toBe('Shopping list');
+  zen.key('Enter');
+  expect(shown(zen)).toBe('See[Shopping list|](/list)');
+
+  zen = note('See |');
+  await type(zen, '[[shopping list]]');
+  await until(() => expect(shown(zen)).toBe('See [shopping list|](/list)'));
+  zen.editor.undo();
+  expect(shown(zen)).toBe('See [[shopping list]]|');
+  await type(zen, ' x');
+  expect(zen.editor.value).toBe('See [[shopping list]] x');
+
+  // Two notes share this title, so it stays text.
+  zen = note('|');
+  await type(zen, '[[Diary]]');
+  expect(zen.editor.value).toBe('[[Diary]]');
+});
+
+test('the link box finds notes and files, and shows a note by its title', async () => {
+  const {editor, window, toolbar} = note('Pack the usual things today', {toolbar: true});
+  const box = window.document.querySelector('#zen-link-popup');
+  const field = () => get(window.document, 'combobox', 'Link to a note, file or web address');
+  const listed = () => [...box.querySelectorAll('.zen-suggest-label')].map((e) => e.textContent);
+  const chosen = () => box.querySelector('.is-selected .zen-suggest-label')?.textContent;
+  editor.setSelection(9, 21);
+  toolbar.format('link');
+  // Nothing fits the text, so the notes edited last are offered; none is chosen yet.
+  await until(() => expect(listed()[0]).toBe('Shopping list'));
+  expect(chosen()).toBeUndefined();
+  fill(field(), 'shop');
+  expect(listed()).toEqual([
+    'Shopping list',
+    'shop-front.webp',
+    'Bike shop hours',
+    'New note “shop”',
+  ]);
+  expect(chosen()).toBe('Shopping list');
+  press(field(), 'ArrowDown');
+  press(field(), 'ArrowDown');
+  expect(chosen()).toBe('Bike shop hours');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('Pack the [usual things](/hours) today');
+
+  // Opened again it names the note, and the same text and note change nothing.
+  editor.setSelection(12);
+  toolbar.format('link');
+  await until(() => expect(field().value).toBe('Bike shop hours'));
+  fill(get(window.document, 'textbox', 'Link text'), 'opening times');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('Pack the [opening times](/hours) today');
+
+  // An address is its own first row, whatever else fits.
+  editor.setSelection(12);
+  toolbar.format('link');
+  await until(() => expect(field().value).toBe('Bike shop hours'));
+  fill(field(), 'shop.example');
+  expect(listed()[0]).toBe('shop.example');
+  await click(box.querySelector('.zen-suggest-row'));
+  expect(editor.value).toBe('Pack the [opening times](https://shop.example) today');
+});
+
+test('the link box never makes a note, or a link to nowhere, by Enter alone', async () => {
+  const {editor, window, toolbar, service} = note('Ask Ana', {toolbar: true});
+  const box = window.document.querySelector('#zen-link-popup');
+  const field = () => get(window.document, 'combobox', 'Link to a note, file or web address');
+  editor.setSelection(0, 3);
+  toolbar.format('link');
+  await until(() => expect(box.querySelector('.zen-suggest-row')).not.toBeNull());
+  fill(field(), 'Boats');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(box.querySelector('[role="alert"]').textContent).toContain('No note or file');
+  expect(editor.value).toBe('Ask Ana');
+  press(field(), 'ArrowDown');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[Ask](/made) Ana');
+  expect(service.created).toEqual(['Boats']);
+});
+
+test('an address of this app is stored as the note it names', async () => {
+  const {editor, window, toolbar} = note('Ana', {toolbar: true});
+  editor.setSelection(0, 3);
+  toolbar.format('link');
+  const address = `${window.location.origin}/list`;
+  fill(get(window.document, 'combobox', 'Link to a note, file or web address'), address);
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('[Ana](/list)');
+});

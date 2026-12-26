@@ -154,6 +154,11 @@
         window: global,
       });
       this.slash = global.VylkZenSlash?.create({document, window: global, getEditor: () => this});
+      this.mention = global.VylkZenMention?.create({
+        document,
+        window: global,
+        getEditor: () => this,
+      });
       this.callout = global.VylkZenCallout?.create({
         document,
         window: global,
@@ -197,6 +202,7 @@
       for (const controller of [
         this.selectionController,
         this.slash,
+        this.mention,
         this.callout,
         this.tableMenu,
         this.math,
@@ -233,7 +239,7 @@
       this._active = Boolean(value);
       if (!this._active) {
         this.clearEditingState();
-        this.slash?.close();
+        this.closeLists();
       }
     }
 
@@ -247,6 +253,12 @@
 
     get selectionEnd() {
       return this.selection().end;
+    }
+
+    // The lists that open at the caret while typing.
+    closeLists() {
+      this.slash?.close();
+      this.mention?.close();
     }
 
     clearEditingState() {
@@ -271,7 +283,7 @@
     resetSession() {
       if (this.composing) this.finishComposition({commit: false});
       this.clearEditingState();
-      this.slash?.close();
+      this.closeLists();
       this.history = [];
       this.future = [];
       this.documentRevision++;
@@ -349,7 +361,7 @@
     setValue(value, selectionStart = 0, selectionEnd = selectionStart) {
       this.clearEditingState();
       this.untouched = true;
-      this.slash?.close();
+      this.closeLists();
       this.documentRevision++;
       this.composing = false;
       this.composition = null;
@@ -1095,6 +1107,7 @@
       if (!draft) this.emitInput(inputType, replacement);
       this.scheduleTypingAnchor();
       this.slash?.sync();
+      this.mention?.sync(inputType);
     }
 
     replaceSelection(inserted, inputType = 'insertText') {

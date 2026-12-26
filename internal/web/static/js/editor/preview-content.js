@@ -451,7 +451,10 @@
         if (tag === 'A') {
           const href = element.getAttribute('href');
           if (href && !safeURL(href, true)) element.removeAttribute('href');
-          else if (href) root.VylkAssetView?.decorate(element);
+          else if (href) {
+            root.VylkAssetView?.decorate(element);
+            root.VylkNoteLinkView?.decorate(element);
+          }
         }
         if (tag === 'IMG') {
           const src = element.getAttribute('src');

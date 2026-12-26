@@ -135,6 +135,7 @@
     closeOfflineDatabaseConnection,
     getLocalNote,
     getNoteSummaries,
+    getNoteSummary,
     getOfflineState,
     searchNotes,
     getUnresolvedConflict,
@@ -210,6 +211,7 @@
     startAssets();
     if (!changed && !screens.dashboard.classList.contains('hidden')) dashboardView.refreshTimes();
     updateAIButton();
+    if (changed) window.VylkNoteLinkView.refresh();
     if (!aiLoaded && prefs.aiEnabled && aiOnline()) void refreshAIUI();
     try {
       syncCoordinationChannel?.postMessage({type: 'sync-complete', changed, sender: syncTabID});
@@ -681,6 +683,20 @@
     onUploadError: (message) => showToast(message, 'warning'),
   });
   window.VylkAssetView.connect(assetService, document);
+  // A note this device does not have is gone only once it has downloaded the whole list.
+  window.VylkNoteLinkView.connect(
+    async (id) =>
+      (await getNoteSummary(id)) || ((await getOfflineState('syncSequence')) ? null : undefined),
+    document,
+  );
+  window.VylkLinkTargets.connect({
+    notes: getNoteSummaries,
+    files: () => assetService.list(),
+    note: getNoteSummary,
+    currentNoteID: () => currentNoteId,
+    when: (updated) => window.VylkDashboard.relativeTime(updated, new Date()),
+    createNote: createLinkedNote,
+  });
   let assetsStarted = null;
   function startAssets() {
     if (assetsStarted) {
@@ -737,6 +753,35 @@
   }
 
   // Inserts links at `at` and returns the caret after them.
+  // Stores a new, empty note for a link to point at, and returns its ID at once.
+  function createLinkedNote(title) {
+    const id = newLocalNoteID();
+    const now = new Date().toISOString();
+    const note = {
+      id,
+      title,
+      tags: '',
+      content: '',
+      filename: `${id}.md`,
+      revision: 0,
+      base_revision: 0,
+      base_content: '',
+      base_title: '',
+      base_tags: '',
+      pending: true,
+      created_at: now,
+      updated_at: now,
+    };
+    saveLocalNoteAndQueue(note, {type: 'note.save', note_id: id, base_revision: 0, note}).then(
+      () => {
+        window.VylkNoteLinkView.refresh();
+        scheduleSync();
+      },
+      () => showToast('Could not create the note. Free browser storage and try again.', 'warning'),
+    );
+    return id;
+  }
+
   function insertLinks(inserted, at) {
     const zenEditor = zenSourceIsActive() ? editorSource.zenEditor() : null;
     if (zenEditor) {
@@ -870,11 +915,28 @@
   const pullRemoteChanges = remoteNotes.pull;
   const reconcileLocalNotes = remoteNotes.reconcile;
 
+  // `[[Title]]` links open as links to their notes. The note itself changes only when it is
+  // next edited, so the text it was opened with still reads as what is stored.
+  let noteTitles = [];
+  let adopted = null;
+  async function prepareNote({content}) {
+    if (content?.includes('[[')) noteTitles = await getNoteSummaries();
+  }
+  function shownContent(stored) {
+    const shown = window.VylkNoteLinks.adopt(stored, noteTitles);
+    adopted = shown === stored ? null : {stored, shown};
+    return shown;
+  }
+  function editorContent() {
+    const value = editorSourceValue();
+    return value === adopted?.shown ? adopted.stored : value;
+  }
+
   function updateOpenNote(note) {
     if (currentNoteId !== note.id || isDirty) return;
     const titleChanged = $('#note-title').value !== (note.title || '');
     const tagsChanged = $('#note-tags').value !== (note.tags || '');
-    const markdownChanged = editorSourceValue() !== (note.content || '');
+    const markdownChanged = editorContent() !== (note.content || '');
     // AI never shares the title or tags, so only body edits affect its review.
     if (!markdownChanged) aiController?.syncRevision(note.revision || 0);
     currentRevision = note.revision || 0;
@@ -886,7 +948,7 @@
     }
     if (tagsChanged) setNoteTags(savedSnapshot.tags);
     if (!markdownChanged) return;
-    setEditorSourceValue(savedSnapshot.content);
+    setEditorSourceValue(shownContent(savedSnapshot.content));
     aiController?.rebase();
     previewRenderer?.invalidate();
     requestPreviewRender({announceBusy: true});
@@ -1678,6 +1740,7 @@
   }
 
   function refreshLocalStateFromStorage() {
+    window.VylkNoteLinkView.refresh();
     return dashboardController.refreshFromStorage();
   }
 
@@ -1725,6 +1788,7 @@
     $('#note-title').value = title;
     updateEditorCrumb();
     setNoteTags('');
+    adopted = null;
     setEditorSourceValue('');
     setIdleSyncStatus();
     cachePreviewBlocks();
@@ -1748,7 +1812,7 @@
     $('#note-title').value = data.title || '';
     updateEditorCrumb();
     setNoteTags(data.tags);
-    setEditorSourceValue(data.content || '');
+    setEditorSourceValue(shownContent(data.content || ''));
     setIdleSyncStatus();
     applyEditorPrefs();
     show(screens.editor);
@@ -1863,7 +1927,7 @@
     readEditor: () => ({
       title: $('#note-title').value.trim() || 'Untitled',
       tags: $('#note-tags').value.trim(),
-      content: editorSourceValue(),
+      content: editorContent(),
     }),
     setIdleStatus: setIdleSyncStatus,
     setNoteID: (noteID) => {
@@ -1905,6 +1969,7 @@
     loadDashboard,
     noteSaver,
     openPreferences,
+    prepareNote,
     hasPendingOperations,
     putLocalNote,
     routes,
@@ -2490,6 +2555,22 @@
   if (typeof ResizeObserver === 'function') {
     const previewActionObserver = new ResizeObserver(scheduleInteractivePreviewActionPosition);
     previewActionObserver.observe($('#preview-panel'));
+  }
+
+  // A link to a note opens it here, and Back returns to the note that holds the link. Rich
+  // edits its links, so a click there does not follow them.
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest?.('a[data-note-id]:not(#zen-source-editor *)');
+    if (!link || event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void followNoteLink(link);
+  });
+
+  async function followNoteLink(link) {
+    const id = link.dataset.noteId;
+    if (await getNoteSummary(id)) await openNote(id);
+    else showToast('That note is no longer available.', 'warning');
   }
 
   $('#preview').addEventListener('click', (event) => {

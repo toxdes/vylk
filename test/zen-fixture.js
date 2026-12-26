@@ -8,9 +8,11 @@ const files = [
   'vendor/marked.min.js',
   'vendor/temml.min.js',
   'js/core/asset-links.js',
+  'js/core/note-links.js',
   'js/core/motion.js',
   'js/ui/feedback.js',
   'js/editor/markdown-links.js',
+  'js/editor/link-targets.js',
   'js/editor/math-render.js',
   'js/editor/preview-drag-layout.js',
   'js/editor/preview-drag-controller.js',
@@ -59,6 +61,7 @@ export function createZen(
   window.Range.prototype.getClientRects = () => [
     {top: 200, bottom: 220, left: 100, right: 160, width: 60, height: 20},
   ];
+  window.matchMedia ||= () => ({matches: false});
   for (const source of sources) window.eval(source);
   const element = window.document.querySelector('#editor');
   // jsdom has no layout; the toolbar anchors its selection affordance to a rect.

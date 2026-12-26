@@ -73,6 +73,13 @@
   text-underline-offset: var(--underline-offset);
 }
 
+/* A link to a note that is gone. */
+.preview a.note-link.is-missing,
+.zen-source-editor a.note-link.is-missing {
+  color: var(--muted);
+  text-decoration-style: dashed;
+}
+
 .preview blockquote,
 #editor.is-rich .zen-quote-group,
 #editor.is-rich .zen-editor-line.zen-block-quote {

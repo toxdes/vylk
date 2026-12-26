@@ -294,8 +294,8 @@ test('common words find their block in the slash menu', () => {
   ]) {
     const {window, type} = createZen('');
     type(`/${word}`);
-    const selected = window.document.querySelector('.zen-slash-row.is-selected');
-    expect(selected.querySelector('.zen-slash-label').textContent).toBe(label);
+    const selected = window.document.querySelector('.zen-suggest-row.is-selected');
+    expect(selected.querySelector('.zen-suggest-label').textContent).toBe(label);
   }
 });
 

@@ -6,6 +6,7 @@ const withToolbar = (value = '', start = 0, end = start) =>
   createZen(value, start, end, {toolbar: true});
 
 const toolbarElement = (window) => window.document.querySelector('#zen-selection-toolbar');
+const LINK = 'Link to a note, file or web address';
 const popup = (window) => window.document.querySelector('#zen-link-popup');
 
 async function shown(window) {
@@ -203,7 +204,7 @@ test('the selection toolbar formats, undoes, and edits or removes a link', async
   expect(get(current, 'button', 'Link').disabled).toBe(false);
   await click(get(current, 'button', 'Link'));
   expect(popup(window).hidden).toBe(false);
-  fill(get(window.document, 'textbox', 'Link URL'), 'https://example.com/a(b)');
+  fill(get(window.document, 'combobox', LINK), 'https://example.com/a(b)');
   await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('[Hello](https://example.com/a\\(b\\)) world');
   expect(window.document.querySelector('.zen-md-link').textContent).toBe('Hello');
@@ -211,14 +212,14 @@ test('the selection toolbar formats, undoes, and edits or removes a link', async
 
   clickLink(window);
   await click(get(await shown(window), 'button', 'Edit link'));
-  expect(get(window.document, 'textbox', 'Link URL').value).toBe('https://example.com/a(b)');
-  fill(get(window.document, 'textbox', 'Link URL'), '/updated');
+  expect(get(window.document, 'combobox', LINK).value).toBe('https://example.com/a(b)');
+  fill(get(window.document, 'combobox', LINK), '/updated');
   await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('[Hello](/updated) world');
 
   clickLink(window);
   await click(get(await shown(window), 'button', 'Edit link'));
-  fill(get(window.document, 'textbox', 'Link URL'), '');
+  fill(get(window.document, 'combobox', LINK), '');
   await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('Hello world');
 });
@@ -243,7 +244,7 @@ test('a new link takes its text from the link editor', async () => {
   const text = get(window.document, 'textbox', 'Link text');
   expect(text.value).toBe('Docs');
   fill(text, 'Two words');
-  fill(get(window.document, 'textbox', 'Link URL'), '/docs');
+  fill(get(window.document, 'combobox', LINK), '/docs');
   await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('[Two words](/docs)');
 });
@@ -256,7 +257,7 @@ test('Link at a caret takes the word there, or adds a link of its own', async ()
     const field = get(window.document, 'textbox', 'Link text');
     const word = field.value;
     if (text !== null) fill(field, text);
-    fill(get(window.document, 'textbox', 'Link URL'), url);
+    fill(get(window.document, 'combobox', LINK), url);
     await click(get(window.document, 'button', 'Apply link'));
     return [word, editor.value];
   };
@@ -290,7 +291,7 @@ test('editing only a link URL keeps its formatted label', async () => {
   const bar = await shown(window);
   await click(get(bar, 'button', 'Edit link'));
   expect(get(window.document, 'textbox', 'Link text').value).toBe('Docs');
-  fill(get(window.document, 'textbox', 'Link URL'), '/new');
+  fill(get(window.document, 'combobox', LINK), '/new');
   await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('[D**oc**s](/new) world');
 });
@@ -307,7 +308,7 @@ test('the link editor refuses empty text and unlinks to the typed text', async (
   expect(window.document.querySelector('#zen-link-error').hidden).toBe(false);
 
   fill(text, 'Two words');
-  fill(get(window.document, 'textbox', 'Link URL'), '');
+  fill(get(window.document, 'combobox', LINK), '');
   await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('Two words world');
 });
@@ -347,7 +348,7 @@ test('clicking away cancels a URL draft without changing the link', async () => 
   clickLink(window);
   const bar = await shown(window);
   await click(get(bar, 'button', 'Edit link'));
-  const input = get(window.document, 'textbox', 'Link URL');
+  const input = get(window.document, 'combobox', LINK);
   expect(input.value).toBe('https://example.com');
   fill(input, '/discard-me');
   window.document

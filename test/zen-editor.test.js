@@ -374,7 +374,7 @@ test('the slash menu stays closed in code and keeps the text of unsupported rows
   expect(editor.slash.isOpen()).toBe(false);
   editor.setValue('/date', 5, 5);
   editor.slash.sync();
-  expect(window.document.querySelector('.zen-slash-row.is-disabled')).not.toBeNull();
+  expect(window.document.querySelector('.zen-suggest-row.is-disabled')).not.toBeNull();
   key('Enter');
   expect(editor.value).toBe('/date');
   editor.setValue('new', 3, 3);
@@ -537,7 +537,7 @@ test('Tab steps from a section title into its body and Shift+Tab steps back', ()
 test('a slash command runs on a tap, not when a swipe starts on it', () => {
   const {editor, window, type} = createZen('');
   type('/head');
-  const row = () => window.document.querySelector('.zen-slash-row.is-selected');
+  const row = () => window.document.querySelector('.zen-suggest-row.is-selected');
   const pointer = (target, kind, y) =>
     target.dispatchEvent(
       new window.MouseEvent(kind, {bubbles: true, cancelable: true, clientX: 10, clientY: y}),
@@ -554,15 +554,15 @@ test('a slash command runs on a tap, not when a swipe starts on it', () => {
 test('the slash menu lists items A to Z, marks unbuilt ones Soon and starts on one that inserts', () => {
   const {window, type} = createZen('');
   type('/');
-  const rows = [...window.document.querySelectorAll('.zen-slash-row')];
-  const labels = rows.map((row) => row.querySelector('.zen-slash-label').textContent);
+  const rows = [...window.document.querySelectorAll('.zen-suggest-row')];
+  const labels = rows.map((row) => row.querySelector('.zen-suggest-label').textContent);
   expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
   for (const row of rows)
     expect(row.querySelector('.zen-slash-soon')?.textContent ?? null).toBe(
       row.classList.contains('is-disabled') ? 'Soon' : null,
     );
   expect(rows.some((row) => row.classList.contains('is-disabled'))).toBe(true);
-  const selected = window.document.querySelector('.zen-slash-row.is-selected');
+  const selected = window.document.querySelector('.zen-suggest-row.is-selected');
   expect(selected.classList.contains('is-disabled')).toBe(false);
   expect(rows.indexOf(selected)).toBe(
     rows.findIndex((row) => !row.classList.contains('is-disabled')),
@@ -577,8 +577,8 @@ test('an action item removes the query and asks the app to act', () => {
     actions.push(event.detail.action),
   );
   type('/attach');
-  const selected = window.document.querySelector('.zen-slash-row.is-selected');
-  expect(selected.querySelector('.zen-slash-label').textContent).toBe('Attach files…');
+  const selected = window.document.querySelector('.zen-suggest-row.is-selected');
+  expect(selected.querySelector('.zen-suggest-label').textContent).toBe('Attach files…');
   expect(selected.classList.contains('is-disabled')).toBe(false);
   expect(key('Enter').defaultPrevented).toBe(true);
   expect(actions).toEqual(['attach-files']);

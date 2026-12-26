@@ -17,12 +17,24 @@ To change the order of a note's tags, drag a tag in **Edit note**. With the keyb
 
 To show a note's tags above it, turn on **Preferences** > **Editor** > **Show tags**. Select **+** at the end of that line to edit them.
 
-### Link one note to another
+### Link to a note, a file or a web page
 
-1. In the note text, enter the title of another note between double square brackets. For example, enter `[[Shopping list]]`.
-2. In the preview, select the link.
+In **Rich** view:
 
-vylk opens the note with that title. Upper and lower case do not matter. If no note has that title, vylk creates a new note with that title and opens it.
+1. Type `@` at the start of a line or after a space. To link in the middle of a word, type `[[` instead.
+2. Type part of the name of a note or a file. With nothing typed, the list shows the notes you edited last.
+3. Press Enter to use the highlighted name, or select another one. To make a new note, select **New note**.
+
+To give a link a text of your own, or to link to a web page:
+
+1. Select text, or put the cursor in a link or where you want one.
+2. Press `Ctrl+K` (`Cmd+K` on a Mac), or select **Link** in the toolbar that a selection shows.
+3. In **Text**, enter the text to show.
+4. In **Link**, enter a web address and press Enter. For a note or a file, enter part of its name and select it.
+
+The text of a link and the title of its note are separate: when you rename the note, the link still opens it and keeps its text. A link to a note that no longer exists has a dashed underline.
+
+In **Markdown** view, type `[[` and `]]` around the title of a note, such as `[[Shopping list]]`. When you next open the note, vylk shows it as a link to that note, and stores it that way when you edit the note. If several notes have that title, the text stays as it is. If no note has it, select it in the preview to make the note.
 
 ### Attach files and images
 

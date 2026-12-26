@@ -97,46 +97,13 @@
     styleButton.setAttribute('aria-haspopup', 'menu');
     styleButton.setAttribute('aria-expanded', 'false');
     const styleMenu = global.VylkZenMenu.create({document, window});
-    const popup = document.createElement('div');
-    popup.id = 'zen-link-popup';
-    popup.className = 'popover zen-link-popup';
-    popup.hidden = true;
-    popup.setAttribute('role', 'dialog');
-    popup.setAttribute('aria-label', 'Edit link');
-    popup.innerHTML = `<form>
-      <div class="label-input">
-        <input id="zen-link-text" class="label-input__control" type="text" autocomplete="off"
-          placeholder=" " aria-label="Link text" aria-describedby="zen-link-error">
-        <label class="label-input__label" for="zen-link-text">Text</label>
-      </div>
-      <div class="label-input">
-        <input id="zen-link-url" class="label-input__control" type="text" inputmode="url"
-          autocomplete="off" spellcheck="false" placeholder=" " aria-label="Link URL"
-          aria-describedby="zen-link-error">
-        <label class="label-input__label" for="zen-link-url">Link</label>
-        <button type="submit" class="label-input__action" aria-label="Apply link" title="Apply link">
-          <svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>
-        </button>
-      </div>
-      <p id="zen-link-error" class="label-input__error" role="alert" hidden></p>
-      </form>`;
-    document.body.append(toolbar, popup);
-    const textInput = popup.querySelector('#zen-link-text');
-    const input = popup.querySelector('#zen-link-url');
-    const error = popup.querySelector('#zen-link-error');
+    document.body.append(toolbar);
     const listeners = new window.AbortController();
     const {signal} = listeners;
-    let saved = null;
     let anchor = null;
     let frame = null;
     let dismissed = null;
     let toolbarSelection = null;
-
-    // A label is plain text in the field; brackets and backslashes would end
-    // the label early, so they keep their Markdown escape.
-    function escapeLabel(text) {
-      return text.replace(/[\\[\]]/g, '\\$&');
-    }
 
     function available() {
       const editor = getEditor();
@@ -150,8 +117,9 @@
     }
 
     function hide() {
-      toolbar.hidden = popup.hidden = true;
-      saved = anchor = null;
+      toolbar.hidden = true;
+      linkBox.hide();
+      anchor = null;
       toolbarSelection = null;
       if (frame !== null) window.cancelAnimationFrame(frame);
       frame = null;
@@ -165,7 +133,8 @@
       frame = null;
       const editor = available();
       if (!editor) return hide();
-      if (!popup.hidden || styleMenu.isOpen() || toolbar.contains(document.activeElement)) return;
+      if (linkBox.isOpen() || styleMenu.isOpen() || toolbar.contains(document.activeElement))
+        return;
       const selection = window.getSelection();
       if (
         !selection?.rangeCount ||
@@ -242,50 +211,20 @@
       editor.setSelection(selection.start, selection.end, selection.direction);
     }
 
-    function closeLink() {
-      const previous = saved;
-      hide();
-      if (previous && available() === previous.editor) restore(previous.editor, previous.back);
-    }
+    const linkBox = global.VylkZenLinkBox.create({
+      document,
+      window,
+      getEditor: available,
+      linkAt: selectedLink,
+      place: (popup, rect, below) => placeNearSelection(window, popup, rect, 0, 6, below),
+      restore,
+      onClose: () => (anchor = null),
+      onUnsupported,
+    });
 
-    function openLink() {
-      const editor = available();
-      if (!editor) return;
-      const back = editor.selection();
-      const link = selectedLink(editor, back);
-      // At a caret it links the word there, or adds a link with its own text.
-      const atCaret = !link && back.start === back.end;
-      const selection = atCaret ? editor.wordAt(back.start) : back;
-      if (
-        atCaret
-          ? !editor.canAddLink(back.start)
-          : !editor.canLinkSelection(selection.start, selection.end)
-      )
-        return;
-      const text = link
-        ? editor.visibleTextBetween(link.labelStart, link.labelEnd)
-        : editor.visibleTextBetween(selection.start, selection.end);
-      saved = {
-        editor,
-        selection,
-        back,
-        link,
-        value: editor.source,
-        revision: editor.documentRevision,
-        text,
-      };
-      anchor ||= editor.caretRect();
-      toolbar.hidden = true;
-      popup.hidden = false;
-      error.hidden = true;
-      input.removeAttribute('aria-invalid');
-      textInput.removeAttribute('aria-invalid');
-      textInput.value = text;
-      input.value = link?.href || '';
-      if (anchor) placeNearSelection(window, popup, anchor);
-      const first = text ? input : textInput;
-      first.focus({preventScroll: true});
-      first.select();
+    // `at` is the link on screen, when a menu asks to edit it.
+    function openLink(at = anchor) {
+      if (linkBox.open(at)) toolbar.hidden = true;
     }
 
     function openStyles(editor) {
@@ -330,75 +269,6 @@
       schedule();
     }
 
-    function applyLink() {
-      const state = saved;
-      if (
-        !state ||
-        available() !== state.editor ||
-        state.editor.source !== state.value ||
-        state.editor.documentRevision !== state.revision
-      )
-        return hide();
-      const inserts = !state.link && state.selection.start === state.selection.end;
-      const typed =
-        textInput.value.replace(/\s*\n\s*/g, ' ') || (inserts ? input.value.trim() : '');
-      const unlink = !input.value.trim();
-      const href = global.VylkMarkdownLinks.inputHref(input.value);
-      if (state.link && input.value === state.link.href && typed === state.text) return closeLink();
-      if (!unlink && !typed.trim()) {
-        error.textContent = 'Enter the text the link shows.';
-        error.hidden = false;
-        textInput.setAttribute('aria-invalid', 'true');
-        textInput.focus();
-        if (anchor) placeNearSelection(window, popup, anchor);
-        return;
-      }
-      if (!unlink && !href) {
-        error.textContent = 'Enter a valid web, email, phone, or relative URL.';
-        error.hidden = false;
-        input.setAttribute('aria-invalid', 'true');
-        input.focus();
-        if (anchor) placeNearSelection(window, popup, anchor);
-        return;
-      }
-      const {editor, selection, link, value} = state;
-      if (unlink && !link) return closeLink();
-      const rawStart = link?.start ?? selection.start;
-      const rawEnd = link?.end ?? selection.end;
-      // A new link wraps whole format tokens: selecting "Docs" in "**Docs**"
-      // links "**Docs**". An existing link keeps its bounds.
-      const place = inserts ? editor.typingPlace(rawStart) : rawStart;
-      const {start, end} =
-        link || inserts
-          ? {start: place, end: inserts ? place : rawEnd}
-          : editor.expandVisibleRange(rawStart, rawEnd);
-      // Unchanged text keeps the source label so its inline formatting stays.
-      const label =
-        typed === state.text
-          ? value.slice(link ? link.labelStart : start, link ? link.labelEnd : end)
-          : escapeLabel(typed);
-      const title = link
-        ? value
-            .slice(link.labelEnd, link.end)
-            .match(/\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^)\\])*\))\s*\)$/s)?.[0]
-            .slice(0, -1) || ''
-        : '';
-      if (!unlink && link?.title && !title) {
-        onUnsupported('Edit this link in the Markdown editor to preserve its title.');
-        return;
-      }
-      const insertion = unlink
-        ? label
-        : `[${label}](${global.VylkMarkdownLinks.destination(href)}${title})`;
-      hide();
-      if (insertion !== value.slice(start, end))
-        editor.replaceRange(start, end, insertion, {inputType: 'insertReplacementText'});
-      // The caret lands after the link, so typing goes on in plain text.
-      const after = start + insertion.length;
-      restore(editor, {start: after, end: after});
-      editor.settle();
-    }
-
     toolbar.addEventListener('pointerdown', (event) => event.preventDefault(), {signal});
     toolbar.addEventListener(
       'click',
@@ -425,42 +295,6 @@
       },
       {signal},
     );
-    popup.addEventListener(
-      'submit',
-      (event) => {
-        event.preventDefault();
-        applyLink();
-      },
-      {signal},
-    );
-    input.addEventListener(
-      'input',
-      () => {
-        if (!input.hasAttribute('aria-invalid')) return;
-        if (input.value.trim() && !global.VylkMarkdownLinks.inputHref(input.value)) return;
-        input.removeAttribute('aria-invalid');
-        error.hidden = true;
-        if (anchor) placeNearSelection(window, popup, anchor);
-      },
-      {signal},
-    );
-    textInput.addEventListener(
-      'input',
-      () => {
-        if (!textInput.hasAttribute('aria-invalid') || !textInput.value.trim()) return;
-        textInput.removeAttribute('aria-invalid');
-        error.hidden = true;
-        if (anchor) placeNearSelection(window, popup, anchor);
-      },
-      {signal},
-    );
-    popup.addEventListener(
-      'focusout',
-      (event) => {
-        if (!popup.hidden && !popup.contains(event.relatedTarget)) hide();
-      },
-      {signal},
-    );
     document.addEventListener('selectionchange', schedule, {signal});
     document.addEventListener(
       'zenformatunsupported',
@@ -478,7 +312,7 @@
         if (
           !styleMenu.isOpen() &&
           !toolbar.contains(event.target) &&
-          !popup.contains(event.target)
+          !linkBox.contains(event.target)
         ) {
           dismissed = null;
           hide();
@@ -505,13 +339,13 @@
           event.stopImmediatePropagation();
           toolbar.querySelector('button:not(:disabled)')?.focus();
         } else if (
-          (!popup.hidden || !toolbar.hidden) &&
+          (linkBox.isOpen() || !toolbar.hidden) &&
           event.key === 'Escape' &&
-          !document.querySelector('.zen-slash-menu:not([hidden])')
+          !document.querySelector('.zen-suggest:not([hidden])')
         ) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          if (!popup.hidden) closeLink();
+          if (linkBox.isOpen()) linkBox.close();
           else {
             const editor = available();
             const selection =
@@ -522,7 +356,9 @@
             hide();
             if (editor) restore(editor, selection);
           }
-        } else if (!popup.hidden && popup.contains(event.target) && event.key !== 'Tab') {
+        } else if (linkBox.contains(event.target) && event.key !== 'Tab') {
+          // The document's shortcuts must not see what is typed in the box.
+          linkBox.onKey(event);
           event.stopPropagation();
         }
       },
@@ -531,7 +367,7 @@
     document.addEventListener(
       'scroll',
       () => {
-        if (!popup.hidden && anchor) placeNearSelection(window, popup, anchor);
+        if (linkBox.isOpen()) linkBox.position();
         else schedule();
       },
       {capture: true, passive: true, signal},
@@ -540,7 +376,7 @@
       'resize',
       () => {
         // Mobile keyboards may resize the viewport while this input is focused.
-        if (!popup.hidden && anchor) placeNearSelection(window, popup, anchor);
+        if (linkBox.isOpen()) linkBox.position();
         else if (!styleMenu.isOpen()) hide();
       },
       {signal},
@@ -548,13 +384,14 @@
     window.visualViewport?.addEventListener(
       'resize',
       () => {
-        if (!popup.hidden && anchor) placeNearSelection(window, popup, anchor);
+        if (linkBox.isOpen()) linkBox.position();
         else schedule();
       },
       {signal},
     );
 
     return {
+      editLink: openLink,
       format,
       hide,
       destroy() {
@@ -562,7 +399,7 @@
         listeners.abort();
         styleMenu.destroy();
         toolbar.remove();
-        popup.remove();
+        linkBox.destroy();
       },
     };
   }

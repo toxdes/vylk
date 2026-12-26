@@ -210,7 +210,7 @@
       this.dropDraft();
       this.pendingFormats = null;
       this.typingGroup = null;
-      this.slash?.close();
+      this.closeLists();
       const step = this.history.pop();
       if (!step) return;
       this.replaceRange(step.start, step.start + step.inserted.length, step.removed, {
