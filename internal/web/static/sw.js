@@ -182,6 +182,8 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  // The server's own page, not a view of the app.
+  if (url.pathname === '/licenses') return;
   const assetID = url.pathname.match(ASSET_PATH)?.[1];
   if (assetID) {
     e.respondWith(assetResponse(request, assetID));

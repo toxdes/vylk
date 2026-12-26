@@ -291,6 +291,16 @@ test('serves a file this device is still uploading, under the asset response pol
   expect(fetchImpl).not.toHaveBeenCalled();
 });
 
+test('leaves the licences page to the server', async () => {
+  const worker = loadWorker({
+    caches: createCacheStorage(),
+    fetchImpl: async () => new Response('server'),
+  });
+  const navigation = new Request('http://localhost:8080/licenses');
+  Object.defineProperty(navigation, 'mode', {value: 'navigate'});
+  expect(await worker.fetch(navigation)).toBeUndefined();
+});
+
 test('opens a file in a tab from the server, never as the cached app shell', async () => {
   const caches = createCacheStorage();
   await (await caches.open('vylk-shell-new')).put('/index.html', new Response('shell'));
