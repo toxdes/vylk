@@ -187,6 +187,7 @@
           mergeSteps(step, last, (start, end) => this.textBetween(start, end)),
         );
         this.openStep = step;
+        if (this.listEdit?.step === last) this.listEdit.step = step;
       }
     }
 

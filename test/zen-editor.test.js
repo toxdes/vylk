@@ -246,6 +246,31 @@ test('Tab nests list items, and elsewhere Shift+Tab leaves the editor', () => {
   expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(false);
 });
 
+test('a marker typed in a list item is not doubled, and after two spaces it nests the item', () => {
+  for (const [first, typed, expected] of [
+    ['- one', '- two', '- one\n- two'],
+    ['- one', '  - two', '- one\n  - two'],
+    ['- one', '    - two', '- one\n  - two'],
+    ['- one', ' - two', '- one\n- two'],
+    ['- one', '  1. two', '- one\n  1. two'],
+    ['1. one', '   1. two', '1. one\n   1. two'],
+    ['- [ ] one', '  - two', '- [ ] one\n  - two'],
+    ['> - one', '  - two', '> - one\n>   - two'],
+  ]) {
+    const {editor, press, type} = createZen(first, first.length);
+    press('insertParagraph');
+    type(typed);
+    expect([typed, editor.value]).toEqual([typed, expected]);
+  }
+  // Spaces typed at another place do not count.
+  const {editor, key, press, type} = createZen('- one', 5);
+  press('insertParagraph');
+  type('  ');
+  key('ArrowLeft');
+  type('- two');
+  expect(editor.value).toBe('- one\n- two');
+});
+
 test('typed rules, checklists and fences transform on the trigger keystroke', () => {
   const {editor, element, type} = createZen();
   type('---');

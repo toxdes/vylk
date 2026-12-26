@@ -261,8 +261,14 @@
         const line = this.lines[location.line];
         const local = helpers.inline.sourceFromVisible(line.element, location.visible);
         // Whitespace typed right after a block prefix would only widen the
-        // hidden prefix, e.g. the space after `[]` that made a checklist.
-        if (location.visible === 0 && /^\s+$/.test(data) && /\s$/.test(line.block.prefix)) return;
+        // hidden prefix, e.g. the space after `[]` that made a checklist. In a list it may
+        // be the indentation of a nested item's marker.
+        if (location.visible === 0 && /^\s+$/.test(data) && /\s$/.test(line.block.prefix)) {
+          const {at, spaces} = this.typedIndent || {};
+          const typed = at === selection.start ? spaces : '';
+          this.typedIndent = {at: selection.start, spaces: typed + data};
+          return;
+        }
         const base = this.offsets.prefix(location.line);
         const old = line.text;
         // A change keeps the line as typed for undo.
@@ -306,10 +312,12 @@
     }
 
     // `1. `, `- `, `# ` and the like at the start of a list item or heading change
-    // it into that block. In a paragraph the Markdown itself does so.
+    // it into that block. In a paragraph the Markdown itself does so. An item's own
+    // marker adds nothing, and one typed after two spaces nests the item.
     changeBlock({line: index, visible}) {
       const line = this.lines[index];
-      const {type} = line.block;
+      const type = line.block.inner?.type || line.block.type;
+      const quoted = Boolean(line.block.inner);
       if (line.fence.kind !== 'none' || !(helpers.doc.isList(type) || type === 'heading'))
         return false;
       const typed = helpers.inline.visibleText(line.element).slice(0, visible);
@@ -317,10 +325,16 @@
         ? 'heading'
         : {'-': 'bullet', '*': 'bullet', '+': 'bullet', '>': 'quote'}[typed] ||
           (/^\d{1,9}[.)]$/.test(typed) && 'ordered');
-      if (!kind || kind === type) return kind === 'heading' && this.setLevel(index, typed);
+      // A quoted item changes only its place.
+      if (!kind || (quoted && kind !== type)) return false;
+      if (kind === type && kind === 'heading') return this.setLevel(index, typed);
       this.inOneStep(() => {
         const start = this.sourceForVisible(index, 0);
+        const nests = this.typedIndent?.at === start && this.typedIndent.spaces.length > 1;
         this.replaceRange(start, start + typed.length, '', {inputType: 'insertReplacementText'});
+        this.setSelection(start);
+        if (nests && helpers.doc.isList(kind)) this.indent(this.selection(), 1);
+        if (kind === type) return;
         if (kind === 'heading' || kind === 'quote') {
           const {text, block} = this.lines[index];
           const prefix = `${typed} `;
@@ -417,6 +431,7 @@
       ) {
         this.pendingFormats = null;
         this.typingGroup = null;
+        this.typedIndent = null;
         this.cancelTypingAnchor();
       }
       if (mod && event.shiftKey && event.key.toLowerCase() === 'v') this.pastePlain = true;
@@ -588,6 +603,7 @@
 
     onClick(event) {
       this.selectionGoalX = null;
+      this.typedIndent = null;
       this.touch();
       if (this.onClickTable?.(event)) {
         this.clearNodeSelection();
