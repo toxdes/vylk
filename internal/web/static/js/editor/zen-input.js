@@ -341,6 +341,7 @@
       if (!this.untouched) return;
       this.untouched = false;
       this.syncPicture();
+      this.syncFormula();
     }
 
     onKeyDown(event) {
@@ -366,6 +367,7 @@
       if (!shiftArrowKey && !modifierOnly && !verticalArrow) this.selectionGoalX = null;
       if (this.slash?.isOpen() && this.slash.onKey(event)) return;
       if (this.keyTable?.(event)) return;
+      if (this.keyFormula?.(event)) return;
       if (this.blockArrow?.(event)) return;
       if (this.shiftArrow?.(event)) return;
       if (this.math?.key?.(event)) return;
@@ -628,6 +630,7 @@
       }
       this.clearNodeSelection();
       this.syncPicture();
+      if (this.openPressedFormula()) return;
       const formula = event.target.closest?.('[data-zen-math-preview]');
       if (formula) {
         const line = this.lineAt(formula);

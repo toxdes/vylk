@@ -16,11 +16,19 @@
     codespan: 'code',
     link: 'a',
   };
-  const inlineSyntax = /[*_~`[\\<]|:\/\/|www\./;
+  const inlineSyntax = /[*_~`[\\<$]|:\/\/|www\./;
   const listTypes = ['bullet', 'ordered', 'todo'];
   // Stands for a picture in a line's visible text, so that the caret, selections and
   // edits treat it as one character.
   const PICTURE = '\ufffc';
+
+  // The same grammar as Preview's for what the editor renders within a line.
+  function lexInline(source) {
+    const {marked, VylkMath: math} = global;
+    if (!source.includes('$')) return marked.Lexer.lexInline(source);
+    const extensions = {inline: [math.tokenizeInline], startInline: [math.startInline]};
+    return marked.Lexer.lexInline(source, {...marked.defaults, extensions});
+  }
 
   function tokenSpan(token, offset, state) {
     const link = token.type === 'link' ? state.linkStarts.get(offset) : null;
@@ -49,6 +57,7 @@
       block,
       spans: [],
       links: [],
+      formulas: [],
       bodyStart: block.prefix.length,
       end: source.length,
       runs: [],
@@ -213,6 +222,11 @@
         offset += token.raw.length;
         continue;
       }
+      if (token.type === 'math') {
+        formula(state, target, token, offset);
+        offset += token.raw.length;
+        continue;
+      }
       const span = tokenSpan(token, offset, {linkStarts});
       if (!span) {
         text(state, target, token.raw, offset);
@@ -247,6 +261,30 @@
       skip(state, contentEnd, end);
       offset = end;
     }
+  }
+
+  // A formula's source is ordinary text of the line. The rendered formula covers it until
+  // the caret touches it. Its shadow root keeps its own text out of the line's.
+  function formula(state, target, token, offset) {
+    const element = document.createElement('span');
+    element.className = 'zen-md-math';
+    const view = document.createElement('zen-formula');
+    view.contentEditable = 'false';
+    view.dataset.tex = token.text;
+    const source = document.createElement('span');
+    source.className = 'zen-math-inline-source';
+    source.setAttribute('spellcheck', 'false');
+    text(state, source, token.raw, offset);
+    element.append(view, source);
+    target.append(element);
+    const end = offset + token.raw.length;
+    state.formulas.push({
+      kind: 'math',
+      start: offset,
+      contentStart: offset + 1,
+      contentEnd: end - 1,
+      end,
+    });
   }
 
   // The alt text of `![alt](src)`, as offsets into the token's raw source.
@@ -476,7 +514,7 @@
       text(state, element, body, start);
       return true;
     }
-    const tokens = inlineSyntax.test(body) ? global.marked.Lexer.lexInline(body) : null;
+    const tokens = inlineSyntax.test(body) ? lexInline(body) : null;
     if (!tokens || partialCloser(tokens)) {
       text(state, element, body, start);
       return true;
@@ -1101,7 +1139,7 @@
 
   function sameFormatting(expected, source, bodyStart, end = source.length) {
     const text = source.slice(bodyStart, end);
-    const tokens = global.marked.Lexer.lexInline(text);
+    const tokens = lexInline(text);
     const links = global.VylkMarkdownLinks.ranges(text, tokens);
     const state = {linkStarts: new Map(links.map((link) => [link.start, link]))};
     const actual = [];

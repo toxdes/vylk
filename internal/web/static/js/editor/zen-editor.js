@@ -124,6 +124,9 @@
       });
       listen('copy', (event) => this.onCopy(event));
       listenAndSettle('cut', (event) => this.onCut(event));
+      listen('mousedown', ({target}) => {
+        this.pressedFormula = target.closest?.('zen-formula')?.parentElement;
+      });
       listen('click', (event) => this.onClick(event));
       listen('dblclick', (event) => {
         if (event.target.closest?.('[data-zen-table-resize]')) this.resetColumnWidths(event);
@@ -136,6 +139,7 @@
           this.leaveTodoBox();
           this.updateActiveLine();
           this.syncPicture();
+          this.syncFormula();
           this.leaveDraft();
           this.syncRangeSelection?.();
         },
@@ -771,6 +775,7 @@
       this.placeSelection(start, end, direction);
       this.updateActiveLine();
       this.syncPicture();
+      this.syncFormula();
       this.syncRangeSelection?.();
     }
 
@@ -1226,6 +1231,7 @@
     table: global.VylkZenTableModel,
   });
   global.VylkZenHistory?.attach(ZenEditor.prototype);
+  global.VylkZenMath?.attach(ZenEditor.prototype);
   global.VylkZenFormat?.attach(ZenEditor.prototype, {doc, inline, changedRange});
   global.VylkZenBlocks?.attach(ZenEditor.prototype, {doc, inline, graphemeBoundary});
   global.VylkZenDelete?.attach(ZenEditor.prototype, {doc, inline, graphemeBoundary});

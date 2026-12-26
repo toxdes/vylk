@@ -835,6 +835,63 @@
   font-size: 0;
 }
 
+/* A formula wider than the text scrolls. The padding keeps its tall parts unclipped. */
+@mixin wide-formula {
+  max-inline-size: 100%;
+  margin-block: calc(-1 * var(--doc-space-2));
+  padding-block: var(--doc-space-2);
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+/* A formula shows rendered until the caret touches it; then its source shows in place. */
+zen-formula {
+  display: none;
+}
+
+#editor.is-rich .zen-math-inline-source {
+  color: var(--status-violet);
+  font-family: var(--mono);
+  font-size: var(--doc-text-sm);
+}
+
+#editor.is-rich .zen-md-math:not(.is-editing) {
+  &[data-state='ready'] {
+    cursor: text;
+
+    > zen-formula {
+      display: inline-flex;
+
+      @include wide-formula;
+    }
+
+    > .zen-math-inline-source {
+      color: transparent;
+      font-size: 0;
+    }
+  }
+
+  &[data-state='error'] > .zen-math-inline-source {
+    color: var(--danger);
+  }
+}
+
+.preview .preview-math-inline:has(> math) {
+  display: inline-flex;
+
+  @include wide-formula;
+}
+
+.preview .preview-math-inline:is(.preview-math-pending, .preview-math-error) {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--doc-text-sm);
+}
+
+.preview .preview-math-inline.preview-math-error {
+  color: var(--danger);
+}
+
 #editor.is-rich .zen-md-image-alt {
   color: var(--muted);
   font-size: var(--doc-text-sm);

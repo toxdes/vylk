@@ -215,6 +215,15 @@
     return `<div class="preview-math">${result.html}</div>\n`;
   }
 
+  // A formula within text. Its source shows while the renderer loads or cannot read it.
+  function mathRenderer(token) {
+    const result = root.VylkMath.render(token.text, {inline: true});
+    if (result.html) return `<span class="preview-math-inline">${result.html}</span>`;
+    const state = result.pending ? 'pending' : 'error';
+    const title = result.error ? ` title="${escapeText(result.error)}"` : '';
+    return `<span class="preview-math-inline preview-math-${state}"${title}>${escapeText(token.raw)}</span>`;
+  }
+
   function tokenTag(token) {
     if (token.type === 'blockquote') return 'BLOCKQUOTE';
     if (token.type === 'callout') return 'BLOCKQUOTE';
@@ -353,7 +362,7 @@
     extensions() {
       extensions ??= Object.freeze({
         block: [tokenize, calloutTokenizer],
-        inline: [brTokenizer, pairTokenizer, commentTokenizer],
+        inline: [brTokenizer, pairTokenizer, commentTokenizer, root.VylkMath.tokenizeInline],
         renderers: {
           details: renderer,
           callout: calloutRenderer,
@@ -362,8 +371,10 @@
           comment: () => '',
           code: codeRenderer,
           table: tableRenderer,
+          math: mathRenderer,
         },
         startBlock: [start, calloutStart],
+        startInline: [root.VylkMath.startInline],
         childTokens: {},
       });
       return extensions;

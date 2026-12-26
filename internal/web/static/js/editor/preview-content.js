@@ -75,6 +75,7 @@
     'preview-math-source',
   ]);
   const MATH_SPAN_CLASS = /^tml-[a-z0-9-]+$/;
+  const INLINE_MATH = /^preview-math-inline(?: preview-math-(?:pending|error))?$/;
 
   const MATHML_NAMESPACE = 'http://www.w3.org/1998/Math/MathML';
   // Exactly the presentation MathML Temml 0.14.1 emits for a formula, with
@@ -218,13 +219,15 @@
     );
   }
 
-  // Temml puts equation tags and references in spans inside its MathML.
+  // The box of a formula within text, or one of the spans Temml puts inside its MathML for
+  // equation tags and references.
   function isRenderedMathSpan(element) {
     const names = classNames(element);
+    if (INLINE_MATH.test(names.join(' '))) return true;
     return (
       names.length > 0 &&
       names.every((name) => MATH_SPAN_CLASS.test(name)) &&
-      Boolean(element.closest('.preview-math'))
+      Boolean(element.closest('.preview-math, .preview-math-inline'))
     );
   }
 

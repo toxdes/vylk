@@ -208,6 +208,8 @@ describe('preview content policy', () => {
         <use href="#icon-check"></use>
       </svg>
       <div class="preview-math"><span class="zen-md-strong">fake</span></div>
+      <span class="preview-math-inline preview-math-error" title="Why">$x$</span>
+      <span class="preview-math-inline dialog">fake</span>
     `;
 
     policy.sanitize(template.content);
@@ -218,6 +220,8 @@ describe('preview content policy', () => {
     expect(template.content.querySelector('p').hasAttribute('viewbox')).toBe(false);
     expect(template.content.querySelector('svg')).toBeNull();
     expect(template.content.querySelector('.preview-math')).not.toBeNull();
+    expect(template.content.querySelector('span.preview-math-error').title).toBe('Why');
+    expect(template.content.querySelector('span.dialog')).toBeNull();
   });
 
   test('allows only web URLs and optional mail links', () => {

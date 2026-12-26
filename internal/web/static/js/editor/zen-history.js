@@ -48,7 +48,7 @@
       // The marks of `***both***` are one run.
       const inRun = outer?.contentStart === start && outer.contentEnd === end;
       if (!inMark && !inRun) continue;
-      if (['strong', 'em', 'del', 'codespan'].includes(kind)) {
+      if (['strong', 'em', 'del', 'codespan', 'math'].includes(kind)) {
         for (let offset = start; offset < contentStart; offset++) escapes.add(offset);
         for (let offset = contentEnd; offset < end; offset++) escapes.add(offset);
         outer = {contentStart, contentEnd};
@@ -151,12 +151,12 @@
 
     // Looks at the character just typed at `typed` in line `index`, which was `old`.
     checkTyped(run, index, old, typed) {
-      const {text, block, element} = this.lines[index];
+      const {text, block, state} = this.lines[index];
       const hidden =
         block.type === 'divider'
           ? text.length
           : (block.prefix?.length || 0) + (block.inner?.prefix.length || 0);
-      const spans = global.VylkZenInline.spans(element);
+      const spans = [...state.spans, ...state.formulas];
       const escapes =
         typed < hidden ? blockEscapes(text.slice(0, typed + 1)) : inlineEscapes(spans, typed);
       if (!escapes) {

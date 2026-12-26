@@ -23,6 +23,14 @@ test('markers are muted and the text keeps its characters', () => {
   expect(line('a < b & c', null).html).toBe('a &lt; b &amp; c');
 });
 
+test('dollars that are prices or names stay text', () => {
+  for (const text of ['$5 and $10', '$HOME/$USER', 'US$5$'])
+    expect(line(text, null).html).toBe(text);
+  expect(line('$a$, $\\$b$', null).html).toBe(
+    '<span class="sh-math">$a$</span>, <span class="sh-math">$\\$b$</span>',
+  );
+});
+
 test('callouts, sections, tables and the widths comment', () => {
   expect(line('> [!warning] careful', null).html).toBe(
     '<span class="sh-mark">&gt; </span><span class="sh-callout sh-warning">[!warning]</span> careful',

@@ -144,16 +144,20 @@ export function createZen(
           : `<${node.localName} ${node
               .getAttributeNames()
               .filter((name) => name !== 'data-zen-caret-gap')
+              .filter((name) => node.localName !== 'zen-formula' || name !== 'contenteditable')
               .sort()
               .map((name) => {
                 const value = node.getAttribute(name);
                 return `${name}=${JSON.stringify(
                   name === 'class'
-                    ? value.replace(/ ?is-caret-(active|cell)/, '').replace(/ ?is-active/, '')
+                    ? value
+                        .replace(/ ?is-caret-(active|cell)/, '')
+                        .replace(/ ?is-(active|editing)/, '')
                     : value,
                 )}`;
               })
               .join(' ')}${node.localName === 'input' ? ` checked=${node.checked}` : ''}>${[
+              ...(node.shadowRoot?.childNodes || []),
               ...node.childNodes,
             ]
               .map(canon)

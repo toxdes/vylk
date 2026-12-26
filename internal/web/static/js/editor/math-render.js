@@ -19,6 +19,21 @@
     return /^math$/i.test(String(language ?? '').trim());
   }
 
+  // `$x^2$` within text. The dollars touch the formula and no letter or digit outside it,
+  // so `$5 and $10` and `$HOME/$USER` stay text.
+  const formula = /^\$(?!\s)((?:\\[^\n]|[^\\$\n])*(?:\\\S|[^\s\\$]))\$(?![A-Za-z0-9$])/;
+
+  function tokenizeInline(source, tokens) {
+    if (/[A-Za-z0-9$\\]$/.test(tokens?.at(-1)?.raw ?? '')) return undefined;
+    const match = formula.exec(source);
+    return match ? {type: 'math', raw: match[0], text: match[1]} : undefined;
+  }
+
+  function startInline(source) {
+    const index = source.search(/\$(?=[^\s$])/);
+    return index < 0 ? undefined : index;
+  }
+
   function announce() {
     if (
       typeof root.CustomEvent !== 'function' ||
@@ -73,7 +88,7 @@
     return text.split('\n')[0].trim() || 'Invalid LaTeX';
   }
 
-  function render(source) {
+  function render(source, {inline = false} = {}) {
     const tex = String(source ?? '');
     if (!tex.trim()) return {empty: true};
     let renderer = engine();
@@ -91,7 +106,7 @@
       return {
         html: renderer.renderToString(tex, {
           annotate: false,
-          displayMode: true,
+          displayMode: !inline,
           throwOnError: true,
           trust: false,
         }),
@@ -126,5 +141,7 @@
     mount,
     ready: () => Boolean(engine()),
     render,
+    startInline,
+    tokenizeInline,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

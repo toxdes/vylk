@@ -542,6 +542,9 @@
           if (crosses || (selection.start <= start && selection.end >= end))
             wanted.push(unit.element);
         }
+        const native = global.getSelection();
+        for (const formula of this.element.querySelectorAll('.zen-md-math'))
+          if (native.containsNode?.(formula, true)) wanted.push(formula);
       }
       for (const element of this.rangeSelection || [])
         if (!wanted.includes(element)) element.classList.remove('is-range-selected');

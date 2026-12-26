@@ -119,6 +119,7 @@
         state.syntax.push({from: lastEnd, to: contentStart, visible: visibleStart});
       state.spans.push(...cell.spans);
       state.links.push(...cell.links);
+      state.formulas.push(...cell.formulas);
       state.text += cell.text;
       state.visible += cell.visible;
       state.cells.push({
@@ -443,6 +444,7 @@
       const source = this.offsets.prefix(lineIndex) + at;
       this.lastSelection = {start: source, end: source, direction: 'forward'};
       this.updateActiveLine?.();
+      this.syncFormula?.();
       return true;
     }
 

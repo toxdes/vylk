@@ -123,6 +123,19 @@ test('comments do not show', () => {
   expect(renderer.html({raw: many})).toBe(`[${many}]`);
 });
 
+test('a formula within text renders in its place, in any inline text', () => {
+  const html = parse('So $x^2$, **bold $y$** and\n\n- [a $z$](/b)\n\n| $w$ |\n| --- |');
+  expect(html.match(/<span class="preview-math-inline"><math/g)).toHaveLength(4);
+  expect(html).toContain('<p>So <span class="preview-math-inline"><math');
+  expect(parse('US$5 or `$x$` or \\$y$, $5 and $10')).toBe(
+    '<p>US$5 or <code>$x$</code> or $y$, $5 and $10</p>\n',
+  );
+  expect(parse('$\\frac{<$')).toContain(
+    '<span class="preview-math-inline preview-math-error" title="Unexpected end of input',
+  );
+  expect(parse('$\\frac{<$')).toContain('>$\\frac{&lt;$</span>');
+});
+
 test('a math fence renders one preview block with MathML', () => {
   const html = parse('Before\n\n```math\nE = mc^2\n```\n\nAfter');
   expect(html).toContain('<p>Before</p>');
