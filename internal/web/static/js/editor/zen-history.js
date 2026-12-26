@@ -130,7 +130,8 @@
       const selectionBefore = this.selection();
       const {source} = this;
       const blank = direction < 0 ? /^\n*/.exec(source)[0] : /\n*$/.exec(source)[0];
-      const inserted = '\n'.repeat(Math.max(0, 2 - blank.length));
+      // A note without text is an empty paragraph already.
+      const inserted = blank === source ? '' : '\n'.repeat(Math.max(0, 2 - blank.length));
       const start = direction < 0 ? 0 : this.length;
       if (inserted) {
         this.replaceRange(start, start, inserted, {record: false, draft: true});

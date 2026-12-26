@@ -404,6 +404,21 @@ test('clicking below the last block starts a paragraph there', () => {
   expect(editor.value).toBe(source);
 });
 
+test('clicking the empty space of an empty note writes on its first line', () => {
+  const {editor, element, window, type} = createZen('');
+  element.querySelector('[data-zen-line]').getBoundingClientRect = () => ({
+    top: 0,
+    bottom: 20,
+    left: 0,
+    right: 200,
+    width: 200,
+    height: 20,
+  });
+  element.dispatchEvent(new window.MouseEvent('click', {bubbles: true, clientY: 80}));
+  type('First');
+  expect(editor.value).toBe('First');
+});
+
 test('typing in a gap keeps one blank line on each side', () => {
   const {editor, type} = createZen('First\n\nSecond');
   const blank = editor.lines.findIndex((line) => line.block.type === 'blank');

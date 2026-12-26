@@ -458,8 +458,8 @@ describe('keyboard shortcuts', () => {
     app.hooks.setPanelState({view: 'rich', zen: true});
     const editor = document.querySelector('#zen-source-editor');
     const range = document.createRange();
-    range.setStart(editor.firstChild.firstChild, 0);
-    range.setEnd(editor.firstChild.firstChild, 5);
+    range.setStart(editor.querySelector('[data-zen-line]').firstChild, 0);
+    range.setEnd(editor.querySelector('[data-zen-line]').firstChild, 5);
     window.getSelection().removeAllRanges();
     window.getSelection().addRange(range);
     await app.hooks.executeShortcutCommand('format.link');
@@ -498,7 +498,7 @@ describe('keyboard shortcuts', () => {
         cancelable: true,
       }),
     );
-    const node = editor.firstChild.firstChild;
+    const node = editor.querySelector('[data-zen-line]').firstChild;
     window.getSelection().setBaseAndExtent(node, 6, node, 1);
     await app.hooks.executeShortcutCommand('format.link');
     const popup = document.querySelector('#zen-link-popup');
@@ -535,8 +535,8 @@ describe('keyboard shortcuts', () => {
     editor.focus();
     const selection = window.getSelection();
     const range = document.createRange();
-    range.setStart(editor.firstChild.firstChild, 4);
-    range.setEnd(editor.firstChild.firstChild, 7);
+    range.setStart(editor.querySelector('[data-zen-line]').firstChild, 4);
+    range.setEnd(editor.querySelector('[data-zen-line]').firstChild, 7);
     selection.removeAllRanges();
     selection.addRange(range);
     const press = (key, shiftKey = false) =>
@@ -573,7 +573,7 @@ describe('keyboard shortcuts', () => {
     app.hooks.setPanelState({view: 'rich', zen: true});
     const editor = document.querySelector('#zen-source-editor');
     editor.focus();
-    const text = editor.firstChild.firstChild;
+    const text = editor.querySelector('[data-zen-line]').firstChild;
     window.getSelection().setBaseAndExtent(text, 1, text, 2);
     editor.dispatchEvent(
       new window.KeyboardEvent('keydown', {

@@ -111,6 +111,25 @@ describe('cross-tab session notifications', () => {
     );
   });
 
+  test('a start without a session asks for the vault settings once', async () => {
+    const requests = [];
+    const app = track(
+      await createApp({
+        fetchImpl: async (path) => {
+          requests.push(path);
+          return path === '/api/check'
+            ? response(401, {error: 'unauthorized'})
+            : response(200, {mode: 'legacy', instance_id: 'current'});
+        },
+      }),
+    );
+    await app.hooks.init();
+    expect(app.window.document.querySelector('#login-screen').classList.contains('hidden')).toBe(
+      false,
+    );
+    expect(requests).toEqual(['/api/vault/bootstrap', '/api/check']);
+  });
+
   test('a superseded pending lock cannot replace the new session with sign-in', async () => {
     const app = track(await createApp({fetchImpl: async () => response(200, {ok: true})}));
     await app.hooks.restoreRoute({fetchRemote: false});

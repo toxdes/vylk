@@ -415,7 +415,7 @@ test('in Rich view, an image on its own line drags like its block; a touch still
       height,
     });
     rich.getBoundingClientRect = () => box(0, 600);
-    [...rich.children].forEach((block, index) => {
+    [...rich.querySelectorAll(':scope > .zen-page > *')].forEach((block, index) => {
       block.getBoundingClientRect = () => box(index * 40, 26);
     });
   };

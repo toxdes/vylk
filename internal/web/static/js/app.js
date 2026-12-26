@@ -88,6 +88,7 @@
   let registeredServiceWorkerRevision = null;
   let serviceWorkerRegistrationPromise = null;
   let loginVersionTimer = null;
+  let starting = false;
   let dashboardHydrationState = 'ready';
 
   const healthySseFallbackSyncAgeMs = 5 * 60 * 1000;
@@ -364,7 +365,7 @@
     }
     if (loginVersionTimer) return;
     // Startup has just asked the same.
-    if (!$('#app').classList.contains('booting')) void checkLoginVersion();
+    if (!starting) void checkLoginVersion();
     loginVersionTimer = window.setInterval(() => void checkLoginVersion(), 60_000);
   }
 
@@ -3433,6 +3434,7 @@
   // --- Init ---
   async function init() {
     let localStartupReady = false;
+    starting = true;
     try {
       initializeHistoryRoute();
       const bootstrapped = (async () => {
@@ -3529,6 +3531,7 @@
         errors.alert('Could not start the app. Please reload.', 'Could not start Vylk');
       }
     } finally {
+      starting = false;
       $('#app').classList.remove('booting');
     }
   }
