@@ -3240,6 +3240,10 @@
       open: (id) => void openNote(id),
       when: (updated) => window.VylkDashboard.relativeTime(updated, new Date()),
     },
+    web: {
+      enabled: () => prefs.linkPreviews && navigator.onLine,
+      read: window.VylkWebPreviews.create({request: api}).read,
+    },
     relink: relinkNote,
     editLink: (at) => zenToolbar.editLink(at),
     place: (card, rect) => window.VylkZenToolbar.placeNearSelection(window, card, rect, 0, 6, true),

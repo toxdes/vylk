@@ -1532,6 +1532,146 @@
         }
       }
     },
+    "/api/link-preview": {
+      "post": {
+        "operationId": "readLinkPreview",
+        "tags": ["Notes"],
+        "summary": "Read a web page's title and picture",
+        "description": "Reads the page at `url` and returns the title and picture that it gives itself, for a card about a link in a note. Needs the `linkPreviews` preference, which is off by default because the server learns the address, in encrypted vaults too. The server reads only `http` and `https` pages on public addresses, follows up to 5 redirects, and sends the site no cookies and no information about the client. It stores nothing.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["url"],
+                "additionalProperties": false,
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "description": "The address of the page, with its scheme."
+                  }
+                }
+              },
+              "example": {
+                "url": "https://lakeferries.example/timetable"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the page says about itself.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["title"],
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "description": "The page's title on one line, up to 200 characters. Empty if it has none or if the server could not read the page."
+                    },
+                    "image": {
+                      "type": "string",
+                      "description": "The page's picture as a `data:` URL: JPEG, PNG, WebP, or GIF, up to 1 MiB before encoding. Absent if there is none that can be used."
+                    }
+                  }
+                },
+                "example": {
+                  "title": "Summer timetable",
+                  "image": "data:image/png;base64,iVBORw0KGgo="
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_address": {
+                    "summary": "The address is not one of a web page.",
+                    "value": {
+                      "error": "not a web address",
+                      "code": "invalid_address"
+                    }
+                  },
+                  "invalid_request": {
+                    "summary": "The body is not the expected JSON.",
+                    "value": {
+                      "error": "invalid request",
+                      "code": "invalid_request"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "link_previews_disabled": {
+                    "summary": "The `linkPreviews` preference is off.",
+                    "value": {
+                      "error": "link previews are off",
+                      "code": "link_previews_disabled"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "link_preview_failed": {
+                    "summary": "The server could not read the preferences.",
+                    "value": {
+                      "error": "could not read preferences",
+                      "code": "link_preview_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sync": {
       "get": {
         "operationId": "pullChanges",
@@ -9152,6 +9292,11 @@
             "type": "boolean",
             "default": false,
             "description": "Whether devices make small previews of images for Files and note attachments."
+          },
+          "linkPreviews": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether pointing at a link to a web page shows the page's title and picture, which the server reads."
           },
           "contentWidth": {
             "$ref": "#/components/schemas/ContentWidth",

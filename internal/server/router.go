@@ -8,6 +8,7 @@ import (
 
 	"vylk/acknowledgements"
 	"vylk/internal/asset"
+	"vylk/internal/linkpreview"
 	notepkg "vylk/internal/note"
 	"vylk/internal/web"
 )
@@ -63,6 +64,7 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("PUT /api/assets/{id}/thumb", a.vaultRoute(a.handleAssetThumbUpload, a.handleAssetThumbUpload, true))
 	mux.HandleFunc("GET /api/prefs", compressJSON(a.auth(a.handleGetPrefs)))
 	mux.HandleFunc("PATCH /api/prefs", compressJSON(a.auth(a.handleSavePrefs)))
+	mux.HandleFunc("POST /api/link-preview", a.auth(a.handleLinkPreview(linkpreview.New())))
 	mux.HandleFunc("GET /api/ai/capabilities", a.aiEnabled(a.handleAICapabilities))
 	mux.HandleFunc("GET /api/ai/configurations", a.aiEnabled(a.handleAIConfigurations))
 	mux.HandleFunc("POST /api/ai/configurations", a.aiEnabled(a.handleAIConfigurations))

@@ -47,3 +47,54 @@
   color: var(--muted);
   font-size: var(--text-xs);
 }
+
+/* A web page: its picture beside its title and address, each on one line, so its size is set
+   before they arrive. */
+.link-card.is-web {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: var(--link-card-picture-size);
+}
+
+.hover-card > .link-card.is-web {
+  width: var(--overlay-width-sm);
+}
+
+.link-card-text {
+  display: grid;
+  flex: 1;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.link-card-text > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The place the title will take. */
+[aria-busy='true'] > .link-card-text > .link-card-title {
+  width: 70%;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  color: transparent;
+}
+
+.link-card-picture {
+  flex: none;
+  overflow: hidden;
+  width: var(--link-card-picture-size);
+  height: var(--link-card-picture-size);
+  border-radius: var(--radius-control);
+  background: var(--surface-hover);
+}
+
+.link-card-picture > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

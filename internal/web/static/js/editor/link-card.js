@@ -10,6 +10,8 @@
     canEdit,
     // {find(id), create(title) → id, open(id), when(date)}
     notes,
+    // {enabled(), read(address) → {title, image} or null}
+    web,
     // Points this note's links to one note at another.
     relink,
     editLink,
@@ -46,7 +48,35 @@
       return [title, element('small', 'link-card-detail', updated(note))];
     }
 
+    const addressOf = (href) => href.replace(/^(https?:\/\/|mailto:|tel:)/i, '').replace(/\/$/, '');
+
+    // Has its size from the start, so nothing moves when the page's title and picture arrive.
+    function webCard(href) {
+      const content = element('div', 'link-card is-web', '');
+      const title = element('a', 'link-card-title', addressOf(href));
+      Object.assign(title, {href, target: '_blank', rel: 'noopener noreferrer'});
+      const text = element('div', 'link-card-text', '');
+      const picture = element('div', 'link-card-picture', '');
+      text.append(title, element('small', 'link-card-detail', addressOf(href)));
+      content.append(picture, text);
+      content.setAttribute('aria-busy', 'true');
+      void web.read(href).then((page) => {
+        content.removeAttribute('aria-busy');
+        if (page?.title) title.textContent = page.title;
+        // Without a title the address is the title, once.
+        else text.lastChild.remove();
+        if (!page?.image) return picture.remove();
+        const image = document.createElement('img');
+        image.alt = '';
+        image.addEventListener('error', () => picture.remove());
+        image.src = page.image;
+        picture.append(image);
+      });
+      return content;
+    }
+
     async function draw(link) {
+      if (!link.dataset.noteId) return webCard(link.href);
       const note = await notes.find(link.dataset.noteId);
       if (note === undefined) return null;
       const content = element('div', 'link-card', '');
@@ -76,12 +106,23 @@
       label: 'Link preview',
       draw,
       place,
-      // The link box already shows where a link leads.
-      find: (target) =>
-        document.querySelector('#zen-link-popup:not([hidden])')
-          ? null
-          : target.closest?.(':is(.preview, #zen-source-editor) a[data-note-id]') || null,
+      find(target) {
+        const link = target.closest?.(':is(.preview, #zen-source-editor) a[href]');
+        // The link box already shows where a link leads.
+        if (!link || document.querySelector('#zen-link-popup:not([hidden])')) return null;
+        return link.dataset.noteId || previewable(link) ? link : null;
+      },
     });
+
+    // Another site's page, once the reader has turned this on.
+    function previewable(link) {
+      return (
+        web.enabled() &&
+        /^https?:$/.test(link.protocol) &&
+        link.origin !== window.location.origin &&
+        !link.matches('.asset-file')
+      );
+    }
 
     async function copy(href) {
       try {
@@ -118,14 +159,13 @@
       const missing = note === null;
       const locked = !canEdit();
       const named = /^\[/.test(editor.source.slice(start, labelStart));
-      const title = missing
-        ? 'Note not found'
-        : note
-          ? note.title || 'Untitled'
-          : href.replace(/^(https?:\/\/|mailto:|tel:)/i, '');
+      const title = missing ? 'Note not found' : note ? note.title || 'Untitled' : addressOf(href);
       menu.open({
         editor: null,
-        header: {title, lines: note ? [updated(note)] : []},
+        header:
+          !id && previewable(link)
+            ? webCard(link.href)
+            : {title, lines: note ? [updated(note)] : []},
         items: [
           !missing && {label: 'Open', action: 'open', icon: 'external-link'},
           missing && !locked && {label: 'Create', action: 'create', icon: 'plus'},

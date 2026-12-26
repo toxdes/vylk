@@ -3,6 +3,7 @@ import {expect, test, vi} from 'vitest';
 import {JSDOM} from 'jsdom';
 import '../internal/web/static/js/core/asset-links.js';
 import '../internal/web/static/js/core/note-links.js';
+import '../internal/web/static/js/core/web-previews.js';
 import '../internal/web/static/js/editor/zen-menu.js';
 import '../internal/web/static/js/ui/hover-card.js';
 import '../internal/web/static/js/editor/link-card.js';
@@ -10,9 +11,11 @@ import {all, until} from './user.js';
 
 vi.stubGlobal('location', {href: 'https://vylk.test/'});
 
-function setup({found, editable = true, value = ''} = {}) {
+function setup({found, editable = true, value = '', web = {enabled: () => false}} = {}) {
   const {window} = new JSDOM(
-    `<div id="preview" class="preview"><a href="/gone" data-note-id="gone">mine</a></div>
+    `<div id="preview" class="preview"><a href="/gone" data-note-id="gone">mine</a>
+       <a href="https://site.example/page/">site</a> <a href="/style.css">here</a>
+       <a href="mailto:a@site.example">mail</a></div>
      <div class="note-reader-body preview"><a href="/gone" data-note-id="gone">theirs</a></div>`,
     {url: 'https://vylk.test/'},
   );
@@ -23,10 +26,11 @@ function setup({found, editable = true, value = ''} = {}) {
     window,
     getEditor: () => editor,
     canEdit: () => editable,
+    web,
     notes: {find: async () => found, when: () => 'Yesterday'},
     place: vi.fn(),
   });
-  const [mine, theirs] = document.querySelectorAll('a');
+  const [mine, site, here, mail, theirs] = document.querySelectorAll('a');
   const panel = document.querySelector('.hover-card');
   const shown = () => (panel.hidden ? null : panel.textContent);
   const tap = async (href, labelStart) => {
@@ -37,7 +41,24 @@ function setup({found, editable = true, value = ''} = {}) {
     await until(() => expect(document.querySelector('.zen-menu:not([hidden])')).not.toBeNull());
     return all(document, 'menuitem').map((item) => item.textContent);
   };
-  return {card, mine, theirs, shown, tap};
+  // Whether pointing at a link opens a card.
+  let x = 0;
+  const point = async (target) => {
+    const move = (element) =>
+      element.dispatchEvent(
+        Object.assign(new window.Event('pointermove', {bubbles: true}), {
+          clientX: ++x,
+          clientY: 1,
+          pointerType: 'mouse',
+        }),
+      );
+    move(document.body);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    move(target);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    return shown();
+  };
+  return {card, mine, theirs, site, here, mail, shown, tap, panel, point, document};
 }
 
 test('a note that cannot be looked up yet shows no card', async () => {
@@ -62,4 +83,72 @@ test('an address that is its own text has nothing to remove', async () => {
   const web = 'https://a.example/';
   expect(await setup({value: web}).tap(web, 0)).toEqual(['Open', 'Edit link', 'Copy link']);
   expect(await setup({value: `[a](${web})`}).tap(web, 1)).toContain('Remove link');
+});
+
+test('a web page shows a card only when the reader wants one, and only for another site', async () => {
+  let enabled = false;
+  const read = vi.fn(async () => ({title: 'Site', image: ''}));
+  const {site, here, mail, point} = setup({web: {enabled: () => enabled, read}});
+  expect(await point(site)).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+  enabled = true;
+  expect(await point(site)).toBe('Sitesite.example/page');
+  expect(read).toHaveBeenCalledWith('https://site.example/page/');
+  expect(await point(here)).toBeNull();
+  expect(await point(mail)).toBeNull();
+  expect(read).toHaveBeenCalledOnce();
+});
+
+test('a web card fills in when the page answers, and falls back to the address', async () => {
+  const answers = [];
+  const read = () => new Promise((resolve) => answers.push(resolve));
+  const {card, site, panel, document} = setup({web: {enabled: () => true, read}});
+  await card.offer(site);
+  const content = () => panel.querySelector('.link-card');
+  expect(content().getAttribute('aria-busy')).toBe('true');
+  // A title is text, whatever the page put in it.
+  answers[0]({title: '<img src=x>', image: 'data:image/png;base64,AA=='});
+  await until(() => expect(content().hasAttribute('aria-busy')).toBe(false));
+  const title = panel.querySelector('a');
+  expect([title.textContent, title.target, title.rel]).toEqual([
+    '<img src=x>',
+    '_blank',
+    'noopener noreferrer',
+  ]);
+  const image = panel.querySelector('img');
+  expect(image.src).toBe('data:image/png;base64,AA==');
+  image.dispatchEvent(new document.defaultView.Event('error'));
+  expect(panel.querySelector('img')).toBeNull();
+
+  await card.offer(site);
+  answers[1](null);
+  await until(() => expect(content().hasAttribute('aria-busy')).toBe(false));
+  expect(panel.textContent).toBe('site.example/page');
+  expect(panel.querySelector('.link-card-picture')).toBeNull();
+});
+
+test('a page is asked about once, unless the server could not be asked', async () => {
+  const request = vi.fn(async () => ({title: 'Page'}));
+  const previews = globalThis.VylkWebPreviews.create({request});
+  const [first, second] = [
+    previews.read('https://a.example/'),
+    previews.read('https://a.example/'),
+  ];
+  expect(await first).toEqual({title: 'Page'});
+  await second;
+  expect(request).toHaveBeenCalledOnce();
+  expect(request.mock.calls[0]).toEqual([
+    '/api/link-preview',
+    {method: 'POST', body: '{"url":"https://a.example/"}'},
+  ]);
+  request.mockRejectedValueOnce(new Error('offline'));
+  expect(await previews.read('https://b.example/')).toBeNull();
+  expect(await previews.read('https://b.example/')).toEqual({title: 'Page'});
+  // Only the latest pages are kept.
+  for (let page = 0; page < 50; page++) await previews.read(`https://c.example/${page}`);
+  request.mockClear();
+  await previews.read('https://c.example/49');
+  expect(request).not.toHaveBeenCalled();
+  await previews.read('https://a.example/');
+  expect(request).toHaveBeenCalledOnce();
 });

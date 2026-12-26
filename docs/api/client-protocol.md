@@ -85,6 +85,10 @@ sizes of the device that sends the request, keyed by its session's device. `PUT`
 replaces it; out-of-range values are dropped. It holds no note content, is not
 encrypted, and is deleted when the device is signed out.
 
+`POST /api/link-preview` reads the title and picture of a web page that a note links to.
+It needs the `linkPreviews` preference. In an encrypted vault it tells the server an address
+from a note, so call it only when the reader points at that link.
+
 ## Durable synchronization
 
 Persist server `instance_id`, vault identity/epoch, pull cursor, queue identifier,

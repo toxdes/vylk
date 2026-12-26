@@ -23,6 +23,7 @@
     imageQuality: 'compressed',
     unusedFiles: 'keep',
     thumbnails: false,
+    linkPreviews: false,
     contentWidth: 'standard',
     zenPageWidth: 'standard',
     theme: 'default-light',

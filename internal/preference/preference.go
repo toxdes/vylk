@@ -33,6 +33,7 @@ type Preferences struct {
 	ImageQuality              string                      `json:"imageQuality,omitempty"`
 	UnusedFiles               string                      `json:"unusedFiles,omitempty"`
 	Thumbnails                bool                        `json:"thumbnails"`
+	LinkPreviews              bool                        `json:"linkPreviews"`
 	ContentWidth              string                      `json:"contentWidth,omitempty"`
 	ZenPageWidth              string                      `json:"zenPageWidth,omitempty"`
 	Theme                     string                      `json:"theme,omitempty"`
@@ -114,7 +115,7 @@ var fieldNames = map[string]struct{}{
 	"autoSave":     {}, "startView": {}, "startZen": {}, "hideToolbar": {}, "hideSaveButton": {},
 	"saveButtonLocation": {}, "collapseDetails": {}, "showTags": {}, "viewControlsPosition": {}, "hideCursorHighlight": {}, "hideSyntaxHighlight": {},
 	"interactivePreview": {}, "homeHideContent": {}, "homeDefaultLayout": {}, "showAppVersion": {}, "showEncryptionStatus": {}, "statusDisplay": {}, "contentWidth": {},
-	"imageQuality": {}, "unusedFiles": {}, "thumbnails": {},
+	"imageQuality": {}, "unusedFiles": {}, "thumbnails": {}, "linkPreviews": {},
 	"zenPageWidth": {}, "theme": {}, "accentColor": {}, "fontFamily": {},
 	"fontFamilyGoogle": {}, "fontSize": {}, "editorFontFamily": {},
 	"editorFontFamilyGoogle": {}, "editorFontSize": {}, "previewFontFamily": {},

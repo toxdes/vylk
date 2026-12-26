@@ -16,6 +16,7 @@ To turn encryption on, follow [Turn on encryption](how-to.md#turn-on-encryption)
 | Note IDs, revisions, and timestamps           | No        |
 | Pin state                                     | No        |
 | Preferences                                   | No        |
+| Addresses of web pages you preview            | No        |
 | Note sizes, sync timing, and traffic patterns | No        |
 | Signed-in devices and session records         | No        |
 

@@ -139,13 +139,16 @@
       if (state.header) {
         const header = document.createElement('div');
         header.className = 'zen-menu-header';
-        const title = document.createElement('strong');
-        title.textContent = state.header.title;
-        header.append(title);
-        for (const line of state.header.lines) {
-          const detail = document.createElement('small');
-          detail.textContent = line;
-          header.append(detail);
+        if (state.header.nodeType) header.append(state.header);
+        else {
+          const title = document.createElement('strong');
+          title.textContent = state.header.title;
+          header.append(title);
+          for (const line of state.header.lines) {
+            const detail = document.createElement('small');
+            detail.textContent = line;
+            header.append(detail);
+          }
         }
         menu.append(header);
       }
@@ -196,7 +199,7 @@
     // `items` is a flat list; `icon` leads an item, a boolean `checked` makes it
     // a radio item, `disabled` blocks it. `onBack` turns the popover into a submenu with a Back row.
     // `current` is the action to focus first.
-    // An optional `header` ({title, lines}) names what the menu acts on.
+    // An optional `header` ({title, lines} or an element) names what the menu acts on.
     // A `sheet` rises from the bottom of a phone's screen instead of opening at an anchor.
     function open({
       anchor = null,
