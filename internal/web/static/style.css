@@ -4704,7 +4704,7 @@ header .prefs-btn {
 }
 
 /* A selected image is outlined; the block tint would sit behind the picture. */
-#editor.is-rich .zen-image.is-node-selected {
+#editor.is-rich .zen-image:is(.is-node-selected, .is-range-selected) {
   border-radius: var(--radius-card);
   background: none;
   outline: var(--focus-outline);

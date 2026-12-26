@@ -300,3 +300,32 @@ test('formatting text around an image keeps the image', () => {
   editor.applyFormat('strong');
   expect(editor.value).toBe(`**${source}**`);
 });
+
+test('a double or triple click on a caption selects all of it and never the picture', () => {
+  const source = '![My first caption](/assets/' + id + ')\n\nOutro';
+  for (const [event, detail] of [
+    ['dblclick', 2],
+    ['click', 3],
+  ]) {
+    const zen = createZen(source);
+    zen.element
+      .querySelector('.zen-md-image-alt')
+      .dispatchEvent(new zen.window.MouseEvent(event, {bubbles: true, cancelable: true, detail}));
+    expect(zen.window.getSelection().toString()).toBe('My first caption');
+    zen.type('New');
+    expect(zen.editor.value).toBe(`![New](/assets/${id})\n\nOutro`);
+  }
+});
+
+test('a picture inside the selection is outlined, and its caption alone leaves it plain', () => {
+  const source = `Intro\n\n${note}\n\nOutro`;
+  const {editor, element, window} = createZen(source);
+  const outlined = (start, end) => {
+    editor.setSelection(start, end);
+    window.document.dispatchEvent(new window.Event('selectionchange'));
+    return element.querySelectorAll('.zen-image.is-range-selected').length;
+  };
+  expect(outlined(0, source.length)).toBe(1);
+  expect(outlined(source.indexOf('cat'), source.indexOf('cat') + 3)).toBe(0);
+  expect(outlined(0, 5)).toBe(0);
+});

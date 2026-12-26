@@ -434,6 +434,15 @@
       return true;
     }
 
+    // Selects the whole caption that was pressed, without its image.
+    selectCaption(target) {
+      const caption = target.closest?.('.zen-md-image-alt');
+      if (!caption) return false;
+      this.clearNodeSelection();
+      global.getSelection?.()?.selectAllChildren(caption);
+      return true;
+    }
+
     captionImage(frame, caption) {
       const line = this.lineAt(frame);
       const image = line && lineImages(this, line.index).find((entry) => entry.frame === frame);
@@ -552,6 +561,8 @@
         const native = global.getSelection();
         for (const formula of this.element.querySelectorAll('.zen-md-math'))
           if (native.containsNode?.(formula, true)) wanted.push(formula);
+        for (const image of this.element.querySelectorAll('.zen-image'))
+          if (native.containsNode?.(image.nextElementSibling)) wanted.push(image);
       }
       for (const element of this.rangeSelection || [])
         if (!wanted.includes(element)) element.classList.remove('is-range-selected');

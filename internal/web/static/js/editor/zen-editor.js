@@ -133,6 +133,7 @@
       listen('click', (event) => this.onClick(event));
       listen('dblclick', (event) => {
         if (event.target.closest?.('[data-zen-table-resize]')) this.resetColumnWidths(event);
+        else this.selectCaption(event.target);
       });
       listen('compositionstart', () => this.onCompositionStart());
       listen('compositionend', () => this.finishComposition());

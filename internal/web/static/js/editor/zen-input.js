@@ -633,6 +633,7 @@
         if (event.clientY < rect(first)?.top) return beside(first, -1);
         if (rect(last)?.height && event.clientY > rect(last).bottom) return beside(last, 1);
       }
+      if (event.detail >= 3 && this.selectCaption(event.target)) return;
       // A triple click selects one paragraph's text, not the start of the next.
       const line = event.detail === 3 && this.lineAt(event.target);
       if (line && line.block.type !== 'table' && !this.hiddenLine(line.index)) {
