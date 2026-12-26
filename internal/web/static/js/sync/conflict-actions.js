@@ -20,6 +20,18 @@
     unresolvedConflictKey,
     withOfflineStore,
   }) {
+    // A pin made after the edit in conflict, which waited for the conflict to be settled.
+    async function queuePin(stores, conflict) {
+      if (conflict.pinned === undefined) return;
+      await queueOperationInStores(stores, {
+        type: 'note.pin',
+        note_id: conflict.note_id,
+        base_revision: conflict.remote.revision,
+        pinned: conflict.pinned,
+        pin_order: conflict.remote.pin_order,
+      });
+    }
+
     async function save(noteID, resolution) {
       const conflict = noteID && (await getConflict(noteID));
       if (!conflict) return;
@@ -44,6 +56,7 @@
           base_revision: resolved.base_revision,
           note: resolved,
         });
+        await queuePin(stores, conflict);
         await requestValue(stores.state.delete(unresolvedConflictKey(noteID)));
       });
       selectNote(noteID, resolved);
@@ -81,6 +94,7 @@
           base_revision: 0,
           note: copy,
         });
+        await queuePin(stores, conflict);
         await requestValue(stores.state.delete(unresolvedConflictKey(noteID)));
       });
       selectNote(copy.id, copy);

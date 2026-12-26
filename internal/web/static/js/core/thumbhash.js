@@ -140,18 +140,20 @@
     const w = round(ratio > 1 ? 32 : 32 * ratio);
     const h = round(ratio > 1 ? 32 / ratio : 32);
     const rgba = new Uint8Array(w * h * 4);
-    const fx = [];
-    const fy = [];
+    const cosines = (size, terms) =>
+      Array.from({length: size}, (_, at) =>
+        Array.from({length: terms}, (_, c) => cos((PI / size) * (at + 0.5) * c)),
+      );
+    const columns = cosines(w, max(lx, hasAlpha ? 5 : 3));
+    const lines = cosines(h, max(ly, hasAlpha ? 5 : 3));
     for (let y = 0, i = 0; y < h; y++) {
+      const fy = lines[y];
       for (let x = 0; x < w; x++, i += 4) {
+        const fx = columns[x];
         let l = lDC;
         let p = pDC;
         let q = qDC;
         let a = aDC;
-        for (let cx = 0, n = max(lx, hasAlpha ? 5 : 3); cx < n; cx++)
-          fx[cx] = cos((PI / w) * (x + 0.5) * cx);
-        for (let cy = 0, n = max(ly, hasAlpha ? 5 : 3); cy < n; cy++)
-          fy[cy] = cos((PI / h) * (y + 0.5) * cy);
         for (let cy = 0, j = 0; cy < ly; cy++)
           for (let cx = cy ? 0 : 1, fy2 = fy[cy] * 2; cx * ly < lx * (ly - cy); cx++, j++)
             l += lAC[j] * fx[cx] * fy2;
@@ -189,55 +191,51 @@
     return (c ^ 0xffffffff) >>> 0;
   }
 
-  const u32 = (value) => [
-    (value >>> 24) & 255,
-    (value >>> 16) & 255,
-    (value >>> 8) & 255,
-    value & 255,
-  ];
-
-  function chunk(type, data) {
-    const body = [...type].map((c) => c.charCodeAt(0)).concat(data);
-    return [...u32(data.length), ...body, ...u32(crc32(body))];
-  }
-
-  // An uncompressed PNG: the image is at most 32x32, so stored deflate blocks stay small.
+  // An uncompressed PNG. A preview is at most 32x32, so one stored deflate block holds it.
   function png(w, h, rgba) {
-    const raw = [];
-    for (let y = 0; y < h; y++) raw.push(0, ...rgba.subarray(y * w * 4, (y + 1) * w * 4));
-    const zlib = [0x78, 0x01];
-    for (let offset = 0; offset < raw.length || offset === 0; offset += 65535) {
-      const block = raw.slice(offset, offset + 65535);
-      const final = offset + 65535 >= raw.length ? 1 : 0;
-      zlib.push(
-        final,
-        block.length & 255,
-        block.length >> 8,
-        ~block.length & 255,
-        (~block.length >> 8) & 255,
-        ...block,
-      );
-    }
-    let s1 = 1;
-    let s2 = 0;
-    for (const byte of raw) {
-      s1 = (s1 + byte) % 65521;
-      s2 = (s2 + s1) % 65521;
-    }
-    zlib.push(...u32(((s2 << 16) | s1) >>> 0));
-    return [
-      137,
-      80,
-      78,
-      71,
-      13,
-      10,
-      26,
-      10,
-      ...chunk('IHDR', [...u32(w), ...u32(h), 8, 6, 0, 0, 0]),
-      ...chunk('IDAT', zlib),
-      ...chunk('IEND', []),
-    ];
+    const line = w * 4;
+    const size = h * (line + 1);
+    const out = new Uint8Array(size + 68);
+    const view = new DataView(out.buffer);
+    let at = 0;
+    const put = (...bytes) => {
+      out.set(bytes, at);
+      at += bytes.length;
+    };
+    const putChunk = (type, length, write) => {
+      view.setUint32(at, length);
+      const start = at + 4;
+      at = start;
+      put(...type);
+      write();
+      view.setUint32(at, crc32(out.subarray(start, at)));
+      at += 4;
+    };
+    put(137, 80, 78, 71, 13, 10, 26, 10);
+    putChunk([73, 72, 68, 82], 13, () => {
+      view.setUint32(at, w);
+      view.setUint32(at + 4, h);
+      at += 8;
+      put(8, 6, 0, 0, 0);
+    });
+    putChunk([73, 68, 65, 84], size + 11, () => {
+      put(0x78, 0x01, 1, size & 255, size >> 8, ~size & 255, (~size >> 8) & 255);
+      const start = at;
+      for (let y = 0; y < h; y++) {
+        out.set(rgba.subarray(y * line, (y + 1) * line), at + 1);
+        at += line + 1;
+      }
+      let s1 = 1;
+      let s2 = 0;
+      for (const byte of out.subarray(start, at)) {
+        s1 = (s1 + byte) % 65521;
+        s2 = (s2 + s1) % 65521;
+      }
+      view.setUint32(at, ((s2 << 16) | s1) >>> 0);
+      at += 4;
+    });
+    putChunk([73, 69, 78, 68], 0, () => {});
+    return out;
   }
 
   function toBase64(bytes) {

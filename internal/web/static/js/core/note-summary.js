@@ -64,7 +64,8 @@
   function excerpt(content, terms) {
     const lines = (content || '').split('\n');
     for (const [index, raw] of lines.entries()) {
-      if (isTableHeaderRow(lines, index)) continue;
+      const source = raw.toLocaleLowerCase();
+      if (!terms.some((term) => source.includes(term)) || isTableHeaderRow(lines, index)) continue;
       const line = plainLine(raw);
       const lower = line.toLocaleLowerCase();
       const at = Math.min(

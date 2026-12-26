@@ -165,3 +165,25 @@ test('with nothing to select, the header box is off', () => {
   const all = document.querySelector('thead input');
   expect([all.disabled, all.checked]).toEqual([true, false]);
 });
+
+test('new rows redraw only what changed, and the focused row keeps the focus', () => {
+  const {document, table, drawn, row} = setup(4);
+  const rows = ['r0', 'r1', 'r2', 'r3'].map((id, index) => ({
+    id,
+    name: `File ${index}`,
+    size: (index * 7) % 10,
+  }));
+  const before = new Map(rows.map(({id}) => [id, row(id)]));
+  row('r2').focus();
+  // One row grew, one went away, and one arrived above the focused row.
+  table.setRows([{id: 'r9', name: 'File 0b', size: 1}, {...rows[1], size: 8}, rows[2], rows[3]]);
+  expect(drawn()).toEqual(['r9', 'r1', 'r2', 'r3']);
+  expect(document.activeElement).toBe(before.get('r2'));
+  expect(row('r2')).toBe(before.get('r2'));
+  expect(row('r1')).not.toBe(before.get('r1'));
+  expect(row('r1').cells[2].textContent).toBe('8');
+  // Opening the list again draws every row afresh, so a thumbnail that failed is tried again.
+  table.reset();
+  table.setRows([rows[2]]);
+  expect(row('r2')).not.toBe(before.get('r2'));
+});

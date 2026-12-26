@@ -182,6 +182,69 @@ test('incremental block output matches full rendering for supported Markdown str
   });
 });
 
+// The app draws the blocks, so a block that rendered differently on its own would show.
+test('the blocks of any note make up its whole rendering', () => {
+  const lines = [
+    ...['', '', '', '\t', 'text', 'text  ', '- item', '- [ ] todo', '  - [x] sub', '1. one'],
+    ...[
+      '<details open>',
+      '<summary>T</summary>',
+      '</details>',
+      '> [!NOTE]',
+      '> body',
+      '<!-- c -->',
+    ],
+    ...['```', '```math', '| a | b |', '| - | - |', '# head', '---', '===', '    code', '<div>'],
+    ...['[ref]: /x', '[ref]', '<u>x</u>', 'line\\'],
+  ];
+  const worker = loadPreviewWorker();
+  const {marked, VylkPreviewMarkdown} = worker.context;
+  const options = VylkPreviewMarkdown.optionsFor(marked, (text) =>
+    String(text || '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;'),
+  );
+  let seed = 7;
+  const random = (limit) => (seed = (seed * 48271) % 0x7fffffff) % limit;
+  for (let round = 0; round < 1500; round++) {
+    const source = Array.from({length: 1 + random(10)}, () => lines[random(lines.length)]).join(
+      '\n',
+    );
+    worker.handlers.get('message')({data: {id: round, source}});
+    const {html, htmlChunks, blocks} = worker.messages.pop();
+    expect(html ?? (htmlChunks || blocks.map((block) => block.html)).join(''), source).toBe(
+      marked.parse(source, options),
+    );
+  }
+});
+
+test('sections and callouts are found at every place one may start', () => {
+  const worker = loadPreviewWorker();
+  const {marked, VylkPreviewMarkdown} = worker.context;
+  const types = (source) =>
+    marked
+      .lexer(source, VylkPreviewMarkdown.optionsFor(marked, String))
+      .filter((token) => token.type !== 'space')
+      .map((token) => token.type);
+  expect(types('text\n<details>\n<summary>T</summary>\n</details>')).toEqual([
+    'paragraph',
+    'details',
+  ]);
+  expect(types('text\n> [!TIP]\n> a\n\nb')).toEqual(['paragraph', 'callout', 'paragraph']);
+  expect(types('text\n\t\n<details>\n<summary>T</summary>\n</details>')).toEqual([
+    'paragraph',
+    'details',
+  ]);
+  expect(types('text\n  \nmore\n<details>\n<summary>T</summary>\n</details>')).toEqual([
+    'paragraph',
+    'paragraph',
+    'details',
+  ]);
+});
+
 test('renders a math fence as one DIV block and keeps latex as code', () => {
   const worker = loadPreviewWorker();
   worker.handlers.get('message')({

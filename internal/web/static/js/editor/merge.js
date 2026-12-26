@@ -17,23 +17,33 @@
   function diffHunks(base, changed) {
     const baseLines = String(base).split('\n');
     const changedLines = String(changed).split('\n');
-    const rows = baseLines.length;
-    const columns = changedLines.length;
-    if (rows * columns > maxDiffCells) return null;
+    let rows = baseLines.length;
+    let columns = changedLines.length;
+    // Most edits touch one place, so only the lines between the equal ends are compared.
+    let head = 0;
+    while (head < rows && head < columns && baseLines[head] === changedLines[head]) head++;
+    while (rows > head && columns > head && baseLines[rows - 1] === changedLines[columns - 1]) {
+      rows--;
+      columns--;
+    }
+    if ((rows - head) * (columns - head) > maxDiffCells) return null;
 
-    const table = Array.from({length: rows + 1}, () => new Uint16Array(columns + 1));
-    for (let row = rows - 1; row >= 0; row--) {
-      for (let column = columns - 1; column >= 0; column--) {
-        table[row][column] =
+    // Common lines from a row and column on, in one flat table.
+    const width = columns - head + 1;
+    const table = new Uint32Array((rows - head + 1) * width);
+    const at = (row, column) => (row - head) * width + column - head;
+    for (let row = rows - 1; row >= head; row--) {
+      for (let column = columns - 1; column >= head; column--) {
+        table[at(row, column)] =
           baseLines[row] === changedLines[column]
-            ? table[row + 1][column + 1] + 1
-            : Math.max(table[row + 1][column], table[row][column + 1]);
+            ? table[at(row + 1, column + 1)] + 1
+            : Math.max(table[at(row + 1, column)], table[at(row, column + 1)]);
       }
     }
 
     const hunks = [];
-    let row = 0;
-    let column = 0;
+    let row = head;
+    let column = head;
     while (row < rows || column < columns) {
       if (row < rows && column < columns && baseLines[row] === changedLines[column]) {
         row++;
@@ -44,7 +54,10 @@
       const replacement = [];
       while (row < rows || column < columns) {
         if (row < rows && column < columns && baseLines[row] === changedLines[column]) break;
-        if (column < columns && (row === rows || table[row][column + 1] > table[row + 1][column])) {
+        if (
+          column < columns &&
+          (row === rows || table[at(row, column + 1)] > table[at(row + 1, column)])
+        ) {
           replacement.push(changedLines[column++]);
         } else {
           row++;

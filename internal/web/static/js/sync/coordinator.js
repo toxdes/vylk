@@ -155,9 +155,10 @@
           if (reconcile && !page?.snapshot && (await reconcileLocal())?.size) changed = true;
           if (upload) {
             flushing = true;
-            if (await flush()) {
+            const sent = await flush();
+            if (sent) {
               changed = true;
-              await pull();
+              await pull(sent);
             }
             flushing = false;
           }

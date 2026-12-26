@@ -118,17 +118,20 @@
     return `<blockquote class="preview-callout preview-callout-${token.kind.toLowerCase()}"><p class="preview-callout-title"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-${icon}"></use></svg>${label}</p>\n${body}</blockquote>\n`;
   }
 
-  function start(source) {
-    const index = source.search(/^ {0,3}<details[ \t>]/im);
-    return index < 0 ? undefined : index;
+  // marked asks at every paragraph where the next such block starts. Only a start inside the
+  // paragraph matters, and searching the whole rest of the note each time is quadratic.
+  function startOf(pattern) {
+    return (source) => {
+      const end = source.search(/\n *\n/);
+      const index = (end < 0 ? source : source.slice(0, end + 1)).search(pattern);
+      return index < 0 ? undefined : index;
+    };
   }
 
-  function calloutStart(source) {
-    const index = source.search(
-      /^ {0,3}(?:<!--[^\n]*-->[ \t]*\n {0,3})?>[ \t]?\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/im,
-    );
-    return index < 0 ? undefined : index;
-  }
+  const start = startOf(/^ {0,3}<details[ \t>]/im);
+  const calloutStart = startOf(
+    /^ {0,3}(?:<!--[^\n]*-->[ \t]*\n {0,3})?>[ \t]?\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/im,
+  );
 
   // `<br>` is the GFM spelling for a line break inside a table cell. With the plain
   // pairs below it is the only raw HTML vylk renders; other HTML stays escaped.
@@ -233,12 +236,12 @@
 
   function onlyComments(raw) {
     let rest = raw.trimStart();
-    while (rest.startsWith('<!--')) {
-      const end = rest.indexOf('-->', 4);
+    do {
+      const end = rest.startsWith('<!--') ? rest.indexOf('-->', 4) : -1;
       if (end < 0) return false;
       rest = rest.slice(end + 3).trimStart();
-    }
-    return !rest;
+    } while (rest);
+    return true;
   }
 
   // Markdown folds a run of blank lines into one gap. As in Rich, each blank line past the

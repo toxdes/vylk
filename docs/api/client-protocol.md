@@ -110,7 +110,10 @@ separately throughout this process.
 Push at most 100 ordered operations. `client_sequence` starts at 1 and advances
 contiguously per queue `device_id`. `op_id` identifies an operation across
 retries. Persist both before sending; retries must keep the same payload and
-identifiers. An empty push returns `expected_sequence`. A previously used ID
+identifiers. Every change between `sync_from` and `sync_to` in the result comes from that
+push: a client whose cursor was at `sync_from` can move it to `sync_to` without a pull once
+every operation applied. An acknowledged save says what the server stored differently, so
+the note needs no download. An empty push returns `expected_sequence`. A previously used ID
 is not a fresh queue: inspect the server counter before scheduling operations.
 
 Inspect every acknowledgement, even on HTTP 200. `conflict` consumes its sequence

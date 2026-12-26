@@ -1031,6 +1031,12 @@
                     base_content: hasLater ? operation.note.content : null,
                     base_title: hasLater ? operation.note.title : null,
                     base_tags: hasLater ? operation.note.tags : null,
+                    ...(hasLater || !acknowledgement.updated_at
+                      ? {}
+                      : {
+                          updated_at: acknowledgement.updated_at,
+                          tags: acknowledgement.tags ?? local.tags,
+                        }),
                   }
                 : {}),
             }),

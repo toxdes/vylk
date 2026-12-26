@@ -95,20 +95,6 @@ type Edit struct {
 	After  string `json:"after"`
 }
 
-func (e *Edit) UnmarshalJSON(data []byte) error {
-	var fields struct {
-		Before *string `json:"before"`
-		After  *string `json:"after"`
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&fields) != nil || fields.Before == nil || fields.After == nil {
-		return errors.New("edits require before and after strings")
-	}
-	e.Before, e.After = *fields.Before, *fields.After
-	return nil
-}
-
 type Reply struct {
 	finishUsage func(error) error
 	raw         string

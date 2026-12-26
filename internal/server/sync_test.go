@@ -118,6 +118,9 @@ func TestSyncPushOrdersAndDeduplicatesOperations(t *testing.T) {
 	if len(response.Acknowledged) != 1 || response.Acknowledged[0].Status != "applied" || response.Acknowledged[0].Revision != 1 || response.ExpectedSequence != 2 {
 		t.Fatalf("first response = %#v", response)
 	}
+	if stored := response.Acknowledged[0].UpdatedAt; stored == "" || response.Acknowledged[0].Tags != nil || response.SyncFrom != 0 || response.SyncTo != 1 {
+		t.Fatalf("first response does not say what was stored: %#v", response)
+	}
 
 	result = push(first)
 	if result.Code != http.StatusOK {
@@ -153,8 +156,55 @@ func TestSyncPushOrdersAndDeduplicatesOperations(t *testing.T) {
 		t.Fatalf("conflict push status = %d: %s", result.Code, result.Body.String())
 	}
 	response = decode(result)
+	if response.SyncFrom != 1 || response.SyncTo != 1 || response.Acknowledged[0].UpdatedAt != "" {
+		t.Fatalf("a conflict stored nothing: %#v", response)
+	}
 	if len(response.Acknowledged) != 1 || response.Acknowledged[0].Status != "conflict" || response.Acknowledged[0].CurrentRevision != 1 || response.ExpectedSequence != 3 {
 		t.Fatalf("conflict response = %#v", response)
+	}
+
+	// Tags the server rewrites are not what the device sent, so the answer holds them.
+	retagged := syncPushRequest{DeviceID: "device_a", Operations: []syncOperationRequest{{
+		ClientSequence: 3, OpID: "operation_4", Type: "note.save", NoteID: "tagged-note", BaseRevision: &baseRevision, Tags: "one, one",
+	}}}
+	if response = decode(push(retagged)); response.Acknowledged[0].Status != "applied" || response.Acknowledged[0].Tags == nil || *response.Acknowledged[0].Tags != "one" {
+		t.Fatalf("rewritten tags response = %#v", response)
+	}
+}
+
+func TestNoteListAnswersACurrentCopyWithoutTheList(t *testing.T) {
+	for _, vault := range []bool{false, true} {
+		db := testDatabase(t)
+		a := &app{db: db, notesDir: t.TempDir(), noteCache: notepkg.NewCache()}
+		table, list := "notes", a.handleListNotes
+		if vault {
+			table, list = "vault_notes", a.handleVaultListNotes
+		}
+		for _, id := range []string{"b", "a"} {
+			columns, values := "id, title, filename, tags, created_at, updated_at, revision", "?, '', ? || '.f', '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 2"
+			if vault {
+				columns, values = "id, summary, filename, created_at, updated_at, revision, epoch", "?, '{}', ? || '.f', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 2, 1"
+			}
+			if _, err := db.Exec("INSERT INTO "+table+" ("+columns+") VALUES ("+values+")", id, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		get := func(known string) *httptest.ResponseRecorder {
+			r := httptest.NewRequest(http.MethodGet, "/api/notes", nil)
+			r.Header.Set("If-None-Match", known)
+			result := httptest.NewRecorder()
+			list(result, r)
+			return result
+		}
+		digest := func(text string) string { return `"` + notepkg.ContentHash([]byte(text)) + `"` }
+		if result := get(digest("a:2\nb:2\n")); result.Code != http.StatusNotModified || result.Body.Len() != 0 {
+			t.Errorf("vault %v: a current copy got %d with %d bytes", vault, result.Code, result.Body.Len())
+		}
+		for _, known := range []string{"", digest("a:2\n"), digest("a:2\nb:1\n"), digest("b:2\na:2\n")} {
+			if result := get(known); result.Code != http.StatusOK || !strings.Contains(result.Body.String(), `"id":"b"`) {
+				t.Errorf("vault %v: %q got %d: %s", vault, known, result.Code, result.Body)
+			}
+		}
 	}
 }
 

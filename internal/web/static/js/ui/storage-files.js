@@ -405,6 +405,7 @@
 
     $('#storage-manage-files').addEventListener('click', openFiles);
     $('#prefs-tab-files').addEventListener('click', () => {
+      render();
       renderEncryption();
       void renderPersistence();
     });
@@ -431,8 +432,11 @@
     $('#files-delete').addEventListener('click', () => void removeFiles(table.selected()));
     $('#files-close').addEventListener('click', () => closeModal(filesModal));
     $('#file-notes-close').addEventListener('click', () => closeModal(notesModal));
-    assets.subscribe(render);
-    render();
+    // Drawing the usage and the table adds up every file, so it waits until they are shown.
+    const hidden = (element) => element.closest('[hidden], .hidden');
+    assets.subscribe(() => {
+      if (!hidden(filesModal) || !hidden($('#prefs-panel-files'))) render();
+    });
 
     return {open: openFiles, showNoteFiles};
   }

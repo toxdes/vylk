@@ -3,6 +3,8 @@ package web
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"io/fs"
 	"mime"
@@ -25,10 +27,11 @@ var compressible = map[string]bool{
 }
 
 type staticFiles struct {
-	files    fs.FS
-	revision string
+	files fs.FS
 	// gzipped caches plain files compressed on first request (development builds).
 	gzipped sync.Map
+	// tags caches each embedded file's content hash, so an update sends only what changed.
+	tags sync.Map
 }
 
 // accepts reports whether an Accept-Encoding header allows the coding (q=0 refuses it).
@@ -95,7 +98,7 @@ func (s *staticFiles) serve(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if unchanged(w, r, s.revision, coding) {
+	if unchanged(w, r, s.tag(file), coding) {
 		return
 	}
 	data, err := fs.ReadFile(s.files, file)
@@ -124,6 +127,19 @@ func (s *staticFiles) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.ServeContent(w, r, name, zeroTime, bytes.NewReader(data))
+}
+
+func (s *staticFiles) tag(file string) string {
+	if cached, ok := s.tags.Load(file); ok {
+		return cached.(string)
+	}
+	data, err := fs.ReadFile(s.files, file)
+	if err != nil {
+		return ""
+	}
+	tag := fmt.Sprintf("%x", sha256.Sum256(data))[:16]
+	s.tags.Store(file, tag)
+	return tag
 }
 
 func (s *staticFiles) gzipOnce(name string, plain []byte) []byte {

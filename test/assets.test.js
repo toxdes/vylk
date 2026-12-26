@@ -290,7 +290,7 @@ describe('asset service', () => {
   test('reports a full device instead of inserting a link', async () => {
     const quota = {
       open: () => {
-        const request = globalThis.indexedDB.open('vylk-assets', 1);
+        const request = globalThis.indexedDB.open('vylk-assets', 2);
         request.addEventListener('success', () => {
           const database = request.result;
           const transaction = database.transaction.bind(database);
@@ -368,5 +368,126 @@ describe('asset service', () => {
     await assets.init();
     expect(urls).toEqual(['/api/assets?since=0', '/api/assets?since=5']);
     expect(assets.list().map((file) => file.id)).toEqual([b, c]);
+  });
+
+  // A server that answers `since` like the real one, keeping what was asked.
+  function indexServer(rows, sequence) {
+    const state = {rows, sequence, urls: []};
+    state.request = async (url) => {
+      state.urls.push(url);
+      const since = Number(new URL(url, 'http://vylk').searchParams.get('since'));
+      const assets = state.rows.filter((row) => row.at > since);
+      return {sequence: state.sequence, assets, deleted: since ? state.deleted || [] : []};
+    };
+    return state;
+  }
+  const indexRow = (letter, at) => ({
+    id: letter.repeat(26),
+    size: 1,
+    at,
+    state: 'ready',
+    notes: [],
+    meta: {name: `${letter}.txt`},
+  });
+  const names = (assets) => assets.list().map((file) => file.name);
+
+  test('a reload asks only for what changed since the index this device saved', async () => {
+    const index = indexServer([indexRow('a', 1), indexRow('b', 2)], 2);
+    await service(index).init();
+    index.rows.push(indexRow('c', 3));
+    index.deleted = ['a'.repeat(26)];
+    index.sequence = 4;
+    const reloaded = service(index);
+    const shown = [];
+    reloaded.subscribe(() => shown.push(names(reloaded)));
+    await reloaded.init();
+    expect(index.urls).toEqual(['/api/assets?since=0', '/api/assets?since=2']);
+    // The saved files show before the server answers.
+    expect(shown.find((list) => list.length)).toEqual(['a.txt', 'b.txt']);
+    expect(names(reloaded)).toEqual(['b.txt', 'c.txt']);
+    index.deleted = [];
+    const later = service(index);
+    await later.init();
+    expect(names(later)).toEqual(['b.txt', 'c.txt']);
+
+    // A restored database is behind this device, so its files are listed afresh.
+    index.rows = [indexRow('a', 1)];
+    index.deleted = [];
+    index.sequence = 1;
+    index.urls.length = 0;
+    const restored = service(index);
+    await restored.init();
+    expect(index.urls).toEqual(['/api/assets?since=4', '/api/assets?since=0']);
+    expect(names(restored)).toEqual(['a.txt']);
+    const again = service(index);
+    await again.init();
+    expect(names(again)).toEqual(['a.txt']);
+  });
+
+  test('an index saved before the files were encrypted, or under an old key, is not used', async () => {
+    const index = indexServer([indexRow('a', 1)], 1);
+    await service(index).init();
+    const openMeta = async (id, meta) => meta;
+    for (const epoch of [1, 2]) {
+      index.urls.length = 0;
+      index.rows = [{...indexRow('b', 1), epoch}];
+      const sealed = service({...index, cipher: () => ({epoch, openMeta})});
+      await sealed.init();
+      expect(index.urls).toEqual(['/api/assets?since=0']);
+      expect(names(sealed)).toEqual(['b.txt']);
+    }
+  });
+
+  test('sends a few files at once, new ones without asking, and ones added meanwhile', async () => {
+    const files = (...list) => list.map((name) => new File([name], name));
+    const rows = [];
+    const assets = service({request: async () => ({sequence: 1, assets: rows, deleted: []})});
+    const announce = async (markdown) => {
+      const id = markdown.slice(-27, -1);
+      server.announce(id, 1);
+      rows.push({id, size: 1, state: 'pending', notes: [], meta: {}});
+      return id;
+    };
+    const ids = [];
+    for (const link of await assets.addFiles(files('a', 'b', 'c', 'd')))
+      ids.push(await announce(link));
+    await assets.refresh();
+    let running = 0;
+    let most = 0;
+    let late = null;
+    const handle = server.handle.bind(server);
+    server.handle = async (...args) => {
+      most = Math.max(most, ++running);
+      late ||= assets.addFiles(files('e')).then(async ([link]) => ids.push(await announce(link)));
+      await late;
+      await settle();
+      running--;
+      return handle(...args);
+    };
+    assets.resume();
+    for (let i = 0; i < 10; i++) await settle();
+    expect(most).toBe(3);
+    expect(ids.map((id) => server.assets.get(id).state)).toEqual(Array(5).fill('ready'));
+    // The page knows the bytes arrived, so it does not wait for the next listing to say so.
+    for (const id of ids.slice(0, 4))
+      expect(assets.info(id)).toMatchObject({state: 'ready', local: false});
+    expect(server.requests.filter((request) => request === 'HEAD')).toHaveLength(1);
+  });
+
+  test('asks for one listing at a time, and once more for changes that arrive meanwhile', async () => {
+    const waiting = [];
+    const assets = service({
+      request: () =>
+        new Promise((resolve) => waiting.push(() => resolve({sequence: 1, assets: []}))),
+    });
+    for (let sequence = 1; sequence < 6; sequence++) assets.onServerChange(sequence);
+    await settle();
+    expect(waiting).toHaveLength(1);
+    waiting.shift()();
+    await settle();
+    expect(waiting).toHaveLength(1);
+    waiting.shift()();
+    await settle();
+    expect(waiting).toHaveLength(0);
   });
 });

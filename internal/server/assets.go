@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -365,11 +366,25 @@ func (a *app) serveAsset(w http.ResponseWriter, r *http.Request, row store.Asset
 		httpx.WriteAPIError(w, http.StatusNotFound, "asset_not_ready", "this file has not finished uploading")
 		return
 	}
+	// The object at a key never changes. A browser may keep it, but asks every time it shows
+	// it, so the session is still checked.
+	etag := `"` + key + `"`
+	headers.Set("ETag", etag)
+	headers.Set("Cache-Control", "private, no-cache")
+	if r.Header.Get("If-None-Match") == etag {
+		maps.Copy(w.Header(), headers)
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	var span *asset.Range
 	if key == row.BlobKey {
 		w.Header().Set("Accept-Ranges", "bytes")
+		wanted := r.Header.Get("Range")
+		if held := r.Header.Get("If-Range"); held != "" && held != etag {
+			wanted = ""
+		}
 		var ok bool
-		if span, ok = asset.ParseRange(r.Header.Get("Range"), row.Size); !ok {
+		if span, ok = asset.ParseRange(wanted, row.Size); !ok {
 			w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", row.Size))
 			httpx.WriteAPIError(w, http.StatusRequestedRangeNotSatisfiable, "invalid_range", "the file has no such bytes")
 			return
@@ -390,9 +405,7 @@ func (a *app) serveAsset(w http.ResponseWriter, r *http.Request, row store.Asset
 		return
 	}
 	defer body.Close()
-	for name, values := range headers {
-		w.Header()[name] = values
-	}
+	maps.Copy(w.Header(), headers)
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	controller := http.NewResponseController(w)
 	extend := func() { _ = controller.SetWriteDeadline(time.Now().Add(assetIdleTimeout)) }

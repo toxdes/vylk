@@ -46,15 +46,30 @@
     const qualityOf = (item) => item.quality ?? session.quality;
 
     async function load(blob, name, alt) {
+      const full = await window.createImageBitmap(blob);
+      const {width, height} = full;
+      // Only the stage draws it, so keep a copy at the stage's size: a phone photo decodes to 48 MB.
+      const scale = Math.min(1, STAGE_SIDE / Math.max(width, height));
+      let bitmap = full;
+      if (scale < 1) {
+        bitmap = await window.createImageBitmap(full, {
+          resizeWidth: Math.max(1, Math.round(width * scale)),
+          resizeHeight: Math.max(1, Math.round(height * scale)),
+          resizeQuality: 'high',
+        });
+        full.close?.();
+      }
       const item = {
         name,
         blob,
         alt,
-        bitmap: await window.createImageBitmap(blob),
+        bitmap,
+        width,
+        height,
         turns: 0,
         ratio: 'free',
         quality: null,
-        url: null,
+        prepared: null,
         estimate: undefined,
         run: 0,
       };
@@ -65,13 +80,10 @@
     function release(item) {
       item.run++;
       item.bitmap.close?.();
-      if (item.url) window.URL.revokeObjectURL(item.url);
     }
 
     const turnedSize = (item) =>
-      item.turns % 2
-        ? [item.bitmap.height, item.bitmap.width]
-        : [item.bitmap.width, item.bitmap.height];
+      item.turns % 2 ? [item.height, item.width] : [item.width, item.height];
     const pixelsChanged = (item) =>
       item.turns % 4 !== 0 || !isWhole(item.crop, ...turnedSize(item));
     // Compressing makes a new file unless it already is one.
@@ -79,9 +91,7 @@
 
     function drawStage() {
       const item = current();
-      const [width, height] = turnedSize(item);
-      const scale = Math.min(1, STAGE_SIDE / Math.max(width, height));
-      const surface = pipeline.drawTurned(item.bitmap, {turns: item.turns, scale});
+      const surface = pipeline.drawTurned(item.bitmap, {turns: item.turns});
       const canvas = stage.querySelector('canvas');
       canvas.width = surface.width;
       canvas.height = surface.height;
@@ -134,16 +144,31 @@
       return new window.File([blob], item.name || 'image', {type: blob.type});
     }
 
+    // The compressed file made for the size estimate, done or not, while it still shows these
+    // pixels: every crop and turn makes a new crop.
+    const prepared = (item) =>
+      qualityOf(item) === 'compressed' && item.prepared?.crop === item.crop
+        ? item.prepared.file
+        : null;
+
     // What compressing would store, worked out for the image on show.
     async function estimateSaving(changed = false) {
       const item = current();
-      if (changed) item.estimate = undefined;
+      if (changed) {
+        item.run++;
+        item.estimate = undefined;
+      }
       if (!compresses(item) || item.estimate !== undefined) return renderState();
       const run = ++item.run;
       renderState();
-      const prepared = await prepareFile(await edited(item), {compress: true});
+      if (!prepared(item))
+        item.prepared = {
+          crop: item.crop,
+          file: edited(item).then((file) => prepareFile(file, {compress: true})),
+        };
+      const file = await item.prepared.file;
       if (run !== item.run) return;
-      item.estimate = prepared.compressed ? prepared.blob.size : null;
+      item.estimate = file.compressed ? file.blob.size : null;
       if (session && current() === item) renderState();
     }
 
@@ -187,11 +212,12 @@
           button.type = 'button';
           button.setAttribute('aria-label', item.name);
           if (index === session.index) button.setAttribute('aria-current', 'true');
-          const thumb = document.createElement('img');
+          const thumb = document.createElement('canvas');
           thumb.className = 'thumb';
-          thumb.alt = '';
-          item.url ||= window.URL.createObjectURL(item.blob);
-          thumb.src = item.url;
+          const fit = Math.min(1, 96 / Math.max(item.bitmap.width, item.bitmap.height));
+          thumb.width = Math.round(item.bitmap.width * fit);
+          thumb.height = Math.round(item.bitmap.height * fit);
+          thumb.getContext('2d').drawImage(item.bitmap, 0, 0, thumb.width, thumb.height);
           button.append(thumb);
           button.addEventListener('click', () => {
             session.index = index;
@@ -230,8 +256,8 @@
     async function store(entries) {
       const added = [];
       try {
-        for (const {file, compress, alt} of entries) {
-          const [link] = await assets.addFiles([file], {compress});
+        for (const {file, compress, alt, prepared} of entries) {
+          const [link] = await assets.addFiles([file], {compress, prepared: await prepared});
           const [id] = links.assetIDsIn(link);
           added.push(alt ? links.repoint(link, id, id, alt) : link);
         }
@@ -311,8 +337,10 @@
       try {
         let to = from.id;
         if (pixelsChanged(item) || compresses(item)) {
-          const [markdown] = await assets.addFiles([await edited(item)], {
+          const ready = prepared(item);
+          const [markdown] = await assets.addFiles([ready ? item.blob : await edited(item)], {
             compress: qualityOf(item) === 'compressed',
+            prepared: await ready,
           });
           to = links.assetIDsIn(markdown)[0];
         }
@@ -333,12 +361,15 @@
       session.saving = true;
       renderState();
       const entries = [];
-      for (const item of session.items)
+      for (const item of session.items) {
+        const ready = prepared(item);
         entries.push({
-          file: await edited(item),
+          file: ready ? item.blob : await edited(item),
           compress: qualityOf(item) === 'compressed',
           alt: item.alt.trim(),
+          prepared: ready,
         });
+      }
       const {added, error} = await store(entries);
       if (added.length) session.insert(added);
       if (!error) return close();

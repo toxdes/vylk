@@ -11,9 +11,12 @@ type Change struct {
 }
 
 type ChangesPage struct {
-	Changes       []Change `json:"changes"`
-	NextSequence  int64    `json:"nextSequence"`
-	HasMore       bool     `json:"hasMore"`
-	ResetRequired bool     `json:"resetRequired,omitempty"`
-	InstanceID    string   `json:"instance_id,omitempty"`
+	Changes      []Change `json:"changes"`
+	NextSequence int64    `json:"nextSequence"`
+	// LatestSequence is the newest change when the page was read: a full listing read after it
+	// holds everything up to there.
+	LatestSequence int64  `json:"latestSequence"`
+	HasMore        bool   `json:"hasMore"`
+	ResetRequired  bool   `json:"resetRequired,omitempty"`
+	InstanceID     string `json:"instance_id,omitempty"`
 }

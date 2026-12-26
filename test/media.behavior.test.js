@@ -119,7 +119,8 @@ test('a video and a sound show in place, and load only when they are played', as
   );
   const [clip, talk] = [...source.value.matchAll(/assets\/(\w+)/g)].map((match) => match[1]);
   await until(() => expect(player(document, 'audio')).not.toBeNull());
-  await until(() => expect(assets.info(talk)).toMatchObject({state: 'ready', local: false}));
+  for (const id of [clip, talk])
+    await until(() => expect(assets.info(id)).toMatchObject({state: 'ready', local: false}));
 
   const video = player(document, 'video');
   const audio = player(document, 'audio');
@@ -341,7 +342,7 @@ test('in Rich view a file added right after a player goes on the next line', asy
   paste(document, rich, [file('more.txt', 'text/plain')]);
   await until(() => expect(rich.querySelector('a.asset-file')?.textContent).toBe('more.txt'));
   const lines = [...rich.querySelectorAll('[data-zen-line]')].map((line) => line.textContent);
-  expect(lines.slice(-2)).toEqual(['talk.ogg', 'more.txt']);
+  expect(lines.slice(1, 3)).toEqual(['talk.ogg', 'more.txt']);
   expect(rich.querySelector('a.asset-file').getAttribute('spellcheck')).toBe('false');
 });
 

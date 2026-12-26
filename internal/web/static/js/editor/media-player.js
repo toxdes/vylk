@@ -87,7 +87,10 @@
       seek.value = String(at);
       const share = total ? at / total : 0;
       element.style.setProperty('--progress', String(share));
-      time.dataset.text = total ? `${clock(at)} / ${clock(total)}` : clock(at);
+      // The bar moves every frame, the clock once a second.
+      const text = total ? `${clock(at)} / ${clock(total)}` : clock(at);
+      if (text === time.dataset.text) return;
+      time.dataset.text = text;
       seek.setAttribute('aria-valuetext', `${clock(at)} of ${clock(total)}`);
     }
 

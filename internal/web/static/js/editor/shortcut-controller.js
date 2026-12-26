@@ -343,10 +343,9 @@
         }
         // The slash menu, callout picker and table menus own Escape while open;
         // Zen must not exit under them.
-        const popoverOpen = Boolean(
-          document.querySelector('.zen-slash-menu:not([hidden]), .zen-menu:not([hidden])'),
-        );
-        if (event.key === 'Escape' && !popoverOpen && onUnhandledEscape()) {
+        const popoverOpen = () =>
+          document.querySelector('.zen-slash-menu:not([hidden]), .zen-menu:not([hidden])');
+        if (event.key === 'Escape' && !popoverOpen() && onUnhandledEscape()) {
           event.preventDefault();
           return;
         }

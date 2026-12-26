@@ -195,8 +195,8 @@ func TestLegacyIPBansAreClearedByMigration(t *testing.T) {
 		t.Fatalf("apply ban-clearing migration: %v", err)
 	}
 	var count int
-	if err := db.QueryRow("SELECT COUNT(*) FROM ip_bans").Scan(&count); err != nil || count != 0 {
-		t.Fatalf("legacy bans after migration = %d, %v; want 0", count, err)
+	if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE name = 'ip_bans'").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("legacy ban tables after migration = %d, %v; want 0", count, err)
 	}
 }
 

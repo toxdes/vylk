@@ -52,12 +52,31 @@ func (a *app) handleListNotes(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, page)
 		return
 	}
+	if tag == "" && a.notesUnchanged(w, r, false) {
+		return
+	}
 	notes, err := store.ListNotes(a.db, tag)
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "list_notes_failed", "could not list notes")
 		return
 	}
 	httpx.WriteJSON(w, notes)
+}
+
+// notesUnchanged answers 304 when the device's copy, named by its digest, is what the list
+// would describe. Only a request that names one pays for the check.
+func (a *app) notesUnchanged(w http.ResponseWriter, r *http.Request, vault bool) bool {
+	known := r.Header.Get("If-None-Match")
+	if known == "" {
+		return false
+	}
+	digest, err := store.NotesDigest(a.db, vault)
+	if err != nil || known != `"`+digest+`"` {
+		return false
+	}
+	w.Header().Set("ETag", known)
+	w.WriteHeader(http.StatusNotModified)
+	return true
 }
 
 func (a *app) handleSyncChanges(w http.ResponseWriter, r *http.Request) {

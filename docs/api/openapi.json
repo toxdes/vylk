@@ -210,6 +210,13 @@
                   "type": "string"
                 },
                 "example": "session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+              },
+              "Clear-Site-Data": {
+                "description": "Asks the browser to drop cached files. Browsers obey it on HTTPS and localhost.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"cache\""
               }
             }
           },
@@ -649,6 +656,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "Names the copies this client holds, without `limit` or `tag`: the SHA-256, in hex and quoted, of one `id:revision` line for each note, sorted by ID, each ending in a line feed.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -689,6 +704,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The copies named in `If-None-Match` are current. The response has no body."
           },
           "400": {
             "description": "Bad request.",
@@ -1957,7 +1975,8 @@
                       "client_sequence": 1,
                       "op_id": "op-1",
                       "status": "applied",
-                      "revision": 1
+                      "revision": 1,
+                      "updated_at": "2026-07-01T09:30:00Z"
                     },
                     {
                       "client_sequence": 2,
@@ -1973,7 +1992,9 @@
                       "current_revision": 2
                     }
                   ],
-                  "expected_sequence": 4
+                  "expected_sequence": 4,
+                  "sync_from": 41,
+                  "sync_to": 43
                 }
               }
             }
@@ -7251,7 +7272,10 @@
                 "examples": {
                   "invalid_range": {
                     "summary": "The range starts past the end",
-                    "value": {"error": "the file has no such bytes", "code": "invalid_range"}
+                    "value": {
+                      "error": "the file has no such bytes",
+                      "code": "invalid_range"
+                    }
                   }
                 }
               }
@@ -7266,6 +7290,15 @@
                   "format": "binary"
                 },
                 "example": "(binary)"
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Names the stored bytes. Send it back in `If-None-Match` to skip a download you already have.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"kq7mzx2vlp5r6yfh4wncteab3d\""
               }
             }
           },
@@ -7313,6 +7346,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The bytes named in `If-None-Match` are still current. The response has no body."
           }
         }
       },
@@ -7924,6 +7960,15 @@
                 },
                 "example": "(binary)"
               }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Names the stored bytes. Send it back in `If-None-Match` to skip a download you already have.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"kq7mzx2vlp5r6yfh4wncteab3d\""
+              }
             }
           },
           "401": {
@@ -7977,6 +8022,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The bytes named in `If-None-Match` are still current. The response has no body."
           }
         }
       },
@@ -8645,7 +8693,7 @@
       "ChangesPage": {
         "title": "Changes page",
         "type": "object",
-        "required": ["changes", "nextSequence", "hasMore", "instance_id"],
+        "required": ["changes", "nextSequence", "latestSequence", "hasMore", "instance_id"],
         "properties": {
           "changes": {
             "type": "array",
@@ -8653,6 +8701,11 @@
               "$ref": "#/components/schemas/Change"
             },
             "description": "Changes, oldest first."
+          },
+          "latestSequence": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The newest sequence when the page was read. A full listing read after it holds every change up to there."
           },
           "nextSequence": {
             "type": "integer",
@@ -8890,6 +8943,15 @@
             "type": "integer",
             "format": "int64",
             "description": "New pin position. `note.pin` only."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "New `updated_at` of the note. `note.save` only."
+          },
+          "tags": {
+            "type": "string",
+            "description": "The stored tags, when they differ from those sent. `note.save` only."
           }
         }
       },
@@ -8910,6 +8972,16 @@
             "format": "int64",
             "minimum": 1,
             "description": "`client_sequence` that the server expects next."
+          },
+          "sync_from": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sequence of the newest change before this push."
+          },
+          "sync_to": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sequence of the newest change after this push. Every change after `sync_from` comes from this push."
           }
         }
       },

@@ -164,7 +164,7 @@ describe('preview content policy', () => {
     const table = template.content.querySelector('table');
     expect(table).not.toBeNull();
     expect(table.hasAttribute('onclick')).toBe(false);
-    expect(table.hasAttribute('style')).toBe(false);
+    expect(table.getAttribute('style')).not.toContain('width');
     expect(template.content.querySelector('caption')).toBeNull();
     expect(table.querySelector('th').getAttribute('align')).toBe('center');
     expect(table.querySelector('th').getAttribute('colspan')).toBe('2');

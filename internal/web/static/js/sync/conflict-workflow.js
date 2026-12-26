@@ -81,6 +81,15 @@
         base_revision: remote.revision,
         note: mergedLocal,
       });
+      // The pin was superseded with the save it followed, and a save does not carry it.
+      if (laterPin)
+        await queueOperation({
+          type: 'note.pin',
+          note_id: mergedLocal.id,
+          base_revision: remote.revision,
+          pinned: mergedLocal.pinned,
+          pin_order: mergedLocal.pin_order,
+        });
       updateOpenNote(mergedLocal);
       return true;
     }
@@ -200,6 +209,7 @@
       const conflict = {
         note_id: operation.note_id,
         created_at: new Date().toISOString(),
+        ...(laterPin ? {pinned: Boolean(laterPin.pinned)} : {}),
         base: base(local, operation),
         local: {title: local.title || '', tags: local.tags || '', content: local.content || ''},
         remote: {

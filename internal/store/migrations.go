@@ -24,7 +24,7 @@ const MaxMigrationBackups = 3
 const maxSyncChanges = 100000
 
 func OpenDB(path string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", path+"?_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL&_cache_size=-8000")
+	db, err := sql.Open("sqlite", path+"?_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL")
 	if err != nil {
 		return nil, err
 	}
@@ -71,6 +71,7 @@ var Migrations = []Migration{
 	{Version: 30, Up: migrateNoteIndexes},
 	{Version: 31, Up: migrateAssets},
 	{Version: 32, Up: migrateDropSyncOperationPayloads},
+	{Version: 33, Up: migrateDropUnusedRows},
 }
 
 // asset_changes keeps one row per asset ID, so a client can catch up from a sequence and
@@ -646,5 +647,15 @@ func migrateDropSyncOperationPayloads(tx *sql.Tx) error {
 	_, err := tx.Exec(`
 		ALTER TABLE sync_operations DROP COLUMN operation;
 		ALTER TABLE sync_operation_stats DROP COLUMN payload_bytes;`)
+	return err
+}
+
+// The index repeated the primary key, the bans have been unused since version 11, and
+// deleting a note used to leave its tags behind.
+func migrateDropUnusedRows(tx *sql.Tx) error {
+	_, err := tx.Exec(`
+		DROP INDEX IF EXISTS idx_sync_changes_sequence;
+		DROP TABLE IF EXISTS ip_bans;
+		DELETE FROM note_tags WHERE note_id NOT IN (SELECT id FROM notes);`)
 	return err
 }

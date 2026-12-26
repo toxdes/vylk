@@ -114,6 +114,11 @@ func applyBatch[T any](a *app, w http.ResponseWriter, deviceID string, operation
 		return
 	}
 	response := syncPushResponse{Acknowledged: make([]syncOperationResult, 0, len(operations)), ExpectedSequence: lastSequence + 1}
+	// The caller holds noteMu, so every change between the two is one of this batch.
+	if response.SyncFrom, err = store.SyncSequence(a.db); err != nil {
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "read_sync_state_failed", "could not read sync state")
+		return
+	}
 	var notesChanged, preferencesChanged bool
 	// References change with note saves and deletes, so compare sequences rather than op types.
 	assetsBefore, _ := store.AssetSequence(a.db)
@@ -166,6 +171,10 @@ func applyBatch[T any](a *app, w http.ResponseWriter, deviceID string, operation
 		response.Acknowledged = append(response.Acknowledged, result)
 		lastSequence = operation.ClientSequence
 		response.ExpectedSequence = lastSequence + 1
+	}
+	if response.SyncTo, err = store.SyncSequence(a.db); err != nil {
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "read_sync_state_failed", "could not read sync state")
+		return
 	}
 	httpx.WriteJSON(w, response)
 }
@@ -229,8 +238,13 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 		if err != nil {
 			return syncOperationResult{}, err
 		}
-		if result.Revision, err = store.UpsertNoteTx(tx, operation.NoteID, operation.Title, operation.NoteID+".md", notepkg.NormalizeTags(operation.Tags), now); err != nil {
+		tags := notepkg.NormalizeTags(operation.Tags)
+		if result.Revision, err = store.UpsertNoteTx(tx, operation.NoteID, operation.Title, operation.NoteID+".md", tags, now); err != nil {
 			return syncOperationResult{}, err
+		}
+		result.UpdatedAt = now
+		if tags != operation.Tags {
+			result.Tags = &tags
 		}
 		// Pin state is folded into creation so a note can be pinned before its
 		// first server revision exists. Existing notes use ordered note.pin

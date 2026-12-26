@@ -84,6 +84,9 @@ func (a *app) handleVaultListNotes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !paged && cursorID == "" && a.notesUnchanged(w, r, true) {
+		return
+	}
 	all := make([]vaultNoteWire, 0)
 	for {
 		requested := limit

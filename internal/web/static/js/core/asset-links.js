@@ -109,7 +109,6 @@
     breaksAround,
     newID,
     assetIDsIn,
-    isID: (id) => idPattern.test(id),
     markdownFor,
     replaceWith,
     repoint,

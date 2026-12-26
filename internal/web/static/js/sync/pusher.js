@@ -17,6 +17,8 @@
     showToast,
     syncFetch,
   }) {
+    // Resolves to false when there was nothing to send. Otherwise `from` and `to` are the last
+    // change before and after; `complete` says this device already has every one between them.
     return async function flush() {
       let pushed = false;
       let maxOperations = initialBatchLimit;
@@ -53,7 +55,7 @@
           },
           body: {device_id: deviceID, operations: operations.map(serialize)},
         });
-        pushed = true;
+        pushed ||= {complete: true};
         if (result.response.status === 401) {
           requireAuthentication();
           throw apiErrorFromPayload(result.data, 401, 'Unauthorized');
@@ -105,6 +107,10 @@
           if (!acknowledgement) throw new Error('sync acknowledgement missing');
           await applyAcknowledgement(operation, acknowledgement);
         }
+        const {sync_from: from, sync_to: to} = result.data;
+        pushed.from ??= from;
+        pushed.complete &&= Number.isSafeInteger(to) && (pushed.to ?? from) === from;
+        pushed.to = to;
       }
     };
   }

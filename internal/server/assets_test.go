@@ -842,6 +842,34 @@ func TestAssetRangesLetPlayersSeek(t *testing.T) {
 	}
 }
 
+func TestAKeptFileIsCheckedInsteadOfSentAgain(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	c.push(createAsset(testAssetID, 10))
+	c.upload(0, "0123456789")
+	path := "/assets/" + testAssetID
+	first := c.do(http.MethodGet, path, "", nil)
+	etag := first.Header().Get("ETag")
+	if etag == "" || first.Header().Get("Cache-Control") != "private, no-cache" {
+		t.Fatalf("headers = %v", first.Header())
+	}
+	again := c.do(http.MethodGet, path, "", map[string]string{"If-None-Match": etag})
+	if again.Code != http.StatusNotModified || again.Body.Len() != 0 || again.Header().Get("ETag") != etag ||
+		!strings.Contains(again.Header().Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("kept file = %d %q %v", again.Code, again.Body, again.Header())
+	}
+	for held, want := range map[string]string{etag: "345", `"other"`: "0123456789"} {
+		part := c.do(http.MethodGet, path, "", map[string]string{"Range": "bytes=3-5", "If-Range": held})
+		if part.Body.String() != want {
+			t.Errorf("range of %s = %q, want %q", held, part.Body, want)
+		}
+	}
+	// Signed out, the kept copy is worth nothing.
+	c.token = "gone"
+	if signedOut := c.do(http.MethodGet, "/api"+path, "", map[string]string{"If-None-Match": etag}); signedOut.Code != http.StatusUnauthorized {
+		t.Fatalf("signed out = %d", signedOut.Code)
+	}
+}
+
 func TestAFileLongerThanOneWindowArrivesWhole(t *testing.T) {
 	c := newAssetClient(t, 1<<20)
 	content := strings.Repeat("0123456789abcde\n", 40_000)

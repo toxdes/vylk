@@ -167,7 +167,7 @@ describe('permanent queue rejection recovery', () => {
       note: {id: 'note-b', title: 'Later note', content: 'Continue syncing'},
     });
 
-    expect(await app.hooks.flushPendingChanges()).toBe(true);
+    expect(await app.hooks.flushPendingChanges()).toBeTruthy();
     expect(pushCount).toBe(4);
     expect(await app.hooks.pendingOperations()).toHaveLength(0);
     expect(await app.hooks.getOfflineState('rejectedSync:note-a')).toMatchObject({
@@ -543,7 +543,7 @@ describe('preference sync coordination', () => {
     await app.hooks.savePref('theme', 'default-dark');
     app.hooks.cancelScheduledSync();
 
-    await expect(app.hooks.flushPendingChanges()).resolves.toBe(true);
+    await expect(app.hooks.flushPendingChanges()).resolves.toBeTruthy();
 
     expect(await app.hooks.pendingOperations()).toHaveLength(0);
     expect(JSON.parse(app.window.localStorage.getItem('vylk-prefs'))).toMatchObject({

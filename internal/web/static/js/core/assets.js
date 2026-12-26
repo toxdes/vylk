@@ -1,10 +1,15 @@
 (function (root) {
   'use strict';
 
+  const UPLOADS_AT_ONCE = 3;
   // Files waiting to upload live in their own database, so the service worker can serve
   // them at /assets/<id> without the offline store's schema.
   const DATABASE = 'vylk-assets';
   const UPLOADS = 'uploads';
+  // The server's file index as it was sent, sealed in a vault, so a page load asks only for
+  // what changed since. One more record, under an ID no file has, keeps the sequence.
+  const INDEX = 'index';
+  const INDEX_STATE = '#';
   const IDLE_TIMEOUT_MS = 60_000;
   const RETRY_MS = [2_000, 10_000, 30_000, 120_000];
 
@@ -12,8 +17,12 @@
 
   function openDatabase(indexedDB) {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(DATABASE, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore(UPLOADS, {keyPath: 'id'});
+      const request = indexedDB.open(DATABASE, 2);
+      request.onupgradeneeded = () => {
+        for (const name of [UPLOADS, INDEX])
+          if (!request.result.objectStoreNames.contains(name))
+            request.result.createObjectStore(name, {keyPath: 'id'});
+      };
       request.onsuccess = () => {
         request.result.onversionchange = () => request.result.close();
         resolve(request.result);
@@ -63,6 +72,8 @@
     const links = root.VylkAssetLinks;
     let database = null;
     let sequence = 0;
+    let following = null;
+    let behind = false;
     // The server's per-file limit, and the files a vault reset left, from the last listing.
     let maxSize = 0;
     let archived = null;
@@ -84,13 +95,38 @@
     let listed = false;
     let verifying = null;
 
-    async function uploads(mode, work) {
+    async function records(name, mode, work) {
       database ||= await openDatabase(indexedDB);
-      const transaction = database.transaction(UPLOADS, mode);
+      const transaction = database.transaction(name, mode);
       const done = root.VylkIndexedDB.transactionComplete(transaction);
-      const result = await work(transaction.objectStore(UPLOADS));
+      const result = await work(transaction.objectStore(name));
       await done;
       return result;
+    }
+
+    const uploads = (mode, work) => records(UPLOADS, mode, work);
+
+    // The index this device saved. Losing it costs one full listing, so one from before
+    // encryption, or from an earlier key, is not read.
+    async function loadIndex() {
+      const saved = await records(INDEX, 'readonly', (store) => requestValue(store.getAll()));
+      const state = saved.find((row) => row.id === INDEX_STATE);
+      if (!state || state.epoch !== (cipher()?.epoch ?? 0)) return;
+      const rows = saved.filter((row) => row.id !== INDEX_STATE);
+      const metas = await Promise.all(rows.map((row) => openMeta(row.id, row.meta, row.epoch)));
+      rows.forEach((row, index) => server.set(row.id, {...row, meta: metas[index]}));
+      sequence = state.sequence;
+      notify(rows.map((row) => row.id));
+    }
+
+    async function saveIndex(page, fresh) {
+      await records(INDEX, 'readwrite', (store) => {
+        if (fresh) store.clear();
+        for (const row of page.assets || []) store.put(row);
+        for (const id of page.deleted || []) store.delete(id);
+        const epoch = cipher()?.epoch ?? 0;
+        return requestValue(store.put({id: INDEX_STATE, sequence, epoch}));
+      });
     }
 
     function notify(ids) {
@@ -243,6 +279,7 @@
           progress: 0,
         });
       notify(pending.map((record) => record.id));
+      await loadIndex().catch(() => {});
       await refresh().catch(() => {});
       resume();
     }
@@ -253,6 +290,11 @@
       let page;
       do {
         page = await request(`/api/assets?since=${sequence}`);
+        // A lower sequence means an older database, so this device's rows no longer match it.
+        if (Number(page.sequence) < sequence) {
+          sequence = 0;
+          page = await request('/api/assets?since=0');
+        }
         await applyPage(page);
       } while (page.more);
       listed = true;
@@ -263,7 +305,8 @@
 
     async function applyPage(page) {
       const changed = [];
-      if (!sequence) server.clear();
+      const fresh = !sequence;
+      if (fresh) server.clear();
       const rows = await Promise.all(
         (page.assets || []).map(async (row) => ({
           ...row,
@@ -282,7 +325,10 @@
         gone.add(id);
         changed.push(id);
       }
+      const before = sequence;
       sequence = Number(page.sequence) || 0;
+      if (fresh || changed.length || sequence !== before)
+        await saveIndex(page, fresh).catch(() => {});
       maxSize = Number(page.max_size) || 0;
       if (JSON.stringify(page.archived || null) !== JSON.stringify(archived)) {
         archived = page.archived || null;
@@ -402,7 +448,18 @@
     // An `assets` event carries the server's latest sequence.
     function onServerChange(latest) {
       if (Number.isSafeInteger(latest) && latest <= sequence) return;
-      void refresh().catch(() => {});
+      // One listing at a time; it also covers the events that arrive while it runs.
+      if (following) {
+        behind = true;
+        return;
+      }
+      behind = false;
+      following = refresh()
+        .catch(() => {})
+        .finally(() => {
+          following = null;
+          if (behind) onServerChange();
+        });
     }
 
     async function forget(id) {
@@ -412,11 +469,11 @@
 
     // Prepares each file, keeps it locally and queues asset.create. Returns the Markdown to
     // insert; the bytes upload after the next sync.
-    async function addFiles(files, {compress = true} = {}) {
+    async function addFiles(files, {compress = true, prepared: ready = null} = {}) {
       const inserted = [];
       const sealer = cipher();
       for (const file of files) {
-        const prepared = await prepareFile(file, {compress});
+        const prepared = ready || (await prepareFile(file, {compress}));
         if (maxSize && prepared.blob.size > maxSize)
           throw new AssetError(
             `${prepared.name} is larger than ${formatBytes(maxSize)}, the limit on this server.`,
@@ -450,7 +507,7 @@
             throw new AssetError('Not enough space on this device to add this file.');
           throw error;
         }
-        local.set(id, {id, meta, size: record.size, progress: 0});
+        local.set(id, {id, meta, size: record.size, progress: 0, fresh: true});
         await queueOperation({
           type: 'asset.create',
           note_id: '__assets__',
@@ -495,17 +552,22 @@
       );
     }
 
+    // A few files at a time, so small ones do not each wait for the network in turn.
     async function uploadAll() {
-      for (const id of [...local.keys()]) {
-        const outcome = await uploadOne(id);
-        if (outcome === 'retry') {
-          scheduleRetry();
-          return;
+      const started = new Set();
+      let stop = '';
+      const next = async () => {
+        // A file added meanwhile takes its turn too.
+        for (let id; !stop && (id = [...local.keys()].find((key) => !started.has(key)));) {
+          started.add(id);
+          const outcome = await uploadOne(id);
+          // 'wait': the server has not seen asset.create yet; the next sync resumes.
+          if (outcome !== 'done' && stop !== 'retry') stop = outcome;
         }
-        // The server has not seen asset.create yet; the next sync resumes.
-        if (outcome === 'wait') return;
-      }
-      retry = 0;
+      };
+      await Promise.all(Array.from({length: UPLOADS_AT_ONCE}, next));
+      if (stop === 'retry') scheduleRetry();
+      else if (!stop) retry = 0;
     }
 
     async function uploadOne(id) {
@@ -514,7 +576,11 @@
         local.delete(id);
         return 'done';
       }
+      // The server holds none of a file added on this page until its first upload starts.
       let offset;
+      const entry = local.get(id);
+      if (entry?.fresh && server.get(id)?.state === 'pending') offset = 0;
+      if (entry) entry.fresh = false;
       for (;;) {
         const head = offset === undefined ? await send('HEAD', id) : null;
         if (head) {
@@ -524,9 +590,13 @@
           offset = Number(head.offset);
         }
         if (offset >= record.size) {
+          // The bytes are stored, so the page keeps showing what it has instead of the preview.
           await thumbFromUpload(id, record);
-          await forget(id);
+          const row = server.get(id);
+          if (row?.state === 'pending') server.set(id, {...row, state: 'ready'});
+          const forgotten = forget(id);
           notify([id]);
+          await forgotten;
           return 'done';
         }
         const result = await send('PATCH', id, offset, record.blob.slice(offset), (sent) => {

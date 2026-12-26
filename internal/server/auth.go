@@ -121,8 +121,13 @@ func (a *app) handleLogout(w http.ResponseWriter, r *http.Request) {
 		Secure:   a.isSecureRequest(r),
 		SameSite: http.SameSiteLaxMode,
 	})
+	dropBrowserCache(w)
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// dropBrowserCache makes the browser forget the plaintext files it kept. Browsers obey it on
+// HTTPS and localhost only.
+func dropBrowserCache(w http.ResponseWriter) { w.Header().Set("Clear-Site-Data", `"cache"`) }
 
 func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) {
 	ip := a.rl.RealIP(r)

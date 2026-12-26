@@ -2,6 +2,7 @@ package store
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -153,6 +154,29 @@ func TestMigrationDropsSyncOperationPayloads(t *testing.T) {
 	}
 	if _, err := db.Exec("SELECT operation FROM sync_operations"); err == nil {
 		t.Fatal("payload column kept")
+	}
+}
+
+func TestMigrationClearsTagsOfDeletedNotes(t *testing.T) {
+	db, err := OpenDB(filepath.Join(t.TempDir(), "vylk.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := InitDB(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO notes (id, title, filename, tags, created_at, updated_at)
+		VALUES ('kept', 'Kept', 'kept.md', 'work', '2026-01-01', '2026-01-01');
+		INSERT INTO note_tags (note_id, tag) VALUES ('kept', 'work'), ('deleted', 'old');
+		DELETE FROM schema_migrations WHERE version = 33`); err != nil {
+		t.Fatal(err)
+	}
+	if err := InitDB(db); err != nil {
+		t.Fatal(err)
+	}
+	if tags, err := ListTags(db); err != nil || !slices.Equal(tags, []string{"work"}) {
+		t.Fatalf("tags = %v, %v; want work", tags, err)
 	}
 }
 

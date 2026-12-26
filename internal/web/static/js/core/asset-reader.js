@@ -139,9 +139,14 @@
       }
     }
 
-    async function sealed(request, id, vaultID, record) {
+    async function sealed(request, id, {vault_id: vaultID, epoch}, record) {
       let row = record && {meta: record.meta, epoch: record.epoch};
       try {
+        // The file index the page saved spares asking for each file, and each part of one.
+        if (!row) {
+          const known = await readRecord(indexedDB, 'vylk-assets', 'index', id);
+          if (known?.state === 'ready' && known.epoch === epoch) row = known;
+        }
         if (!row) {
           const response = await fetch(`/api/assets/${id}/meta`, {headers: VAULT_HEADERS});
           if (response.status === 401) return null;
@@ -196,7 +201,7 @@
         : ['encrypted', 'cleaning'].includes(config?.mode);
       if (!encrypted) return plain(request, id, record);
       if (!config?.vault_id) return null;
-      return sealed(request, id, config.vault_id, record);
+      return sealed(request, id, config, record);
     }
 
     return {receive, respond};

@@ -398,6 +398,7 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 	// Legacy reads during conversion may have filled the server's plaintext
 	// note cache. Drop its references as soon as encrypted rows become active.
 	a.noteCache = notepkg.NewCache()
+	dropBrowserCache(w)
 	if err := a.finishVaultCleanup(config); err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_cleanup_pending", "encrypted cutover succeeded; cleanup will resume after restart")
 		return

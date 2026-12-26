@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -67,6 +68,12 @@ func TestNoteTagsAreIndexedAndSorted(t *testing.T) {
 	}
 	if len(notes) != 2 {
 		t.Fatalf("filtered notes = %d, want 2", len(notes))
+	}
+	if err := deleteNote(db, "first"); err != nil {
+		t.Fatalf("delete first: %v", err)
+	}
+	if tags, err := listTags(db); err != nil || !slices.Equal(tags, []string{"alpha"}) {
+		t.Fatalf("tags after a delete = %v, %v; want alpha", tags, err)
 	}
 }
 

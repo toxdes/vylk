@@ -291,6 +291,11 @@ export async function createApp({
   for (const [key, value] of Object.entries(storage)) window.localStorage.setItem(key, value);
   // JSDOM omits this browser property; its localhost test origin is trustworthy.
   Object.defineProperty(window, 'isSecureContext', {configurable: true, value: secureContext});
+  if (secureContext)
+    Object.defineProperty(window.crypto, 'subtle', {
+      configurable: true,
+      value: globalThis.crypto.subtle,
+    });
   const preferenceTasks = new Set();
   window.__vylkTestFixtures = {
     markOperationAttempted,

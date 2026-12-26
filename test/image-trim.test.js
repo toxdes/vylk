@@ -40,6 +40,12 @@ describe('image trimming', () => {
     expect([...trim(after(primary, ...preview), 'image/jpeg')]).toEqual([...primary]);
   });
 
+  test('fill bytes before the end marker do not hide it', () => {
+    const image = [...jpeg(exif)];
+    image.splice(-2, 0, 0xff);
+    expect([...trim(after(image, ...preview), 'image/jpeg')]).toEqual(image);
+  });
+
   test('the MPF index goes with the images it lists', () => {
     expect([...trim(after(jpeg(exif, mpf, icc), ...preview), 'image/jpeg')]).toEqual([
       ...jpeg(exif, icc),

@@ -86,3 +86,16 @@ test('preserves a final newline', () => {
     'One local\nTwo\nThree\n',
   );
 });
+
+test('merges distant edits in a note of thousands of lines', () => {
+  const lines = Array.from({length: 5000}, (_, index) => `Line ${index}`);
+  const edited = (index, text) => lines.with(index, text).join('\n');
+  assert.equal(
+    mergeText(lines.join('\n'), edited(100, 'Local'), edited(4900, 'Remote')),
+    lines.with(100, 'Local').with(4900, 'Remote').join('\n'),
+  );
+});
+
+test('merges a line added among equal lines', () => {
+  assert.equal(mergeText('a\na\nb\nc', 'a\na\na\nb\nc', 'a\na\nb\nC'), 'a\na\na\nb\nC');
+});

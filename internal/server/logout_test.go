@@ -34,6 +34,9 @@ func TestLogoutClearsUnknownSessionWithoutRevokingOtherDevices(t *testing.T) {
 			t.Fatalf("logout with cookie %q = %d: %s", cookie, response.Code, response.Body.String())
 		}
 		cookies := response.Result().Cookies()
+		if response.Header().Get("Clear-Site-Data") != `"cache"` {
+			t.Fatal("logout left cached files in the browser")
+		}
 		if len(cookies) != 1 || cookies[0].Name != "session" || cookies[0].MaxAge != -1 || !cookies[0].HttpOnly {
 			t.Fatalf("logout cookies = %+v", cookies)
 		}

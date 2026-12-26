@@ -292,6 +292,14 @@
         this.length += chunk.byteLength;
       },
       take(length) {
+        // Most often one piece holds it all; a view saves the copy.
+        const [head] = pieces;
+        if (head && head.length >= length) {
+          if (head.length === length) pieces.shift();
+          else pieces[0] = head.subarray(length);
+          this.length -= length;
+          return head.subarray(0, length);
+        }
         const out = new Uint8Array(length);
         let filled = 0;
         while (filled < length) {

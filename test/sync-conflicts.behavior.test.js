@@ -357,7 +357,7 @@ describe('F-02 immutable queue operations', () => {
       },
     });
 
-    await expect(app.hooks.flushPendingChanges()).resolves.toBe(true);
+    await expect(app.hooks.flushPendingChanges()).resolves.toBeTruthy();
 
     expect(pushes).toHaveLength(2);
     expect(pushes[0]).toHaveLength(1);
@@ -500,9 +500,7 @@ describe('F-02 immutable queue operations', () => {
                 title: operation.title,
                 tags: operation.tags,
                 content: operation.content,
-                pinned: operation.pinned,
                 revision,
-                pin_order: operation.pinned ? 12 : 0,
               };
             } else if (operation.type === 'note.pin') {
               remote = {
@@ -739,7 +737,7 @@ describe('conflict deletion recovery', () => {
   test('persists the decision and keeps local content when the remote note was deleted', async () => {
     const {app, getRemoteReads} = await createDeletedConflictApp();
 
-    await expect(app.hooks.flushPendingChanges()).resolves.toBe(true);
+    await expect(app.hooks.flushPendingChanges()).resolves.toBeTruthy();
 
     expect(getRemoteReads()).toBe(1);
     expect(await app.hooks.getOfflineState('unresolvedConflict:note-a')).toMatchObject({

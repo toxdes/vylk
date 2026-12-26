@@ -224,6 +224,9 @@ describe('markdown preview policy', () => {
     expect(listCard.children[1].querySelector('use').getAttribute('href')).toBe('#icon-edit');
     expect(listCard.children[2].classList.contains('preview-drag-handle')).toBe(true);
     expect(listCard.querySelector('.preview-list-marker').textContent).toBe('13.');
+    expect(
+      [...preview.querySelectorAll('ol .preview-list-marker')].map((node) => node.textContent),
+    ).toEqual(['13.', '14.']);
     expect(listCard.querySelector('input[type="checkbox"]')).not.toBeNull();
     expect(
       listCard.children[2].compareDocumentPosition(listCard.querySelector('.preview-list-marker')) &

@@ -95,13 +95,24 @@
       return element;
     }
 
-    // Draws the rows up to the current page; ones already drawn stay, in their new order.
+    // Draws the rows up to the current page. One already drawn stays while its data is the
+    // same, so it keeps its place, its focus and its thumbnail.
+    let drawn = new Map();
     function render() {
       order();
-      const existing = new Map([...body.rows].map((element) => [element.dataset.id, element]));
-      body.replaceChildren(
-        ...sorted.slice(0, shown).map((row) => existing.get(row.id) || rowElement(row)),
-      );
+      const previous = drawn;
+      drawn = new Map();
+      for (const row of sorted.slice(0, shown)) {
+        const data = JSON.stringify(row);
+        const old = previous.get(row.id);
+        drawn.set(row.id, old?.data === data ? old : {data, element: rowElement(row)});
+      }
+      const elements = [...drawn.values()].map(({element}) => element);
+      const kept = new Set(elements);
+      for (const element of [...body.rows]) if (!kept.has(element)) element.remove();
+      // Only a row out of place moves: moving one drops its focus.
+      for (const [at, element] of elements.entries())
+        if (body.rows[at] !== element) body.insertBefore(element, body.rows[at] || null);
       paint();
     }
 
@@ -224,7 +235,6 @@
       rows = next;
       const present = new Set(rows.map((row) => row.id));
       for (const id of [...selected]) if (!present.has(id)) selected.delete(id);
-      body.replaceChildren();
       render();
     }
 
@@ -233,6 +243,7 @@
       reset() {
         shown = pageSize;
         anchor = null;
+        drawn = new Map();
         selected.clear();
         scroller.scrollTop = 0;
       },

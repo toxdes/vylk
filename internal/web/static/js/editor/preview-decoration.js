@@ -49,20 +49,9 @@
     function orderedListItemNumber(item) {
       const list = item.parentElement;
       if (!list || list.tagName !== 'OL') return null;
-      const siblings = [...list.children].filter((child) => child.tagName === 'LI');
-      const reversed = list.hasAttribute('reversed');
-      const startAttribute = list.getAttribute('start');
-      const explicitStart = startAttribute === null ? NaN : Number(startAttribute);
-      let number = Number.isInteger(explicitStart) ? explicitStart : reversed ? siblings.length : 1;
-      const step = reversed ? -1 : 1;
-      for (const sibling of siblings) {
-        const valueAttribute = sibling.getAttribute('value');
-        const explicitValue = valueAttribute === null ? NaN : Number(valueAttribute);
-        if (Number.isInteger(explicitValue)) number = explicitValue;
-        if (sibling === item) return number;
-        number += step;
-      }
-      return null;
+      // Markdown only says where a list starts; its items have no numbers of their own.
+      const start = Number(list.getAttribute('start') ?? 1);
+      return start + Array.prototype.indexOf.call(list.children, item);
     }
 
     function createListMarker(item, taskItem) {
@@ -142,8 +131,7 @@
       if (
         !card?.isConnected ||
         (!force &&
-          (card.contains(document.activeElement) ||
-            card.classList.contains('highlight', 'is-selected')))
+          (card.contains(document.activeElement) || card.matches('.highlight, .is-selected')))
       )
         return;
       const body = card.querySelector(':scope > .preview-list-content > .preview-list-item-body');
@@ -162,8 +150,7 @@
         !card?.isConnected ||
         !block ||
         (!force &&
-          (card.contains(document.activeElement) ||
-            card.classList.contains('highlight', 'is-selected')))
+          (card.contains(document.activeElement) || card.matches('.highlight, .is-selected')))
       )
         return;
       card.before(block);

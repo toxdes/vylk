@@ -347,6 +347,43 @@ test.each([409, 200])('bounds repeated identical push batches after HTTP %s', as
   expect(requests).toBe(2);
 });
 
+test.each([
+  {
+    name: 'its own changes only',
+    results: [
+      [4, 5],
+      [5, 6],
+    ],
+    complete: true,
+  },
+  {
+    name: 'a change from elsewhere between batches',
+    results: [
+      [4, 5],
+      [6, 7],
+    ],
+    complete: false,
+  },
+  {name: 'a server that does not say', results: [[], []], complete: false},
+])('a push of two batches knows it holds every change: $name', async ({results, complete}) => {
+  const batches = results.map((_, index) => [
+    {op_id: `edit-${index}`, client_sequence: index + 1, type: 'noop'},
+  ]);
+  const flush = globalThis.VylkSyncPusher.create({
+    APIError: globalThis.VylkHTTP.APIError,
+    claimBatch: async () => batches.shift() || [],
+    getDeviceID: async () => 'device-a',
+    serialize: (item) => item,
+    applyAcknowledgement: async () => {},
+    syncFetch: async (_path, {body}) => {
+      const [sync_from, sync_to] = results[body.operations[0].client_sequence - 1];
+      const acknowledged = [{op_id: body.operations[0].op_id, status: 'applied'}];
+      return {response: {status: 200, ok: true}, data: {acknowledged, sync_from, sync_to}};
+    },
+  });
+  expect((await flush()).complete).toBe(complete);
+});
+
 test('does not repair sequences or discard edits when a push reaches a replacement database', async () => {
   const repairSequenceGap = vi.fn();
   const quarantine = vi.fn();

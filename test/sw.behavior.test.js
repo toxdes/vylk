@@ -372,6 +372,31 @@ test('opens a file from an encrypted vault with the remembered key', async () =>
   ]);
 });
 
+test("takes a sealed file's details from the index the page saved, if it is current", async () => {
+  for (const [row, asks] of [
+    [{state: 'ready', epoch: 1}, false],
+    [{state: 'ready', epoch: 2}, true],
+    [{state: 'pending', epoch: 1}, true],
+  ]) {
+    const sealed = await sealedVault({remember: true});
+    await new Promise((resolve) => {
+      const request = sealed.indexedDB.open('vylk-assets', 2);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore('uploads', {keyPath: 'id'});
+        request.result.createObjectStore('index', {keyPath: 'id'});
+      };
+      request.onsuccess = () => {
+        const transaction = request.result.transaction('index', 'readwrite');
+        transaction.objectStore('index').put({id: assetID, meta: sealed.envelope, ...row});
+        transaction.oncomplete = () => resolve(request.result.close());
+      };
+    });
+    const worker = loadWorker({caches: createCacheStorage(), ...sealed});
+    expect(await (await worker.fetch(new Request(assetURL))).text()).toBe(sealed.plain);
+    expect(sealed.requests.some(({url}) => url.endsWith('/meta'))).toBe(asks);
+  }
+});
+
 test('opens a sealed file this device is still uploading without the network', async () => {
   const sealed = await sealedVault({remember: true});
   await storeUpload(sealed.indexedDB, {

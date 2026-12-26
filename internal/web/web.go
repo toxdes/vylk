@@ -75,7 +75,7 @@ func New(name string) (*Assets, error) {
 		revision:  revision,
 		shell:     shell,
 		shellGzip: gzipBytes(shell),
-		static:    &staticFiles{files: files, revision: revision},
+		static:    &staticFiles{files: files},
 	}, nil
 }
 

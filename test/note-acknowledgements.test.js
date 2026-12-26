@@ -112,6 +112,39 @@ describe.each([false, true])('note acknowledgements (encrypted: %s)', (encrypted
     },
   );
 
+  test('an acknowledgement stores what the server changed, unless a newer edit waits', async () => {
+    const store = await makeStore(encrypted);
+    const answer = {revision: 1, updated_at: '2026-07-01T09:30:00Z', tags: 'one'};
+    try {
+      await save(store, 'original');
+      const first = await markOperationAttempted(store, (await store.pendingOperations())[0].id);
+      await store.commitNoteAcknowledgement(first, answer);
+      expect(await store.getLocalNote('note-a')).toMatchObject({...answer, content: 'original'});
+
+      const local = await store.getLocalNote('note-a');
+      const saveEdit = (content, tags) => {
+        const note = {...local, content, tags, updated_at: '2026-07-02T09:30:00Z', pending: true};
+        return store.saveLocalNoteAndQueue(note, {
+          type: 'note.save',
+          note_id: note.id,
+          base_revision: 1,
+          note,
+        });
+      };
+      await saveEdit('sent', 'two, two');
+      const sent = await markOperationAttempted(store, (await store.pendingOperations())[0].id);
+      await saveEdit('newer', 'three');
+      await store.commitNoteAcknowledgement(sent, {...answer, revision: 2, tags: 'two'});
+      expect(await store.getLocalNote('note-a')).toMatchObject({
+        content: 'newer',
+        tags: 'three',
+        updated_at: '2026-07-02T09:30:00Z',
+      });
+    } finally {
+      await store.closeOfflineDatabaseConnection();
+    }
+  });
+
   test('a save read before an acknowledgement keeps the acknowledged revision when written later', async () => {
     const store = await makeStore(encrypted);
     try {

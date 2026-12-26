@@ -464,3 +464,221 @@ test('a replaced dataset keeps pending edits until the original data returns', a
     await Promise.all([replacement.stop(), another.stop()]);
   }
 });
+
+test('a saved note is not downloaded again, and changes from elsewhere still are', async () => {
+  let beforePush = null;
+  const session = await openApp({
+    async intercept(path, options, send) {
+      if (path === '/api/sync/push' && beforePush) {
+        const run = beforePush;
+        beforePush = null;
+        await run();
+      }
+      return send();
+    },
+  });
+  const {app, document, requests} = session;
+  const elsewhere = device(server);
+  await elsewhere('/api/login', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({password: PASSWORD}),
+  });
+  const saveElsewhere = (note) =>
+    elsewhere('/api/notes', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({tags: '', base_revision: 0, ...note}),
+    });
+  await syncSettled(app);
+  requests.length = 0;
+  const source = await newNote(document, 'First text');
+  await saveNote(session);
+  await syncSettled(app);
+  const id = openNoteID(session);
+  const sent = requests.splice(0).filter((path) => path.startsWith('/api/sync'));
+  expect(sent.filter((path) => path.startsWith('/api/sync/notes'))).toEqual([]);
+  // One pull before the push and none after it.
+  expect(sent.at(-1)).toBe('/api/sync/push');
+  // The device keeps the time the server gave the save, as every other device shows it.
+  const stored = async () => (await session.fetchImpl(`/api/notes/${id}`)).json();
+  expect((await storedNote(session.indexedDB, id)).updated_at).toBe((await stored()).updated_at);
+
+  // A note saved elsewhere while this one is on its way is fetched, and this one is not.
+  const other = 'elsewhere-note';
+  beforePush = () => saveElsewhere({id: other, title: 'Elsewhere', content: 'Other text'});
+  fill(source, 'Second text');
+  await saveNote(session);
+  await until(async () => expect((await stored()).content).toBe('Second text'));
+  await syncSettled(app);
+  expect((await storedNote(session.indexedDB, other)).content).toBe('Other text');
+  expect(requests.filter((path) => path.startsWith('/api/sync/notes'))).toEqual([
+    `/api/sync/notes?ids=${other}`,
+  ]);
+
+  // The cursor is where the server's is: a later change arrives with nothing lost or repeated.
+  requests.length = 0;
+  await saveElsewhere({id: other, title: 'Elsewhere', content: 'Newer text', base_revision: 1});
+  await app.hooks.syncNow();
+  await syncSettled(app);
+  expect((await storedNote(session.indexedDB, other)).content).toBe('Newer text');
+  expect(requests.filter((path) => path.startsWith('/api/sync/notes'))).toHaveLength(1);
+});
+
+test('a reload lists the notes again only when this device holds something else', async () => {
+  const answers = [];
+  const session = await openApp({
+    async intercept(path, options, send) {
+      const response = await send();
+      if (path === '/api/notes') answers.push(response.status);
+      return response;
+    },
+  });
+  await newNote(session.document, 'Kept text');
+  await saveNote(session);
+  await syncSettled(session.app);
+  const id = openNoteID(session);
+  await click(session.document.querySelector('#back-btn'));
+  await until(() => expect(session.app.window.location.pathname).toBe('/'));
+  answers.length = 0;
+  await session.reload();
+  await syncSettled(session.app);
+  expect(answers).toEqual([304]);
+
+  const db = await openDatabase(session.indexedDB);
+  await new Promise((resolve) => {
+    const transaction = db.transaction(['notes', 'note_meta'], 'readwrite');
+    transaction.oncomplete = resolve;
+    transaction.objectStore('notes').delete(id);
+    transaction.objectStore('note_meta').delete(id);
+  });
+  db.close();
+  await session.reload();
+  await syncSettled(session.app);
+  expect(answers).toEqual([304, 200]);
+  expect((await storedNote(session.indexedDB, id)).content).toBe('Kept text');
+});
+
+// Pins a note and edits its second line offline, while another device saves `content`.
+async function pinAndEditOffline(content) {
+  let offline = false;
+  const session = await openApp({
+    realMerge: true,
+    async intercept(path, options, send) {
+      if (offline && path.startsWith('/api/')) throw new TypeError('Failed to fetch');
+      return send();
+    },
+  });
+  const {app, document} = session;
+  const elsewhere = device(server);
+  await elsewhere('/api/login', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({password: PASSWORD}),
+  });
+  const title = `Pinned while away ${Date.now()}`;
+  const source = await newNote(document, 'one\ntwo\nthree\nfour');
+  await renameNote(document, title);
+  await saveNote(session);
+  await syncSettled(app);
+  const id = openNoteID(session);
+  const stored = async () => (await session.fetchImpl(`/api/notes/${id}`)).json();
+  const {revision} = await stored();
+
+  offline = true;
+  await click(document.querySelector('#back-btn'));
+  const row = () => noteItem(document, title)?.closest('li');
+  await click(() => row()?.querySelector('.note-pin'));
+  await until(async () =>
+    expect(await storedNote(session.indexedDB, id)).toMatchObject({pinned: true}),
+  );
+  await click(() => row()?.querySelector('.note-item'));
+  await until(() => expect(visible(editor(document))).toBe(true));
+  fill(source, 'one\ntwo, here\nthree\nfour');
+  await until(async () =>
+    expect((await storedNote(session.indexedDB, id)).content).toContain('here'),
+  );
+  await elsewhere('/api/notes', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      id,
+      title,
+      tags: '',
+      content,
+      base_revision: revision,
+    }),
+  });
+
+  offline = false;
+  await app.hooks.syncNow();
+  return {document, elsewhere, id, stored};
+}
+
+test('a note pinned and edited offline merges with an edit made elsewhere', async () => {
+  const {stored} = await pinAndEditOffline('one\ntwo\nthree\nfour, there');
+  await until(async () =>
+    expect(await stored()).toMatchObject({
+      content: 'one\ntwo, here\nthree\nfour, there',
+      pinned: true,
+    }),
+  );
+});
+
+test.each([
+  ['#conflict-save', 'one\ntwo, here\nthree\nfour'],
+  ['#conflict-copy', 'one\ntwo, there\nthree\nfour'],
+])('a note pinned offline stays pinned when a conflict ends with %s', async (button, content) => {
+  const {document, stored} = await pinAndEditOffline('one\ntwo, there\nthree\nfour');
+  await until(() => expect(visible(document.querySelector('#conflict-modal'))).toBe(true));
+  if (button === '#conflict-save') fill(document.querySelector('#conflict-note-content'), content);
+  await click(document.querySelector(button));
+  await until(async () => expect(await stored()).toMatchObject({content, pinned: true}));
+});
+
+test('a new device lists notes as they arrive and downloads each once', async () => {
+  const elsewhere = device(server);
+  await elsewhere('/api/login', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({password: PASSWORD}),
+  });
+  // More than one download of 25 notes and more than one page of 100 changes.
+  for (let index = 0; index < 101; index++)
+    await elsewhere('/api/notes', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        id: `library-${index}`,
+        title: `Library ${index}`,
+        tags: '',
+        content: 'Text',
+        base_revision: 0,
+      }),
+    });
+  let batches = 0;
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  const session = await openApp({
+    startupSync: false,
+    async intercept(path, options, send) {
+      if (path.startsWith('/api/sync/notes') && ++batches === 2) await held;
+      return send();
+    },
+  });
+  const {document} = session;
+  await until(() => expect(batches).toBe(2));
+  await until(() => expect(document.querySelectorAll('.note-item')).toHaveLength(25));
+  release();
+  await syncSettled(session.app);
+  await until(() => expect(document.querySelectorAll('.note-item').length).toBeGreaterThan(100));
+
+  session.requests.length = 0;
+  await session.reload();
+  await syncSettled(session.app);
+  // The next load asks only for what is newer, and nothing is.
+  const {latestSequence} = await (await elsewhere('/api/sync?since=0&limit=1')).json();
+  expect(session.requests.filter((path) => path.startsWith('/api/sync'))).toEqual([
+    `/api/sync?since=${latestSequence}&limit=100`,
+  ]);
+});

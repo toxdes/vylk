@@ -45,12 +45,11 @@
       at = end;
       if (marker !== 0xda) continue;
       // Entropy-coded data runs to the next marker other than stuffing and restarts.
-      while (at + 1 < bytes.length) {
+      for (at = bytes.indexOf(0xff, at); at >= 0; at = bytes.indexOf(0xff, at + 1)) {
         const next = bytes[at + 1];
-        if (bytes[at] === 0xff && next !== 0 && next !== 0xff && (next < 0xd0 || next > 0xd7))
-          break;
-        at++;
+        if (next !== 0 && next !== 0xff && (next < 0xd0 || next > 0xd7)) break;
       }
+      if (at < 0) return null;
     }
     const end = at + 2;
     if (end >= bytes.length || GAIN_MAP.test(latin1(bytes.subarray(end)))) return null;

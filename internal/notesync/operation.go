@@ -60,11 +60,19 @@ type OperationResult struct {
 	Revision        int64  `json:"revision,omitempty"`
 	CurrentRevision int64  `json:"current_revision,omitempty"`
 	PinOrder        int64  `json:"pin_order,omitempty"`
+	// What a save stored differently from what was sent, so its device need not download the
+	// note: always its time, and its tags when they were rewritten.
+	UpdatedAt string  `json:"updated_at,omitempty"`
+	Tags      *string `json:"tags,omitempty"`
 }
 
+// PushResponse gives the last change before and after the batch. A device that already had
+// every change up to SyncFrom has them all up to SyncTo.
 type PushResponse struct {
 	Acknowledged     []OperationResult `json:"acknowledged"`
 	ExpectedSequence int64             `json:"expected_sequence"`
+	SyncFrom         int64             `json:"sync_from"`
+	SyncTo           int64             `json:"sync_to"`
 }
 
 func ValidIdentifier(value string) bool { return identifierPattern.MatchString(value) }

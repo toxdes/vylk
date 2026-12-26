@@ -1,8 +1,10 @@
 package store
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -193,13 +195,42 @@ func ListNotesPage(db *sql.DB, tag, cursor string, limit int) (note.Page, error)
 	return page, nil
 }
 
+// SyncSequence is the newest change's number.
+func SyncSequence(db *sql.DB) (sequence int64, err error) {
+	err = db.QueryRow("SELECT COALESCE(MAX(sequence), 0) FROM sync_changes").Scan(&sequence)
+	return sequence, err
+}
+
+// NotesDigest names a set of notes and their revisions: equal digests mean equal copies.
+func NotesDigest(db *sql.DB, vault bool) (string, error) {
+	table := "notes"
+	if vault {
+		table = "vault_notes"
+	}
+	rows, err := db.Query("SELECT id, revision FROM " + table + " ORDER BY id")
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	hash := sha256.New()
+	for rows.Next() {
+		var id string
+		var revision int64
+		if err := rows.Scan(&id, &revision); err != nil {
+			return "", err
+		}
+		fmt.Fprintf(hash, "%s:%d\n", id, revision)
+	}
+	return hex.EncodeToString(hash.Sum(nil)), rows.Err()
+}
+
 func ListSyncChanges(db *sql.DB, since int64, limit int) (notesync.ChangesPage, error) {
 	var oldest, newest sql.NullInt64
 	if err := db.QueryRow("SELECT (SELECT MIN(sequence) FROM sync_changes), (SELECT MAX(sequence) FROM sync_changes)").Scan(&oldest, &newest); err != nil {
 		return notesync.ChangesPage{}, err
 	}
 	if oldest.Valid && since < oldest.Int64-1 {
-		return notesync.ChangesPage{Changes: []notesync.Change{}, NextSequence: newest.Int64, ResetRequired: true}, nil
+		return notesync.ChangesPage{Changes: []notesync.Change{}, NextSequence: newest.Int64, LatestSequence: newest.Int64, ResetRequired: true}, nil
 	}
 	rows, err := db.Query(`
 		SELECT sequence, note_id, revision, deleted, changed_at
@@ -212,7 +243,7 @@ func ListSyncChanges(db *sql.DB, since int64, limit int) (notesync.ChangesPage, 
 	}
 	defer rows.Close()
 
-	page := notesync.ChangesPage{Changes: make([]notesync.Change, 0, limit), NextSequence: since}
+	page := notesync.ChangesPage{Changes: make([]notesync.Change, 0, limit), NextSequence: since, LatestSequence: newest.Int64}
 	for rows.Next() {
 		var change notesync.Change
 		var deleted int
@@ -388,6 +419,9 @@ func DeleteNoteTx(tx *sql.Tx, id, now string) error {
 		return err
 	}
 	if _, err := tx.Exec("DELETE FROM notes WHERE id = ?", id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("DELETE FROM note_tags WHERE note_id = ?", id); err != nil {
 		return err
 	}
 	return releaseNoteAssetRefsTx(tx, id, now)

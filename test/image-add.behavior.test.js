@@ -102,6 +102,104 @@ test('a pasted image opens in the editor first, and only Insert adds it', async 
   });
 });
 
+// Holds back the compressed files the dialog asks for until they are let go, in order.
+function holdCompression(window) {
+  const canvas = window.HTMLCanvasElement.prototype;
+  const encode = canvas.toBlob;
+  const held = [];
+  let count = 0;
+  let holding = true;
+  canvas.toBlob = function (done, type, ...rest) {
+    if (type !== 'image/webp') return encode.call(this, done, type, ...rest);
+    count++;
+    const go = () => encode.call(this, done, type, ...rest);
+    if (holding) held.push(go);
+    else go();
+  };
+  return {
+    held,
+    count: () => count,
+    release() {
+      holding = false;
+      for (const go of held.splice(0)) go();
+    },
+  };
+}
+
+test('an image is compressed once, by the estimate, and inserted as it was last cropped', async () => {
+  const writer = await openApp();
+  const {document} = writer;
+  const assets = writer.app.hooks.assets;
+  const editor = dialog(document);
+  const source = await newNote(document, 'Once:');
+  source.selectionStart = source.selectionEnd = source.value.length;
+  const compression = holdCompression(document.defaultView);
+
+  // Insert before the estimate is ready waits for it.
+  paste(document, source, [png('once.png')]);
+  await editor.opened();
+  await until(() => expect(compression.held).toHaveLength(1));
+  await editor.quality('original');
+  await editor.quality('compressed');
+  await click(document.querySelector('#image-edit-save'));
+  expect(source.value).toBe('Once:');
+  compression.release();
+  await until(() => expect(source.value).toContain('/assets/'));
+  expect(compression.count()).toBe(1);
+  expect(assets.info(ids(source.value)[0]).meta).toMatchObject({w: 400, h: 300, compressed: true});
+});
+
+test('a crop made while the size is worked out is the one inserted', async () => {
+  const writer = await openApp();
+  const {document} = writer;
+  const editor = dialog(document);
+  const source = await newNote(document, 'Late:');
+  source.selectionStart = source.selectionEnd = source.value.length;
+  const compression = holdCompression(document.defaultView);
+
+  paste(document, source, [png('late.png')]);
+  await editor.opened();
+  await until(() => expect(compression.held).toHaveLength(1));
+  await editor.quality('original');
+  await click(document.querySelector('#image-edit-modal input[value="1:1"]'));
+  compression.release();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await editor.quality('compressed');
+  await until(() => expect(editor.state().hint).toContain('to 900 bytes'));
+  await click(document.querySelector('#image-edit-save'));
+  await until(() => expect(source.value).toContain('/assets/'));
+  expect(writer.app.hooks.assets.info(ids(source.value)[0]).meta).toMatchObject({w: 300, h: 300});
+});
+
+test('an image in a note is saved as cropped, from the file made for its size', async () => {
+  const writer = await openApp({imageQuality: 'original'});
+  const {document} = writer;
+  const editor = dialog(document);
+  const source = await newNote(document, 'Edit:');
+  source.selectionStart = source.selectionEnd = source.value.length;
+  await pasteAndInsert(document, source, [png('edit.png')]);
+  await until(() => expect(source.value).toContain('/assets/'));
+  const [before] = ids(source.value);
+  await saveNote(writer);
+  await until(() =>
+    expect(writer.app.hooks.assets.info(before)).toMatchObject({state: 'ready', local: false}),
+  );
+
+  await click(() => document.querySelector('#preview .asset-more'));
+  await chooseItem(document, 'Edit image…');
+  await editor.opened();
+  await click(document.querySelector('#image-edit-modal input[value="1:1"]'));
+  await editor.quality('compressed');
+  await until(() => expect(editor.state().hint).toContain('to 900 bytes'));
+  await click(document.querySelector('#image-edit-save'));
+  await until(() => expect(ids(source.value)[0]).not.toBe(before));
+  expect(writer.app.hooks.assets.info(ids(source.value)[0]).meta).toMatchObject({
+    w: 300,
+    h: 300,
+    compressed: true,
+  });
+});
+
 test('the crop area resizes from its corners and from anywhere along its edges', async () => {
   const writer = await openApp();
   const {document} = writer;

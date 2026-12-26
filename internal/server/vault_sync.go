@@ -160,6 +160,7 @@ func (a *app) applyVaultSyncOperation(deviceID string, operation vaultSyncOperat
 			if err != nil {
 				return result, err
 			}
+			result.UpdatedAt = now
 			if current == 0 && operation.Pinned {
 				if err := tx.QueryRow("SELECT COALESCE(MAX(pin_order), 0) + 1 FROM vault_notes WHERE pinned = 1").Scan(&result.PinOrder); err != nil {
 					return result, err

@@ -169,7 +169,7 @@ func TestAcceptEncoding(t *testing.T) {
 }
 
 func TestAssetRevalidation(t *testing.T) {
-	static := &staticFiles{files: fstest.MapFS{"app.js": &fstest.MapFile{Data: []byte("app")}}, revision: "v1"}
+	static := &staticFiles{files: fstest.MapFS{"app.js": &fstest.MapFile{Data: []byte("app")}}}
 	for _, method := range []string{"GET", "HEAD"} {
 		r := httptest.NewRequest(method, "/app.js", nil)
 		r.Header.Set("Accept-Encoding", "gzip")
@@ -191,5 +191,18 @@ func TestAssetRevalidation(t *testing.T) {
 		if w.Code != 200 || w.Header().Get("ETag") == tag {
 			t.Fatal("reused validator across encodings")
 		}
+	}
+}
+
+// An update sends again only the files it changed.
+func TestValidatorsFollowEachFile(t *testing.T) {
+	tags := func(app string) (string, string) {
+		files := fstest.MapFS{"app.js": &fstest.MapFile{Data: []byte(app)}, "lib.js": &fstest.MapFile{Data: []byte("lib")}}
+		return fetch(t, files, http.MethodGet, "/app.js", "").Header().Get("ETag"), fetch(t, files, http.MethodGet, "/lib.js", "").Header().Get("ETag")
+	}
+	oldApp, oldLib := tags("one")
+	newApp, newLib := tags("two")
+	if oldApp == newApp || oldLib != newLib || oldApp == oldLib {
+		t.Fatalf("app %s -> %s, lib %s -> %s", oldApp, newApp, oldLib, newLib)
 	}
 }

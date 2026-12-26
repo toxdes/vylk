@@ -47,6 +47,8 @@
   let aiConfigurationGeneration = 0;
   let aiListRequest = null;
   let aiDefault = null;
+  // Whether the server has said which provider is the default, even if there is none.
+  let aiLoaded = false;
   let noteSaver = null;
   let navigationController = null;
   let deviceState = null;
@@ -206,7 +208,7 @@
     startAssets();
     if (!changed && !screens.dashboard.classList.contains('hidden')) dashboardView.refreshTimes();
     updateAIButton();
-    if (!aiDefault && prefs.aiEnabled && aiOnline()) void refreshAIUI();
+    if (!aiLoaded && prefs.aiEnabled && aiOnline()) void refreshAIUI();
     try {
       syncCoordinationChannel?.postMessage({type: 'sync-complete', changed, sender: syncTabID});
     } catch (_) {}
@@ -830,8 +832,16 @@
     }
   }
 
+  // The list shows the first notes of a long download at once, then follows it once a second.
+  let partialShownAt = -Infinity;
   const remoteNotes = window.VylkRemoteNotes.create({
     api,
+    onPartial: () => {
+      if (performance.now() - partialShownAt < 1000) return;
+      if (screens.dashboard.classList.contains('hidden')) return;
+      partialShownAt = performance.now();
+      void refreshDashboard().catch(() => {});
+    },
     getAllNoteSummaries: () => getNoteSummaries({deleted: true}),
     getCurrentNoteID: () => currentNoteId,
     getOfflineState,
@@ -849,6 +859,7 @@
         aiController.invalidate('The note was deleted on another device.');
     },
     requestValue,
+    setOfflineState: offlineStore.setOfflineState,
     updateOpenNote,
     withOfflineStore,
   });
@@ -1794,6 +1805,10 @@
       pin_order: pinned ? await nextLocalPinOrder() : 0,
       pending: true,
       base_revision: baseRevision,
+      // An edit made before the pin is synced merges from the text it started with.
+      ...(local.pending
+        ? {}
+        : {base_content: local.content, base_title: local.title, base_tags: local.tags}),
     };
     await saveLocalNoteAndQueue(next, {
       type: 'note.pin',
@@ -3243,11 +3258,15 @@
     try {
       const configurations = await aiAPI('/api/ai/configurations');
       if (generation !== aiConfigurationGeneration || !prefs.aiEnabled) return;
+      aiLoaded = true;
       aiDefault =
         configurations.find((configuration) => configuration.is_default && configuration.checked) ||
         null;
     } catch (_) {
-      if (generation === aiConfigurationGeneration) aiDefault = null;
+      if (generation === aiConfigurationGeneration) {
+        aiDefault = null;
+        aiLoaded = false;
+      }
     }
     updateAIButton();
   }
