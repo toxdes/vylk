@@ -66,14 +66,16 @@ async function storageScenario(target) {
     new File(['loose'], 'loose.txt', {type: 'text/plain'}),
     new File(['spare'], 'Spare.txt', {type: 'text/plain'}),
   ]);
-  const [, loose, spare] = note.assets;
+  const [kept, loose, spare] = note.assets;
   const source = document.querySelector('#note-content');
   fill(source, source.value.replace(/\n\[loose.*/s, ''));
   await renameNote(document, 'Files');
   await saveNote(writer);
   await until(() => {
+    expect(assets.info(kept)).toMatchObject({state: 'ready', local: false});
+    expect(assets.info(kept).notes).toHaveLength(1);
     expect(assets.info(loose)).toMatchObject({state: 'ready', local: false, notes: []});
-    expect(assets.info(spare).notes).toEqual([]);
+    expect(assets.info(spare)).toMatchObject({state: 'ready', local: false, notes: []});
   });
 
   await click(document.querySelector('#back-btn'));
@@ -117,10 +119,7 @@ async function storageScenario(target) {
   ).toEqual(['9 bytes', 'Used in 1 note', 'Files']);
   expect(document.querySelector('#file-notes-added').textContent).toMatch(/^Added .*\d{4} from \S/);
   const openLink = document.querySelector('#file-notes-open');
-  expect([openLink.getAttribute('href'), openLink.target]).toEqual([
-    `/assets/${note.assets[0]}`,
-    '_blank',
-  ]);
+  expect([openLink.getAttribute('href'), openLink.target]).toEqual([`/assets/${kept}`, '_blank']);
   await click(document.querySelector('#file-notes-close'));
   await until(() =>
     expect(document.querySelector('#file-notes-modal').classList).toContain('hidden'),
