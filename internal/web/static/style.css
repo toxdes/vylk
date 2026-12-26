@@ -8461,21 +8461,23 @@ html.is-zen {
 .zen-link-popup {
   width: var(--overlay-width-sm);
   padding: var(--space-2-5);
-  overflow-y: auto;
 }
 
 .zen-link-popup .label-input__error {
   margin: 0;
 }
 
-/* The fields stay beside the text: the list grows below them, or above them when the box
-   opens above the text. */
-.zen-link-popup .zen-suggest-list {
-  margin-inline: calc(-1 * var(--space-1));
+/* What the link field matches, over whatever is below it. */
+.zen-link-targets {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + var(--space-1));
+  overflow: hidden auto;
+  inset-inline: 0;
 }
 
-.zen-link-popup.is-above .zen-suggest-list {
-  order: -1;
+.zen-link-targets[hidden] {
+  display: none;
 }
 
 @media (pointer: coarse) {

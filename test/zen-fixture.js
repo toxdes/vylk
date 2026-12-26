@@ -35,7 +35,7 @@ export function createZen(
   value = '',
   start = 0,
   end = start,
-  {toolbar = false, coarse = false} = {},
+  {toolbar = false, coarse = false, onLink} = {},
 ) {
   const dom = new JSDOM('<!doctype html><div id="editor"></div><div id="toast-region"></div>', {
     runScripts: 'outside-only',
@@ -87,6 +87,7 @@ export function createZen(
         window,
         getEditor: () => editor,
         isLocked: () => false,
+        onLink,
         onUnsupported: (message) =>
           window.VylkFeedback.create({
             document: window.document,

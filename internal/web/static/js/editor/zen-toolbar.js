@@ -75,7 +75,15 @@
     element.style.top = `${Math.max(minimum, Math.min(y, maximum))}px`;
   }
 
-  function create({document, window, getEditor, isLocked, onUnsupported = () => {}}) {
+  function create({
+    document,
+    window,
+    getEditor,
+    isLocked,
+    onUnsupported = () => {},
+    // The link the caret or the selection is in, with the space it and the toolbar take; or null.
+    onLink = () => {},
+  }) {
     const toolbar = document.createElement('div');
     toolbar.id = 'zen-selection-toolbar';
     toolbar.className = 'popover icon-toolbar zen-selection-toolbar';
@@ -104,6 +112,8 @@
     let frame = null;
     let dismissed = null;
     let toolbarSelection = null;
+    // The text as the last update saw it.
+    let seen = null;
 
     function available() {
       const editor = getEditor();
@@ -118,6 +128,7 @@
 
     function hide() {
       toolbar.hidden = true;
+      onLink(null);
       linkBox.hide();
       anchor = null;
       toolbarSelection = null;
@@ -127,6 +138,15 @@
 
     function selectedLink(editor, selection) {
       return editor.linkAt?.(selection.start, selection.end) || null;
+    }
+
+    function rectOf(rects, near) {
+      return {
+        left: near.left,
+        width: near.width,
+        top: Math.min(...rects.map((rect) => rect.top)),
+        bottom: Math.max(...rects.map((rect) => rect.bottom)),
+      };
     }
 
     function update() {
@@ -156,19 +176,20 @@
       )
         return;
       dismissed = null;
-      if (selection.isCollapsed) return hide();
+      const typed = seen !== null && seen !== editor.source;
+      seen = editor.source;
       const link = selectedLink(editor, offsets);
-      const rects = [...selection.getRangeAt(0).getClientRects()].filter((rect) => rect.height);
+      const linkElement = link && editor.linkElement(link);
+      // A caret gets the toolbar where it moves into a link, not where typing leaves it.
+      if (selection.isCollapsed) {
+        if (typed) dismissed = {...offsets, editor, revision: editor.documentRevision};
+        if (typed || !linkElement || editor.touched) return hide();
+      }
+      const shown = selection.isCollapsed ? linkElement : selection.getRangeAt(0);
+      const rects = [...shown.getClientRects()].filter((rect) => rect.height);
       const near = offsets.direction === 'backward' ? rects[0] : rects.at(-1);
       // Clear of every selected line: above the first or below the last.
-      anchor = near
-        ? {
-            left: near.left,
-            width: near.width,
-            top: Math.min(...rects.map((rect) => rect.top)),
-            bottom: Math.max(...rects.map((rect) => rect.bottom)),
-          }
-        : editor.caretRect();
+      anchor = near ? rectOf(rects, near) : editor.caretRect();
       const bounds = editor.element.getBoundingClientRect();
       if (
         !anchor ||
@@ -199,6 +220,8 @@
         }
       }
       placeNearSelection(window, toolbar, anchor);
+      if (!linkElement || editor.touched) onLink(null);
+      else onLink(linkElement, rectOf([anchor, toolbar.getBoundingClientRect()], anchor));
     }
 
     function schedule() {
@@ -224,7 +247,9 @@
 
     // `at` is the link on screen, when a menu asks to edit it.
     function openLink(at = anchor) {
-      if (linkBox.open(at)) toolbar.hidden = true;
+      if (!linkBox.open(at)) return;
+      toolbar.hidden = true;
+      onLink(null);
     }
 
     function openStyles(editor) {
@@ -260,6 +285,7 @@
       if (action.block) {
         editor.setBlock(action.block);
         editor.settle();
+        seen = editor.source;
         schedule();
         return;
       }
@@ -312,6 +338,7 @@
         if (
           !styleMenu.isOpen() &&
           !toolbar.contains(event.target) &&
+          !event.target.closest?.('.hover-card') &&
           !linkBox.contains(event.target)
         ) {
           dismissed = null;
@@ -345,7 +372,7 @@
         ) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          if (linkBox.isOpen()) linkBox.close();
+          if (linkBox.isOpen()) linkBox.closeList() || linkBox.close();
           else {
             const editor = available();
             const selection =

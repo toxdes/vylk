@@ -152,3 +152,17 @@ test('a page is asked about once, unless the server could not be asked', async (
   await previews.read('https://a.example/');
   expect(request).toHaveBeenCalledOnce();
 });
+
+test('the card of the link at the caret names its address without asking for the page', async () => {
+  const {card, site, mail, shown, panel, document} = setup();
+  card.pin(site, {});
+  await until(() => expect(shown()).toBe('site.example/page'));
+  expect(panel.querySelector('a').target).toBe('_blank');
+  card.pin(mail, {});
+  await until(() => expect(shown()).toBe('a@site.example'));
+  // A file has its own menu.
+  const file = document.createElement('a');
+  file.className = 'asset-file';
+  card.pin(file, {});
+  expect(shown()).toBeNull();
+});

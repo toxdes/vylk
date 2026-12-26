@@ -154,15 +154,14 @@ test('on a phone the best match is at the bottom, and the arrows follow the scre
   expect(highlighted(zen.window)).toBe('Shopping list');
 });
 
-test('Enter after a name nobody has starts a new line, never a new note', async () => {
+test('Enter after a name nobody has creates that note', async () => {
   const zen = note('Meet me |');
   await type(zen, '@noon');
   expect(rows(zen.window)).toEqual(['New note “noon”']);
-  expect(highlighted(zen.window)).toBeNull();
+  expect(highlighted(zen.window)).toBe('New note “noon”');
   zen.key('Enter');
-  zen.press('insertParagraph');
-  expect(zen.editor.value).toBe('Meet me @noon\n\n');
-  expect(zen.service.created).toEqual([]);
+  expect(zen.editor.value).toBe('Meet me [noon](/made)');
+  expect(zen.service.created).toEqual(['noon']);
 });
 
 test('text that goes on after an @ stops being a search', async () => {
@@ -259,9 +258,17 @@ test('the link box finds notes and files, and shows a note by its title', async 
   const chosen = () => box.querySelector('.is-selected .zen-suggest-label')?.textContent;
   editor.setSelection(9, 21);
   toolbar.format('link');
-  // Nothing fits the text, so the notes edited last are offered; none is chosen yet.
-  await until(() => expect(listed()[0]).toBe('Shopping list'));
-  expect(chosen()).toBeUndefined();
+  // An untouched or empty field lists nothing.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(listed()).toEqual([]);
+  fill(field(), '@');
+  expect(listed()[0]).toBe('Shopping list');
+  const all = listed().length;
+  fill(field(), '');
+  expect(listed()).toEqual([]);
+  fill(field(), '@bike');
+  expect(listed()).toEqual(['Bike shop hours', 'New note “bike”']);
+  expect(all).toBeGreaterThan(2);
   fill(field(), 'shop');
   expect(listed()).toEqual([
     'Shopping list',
@@ -281,11 +288,14 @@ test('the link box finds notes and files, and shows a note by its title', async 
   toolbar.format('link');
   await until(() => expect(field().value).toBe('Bike shop hours'));
   await until(() => expect(listed()).toEqual([]));
+  fill(field(), '');
+  expect(listed()).toEqual([]);
+  fill(field(), 'Bike shop hours');
   fill(get(window.document, 'textbox', 'Link text'), 'opening times');
   await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('Pack the [opening times](/hours) today');
 
-  // An address is its own first row, whatever else fits.
+  // An address needs no list, unless something else fits it too.
   editor.setSelection(12);
   toolbar.format('link');
   await until(() => expect(field().value).toBe('Bike shop hours'));
@@ -294,23 +304,33 @@ test('the link box finds notes and files, and shows a note by its title', async 
   expect(listed()).toEqual(['shop-front.webp', 'shop-front.webp']);
   expect(box.querySelector('.is-selected .zen-suggest-detail').textContent).toBe('420 KB');
   fill(field(), 'shop.example');
-  expect(listed()).toEqual(['shop.example']);
-  await click(box.querySelector('.zen-suggest-row'));
+  expect(listed()).toEqual([]);
+  await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('Pack the [opening times](https://shop.example) today');
 });
 
-test('the link box never makes a note, or a link to nowhere, by Enter alone', async () => {
+test('the link box makes a note from a new name, and never a link to nowhere', async () => {
   const {editor, window, toolbar, service} = note('Ask Ana', {toolbar: true});
   const box = window.document.querySelector('#zen-link-popup');
   const field = () => get(window.document, 'combobox', 'Link to a note, file or web address');
   editor.setSelection(0, 3);
   toolbar.format('link');
-  await until(() => expect(box.querySelector('.zen-suggest-row')).not.toBeNull());
-  fill(field(), 'Boats');
+  const list = box.querySelector('[role="listbox"]');
+  fill(field(), '@');
+  await until(() => expect(list.hidden).toBe(false));
+  // Escape closes the list first; then nothing is chosen.
+  press(field(), 'Escape');
+  expect([list.hidden, box.hidden]).toEqual([true, false]);
   await click(get(window.document, 'button', 'Apply link'));
-  expect(box.querySelector('[role="alert"]').textContent).toContain('No note or file');
+  expect(box.querySelector('[role="alert"]').textContent).toContain('No match');
   expect(editor.value).toBe('Ask Ana');
-  press(field(), 'ArrowDown');
+  fill(field(), '@Boats');
+  expect(box.querySelector('.is-selected').textContent).toContain('New note “Boats”');
+  // The list belongs to its own field.
+  get(window.document, 'textbox', 'Link text').focus();
+  expect(list.hidden).toBe(true);
+  field().focus();
+  expect(list.hidden).toBe(false);
   await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('[Ask](/made) Ana');
   expect(service.created).toEqual(['Boats']);
@@ -334,4 +354,59 @@ test('an address of this app is stored as the note it names', async () => {
   fill(get(window.document, 'combobox', 'Link to a note, file or web address'), address);
   await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('[Ana](/list)');
+});
+
+test('a caret that moves into a link gets the toolbar and the link’s card, and typing hides them', async () => {
+  const pinned = [];
+  const {editor, window, key, type} = note('a [link](/list) here', {
+    toolbar: true,
+    onLink: (link) => pinned.push(link?.textContent ?? null),
+  });
+  const toolbar = window.document.querySelector('#zen-selection-toolbar');
+  const shown = () => [!toolbar.hidden, pinned.at(-1)];
+  const move = async (start, end = start) => {
+    editor.setSelection(start, end);
+    window.document.dispatchEvent(new window.Event('selectionchange'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  await move(0);
+  expect(shown()).toEqual([false, null]);
+  await move(5);
+  expect(shown()).toEqual([true, 'link']);
+  type('x');
+  await move(6);
+  await move(6);
+  expect(shown()).toEqual([false, null]);
+  await move(5);
+  expect(shown()).toEqual([true, 'lixnk']);
+  // Escape hides both until the caret moves.
+  key('Escape');
+  await move(5);
+  expect(shown()).toEqual([false, null]);
+  await move(6);
+  expect(shown()).toEqual([true, 'lixnk']);
+  // A selection in the link has them too; one elsewhere has only the toolbar.
+  await move(3, 8);
+  expect(shown()).toEqual([true, 'lixnk']);
+  await move(18, 20);
+  expect(shown()).toEqual([true, null]);
+  // The link box takes the place of both.
+  await move(5);
+  get(window.document, 'button', 'Edit link').click();
+  expect(shown()).toEqual([false, null]);
+  expect(window.document.querySelector('#zen-link-popup').hidden).toBe(false);
+});
+
+test('a finger in a link gets neither: a tap has the link’s sheet', async () => {
+  const pinned = [];
+  const {editor, window} = note('a [link](/list) here', {
+    toolbar: true,
+    onLink: (link) => pinned.push(link),
+  });
+  editor.touched = true;
+  editor.setSelection(5);
+  window.document.dispatchEvent(new window.Event('selectionchange'));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(window.document.querySelector('#zen-selection-toolbar').hidden).toBe(true);
+  expect(pinned.every((link) => link === null)).toBe(true);
 });

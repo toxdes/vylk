@@ -2,7 +2,7 @@
   'use strict';
 
   // What a link leads to and what can be done about it: a card where the pointer rests on the
-  // link, and a sheet of actions where a finger taps it in Rich.
+  // link or the caret is in it, and a sheet of actions where a finger taps it in Rich.
   function create({
     document,
     window,
@@ -50,6 +50,14 @@
 
     const addressOf = (href) => href.replace(/^(https?:\/\/|mailto:|tel:)/i, '').replace(/\/$/, '');
 
+    function addressCard({href}) {
+      const content = element('div', 'link-card', '');
+      const title = element('a', 'link-card-title', addressOf(href));
+      Object.assign(title, {href, target: '_blank', rel: 'noopener noreferrer'});
+      content.append(title);
+      return content;
+    }
+
     // Has its size from the start, so nothing moves when the page's title and picture arrive.
     function webCard(href) {
       const content = element('div', 'link-card is-web', '');
@@ -76,7 +84,7 @@
     }
 
     async function draw(link) {
-      if (!link.dataset.noteId) return webCard(link.href);
+      if (!link.dataset.noteId) return previewable(link) ? webCard(link.href) : addressCard(link);
       const note = await notes.find(link.dataset.noteId);
       if (note === undefined) return null;
       const content = element('div', 'link-card', '');
@@ -194,6 +202,8 @@
 
     return {
       hide: () => card.hide(),
+      // Stays open at `rect` while the caret is in a link; null closes it. A file has its menu.
+      pin: (link, rect) => card.pin(link?.matches('.asset-file') ? null : link, rect),
       // A press on a link to a missing note offers to make it.
       offer: (link) => card.openAndFocus(link),
     };

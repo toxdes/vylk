@@ -181,3 +181,41 @@ test('the keyboard can open it, use it and return', async () => {
   await wait(300);
   expect(shown()).toBeNull();
 });
+
+test('a pinned card stays, moves with its owner, and gives way to another target only while pointed at', async () => {
+  const {document, window, one, two, text, place, card, pointer, key, shown, wait} = setup();
+  card.pin(null);
+  const first = {top: 1};
+  card.pin(one, first);
+  await wait(0);
+  expect(shown()).toBe('one');
+  expect(place.mock.lastCall[1]).toBe(first);
+  // Typing, a press, a scroll and the pointer leaving are its owner's business.
+  expect(key('a').defaultPrevented).toBe(false);
+  expect(key('Escape').defaultPrevented).toBe(false);
+  pointer(one, {type: 'pointerdown'});
+  document.querySelector('main').dispatchEvent(new window.Event('scroll'));
+  pointer(one);
+  pointer(text);
+  await wait(1000);
+  expect(shown()).toBe('one');
+  const second = {top: 2};
+  card.pin(one, second);
+  expect(place.mock.lastCall[1]).toBe(second);
+
+  pointer(two);
+  await wait(400);
+  expect(shown()).toBe('two');
+  pointer(text);
+  await wait(400);
+  expect(shown()).toBe('one');
+  expect(place.mock.lastCall[1]).toBe(second);
+  card.pin(null);
+  expect(shown()).toBeNull();
+
+  // Letting go of nothing leaves a card the pointer opened.
+  pointer(two);
+  await wait(400);
+  card.pin(null);
+  expect(shown()).toBe('two');
+});

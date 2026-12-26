@@ -14,6 +14,8 @@
     onUnsupported,
   }) {
     const targets = global.VylkLinkTargets;
+    // Room the list needs below its field: about four rows.
+    const LIST_ROOM = 150;
     const popup = document.createElement('div');
     popup.id = 'zen-link-popup';
     popup.className = 'popover zen-link-popup';
@@ -35,10 +37,10 @@
         <button type="submit" class="label-input__action" aria-label="Apply link" title="Apply link">
           <svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>
         </button>
+        <div id="zen-link-targets" class="popover zen-link-targets" role="listbox"
+          aria-label="Notes and files" hidden></div>
       </div>
       <p id="zen-link-error" class="label-input__error" role="alert" hidden></p>
-      <div id="zen-link-targets" class="zen-suggest-list" role="listbox"
-        aria-label="Notes and files" hidden></div>
       </form>`;
     document.body.append(popup);
     const textInput = popup.querySelector('#zen-link-text');
@@ -55,8 +57,18 @@
       return text.replace(/[\\[\]]/g, '\\$&');
     }
 
+    // The box goes where the list has room below the field, since the list never moves above it.
     function position() {
-      if (saved?.anchor) place(popup, saved.anchor, saved.below);
+      if (!saved?.anchor) return;
+      const viewport = window.visualViewport;
+      const top = viewport?.offsetTop || 0;
+      const limit = top + (viewport?.height || window.innerHeight) - 8;
+      const {anchor} = saved;
+      place(popup, anchor, anchor.bottom + popup.offsetHeight + LIST_ROOM < limit);
+      const room = limit - input.getBoundingClientRect().bottom;
+      const lift = Math.min(LIST_ROOM - room, popup.getBoundingClientRect().top - top - 8);
+      if (lift > 0) popup.style.top = `${Number.parseFloat(popup.style.top) - lift}px`;
+      list.style.maxHeight = `${Math.max(0, room + Math.max(0, lift) - 8)}px`;
     }
 
     function hide() {
@@ -84,30 +96,32 @@
           row.setAttribute('role', 'option');
           row.setAttribute('aria-selected', String(position === index));
           row.dataset.index = String(position);
-          targets.draw(row, item, input.value);
+          targets.draw(row, item, input.value.replace(/^@/, ''));
           return row;
         }),
       );
-      list.hidden = !items.length;
-      input.setAttribute('aria-expanded', String(items.length > 0));
+      showList(document.activeElement === input);
       if (index >= 0) input.setAttribute('aria-activedescendant', `zen-link-target-${index}`);
       else input.removeAttribute('aria-activedescendant');
       list.children[index]?.scrollIntoView?.({block: 'nearest'});
     }
 
-    // An untouched field offers what fits the link's text, with nothing highlighted, so Enter
-    // still means what it says. Typing highlights the best match.
+    function showList(focused) {
+      list.hidden = !items.length || !focused;
+      input.setAttribute('aria-expanded', String(!list.hidden));
+    }
+
+    // Typing lists what matches, the best highlighted. `@` lists notes and files, as in the text.
     function suggest() {
       if (!saved) return;
       const typed = input.value.trim();
-      if (!typed) {
-        const fitting = targets.find(textInput.value).items;
-        showItems(fitting.length ? fitting : targets.find('').items, -1);
-      } else if (typed === saved.name) showItems([], -1);
+      const query = typed.replace(/^@/, '').trim();
+      if (!typed || typed === saved.name) showItems([], -1);
       else {
-        const {items: found, exact} = targets.find(typed);
+        const {items: found, exact} = targets.find(query);
         const href = targets.address(typed);
-        if (href) {
+        // An address needs no list of its own.
+        if (href && found.length) {
           // `notes.txt` is a file's name before it is a web address.
           const named = found.findIndex(
             ({kind, label}) =>
@@ -120,11 +134,9 @@
             label: typed,
           });
         }
-        const first = found.length ? 0 : -1;
-        if (!href && !exact) found.push(targets.createItem(typed));
-        showItems(found, first);
+        if (query && !href && !exact) found.push(targets.createItem(query));
+        showItems(found, found.length ? 0 : -1);
       }
-      position();
     }
 
     // `at` is what the box points to on screen. At a caret it links the word there, or adds a
@@ -146,12 +158,9 @@
         ? editor.visibleTextBetween(link.labelStart, link.labelEnd)
         : editor.visibleTextBetween(selection.start, selection.end);
       const anchor = at || editor.caretRect();
-      const height = window.visualViewport?.height || window.innerHeight;
       saved = {
         anchor,
         back,
-        // The fields stay beside the text, and the list grows away from it.
-        below: !anchor || height - anchor.bottom >= anchor.top,
         editor,
         link,
         name: link?.href || '',
@@ -160,7 +169,6 @@
         text,
         value: editor.source,
       };
-      popup.classList.toggle('is-above', !saved.below);
       popup.hidden = false;
       setError('');
       textInput.value = text;
@@ -213,14 +221,10 @@
       if (unlink && !state.link) return close();
       const typed = textInput.value.replace(/\s*\n\s*/g, ' ');
       const inserts = !state.link && state.selection.start === state.selection.end;
-      if (!unlink && !typed.trim() && !inserts)
-        return setError('Enter the text the link shows.', textInput);
+      if (!unlink && !typed.trim() && !inserts) return setError('Enter link text.', textInput);
       const target = unlink ? null : chosen();
       if (!unlink && !target)
-        return setError(
-          'No note or file has that name. Enter a web address, or add a note.',
-          input,
-        );
+        return setError('No match. Enter a web address or a note title.', input);
       const same = target?.href === state.link?.href;
       if (state.link && same && typed === state.text) return close();
       write(state, target, typed.trim() ? typed : target?.label || '', inserts);
@@ -252,7 +256,7 @@
             .slice(0, -1) || ''
         : '';
       if (target && link?.title && !title) {
-        onUnsupported('Edit this link in the Markdown editor to preserve its title.');
+        onUnsupported('This link has a title. Edit it in Markdown.');
         return;
       }
       const insertion = target
@@ -296,6 +300,7 @@
       index = Number(row.dataset.index);
       apply();
     });
+    popup.addEventListener('focusin', (event) => showList(event.target === input));
     popup.addEventListener('focusout', (event) => {
       if (popup.hidden || popup.contains(event.relatedTarget)) return;
       hide();
@@ -304,6 +309,12 @@
 
     return {
       close,
+      // Escape closes the list first, then the box. Returns whether a list was open.
+      closeList() {
+        if (list.hidden) return false;
+        showItems([], -1);
+        return true;
+      },
       contains: (node) => popup.contains(node),
       destroy: () => popup.remove(),
       hide,

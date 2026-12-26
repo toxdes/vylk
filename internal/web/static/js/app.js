@@ -8,6 +8,7 @@
   const editorSourceWrap = $('.editor-source-wrap');
   const editorCurrentLine = $('.editor-current-line');
   let zenToolbar = null;
+  let linkCard = null;
   const editorSource = window.VylkEditorSource.create({
     document,
     onInput: handleEditorSourceInput,
@@ -2064,6 +2065,7 @@
     getEditor: editorSource.zenEditor,
     isLocked: () => interactivePreviewSession.locked() || hasOpenModal(),
     onUnsupported: (message) => showToast(message, 'warning'),
+    onLink: (link, rect) => linkCard?.pin(link, rect),
   });
   const insertFmt = (type) => {
     // Zen owns its formatting vocabulary. A collapsed caret toggles a pending
@@ -3229,7 +3231,7 @@
     editor?.settle();
   }
 
-  const linkCard = window.VylkLinkCard.create({
+  linkCard = window.VylkLinkCard.create({
     document,
     window,
     getEditor: () => (zenSourceIsActive() ? editorSource.zenEditor() : null),

@@ -29,6 +29,9 @@
     let last = {x: null, y: null, element: null};
     // After a press or Escape the target stays quiet until the pointer has left it.
     let quiet = false;
+    // The target whose card stays open, with its place, until its owner lets go of it. Pointing
+    // at another target shows that one's card meanwhile.
+    let pinned = null;
 
     function cancel() {
       window.clearTimeout(timer);
@@ -46,9 +49,19 @@
       card.replaceChildren();
     }
 
+    function reposition() {
+      if (shown) place(card, rect);
+    }
+
+    // Back to the pinned card, or to none.
+    function rest() {
+      if (pinned) void open(pinned.target);
+      else hide();
+    }
+
     function leave() {
       cancel();
-      if (shown) timer = window.setTimeout(hide, LEAVE_DELAY);
+      if (shown && shown !== pinned?.target) timer = window.setTimeout(rest, LEAVE_DELAY);
     }
 
     // The line of a wrapped target that the pointer is on.
@@ -83,7 +96,7 @@
       hide();
       shown = target;
       home = target.closest('[tabindex], [contenteditable="true"]');
-      rect = line;
+      rect = target === pinned?.target ? pinned.rect : line;
       card.replaceChildren(content);
       card.hidden = false;
       place(card, rect);
@@ -116,13 +129,15 @@
     }
 
     function onPress(event) {
-      if (card.contains(event.target)) return;
+      if (card.contains(event.target) || (shown && shown === pinned?.target)) return;
       quiet = Boolean(find(event.target));
       hide();
     }
 
     function onKey(event) {
       if (['Control', 'Shift', 'Alt', 'Meta', 'Tab'].includes(event.key)) return;
+      // Its owner decides, Escape included.
+      if (shown && shown === pinned?.target) return;
       const inside = card.contains(document.activeElement);
       if (event.key === 'Escape' && shown) {
         event.preventDefault();
@@ -162,7 +177,7 @@
       document,
       'scroll',
       ({target}) => {
-        if (!card.contains(target)) hide();
+        if (!card.contains(target) && shown !== pinned?.target) hide();
       },
       {capture: true, passive: true},
     );
@@ -175,8 +190,19 @@
         cancel();
         if (await open(target)) card.querySelector('button, a[href]')?.focus();
       },
+      // Keeps a target's card open at a place, or lets go of it.
+      pin(target, at = null) {
+        const before = pinned?.target;
+        if (!before && !target) return;
+        pinned = target ? {target, rect: at} : null;
+        if (target && target !== before) return void open(target);
+        if (!target && [shown, next].includes(before)) return hide();
+        if (shown !== target) return;
+        rect = at;
+        reposition();
+      },
       // The content changed its size.
-      reposition: () => shown && place(card, rect),
+      reposition,
       destroy() {
         hide();
         listeners.abort();

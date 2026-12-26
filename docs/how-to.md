@@ -23,16 +23,16 @@ In **Rich** view:
 
 1. Type `@` at the start of a line or after a space. To link in the middle of a word, type `[[` instead.
 2. Type part of the name of a note or a file. With nothing typed, the list shows the notes you edited last.
-3. Press Enter to use the highlighted name, or select another one. To make a new note, select **New note**.
+3. Press Enter to use the highlighted name, or select another one. To make a new note, select **New note**. If nothing matches, **New note** is highlighted. Press Escape to keep the text as you typed it.
 
 To give a link a text of your own, or to link to a web page:
 
 1. Select text, or put the cursor in a link or where you want one.
-2. Press `Ctrl+K` (`Cmd+K` on a Mac), or select **Link** in the toolbar that a selection shows.
+2. Press `Ctrl+K` (`Cmd+K` on a Mac), or select **Link** in the toolbar that shows for a selection and for a cursor in a link.
 3. In **Text**, enter the text to show.
-4. In **Link**, enter a web address and press Enter. For a note or a file, enter part of its name and select it.
+4. In **Link**, enter a web address and press Enter. For a note or a file, enter part of its name and select it. Type `@` to list the notes you edited last.
 
-The text of a link and the title of its note are separate: when you rename the note, the link still opens it and keeps its text. To see the current title, point to the link; select the title to open the note. On a touch screen in **Rich** view, tap a link to open, edit, copy or remove it.
+The text of a link and the title of its note are separate: when you rename the note, the link still opens it and keeps its text. To see where a link leads, point to it, or move the cursor into it in **Rich** view; select the title or address shown to open it. On a touch screen in **Rich** view, tap a link to open, edit, copy or remove it.
 
 To see the title and picture of a web page when you point to a link to it, turn on **Preferences** > **Editor** > **Enable link preview on hover**. Your vylk server reads the page, so the server learns its address, and the site sees a request from your server. This is off by default.
 

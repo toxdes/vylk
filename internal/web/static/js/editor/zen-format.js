@@ -233,6 +233,15 @@
         : null;
     }
 
+    // The element that shows a link from `linkAt`.
+    linkElement({start}) {
+      const {line} = this.offsets.locate(start);
+      const {element} = this.lines[line];
+      const base = this.offsets.prefix(line);
+      const index = helpers.inline.links(element).findIndex((link) => base + link.start === start);
+      return element.querySelectorAll('.zen-md-link')[index] || null;
+    }
+
     canLinkSelection(start, end) {
       const first = this.offsets.locate(start).line;
       if (first !== this.offsets.locate(end).line) return false;

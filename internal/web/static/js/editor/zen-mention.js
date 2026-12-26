@@ -57,10 +57,8 @@
       const words = query.trim().split(/\s+/).length;
       if (!items.length && !brackets && (words > MAX_WORDS || /[.,;:!?)](?:\s|$)/.test(query)))
         return null;
-      // A new note is never the highlighted row: Enter after `@name` must not make one.
-      const index = items.length ? 0 : -1;
       if (query.trim() && !exact) items.push(targets.createItem(query));
-      return items.length ? {items, index} : null;
+      return items.length ? {items, index: 0} : null;
     }
 
     function show(found) {
