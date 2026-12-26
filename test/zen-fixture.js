@@ -98,6 +98,11 @@ export function createZen(
     Object.defineProperty(event, 'data', {value: data ?? null});
     element.dispatchEvent(event);
   };
+  const clipboard = (type, clipboardData) => {
+    const event = new window.Event(type, {bubbles: true, cancelable: true});
+    Object.defineProperty(event, 'clipboardData', {value: clipboardData});
+    element.dispatchEvent(event);
+  };
   return {
     editor,
     element,
@@ -119,12 +124,15 @@ export function createZen(
       element.dispatchEvent(event);
       return event;
     },
-    paste(text) {
-      const event = new window.Event('paste', {bubbles: true, cancelable: true});
-      Object.defineProperty(event, 'clipboardData', {
-        value: {types: ['text/plain'], getData: () => text},
-      });
-      element.dispatchEvent(event);
+    paste(text, html) {
+      const data = {'text/plain': text, ...(html && {'text/html': html})};
+      clipboard('paste', {types: Object.keys(data), getData: (type) => data[type] ?? ''});
+    },
+    // What a copy or cut puts on the clipboard.
+    copy(kind = 'copy') {
+      const data = {};
+      clipboard(kind, {setData: (type, value) => (data[type] = value)});
+      return {text: data['text/plain'], html: data['text/html']};
     },
     // The rendered document with attributes sorted, for comparing renders.
     html(root = element) {
@@ -153,9 +161,21 @@ export function createZen(
   };
 }
 
+// What later lines and commands read from a line, beside what it renders. An `owner`
+// is only read for its type.
+const lineState = ({index, details, callout, table, math, block}) => {
+  const plain = ({owner, inner, ...rest}) => ({
+    ...rest,
+    owner: owner?.type,
+    inner: inner && plain(inner),
+  });
+  return {index, details, callout, table, math, block: plain(block)};
+};
+
+// Random edits, each checked against the same note opened afresh.
 export function checkEdits(pieces, {seed, rounds, steps, span = 3, lines = false}) {
   const random = (limit) => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    seed = (seed * 48271) % 0x7fffffff;
     return seed % limit;
   };
   const piece = () => pieces[random(pieces.length)];
@@ -176,6 +196,9 @@ export function checkEdits(pieces, {seed, rounds, steps, span = 3, lines = false
         live.editor.replaceRange(start, Math.min(length, start + random(span)), piece());
         oracle.setValue(live.editor.value);
         expect(live.html(), `round ${round}, edit ${step}`).toBe(live.html(expected));
+        expect(live.editor.lines.map(lineState), `round ${round}, edit ${step}`).toEqual(
+          oracle.lines.map(lineState),
+        );
       }
     }
   } finally {

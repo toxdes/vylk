@@ -784,3 +784,23 @@
     pointer-events: none;
   }
 }
+
+/* Rich: an image stands on its own row with its alt text below it as an editable caption. */
+#editor.is-rich .zen-image {
+  display: flex;
+  width: fit-content;
+  margin-block: var(--doc-space-3) var(--doc-space-1);
+}
+
+/* A selected image is outlined; the block tint would sit behind the picture. */
+#editor.is-rich .zen-image.is-node-selected {
+  border-radius: var(--radius-card);
+  background: none;
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+#editor.is-rich .zen-md-image-alt {
+  color: var(--muted);
+  font-size: var(--doc-text-sm);
+}

@@ -37,7 +37,7 @@ func (a *app) ensureVaultGeneration(epoch int64) (string, error) {
 	return directory, nil
 }
 
-func copyPrivateTree(source, destination string) error {
+func copyPrivateTree(source, destination string, skipDir func(relative string) bool) error {
 	if err := os.MkdirAll(destination, 0700); err != nil {
 		return err
 	}
@@ -61,6 +61,10 @@ func copyPrivateTree(source, destination string) error {
 			if !entry.IsDir() {
 				return errors.New("vault storage path is not a directory")
 			}
+			return filepath.SkipDir
+		}
+		// Files are migrated through the asset index, not the note backup.
+		if entry.IsDir() && skipDir(relative) {
 			return filepath.SkipDir
 		}
 		target := filepath.Join(destination, relative)
@@ -125,7 +129,7 @@ func (a *app) checkLegacyNoteFiles() error {
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		if name == ".vylk-vault" {
+		if name == ".vylk-vault" || a.isAssetDir(name) {
 			if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
 				return errors.New("vault storage directory is invalid")
 			}
@@ -159,7 +163,7 @@ func (a *app) createVaultBackup(directory string) error {
 	if err := os.Chmod(filepath.Join(directory, "vault.db"), 0600); err != nil {
 		return err
 	}
-	if err := copyPrivateTree(a.notesDir, filepath.Join(directory, "notes")); err != nil {
+	if err := copyPrivateTree(a.notesDir, filepath.Join(directory, "notes"), a.isAssetDir); err != nil {
 		return fmt.Errorf("copy notes directory: %w", err)
 	}
 	return notepkg.SyncDirectory(directory)

@@ -754,7 +754,11 @@ html.is-zen {
 #editor.is-rich .zen-source-editor > .zen-list,
 #editor.is-rich .zen-source-editor > .zen-quote-group,
 #editor.is-rich .zen-source-editor > .zen-code-group {
-  margin-inline-start: calc(var(--zen-details-depth, 0) * var(--doc-space-4));
+  --zen-list-inset: calc(var(--zen-list-depth, 0) * var(--doc-list-gutter));
+
+  margin-inline-start: calc(
+    var(--zen-details-depth, 0) * var(--doc-space-4) + var(--zen-list-inset)
+  );
 }
 
 /* The box hangs in the list gutter where a bullet's marker sits. */
@@ -822,7 +826,7 @@ html.is-zen {
 
   height: var(--zen-blank-gap);
   min-height: var(--zen-blank-gap);
-  margin: 0;
+  margin-block: 0;
   transition: height var(--motion-duration) var(--motion-ease);
 }
 
@@ -894,6 +898,14 @@ html.is-zen {
   position: absolute;
   color: var(--muted);
   content: 'Add section content…';
+  pointer-events: none;
+}
+
+/* So does a callout without text. */
+#editor.is-rich .zen-block-callout + .zen-block-quote:last-child:has(> [data-zen-caret])::before {
+  position: absolute;
+  color: var(--muted);
+  content: 'Add callout content…';
   pointer-events: none;
 }
 

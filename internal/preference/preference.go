@@ -30,6 +30,9 @@ type Preferences struct {
 	ShowEncryptionStatus      bool                        `json:"showEncryptionStatus"`
 	HomeDefaultLayout         string                      `json:"homeDefaultLayout,omitempty"`
 	StatusDisplay             string                      `json:"statusDisplay,omitempty"`
+	ImageQuality              string                      `json:"imageQuality,omitempty"`
+	UnusedFiles               string                      `json:"unusedFiles,omitempty"`
+	Thumbnails                bool                        `json:"thumbnails"`
 	ContentWidth              string                      `json:"contentWidth,omitempty"`
 	ZenPageWidth              string                      `json:"zenPageWidth,omitempty"`
 	Theme                     string                      `json:"theme,omitempty"`
@@ -67,6 +70,12 @@ type ShortcutBinding struct {
 	Steps []ShortcutStep `json:"steps"`
 }
 
+// What happens to files no note uses: kept, or deleted 30 days after the last note let go.
+const (
+	UnusedFilesKeep      = "keep"
+	UnusedFilesDelete30d = "delete-30d"
+)
+
 var defaultShortcutPrefix = ShortcutBinding{Steps: []ShortcutStep{{Key: "e", Modifiers: []string{"Mod"}}}}
 
 func Defaults() *Preferences {
@@ -79,6 +88,8 @@ func Defaults() *Preferences {
 		InteractivePreview:        true,
 		ShowEncryptionStatus:      true,
 		HomeDefaultLayout:         "list",
+		ImageQuality:              "compressed",
+		UnusedFiles:               UnusedFilesKeep,
 		SaveButtonLocation:        "panel",
 		ContentWidth:              "standard",
 		ZenPageWidth:              "standard",
@@ -103,6 +114,7 @@ var fieldNames = map[string]struct{}{
 	"autoSave":     {}, "startView": {}, "startZen": {}, "hideToolbar": {}, "hideSaveButton": {},
 	"saveButtonLocation": {}, "collapseDetails": {}, "showTags": {}, "viewControlsPosition": {}, "hideCursorHighlight": {}, "hideSyntaxHighlight": {},
 	"interactivePreview": {}, "homeHideContent": {}, "homeDefaultLayout": {}, "showAppVersion": {}, "showEncryptionStatus": {}, "statusDisplay": {}, "contentWidth": {},
+	"imageQuality": {}, "unusedFiles": {}, "thumbnails": {},
 	"zenPageWidth": {}, "theme": {}, "accentColor": {}, "fontFamily": {},
 	"fontFamilyGoogle": {}, "fontSize": {}, "editorFontFamily": {},
 	"editorFontFamilyGoogle": {}, "editorFontSize": {}, "previewFontFamily": {},
@@ -148,6 +160,14 @@ func validStartView(value string) bool {
 
 func validHomeLayout(value string) bool {
 	return value == "list" || value == "grid" || value == "split"
+}
+
+func validImageQuality(value string) bool {
+	return value == "compressed" || value == "original"
+}
+
+func validUnusedFiles(value string) bool {
+	return value == UnusedFilesKeep || value == UnusedFilesDelete30d
 }
 
 func validSaveButtonLocation(value string) bool {
@@ -241,6 +261,16 @@ func ValidateField(key string, value json.RawMessage) error {
 		if err := json.Unmarshal(value, &v); err != nil || !validHomeLayout(v) {
 			return fmt.Errorf("invalid preference value for %q", key)
 		}
+	case "imageQuality":
+		var v string
+		if err := json.Unmarshal(value, &v); err != nil || !validImageQuality(v) {
+			return fmt.Errorf("invalid preference value for %q", key)
+		}
+	case "unusedFiles":
+		var v string
+		if err := json.Unmarshal(value, &v); err != nil || !validUnusedFiles(v) {
+			return fmt.Errorf("invalid preference value for %q", key)
+		}
 	case "saveButtonLocation":
 		var v string
 		if err := json.Unmarshal(value, &v); err != nil || !validSaveButtonLocation(v) {
@@ -306,6 +336,12 @@ func Validate(p *Preferences) error {
 	}
 	if p.SaveButtonLocation != "" && !validSaveButtonLocation(p.SaveButtonLocation) {
 		return fmt.Errorf("invalid preference value for %q", "saveButtonLocation")
+	}
+	if p.ImageQuality != "" && !validImageQuality(p.ImageQuality) {
+		return fmt.Errorf("invalid preference value for %q", "imageQuality")
+	}
+	if p.UnusedFiles != "" && !validUnusedFiles(p.UnusedFiles) {
+		return fmt.Errorf("invalid preference value for %q", "unusedFiles")
 	}
 	for key, value := range map[string]string{
 		"fontSize": p.FontSize, "editorFontSize": p.EditorFontSize,

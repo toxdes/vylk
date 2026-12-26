@@ -126,7 +126,7 @@
       if (target === null || target < 0) return false;
       event.preventDefault();
       editor.pendingFormats = null;
-      editor.typingGroup = false;
+      editor.typingGroup = null;
       editor.setSelection(direction < 0 ? editor.lineEnd(target) : editor.offsets.prefix(target));
       return true;
     }

@@ -125,7 +125,7 @@
       last++;
     }
     while (last > index && editor.lines[last].block.type === 'blank') last--;
-    const label = block.type === 'todo' ? 'to-do' : 'list item';
+    const label = block.type === 'todo' ? 'task' : 'list item';
     return {first: index, last, element: editor.lines[index].element, label, item: true};
   }
 
@@ -145,6 +145,7 @@
     if (first?.type === 'callout') return 'Callout';
     if (first?.type === 'math-open') return 'Formula';
     if (first?.type === 'divider') return 'Divider';
+    if (first?.type === 'code') return 'Code block';
     return null;
   }
 
@@ -520,6 +521,17 @@
   // should handle the key.
   function moveVertical(editor, direction, options = {}) {
     if (editor.composing) return false;
+    // A selected image steps down into its caption, or up past its line. The caret
+    // before an image is the start of its caption.
+    const selected = editor.nodeSelection?.image;
+    if (selected) {
+      editor.clearNodeSelection();
+      editor.setSelection(selected.start);
+      if (direction > 0 || editor.leadingImage(selected.line)?.frame !== selected.frame)
+        return true;
+      moveVertical(editor, direction, {...options, force: true});
+      return true;
+    }
     const selection = editor.selection();
     if (selection.start !== selection.end) return false;
     const location = editor.visibleLocation(selection.start);
@@ -530,6 +542,9 @@
     const edge = direction < 0 ? editable[0] : editable[editable.length - 1];
     if (location.line !== edge) return false;
     if (!options.force && !atVisualEdge(editor, location.line, direction)) return false;
+    // An image that starts a line is a stop of its own, above its caption.
+    const above = direction < 0 && !options.force && editor.leadingImage(location.line);
+    if (above) return editor.selectImage(above.frame);
     const x = options.edge ? null : (options.x ?? goalColumn(editor));
     let target = nextUnit(editor, current, direction);
     // A divider is a stop by itself: the next press steps past it.
@@ -542,10 +557,76 @@
       editor.selectNodeUnit(target);
       return true;
     }
-    if (!target) return false;
+    if (!target) return leaveNote(editor, direction);
     editor.clearNodeSelection();
+    const image = direction > 0 && editor.leadingImage(editableLines(editor, target)[0]);
+    if (image) return editor.selectImage(image.frame);
     const place = editableType(editor, target) === 'table' ? placeInTable : placeInLine;
     return place(editor, target, direction, x);
+  }
+
+  // The block a line belongs to has no line to type on beside it, so the caret
+  // could not get past it at the top or bottom of a note.
+  function closedBlock(editor, index) {
+    const type = editor.lines[index]?.block.type;
+    return editor.hiddenLine(index) || ['table', 'code', 'quote', 'divider', 'math'].includes(type);
+  }
+
+  // The first line from `index` on that is not blank.
+  function filledLine(editor, index, direction) {
+    while (editor.lines[index]?.block.type === 'blank') index += direction;
+    return index;
+  }
+
+  // Up from the first block or Down from the last. A block that text cannot be
+  // typed beside gets an empty paragraph there. Down also reaches an empty last line.
+  function leaveNote(editor, direction) {
+    const edge = direction < 0 ? 0 : editor.lines.length - 1;
+    if (closedBlock(editor, filledLine(editor, edge, -direction))) {
+      editor.startParagraph(direction);
+      return true;
+    }
+    if (direction < 0 || editor.lines[edge].block.type !== 'blank') return false;
+    editor.setSelection(editor.length);
+    return true;
+  }
+
+  // Left at a line's start and Right at its end go to the text beside it. The
+  // blank line and the hidden rows between two blocks are not stops.
+  // Within one block the browser moves the caret, unless `always` is set.
+  function moveHorizontal(editor, direction, always = false) {
+    const selection = editor.selection();
+    if (selection.start !== selection.end || editor.composing) return false;
+    const {line, visible} = editor.visibleLocation(selection.start);
+    if (editor.lines[line].block.type === 'table') return false;
+    if (visible !== (direction < 0 ? 0 : visibleLength(editor, line))) return false;
+    let index = line + direction;
+    const skipped = (row) =>
+      row.block.type === 'blank' ||
+      ['open', 'close'].includes(row.fence.kind) ||
+      editor.hiddenLine(row.index);
+    while (editor.lines[index] && skipped(editor.lines[index])) index += direction;
+    const near = editor.lines[index];
+    if (!near) {
+      if (direction > 0) editor.setSelection(editor.length);
+      return line + direction !== index;
+    }
+    if (near.block.type === 'divider') return editor.selectNodeUnit({first: index, last: index});
+    if (near.block.type === 'table') {
+      const cells = near.state.cells?.length || 1;
+      return editor.cellCaret(
+        index,
+        direction < 0 ? cells - 1 : 0,
+        direction < 0 ? Number.MAX_SAFE_INTEGER : 0,
+      );
+    }
+    const image = direction > 0 && editor.leadingImage(index);
+    if (image) return editor.selectImage(image.frame);
+    if (index === line + direction && !always) return false;
+    editor.setSelection(
+      editor.sourceForVisible(index, direction < 0 ? visibleLength(editor, index) : 0),
+    );
+    return true;
   }
 
   global.VylkZenNavigation = {
@@ -555,6 +636,9 @@
     extendParagraph,
     extendSelection,
     extendToBound,
+    closedBlock,
+    filledLine,
+    moveHorizontal,
     listItemUnit,
     moveVertical,
     nextTextLine,

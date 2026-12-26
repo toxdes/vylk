@@ -1,0 +1,34 @@
+/* Disclosure: a muted summary that turns accent on hover and while open. */
+.disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--field-gap);
+  min-height: var(--control-height);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure > summary:hover,
+.disclosure[open] > summary {
+  color: var(--accent);
+}
+
+.disclosure > summary:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.disclosure-chevron {
+  flex: none;
+  transition: transform var(--control-duration) var(--control-ease);
+}
+
+.disclosure[open] .disclosure-chevron {
+  transform: rotate(90deg);
+}

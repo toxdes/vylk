@@ -1,0 +1,8 @@
+/* Thumbnail: a small square image preview that takes an icon's place. */
+.thumb {
+  flex: none;
+  width: var(--thumb-size, var(--icon-size-lg));
+  height: var(--thumb-size, var(--icon-size-lg));
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}

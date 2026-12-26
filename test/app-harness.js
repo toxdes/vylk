@@ -121,6 +121,8 @@ globalThis.__vylkTestHooks = {
   highlightBlock: previewHighlighter.highlight,
   calculatePreviewScrollAdjustment: previewNavigation.scrollAdjustment,
   closeDatabase: closeOfflineDatabaseConnection,
+  assets: assetService,
+  zenEditor: () => editorSource.zenEditor(),
   cancelScheduledSave: noteSaver.cancelScheduled,
   hasPendingSave: noteSaver.hasPendingSave,
   cancelScheduledSync: syncCoordinator.cancelScheduled,
@@ -147,6 +149,8 @@ async function defaultFetch(path, options = {}) {
   if (value.startsWith('/api/sync?'))
     return response(200, {changes: [], nextSequence: 0, hasMore: false});
   if (value === '/api/vault/bootstrap') return response(200, {mode: 'legacy'});
+  if (value.startsWith('/api/assets?'))
+    return response(200, {sequence: 0, assets: [], deleted: [], max_size: 100 << 20});
   if (value === '/api/sync/push') {
     const request = JSON.parse(options.body || '{}');
     const operations = Array.isArray(request.operations) ? request.operations : [];
@@ -164,12 +168,13 @@ async function defaultFetch(path, options = {}) {
 }
 
 export async function deleteOfflineDatabase() {
-  await new Promise((resolve, reject) => {
-    const request = indexedDB.deleteDatabase('vylk-offline');
-    request.onsuccess = resolve;
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('offline test database is blocked'));
-  });
+  for (const name of ['vylk-offline', 'vylk-assets'])
+    await new Promise((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(name);
+      request.onsuccess = resolve;
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error(`${name} test database is blocked`));
+    });
 }
 
 // jsdom has no EventSource. This one streams through the window's fetch, so server

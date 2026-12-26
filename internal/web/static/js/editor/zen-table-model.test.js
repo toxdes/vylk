@@ -121,11 +121,12 @@ test('parses Markdown tables, TSV and HTML tables without dropping cells', () =>
   const dom = new JSDOM('');
   const html = model.parseHTMLTable(
     dom.window.document,
-    '<table><tr><th align="center">h1</th><th>h2</th></tr><tr><td align="center">x<br>y</td><td>z</td></tr></table>',
+    '<table><tr><th align="center">h1</th><th>h2</th></tr><tr><td align="center">x</td><td>z</td></tr></table>',
+    (cell) => cell.textContent,
   );
   expect(html.rows).toEqual([
     ['h1', 'h2'],
-    ['x y', 'z'],
+    ['x', 'z'],
   ]);
   expect(html.aligns).toEqual(['center', null]);
   expect(model.parseHTMLTable(dom.window.document, '<p>none</p>')).toBeNull();

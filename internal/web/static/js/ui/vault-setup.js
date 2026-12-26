@@ -107,6 +107,16 @@
     const recoveryDownload = document.querySelector('#vault-download-recovery');
     const recoveryBegin = document.querySelector('#vault-recovery-begin');
     const progress = document.querySelector('#vault-progress');
+    const progressBar = document.querySelector('#vault-progress-bar');
+    // A fraction shows as a percentage and fills the bar; a message alone hides the bar.
+    function showProgress(message = '', fraction) {
+      const known = Number.isFinite(fraction);
+      const percent = known ? Math.round(fraction * 100) : 0;
+      progress.textContent = known ? `${message}… ${percent}%` : message;
+      progressBar.hidden = !known;
+      progressBar.style.setProperty('--progress', String(known ? fraction : 0));
+      progressBar.setAttribute('aria-valuenow', String(percent));
+    }
     const setupModal = document.querySelector('#vault-setup-modal');
     const setupContinue = document.querySelector('#vault-setup-continue');
     const setupRecovery = document.querySelector('#vault-setup-recovery');
@@ -319,7 +329,7 @@
       resumingSetup = !resetMode && vaultSession.config()?.mode === 'preparing';
       setupSubmit.disabled = false;
       errors.clear(form);
-      progress.textContent = '';
+      showProgress();
       form.reset();
       verifiedSetupPassword = '';
       generatedRecoveryKey = '';
@@ -435,7 +445,7 @@
       document.querySelector('#vault-recovery-heading').textContent =
         'Write down your recovery key';
       errors.clear(form);
-      progress.textContent = '';
+      showProgress();
     }
 
     function assessNewMaster() {
@@ -787,7 +797,7 @@
       document.querySelector('#vault-start').disabled = true;
       try {
         if (resetMode) {
-          progress.textContent = 'Creating a new empty vault…';
+          showProgress('Creating a new empty vault…');
           await vaultSession.reset({
             password: oldPassword.value,
             master: chosen,
@@ -801,9 +811,7 @@
             master: chosen,
             recoveryKey,
             remember: false,
-            onProgress: (message) => {
-              progress.textContent = message;
-            },
+            onProgress: showProgress,
           });
         }
         verifiedSetupPassword = '';

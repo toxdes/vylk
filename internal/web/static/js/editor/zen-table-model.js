@@ -200,13 +200,6 @@
     };
   }
 
-  // `refresh` revisits the line before an edit because that line's next sibling
-  // decides whether it is a header. Ordinary prose has no pipe and cannot be
-  // one, so the hot path stays a substring check.
-  function isHeaderCandidate(text) {
-    return text.includes('|') && header(text) !== null;
-  }
-
   function canonicalRow(cells) {
     return `| ${cells.join(' | ')} |`;
   }
@@ -357,23 +350,15 @@
     return lines.map((line) => line.split('\t'));
   }
 
-  // HTML tables from other editors carry words, not Markdown. A `<br>` or a
-  // block boundary is a blank in the cell text; a pipe or backslash is escaped
-  // when the table is later serialised.
-  function parseHTMLTable(document, source) {
+  // The table that is all of a piece of HTML. `cellText` writes a cell's Markdown.
+  function parseHTMLTable(document, source, cellText) {
     if (!source) return null;
     const parsed = new document.defaultView.DOMParser().parseFromString(source, 'text/html');
     const table = parsed.querySelector('table');
     // Copied prose that merely contains a table pastes as text, not as the table alone.
     const outside = (parsed.body.textContent || '').replace(table?.textContent || '', '');
     if (!table || outside.trim()) return null;
-    const rows = [...table.rows].map((row) =>
-      [...row.cells].map((cell) => {
-        const copy = cell.cloneNode(true);
-        for (const br of copy.querySelectorAll('br')) br.replaceWith('\n');
-        return (copy.textContent || '').replace(/\s+/g, ' ').trim();
-      }),
-    );
+    const rows = [...table.rows].map((row) => [...row.cells].map(cellText));
     if (!rows.length) return null;
     // A column is aligned only when every cell that names an alignment agrees.
     const width = Math.max(...rows.map((row) => row.length));
@@ -398,7 +383,6 @@
     delimiter,
     header,
     state,
-    isHeaderCandidate,
     canonicalRow,
     canonicalTable,
     columnWidths,

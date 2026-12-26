@@ -35,7 +35,7 @@
 
   function renderCell(element, source, start, end, block) {
     const state = inline.createState(source, block);
-    Object.assign(state, {bodyStart: start, end, map: [start], cellEscapes: true});
+    Object.assign(state, {bodyStart: start, end, map: [start]});
     if (!inline.renderBody(element, source, state, start, end)) inline.appendCaretAnchor(element);
     return state;
   }
@@ -98,7 +98,8 @@
         cell = renderCell(element_, source, sourceCell?.start ?? at, sourceCell?.end ?? at, block);
         // A trailing break draws no line of its own; a zero-width anchor gives the
         // caret one, as an empty Rich line has.
-        if (element_.lastChild?.nodeName === 'BR') element_.append('\u200b');
+        if (sourceCell?.raw.trim() && element_.lastChild?.nodeName === 'BR')
+          element_.append('\u200b');
         if (header || index === 0) {
           const label = header ? 'Column actions' : 'Row actions';
           const data = {zenTableMenu: header ? 'column' : 'row', column: String(index)};
@@ -501,7 +502,7 @@
     }
 
     setTableRange(anchor, head, outsideAnchor = null) {
-      this.typingGroup = false;
+      this.typingGroup = null;
       this.clearTableRange();
       const range = this.cellRange(anchor, head, outsideAnchor);
       if (!range) return;
@@ -521,10 +522,36 @@
         element.classList.remove('is-table-selected');
     }
 
+    selectedCellRange() {
+      const range = this.tableRangeSelection || this.rangeFromNative();
+      return range && multiCell(range) ? range : null;
+    }
+
+    // The cells of a range over more than one cell, row by row.
+    selectedCells() {
+      const range = this.selectedCellRange();
+      if (!range) return null;
+      const rect = rangeRect(range);
+      const cells = [];
+      for (let row = rect.firstRow; row <= rect.lastRow; row++) {
+        const line = this.lines[this.rowLine(range.anchorTable, row)];
+        for (let column = rect.firstColumn; column <= rect.lastColumn; column++) {
+          const cell = this.cellAtLine(line, column);
+          if (cell) cells.push(cell);
+        }
+      }
+      return cells;
+    }
+
+    restoreCellRange({anchor, head}) {
+      const cell = ({line, column}) => this.cellAtLine(this.lines[line.index], column);
+      this.setTableRange(cell(anchor), cell(head));
+    }
+
     // A shortcut chord or a click ends the range; ordinary typing replaces it.
     resetTableRange() {
       this.tablePendingSpace = null;
-      this.typingGroup = false;
+      this.typingGroup = null;
       if (this.tableRangeSelection) this.clearTableRange();
     }
 
@@ -553,19 +580,19 @@
     replaceInCell(cellInfo, text, inputType) {
       const {cell, line, column} = cellInfo;
       const base = this.offsets.prefix(line.index);
-      const caret = (visible) => this.cellCaret(line.index, column, visible, cellInfo.onBreak);
+      const moveTo = (visible) => this.cellCaret(line.index, column, visible, cellInfo.onBreak);
       if (this.tableRangeSelection) this.clearTableRange();
       if (cell.virtual) {
         const cells = line.block.table.cells.map((entry) => entry.raw);
         while (cells.length < column) cells.push('');
         cells[column] = model.escapeCell(text);
         this.replaceRange(base, this.lineEnd(line.index), model.canonicalRow(cells), {inputType});
-        return caret(text.replace(/\n/g, '').length);
+        return moveTo(text.replace(/\n/g, '').length);
       }
       if (!cell.state.visible) {
         const escaped = ` ${model.escapeCell(text)} `;
         this.replaceRange(base + cell.segmentStart, base + cell.segmentEnd, escaped, {inputType});
-        return caret(text.replace(/\n/g, '').length);
+        return moveTo(text.replace(/\n/g, '').length);
       }
       const selection = this.selectionInCell(cellInfo);
       const collapsed = selection.start === selection.end;
@@ -582,9 +609,10 @@
       const inserted = pending ? ' '.repeat(pending.count) + text : text;
       this.tablePendingSpace = null;
       const escaped = model.escapeCell(inserted);
-      let from = collapsed
-        ? this.cellSource(line.index, cell, at, cellInfo.onBreak)
-        : selection.start;
+      const caret = base + this.cellSource(line.index, cell, at, cellInfo.onBreak);
+      const place = collapsed ? this.placeTyping({start: caret, end: caret}) : this.selection();
+      if (this.insertWithPendingFormats(place, escaped, inputType, inserted.length)) return true;
+      let from = collapsed ? place.start - base : selection.start;
       let to = collapsed ? from : selection.end;
       if (!collapsed) {
         const source = (left, right) => this.textBetween(base + left, base + right);
@@ -593,9 +621,9 @@
       }
       this.replaceRange(base + from, base + to, escaped, {
         inputType,
-        group: inputType === 'insertText',
+        group: inputType === 'insertText' ? 'type' : null,
       });
-      return caret(at + inserted.replace(/\n/g, '').length);
+      return moveTo(at + inserted.replace(/\n/g, '').length);
     }
 
     deleteInCell(cellInfo, byWord, forward) {
@@ -650,7 +678,9 @@
       const start = cell.state.chars[from]?.start ?? cell.state.map[from] ?? cell.start;
       const end = cell.state.chars[to - 1]?.end ?? cell.state.map[to] ?? cell.end;
       this.replaceRange(base + start, base + end, '', {inputType});
-      return this.cellCaret(line.index, column, from, cellInfo.onBreak);
+      this.cellCaret(line.index, column, from, cellInfo.onBreak);
+      this.keepPlace(base + start);
+      return true;
     }
 
     tablePayload(anchor, range = null) {
@@ -702,7 +732,7 @@
     }
 
     selectCellText(cellInfo) {
-      this.typingGroup = false;
+      this.typingGroup = null;
       const {cell, line} = cellInfo;
       const start = cellPoint(cell, cell.visibleStart);
       const end = cellPoint(cell, cell.visibleEnd);
@@ -746,7 +776,7 @@
     }
 
     enterTable(anchor, visualRow, edge, x = null) {
-      this.typingGroup = false;
+      this.typingGroup = null;
       const lineIndex = this.rowLine(anchor, visualRow);
       if (lineIndex === null) return false;
       const columns = this.lines[lineIndex].block.table.columns;
@@ -947,9 +977,9 @@
       const start = this.offsets.prefix(range.header);
       const end = this.lineEnd(range.end);
       // Take the table's line breaks too, so the seam keeps one blank line.
-      const consumed = /^\n*/.exec(this.value.slice(end))[0].length;
-      const more = this.value.slice(end + consumed).trim();
-      const before = this.value.slice(0, start);
+      const consumed = /^\n*/.exec(this.source.slice(end))[0].length;
+      const more = this.source.slice(end + consumed).trim();
+      const before = this.source.slice(0, start);
       this.clearTableRange();
       this.replaceRange(
         start,
@@ -1287,7 +1317,7 @@
       const last = this.lines[range.end];
       const end = this.offsets.prefix(range.end) + last.text.length;
       const from = trailing ? point - trailing[0].length : end;
-      const kept = trailing ? this.value.slice(point, end) : '';
+      const kept = trailing ? this.source.slice(point, end) : '';
       const next = this.lines[range.end + 1];
       const tail = next?.text === '' && range.end + 2 === this.lines.length;
       const reuse = next?.text === '' && this.lines[range.end + 2]?.text === '';
@@ -1295,26 +1325,6 @@
       if (trailing || gap) this.replaceRange(from, end, kept + gap, {inputType});
       this.setSelection(from + kept.length + 2);
       return true;
-    }
-
-    // Backspace after a table or Delete before one steps into it rather than
-    // selecting it. An empty line between goes; text is never joined.
-    stepIntoTable(unit, index, direction, inputType) {
-      const range = this.tableRange(unit.first);
-      if (!range) return false;
-      const line = this.lines[index];
-      const start = this.offsets.prefix(index);
-      if (line.text.trim()) {
-        if (direction > 0) return true;
-      } else if (direction < 0) {
-        const edge = this.offsets.prefix(range.end) + this.lines[range.end].text.length;
-        this.replaceRange(edge, start + line.text.length, '', {inputType});
-      } else {
-        this.replaceRange(start, this.offsets.prefix(range.header), '', {inputType});
-        return this.cellCaret(index, 0, 0);
-      }
-      const columns = this.lines[range.end].state.cells?.length || 1;
-      return this.cellCaret(range.end, columns - 1, END);
     }
 
     parseTablePayload(event) {
@@ -1325,8 +1335,14 @@
       const plain = read('text/plain');
       const markdown = model.parseMarkdownTable(read('text/markdown') || plain);
       if (markdown) return {...markdown, source: 'markdown'};
-      const html = read('text/html') && model.parseHTMLTable(global.document, read('text/html'));
-      if (html) return {...html, source: 'html'};
+      const html =
+        read('text/html') &&
+        model.parseHTMLTable(
+          global.document,
+          read('text/html'),
+          global.VylkZenClipboard.cellMarkdown,
+        );
+      if (html) return {...html, source: 'markdown'};
       const tsv = plain && model.parseTSV(plain);
       return tsv ? {rows: tsv, aligns: [], source: 'tsv'} : null;
     }
@@ -1337,12 +1353,7 @@
       if (!cell && !payload) return false;
       event.preventDefault();
       if (!cell) this.insertTableAtSelection(payload);
-      else if (!payload)
-        this.replaceInCell(
-          cell,
-          event.clipboardData?.getData('text/plain') ?? '',
-          'insertFromPaste',
-        );
+      else if (!payload) this.replaceInCell(cell, this.cellPaste(event), 'insertFromPaste');
       else if (payload.rows.length === 1 && payload.rows[0].length === 1) {
         const [[value]] = payload.rows;
         const text = payload.source === 'markdown' ? model.plainCell(value) : value;
@@ -1405,12 +1416,13 @@
       return false;
     }
 
-    rangeBlockedForFormat(selection) {
+    // Whether a selection covers text on both sides of a table's edge.
+    crossesTable(selection) {
       if (selection.start === selection.end) return false;
       const first = this.visibleLocation(selection.start).line;
       const last = this.visibleLocation(selection.end).line;
       const crosses = [first, last].some((index) => this.lines[index]?.block.type === 'table');
-      return (crosses && first !== last) || multiCell(this.rangeFromNative());
+      return crosses && first !== last;
     }
   }
 

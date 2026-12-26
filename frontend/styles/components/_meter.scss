@@ -1,0 +1,40 @@
+/* Meter: a bar split into parts by share, each part in its own colour, with a legend. */
+.meter {
+  display: flex;
+  gap: var(--space-0-5);
+  height: var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.meter > span {
+  flex: none;
+  height: 100%;
+  background: var(--meter-color, var(--accent));
+}
+
+.meter-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-1-5) 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.meter-legend > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.meter-legend > li::before {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: var(--radius-sm);
+  background: var(--meter-color, var(--accent));
+  content: '';
+}

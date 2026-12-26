@@ -24,6 +24,53 @@ To show a note's tags above it, turn on **Preferences** > **Editor** > **Show ta
 
 vylk opens the note with that title. Upper and lower case do not matter. If no note has that title, vylk creates a new note with that title and opens it.
 
+### Attach files and images
+
+1. Open a note in a view where you can type.
+2. Paste files, or drop them onto the note. In **Rich** view, you can also type `/` and select **Attach files…** to pick files.
+3. If you added images, the image editor opens. For each image, you can crop it (drag a corner or an edge of the crop area), turn it, choose its **Quality**, and enter a **Description**. To leave an image out, select **Remove image**.
+4. Select **Insert**. vylk adds a link to each file at the cursor.
+
+Other files are added straight away: GIFs, videos and audio show in the note. Any other file shows as a row with its name, size and type when it is alone on its line, and as a link within text. If such a file is larger than 5 MB, vylk asks before it adds and uploads it; **Cancel** adds none of the files you picked with it. **Compressed** stores an image as WebP; **Original** keeps it as it is. **Preferences** > **Files** > **Image quality** sets which one the editor starts with.
+
+When you add several images, select one in the row below the picture to edit it. **Quality for all images** applies to every image whose **Quality** is **Same as all**.
+
+Every file has a menu (⋯) with its size, type and date. To open it, point to an image or video and select **File actions** (⋯) in its corner, select **File actions** in an audio player, or select any other file. On a touch screen, the button always shows. From the menu, you can:
+
+- **Open** the file in a new tab, if the browser can show it. To open a file that shows as a row or a link without the menu, Ctrl-click it (Cmd-click on a Mac).
+- **Download** the file.
+- **Edit image…**, and then select **Save**. An image that was compressed cannot go back to its original quality, and a GIF cannot be edited.
+- **Rename** the link text of a file that shows as a row or a link, in **Rich** view.
+- **Copy link**.
+- **Remove from note**.
+
+In **Rich** view, you can also remove an image: select it and press Backspace or Delete. To select an image, click it, or press Backspace just after it or at the start of the line below it. Typing while an image is selected starts a new paragraph after it. To move an image that is on its own line, drag it; on a touch screen, drag its block handle instead.
+
+To play a video or audio file, select **Play**. Drag the position (for audio, the waveform), or use the arrow keys to move 5 seconds. The file loads only when you play it; until then, a video shows its length and size and, with **Thumbnails** on, one of its frames. Which formats play depends on the browser: one that the browser adding the file cannot play becomes a link, and audio longer than 20 minutes shows no waveform.
+
+If a note links a deleted file that can still be restored, the note says so and until when. Select **Restore**, or save the note: a saved link brings the file back. Once the file is gone, the note shows its name and **(deleted)**. Select it, and then choose **Replace with a file…** or **Remove from note**.
+
+If a file never finished uploading from another device, open its menu and choose **Replace with a file…** or **Remove from note**.
+
+To see the files a note links, select **Edit note**, and then open the attachments list below the tags. Select a file name to open it.
+
+When you delete a note, vylk offers to delete the files that only that note uses.
+
+### Manage files
+
+Open **Preferences**, and then select **Files**. There you can:
+
+- See how much space files use, and the largest file the server accepts.
+- See whether files are end-to-end encrypted. They are when encryption is on: see [What is encrypted](encryption.md#what-is-encrypted).
+- Select **Manage files** to search and sort files, and delete files. Select a file's **Used in** tag, or its **Unused** tag, to see the file and the notes that use it. **Open** shows images, videos, audio, PDFs and plain text in a new tab, and downloads any other file.
+  - Click a column name to sort by it; click it again to reverse the order.
+  - Click a row to select it. You can select only unused files: a file that a note uses, or that is still uploading, cannot be deleted. Ctrl-click (Cmd-click on a Mac) adds or removes one row, Shift-click selects the rows from the last one you picked, and the box in the header selects every unused file. With a row focused, the arrow keys move the selection, Shift with an arrow extends it, Space adds or removes the row, and Ctrl+A selects every unused file.
+  - A deleted file leaves the list at once and its space frees up in 24 hours. Until then, **Undo** in the message, or a note that links the file, brings it back.
+- Choose whether unused files are kept or deleted 30 days after the last note stopped using them.
+- Turn on **Thumbnails** to show small previews of images and videos in **Manage files** and in the attachments list of **Edit note**, and a frame of each video in its note. Open devices make the missing previews in the background, including previews of files added before you turned it on. Files larger than 2 MB get a preview only from the device that added them.
+- **Persistent storage** shows whether the browser on this device keeps unsynced changes and files waiting to upload when space runs low: **Allowed**, **Not allowed**, or **Blocked**. Each device and browser has its own setting. vylk asks once on its own. If it shows **Not allowed**, select **Allow** to ask again. Some browsers decide without asking. To change **Blocked**, use the site settings of your browser.
+- After a vault reset, the old vault's files cannot be opened and are deleted 30 days after the reset. Under **Files from before the vault reset**, select **Delete now** to delete them earlier.
+
 ### Pin a note to the top of the list
 
 In the notes list, select **Pin note** on the note. Pinned notes appear first. The other notes follow, with the most recently changed note first. To unpin a note, select **Unpin note**.
@@ -64,24 +111,24 @@ The **Rich** view shows formatted text while the note stays Markdown. Type a pre
 | `# `, `## `, `### ` | Heading 1, 2, or 3    |
 | `- ` or `* `        | Bulleted list         |
 | `1. `               | Numbered list         |
-| `[] ` or `- [ ] `   | To-do with a checkbox |
+| `[] ` or `- [ ] `   | Checklist item        |
 | `> `                | Quote                 |
-| `---`               | Horizontal rule       |
+| `---`               | Divider               |
 | `\|--`              | Table                 |
 | Three backticks     | Code block            |
 
 - Press Enter to start a new paragraph, or to continue a list, quote, or code block. On an empty list item or quote line, Enter leaves the block. On the last, empty line of a code block, Enter leaves the code block.
 - Press `Shift+Enter` to add a line break in the same paragraph, list item, or quote.
-- Arrow Up and Arrow Down move from block to block. A blank line between blocks is spacing and is not a stop; click it to type there. `ArrowDown` at the end of the last block stays put.
-- Hold Shift with the arrow keys to extend the selection. `Shift+Up` and `Shift+Down` move one visible block at a time and skip spacing, dividers, formulas and the hidden body of a closed section. At the start or end of a line, `Shift+Left` and `Shift+Right` cross the spacing to the previous or next block. The caret keeps its column for the whole run, so the same number of presses back returns to where you started. A divider, formula or whole table covered by the selection gets an outline. Above or below a table, the first press enters a cell and the next starts a rectangular cell selection that clears as one block when you type.
+- Arrow Up and Arrow Down move from block to block. A blank line between blocks is spacing and is not a stop; click it to type there. To write above a table, callout, divider or section that starts the note, click the empty space above it. `ArrowDown` at the end of the last block stays put.
+- Hold Shift with the arrow keys to extend the selection. `Shift+Up` and `Shift+Down` move one visible block at a time and skip spacing, dividers, formulas and the hidden body of a closed section. At the start or end of a line, `Shift+Left` and `Shift+Right` cross the spacing to the previous or next block. The caret keeps its column for the whole run, so the same number of presses back returns to where you started. A divider, formula or whole table covered by the selection gets an outline. A selection that starts or ends outside a table takes the whole table. Above or below a table, the first press enters a cell and the next starts a rectangular cell selection that clears as one block when you type.
 - `Ctrl+Home` and `Ctrl+End` go to the first and last visible block. `Ctrl+Shift+Up` and `Ctrl+Shift+Down` extend by a block; `Ctrl+Shift+Home` and `Ctrl+Shift+End` select from the first to the last visible text in the note body. Copy or cut a selection to take its Markdown, with one blank line between blocks.
 - Press Backspace at the start of a block to turn it back into a paragraph. Backspace otherwise removes the character you can see, not the Markdown syntax.
-- At the end of a block before a table, callout, formula, divider or section, Delete selects that block. Press Delete again to remove it. Backspace after a table, callout, formula or divider selects it the same way; Backspace after a section pulls the next paragraph into the section instead.
+- At the end of a block before a table, callout, formula, divider or section, Delete selects that block. Press Delete again to remove it. Backspace after a table, callout, formula or divider selects it the same way; Backspace after an open section pulls the next paragraph into the section instead, and a closed section is selected.
 - In a list, press Tab and `Shift+Tab` to indent and outdent an item. In a code block, Tab inserts two spaces and `Shift+Tab` removes them. In a section's title, Tab moves into its body, opening the section if it is closed; `Shift+Tab` in the body returns to the title. Elsewhere in prose, Tab does nothing and `Shift+Tab` moves focus out of the editor.
 - Hover a block to show its handle in the left gutter. Drag the handle to move the block, or click it for **Move up**, **Move down**, **Duplicate** and **Delete**. Sections and callouts use their own triangle or type picker instead. On a phone the handle follows the block with the caret, and the **⋮** button in the bottom bar opens the same menu. With the caret in a block, press `Alt+Shift+Up` or `Alt+Shift+Down` to move it, or `Alt+F10` for the same menu.
 - Press Escape to close a menu, then again to leave the editor and focus the view switch.
 - Type `/` at the start of a line or after a space to open the block menu. Type to filter it, use the arrow keys to choose an item, and press Enter to insert it. Press Escape to keep the typed text, or Tab to remove it. The menu lists items from A to Z. Items marked **Soon** are not available yet. Inserting a block from a list item keeps the item and puts the block after it; an empty item is replaced by the block, so no empty bullet is left behind.
-- Select text to open the formatting toolbar. It offers bold, italic, strikethrough, underline, links, quotes, inline code, code blocks, lists, to-dos, and dividers. The link dialog takes separate text and URL fields, so a link's text can contain spaces.
+- Select text to open the formatting toolbar. It offers bold, italic, strikethrough, underline, links, quotes, inline code, code blocks, lists, checklists, and dividers. The link dialog takes separate text and URL fields, so a link's text can contain spaces.
 - To add a collapsible section, type `/` and choose **Collapsible section**. Type the title, then press Enter to start the body. Select the triangle to collapse or expand it. In Markdown the section is `<details>` and `<summary>` HTML, with `open` when it is open; GitHub and other Markdown tools render it.
 - To add a callout, type `/` and choose **Callout**. Select the icon and label at the top to switch between **Note**, **Tip**, **Important**, **Warning**, and **Caution**. The body works like a quote. In Markdown a callout is a GitHub alert, `> [!NOTE]` followed by `> ` lines; GitHub and other Markdown tools render it. An HTML comment line directly above an alert is kept as written and hidden in Preview.
 - To add a table, type `/` and choose **Table**, or type `|--` at the start of a line. Tab moves to the next cell; Tab in the last cell adds a row. Enter adds a line break inside a cell. The row and column menus (the ⋮ buttons) insert, delete or move them, sort, or align a column. **Table actions** at the bottom right adds rows or columns and copies or deletes the table. Press `Alt+F10` in a cell for the table menu, then choose **Row actions** or **Column actions** to reach the same commands from the keyboard. Drag a border between columns to resize them, or drag the table's right edge to narrow the last column and the whole table. Double-click a border to make the columns even again. Preview uses the same widths. Pasting a Markdown, HTML, or tab-separated table creates a real table. In Markdown, leave a blank line between a list item or quote and a table below it; without one, the rows are text. On a phone the table spans the text column, and its row, column and table buttons sit in one gutter on the left.
@@ -325,7 +372,7 @@ vylk starts with no notes and no encryption. Each device shows **Notes database 
 A backup must contain the notes folder and the database file from the same moment.
 
 1. Stop vylk.
-2. Copy the notes folder and the `vylk.db` file to your backup location. If the files `vylk.db-wal` and `vylk.db-shm` exist, copy them too.
+2. Copy the notes folder and the `vylk.db` file to your backup location. If the files `vylk.db-wal` and `vylk.db-shm` exist, copy them too. If you set `VYLK_ASSET_DIR`, copy that folder too. With S3 storage, copy the bucket.
 3. Start vylk.
 
 If vylk runs in Docker, copy the `vylk-data` volume:

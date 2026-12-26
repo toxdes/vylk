@@ -1,3 +1,9 @@
+importScripts(
+  '/js/core/asset-response-policy.js',
+  '/js/core/vault-crypto.js',
+  '/js/core/asset-reader.js',
+);
+
 const CACHE_PREFIX = 'vylk-shell-';
 const LEGACY_CACHE = 'vylk-shell';
 const revisionFromURL = new URL(self.location.href).searchParams.get('revision') || 'legacy';
@@ -10,6 +16,8 @@ const ASSETS = [
   '/index.html',
   '/style.css',
   '/js/core/vault-kdf-worker.js',
+  '/js/core/asset-response-policy.js',
+  '/js/core/asset-reader.js',
   '/js/workers/preview-worker.js',
   '/vendor/temml.min.js',
   '/vendor/libsodium-sumo.min.js',
@@ -64,6 +72,33 @@ async function fetchShellAsset(request) {
     }
   }
   return response;
+}
+
+const ASSET_PATH = /^\/assets\/([a-z2-7]{26})$/;
+const assetReader = VylkAssetReader.create({
+  indexedDB,
+  fetch: (...args) => fetch(...args),
+  clients: self.clients,
+  origin: self.location.origin,
+  setTimeout: (...args) => setTimeout(...args),
+});
+self.addEventListener('message', (e) => assetReader.receive(e.data, e.source));
+
+// Never the app shell for a file, unless the vault must be unlocked to open it.
+async function assetResponse(request, id) {
+  const response = await assetReader.respond(request, id);
+  if (response) return response;
+  if (request.mode === 'navigate') {
+    const shell = await cachedShellResponse(request);
+    if (shell) return shell;
+    try {
+      return await fetchShellAsset(request);
+    } catch (_) {}
+  }
+  return new Response('Unlock Vylk to see this file.', {
+    status: 503,
+    headers: {'Content-Type': 'text/plain; charset=utf-8'},
+  });
 }
 
 self.addEventListener('install', (e) => {
@@ -148,6 +183,11 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  const assetID = url.pathname.match(ASSET_PATH)?.[1];
+  if (assetID) {
+    e.respondWith(assetResponse(request, assetID));
+    return;
+  }
 
   if (request.mode === 'navigate') {
     e.respondWith(

@@ -257,3 +257,13 @@
 .tag-row-confirm button {
   min-height: var(--control-compact-height);
 }
+
+/* A tag that opens something keeps the tag's look. */
+button.tag {
+  border: 0;
+  font-family: inherit;
+}
+
+button.tag:hover {
+  background: color-mix(in srgb, var(--tag-color) 22%, var(--card-bg));
+}

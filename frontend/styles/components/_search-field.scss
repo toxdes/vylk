@@ -1,0 +1,41 @@
+/* Search field: a compact input with a leading search glyph. */
+.search-field {
+  --icon-size: var(--icon-size-sm);
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.search-field > .icon {
+  position: absolute;
+  left: var(--space-2);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.search-field > input {
+  width: 100%;
+  height: var(--control-compact-height);
+  padding: 0 var(--space-2) 0 calc(var(--space-2) * 2 + var(--icon-size));
+  border: var(--hairline) solid var(--field-border);
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--field-bg);
+  color: var(--fg);
+  font-size: var(--text-xs);
+}
+
+.search-field > input:hover {
+  border-color: var(--field-border-hover);
+}
+
+.search-field > input:focus {
+  border-color: var(--focus-border);
+  box-shadow: var(--field-focus-shadow);
+}
+
+.search-field > input::placeholder {
+  color: var(--muted);
+}

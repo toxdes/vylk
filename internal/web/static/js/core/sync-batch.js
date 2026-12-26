@@ -14,10 +14,16 @@
       outgoing.tags = operation.note.tags;
       outgoing.content = operation.note.content;
       outgoing.pinned = Boolean(operation.note.pinned);
+      // Derived from the text each time, so references can never drift from the content.
+      outgoing.asset_ids = root.VylkAssetLinks.assetIDsIn(operation.note.content);
+    } else if (operation.type === 'note.delete') {
+      if (operation.delete_assets) outgoing.delete_assets = true;
     } else if (operation.type === 'note.pin') {
       outgoing.pinned = Boolean(operation.pinned);
     } else if (operation.type === 'prefs.save') {
       outgoing.prefs = operation.prefs;
+    } else if (operation.type === 'asset.create') {
+      outgoing.asset = operation.asset;
     }
     return outgoing;
   }

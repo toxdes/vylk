@@ -444,6 +444,7 @@
         if (tag === 'A') {
           const href = element.getAttribute('href');
           if (href && !safeURL(href, true)) element.removeAttribute('href');
+          else if (href) root.VylkAssetView?.decorate(element);
         }
         if (tag === 'IMG') {
           const src = element.getAttribute('src');
@@ -453,6 +454,7 @@
           }
           element.setAttribute('loading', 'lazy');
           element.setAttribute('decoding', 'async');
+          root.VylkAssetView?.decorate(element);
         }
         if (tag === 'INPUT' && element.getAttribute('type') !== 'checkbox') element.remove();
       });

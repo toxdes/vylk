@@ -33,7 +33,7 @@ test('the slash menu inserts an open section and the caret edits its title', () 
   expect(editor.value).toBe('<details open>\n<summary>Title</summary>\n\n</details>');
   expect(editor.selection().start).toBe('<details open>\n<summary>Title</summary>\n'.length);
   type('Body');
-  expect(editor.value).toBe('<details open>\n<summary>Title</summary>\nBody\n</details>');
+  expect(editor.value).toBe('<details open>\n<summary>Title</summary>\n\nBody\n\n</details>');
 });
 test('clicking the triangle writes and removes the open attribute', () => {
   const {editor, element, window} = createZen(section);
@@ -64,14 +64,14 @@ test('Backspace at the title start unwraps the section', () => {
   const {editor, press} = createZen(section, '<details open>\n<summary>'.length);
   press('deleteContentBackward');
   expect(editor.value).toBe('My section\n\nBody line one\n\nBody line two');
-  expect(editor.selection().start).toBe('My section'.length);
+  expect(editor.selection().start).toBe(0);
 
   const empty = createZen('<details open>\n<summary>T</summary>\n\n</details>', 24);
   empty.press('deleteContentBackward');
   expect(empty.editor.value).toBe('T');
 });
 
-test('Delete at the title end merges a paragraph body line', () => {
+test('Delete at the title end moves the first body text into the title', () => {
   const compact = '<details open>\n<summary>My section</summary>\nBody line one\n</details>';
   const at = '<details open>\n<summary>My section'.length;
   const {editor, press} = createZen(compact, at);
@@ -86,14 +86,14 @@ test('Delete at the title end merges a paragraph body line', () => {
     '<details open>\n<summary>Title'.length,
   );
   list.press('deleteContentForward');
-  expect(list.editor.value).toBe('<details open>\n<summary>Title</summary>\n- item\n</details>');
+  expect(list.editor.value).toBe('<details open>\n<summary>Titleitem</summary>\n\n</details>');
 
   const blank = createZen(
     '<details open>\n<summary>Title</summary>\n\nBody\n</details>',
     '<details open>\n<summary>Title'.length,
   );
   blank.press('deleteContentForward');
-  expect(blank.editor.value).toBe('<details open>\n<summary>Title</summary>\nBody\n</details>');
+  expect(blank.editor.value).toBe('<details open>\n<summary>TitleBody</summary>\n\n</details>');
 });
 
 test('Backspace at the first body line merges it into the title', () => {
@@ -113,18 +113,8 @@ test('Enter on the trailing empty body line leaves the section', () => {
     at,
   );
   press('insertParagraph');
-  expect(editor.value).toBe('<details open>\n<summary>Title</summary>\n\nBody\n</details>\n');
-});
-
-test('Backspace after the closer pulls a paragraph into the section', () => {
-  const source = '<details open>\n<summary>Title</summary>\n\nBody\n</details>\nAfter';
-  const at = source.indexOf('After');
-  const {editor, press} = createZen(source, at);
-  press('deleteContentBackward');
-  expect(editor.value).toBe('<details open>\n<summary>Title</summary>\n\nBodyAfter\n</details>');
-  expect(editor.selection().start).toBe(
-    '<details open>\n<summary>Title</summary>\n\nBodyAfter'.length,
-  );
+  expect(editor.value).toBe('<details open>\n<summary>Title</summary>\n\nBody\n\n</details>\n\n');
+  expect(editor.selection().start).toBe(editor.value.length);
 });
 
 test('paste converts +++ fences and leaves code fences alone', () => {
@@ -201,6 +191,41 @@ test('incremental rendering matches a fresh render around sections', () => {
   checkEdits(pieces, {seed: 11, rounds: 40, steps: 8});
 });
 
+test('incremental rendering matches a fresh render where sections, tables and callouts meet', () => {
+  const pieces = [
+    '\n',
+    'text\n',
+    '<details open>\n',
+    '<details>\n<summary>S</summary>\n',
+    '<details><summary>T</summary>\n',
+    '</details>\n',
+    '</details>\n| c | d |\n',
+    '| a | b |\n| - | - |\n',
+    '- |\n',
+    '> [!NOTE]\n',
+    '> q\n',
+    '- i\n  - j\n',
+  ];
+  checkEdits(pieces, {seed: 22, rounds: 70, steps: 8, span: 30, lines: true});
+});
+
+test.each([
+  ['a list item that becomes text', '- |\n- i\n  - j\n', 3, 9, '| a | b |\n| - | - |\n'],
+  [
+    'rows added above a row',
+    '<details open>\n| a | b |\n| - | - |\ntext\n',
+    15,
+    17,
+    '| a | b |\n| - | - |\n',
+  ],
+  ['a block before a run of blank lines', 'a\n\n\n\n\nb', 0, 1, '# a'],
+  ['a block after a run of blank lines', '- a\n\n\n\n\n- b', 7, 10, '# b'],
+])('an edit renders as a fresh render: %s', (_, source, start, end, text) => {
+  const {editor, html} = createZen(source);
+  editor.replaceRange(start, end, text);
+  expect(html()).toBe(createZen(editor.value).html());
+});
+
 test('a section without a closer still merges its first body line into the title', () => {
   const backspace = createZen(
     '<details open>\n<summary>Title</summary>\nBody',
@@ -230,10 +255,10 @@ test('a section without a closer runs to the end of the note for toggling and un
 });
 
 test('leaving or moving a section without a closer writes the closer', () => {
-  const tail = '<details open>\n<summary>T</summary>\n\nbody\n';
+  const tail = '<details open>\n<summary>T</summary>\n\nbody\n\n';
   const leaving = createZen(tail, tail.length);
   leaving.press('insertParagraph');
-  expect(leaving.editor.value).toBe(`${tail}</details>\n`);
+  expect(leaving.editor.value).toBe(`${tail}</details>\n\n`);
 
   const value = 'para\n\n<details open>\n<summary>T</summary>\n\nbody';
   const moved = createZen(value, value.indexOf('T<'));
@@ -249,4 +274,21 @@ test('leaving or moving a section without a closer writes the closer', () => {
   expect(trailing.editor.value).toBe(
     '<details open>\n<summary>T</summary>\n\nbody\n</details>\n\npara',
   );
+});
+
+test('sections, tables and formulas still work after a line is added or removed above them', () => {
+  const section = '<details open>\n<summary>T</summary>\n\nBody\n</details>';
+  const table = '| a | b |\n| --- | --- |\n| c | d |';
+  const {editor, element, key, press} = createZen(`One two\n\n${section}\n\n${table}\n\nEnd`, 3);
+  const toggle = () => element.querySelector('[data-zen-details-toggle]');
+  press('insertParagraph');
+  toggle().click();
+  expect(editor.value).toContain('<details>\n<summary>T</summary>');
+  editor.setSelection(editor.value.indexOf(' two'));
+  press('deleteContentBackward');
+  toggle().click();
+  expect(editor.value).toContain('One two\n\n<details open>\n<summary>T</summary>');
+  editor.setSelection(editor.value.indexOf(' |\n\nEnd'));
+  key('Tab');
+  expect(editor.value).toContain('| c | d |\n|  |  |');
 });

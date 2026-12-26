@@ -1,4 +1,5 @@
-/* Shared dialog shell. Content-specific layouts live with their features. */
+/* Shared dialog shell. Content-specific layouts live with their features.
+   Each open modal, alerts included, stacks in opening order and dims everything below it. */
 .modal {
   position: fixed;
   inset: 0;
@@ -12,10 +13,6 @@
   position: absolute;
   inset: 0;
   background: var(--overlay-backdrop);
-}
-
-.modal.is-stacked > .modal-backdrop {
-  background: none;
 }
 
 .modal-body {
@@ -71,12 +68,21 @@
   margin-top: 0;
 }
 
+.modal-body > .check-row {
+  margin: 0 0 var(--space-4);
+}
+
 .modal-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-1-5);
+}
+
+// An action set apart from the rest, such as a removal, sits at the start.
+.modal-actions > .modal-action-start {
+  margin-inline-end: auto;
 }
 
 .modal-actions button {
@@ -130,9 +136,4 @@
   .modal-body--form {
     max-height: calc(100dvh - 2 * var(--space-2));
   }
-}
-
-/* Alerts open over the dialog that raised them. */
-.alert-modal {
-  z-index: var(--layer-alert);
 }

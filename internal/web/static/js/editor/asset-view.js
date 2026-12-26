@@ -1,0 +1,318 @@
+(function (root) {
+  'use strict';
+
+  // Shows asset images, videos, audio and file links in every renderer. A file still uploading elsewhere
+  // shows its blurred preview at full size; the image replaces it once the bytes arrive. A
+  // large image from another device waits behind a Download button until this page asks. Every
+  // image and video carries the button that opens the file's menu.
+  let service = null;
+  const previews = new Map();
+  const requested = new Set();
+
+  function preview(hash) {
+    if (!hash) return '';
+    if (!previews.has(hash)) {
+      try {
+        previews.set(hash, root.VylkThumbHash.toDataURL(root.VylkThumbHash.fromBase64(hash)));
+      } catch (_) {
+        previews.set(hash, '');
+      }
+    }
+    return previews.get(hash);
+  }
+
+  // An image added on this page keeps showing once its local copy is gone.
+  function large(info, id) {
+    if (info?.local) requested.add(id);
+    return info?.state === 'ready' && info.size > root.VylkAssets.LARGE_BYTES && !requested.has(id);
+  }
+
+  function status(info) {
+    if (!info) return '';
+    if (info.local) {
+      const percent = Math.round((info.progress || 0) * 100);
+      return percent ? `Uploading ${percent}%` : 'Waiting to upload';
+    }
+    const device = info.uploaderName || 'another device';
+    if (info.state === 'pending') return `Uploading from ${device}`;
+    if (info.state === 'abandoned') return `Upload didn't finish on ${device}`;
+    if (info.state === 'gone') return 'Deleted';
+    if (info.deleteAfter) return `Deleted. ${restorableUntil(info)}`;
+    return '';
+  }
+
+  function restorableUntil(info) {
+    const until = new Date(info.deleteAfter).toLocaleString(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+    return `It can be restored until ${until}.`;
+  }
+
+  // A file's size and type, as far as they are known.
+  function describe(info, name) {
+    if (!info) return '';
+    const type = /\.([a-z0-9]{1,8})$/i.exec(name)?.[1]?.toUpperCase();
+    return [root.VylkAssets.formatBytes(info.size), type].filter(Boolean).join(', ');
+  }
+
+  // An unknown file may be deleted; the service finds out and refreshes this view.
+  function lookUp(id) {
+    const info = service?.info(id) || null;
+    if (!info) service?.verify?.(id);
+    return info;
+  }
+
+  // Stands in for a deleted image: a card while it can be restored, then just its name.
+  // CSS draws the text from attributes, since the Rich editor maps every text node in a
+  // line to editable text.
+  function applyNotice(frame, img, info) {
+    const gone = info?.state === 'gone';
+    const deleted = Boolean(info?.deleteAfter);
+    frame.classList.toggle('is-gone', gone);
+    frame.classList.toggle('is-deleted', deleted);
+    const name = info?.meta?.name || img.alt || 'Image';
+    // In Rich view the name already shows below the image.
+    const kind = {video: 'Video', audio: 'Audio'}[kindOf(info, img)] || 'Image';
+    const label = frame.classList.contains('zen-image') ? `${kind} deleted` : `${name} (deleted)`;
+    const texts = gone ? [label] : deleted ? [`${name} was deleted`, restorableUntil(info)] : [];
+    const key = texts.join('\n');
+    const current = frame.querySelector('.asset-notice');
+    if ((current?.dataset.key || '') !== key) {
+      current?.remove();
+      if (key) frame.append(notice(frame.ownerDocument, key, texts, deleted));
+    }
+    if (gone) {
+      frame.setAttribute('role', 'button');
+      frame.setAttribute('aria-haspopup', 'menu');
+      frame.setAttribute('aria-label', `${name} (deleted)`);
+      frame.tabIndex = 0;
+    } else
+      for (const attribute of ['role', 'aria-haspopup', 'aria-label', 'tabindex'])
+        frame.removeAttribute(attribute);
+    return gone || deleted;
+  }
+
+  function notice(document, key, texts, restorable) {
+    const element = document.createElement('span');
+    element.className = 'asset-notice';
+    element.dataset.key = key;
+    element.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#icon-${restorable ? 'alert-triangle' : 'image'}"></use></svg>`;
+    for (const text of texts) {
+      const line = document.createElement('span');
+      line.dataset.text = text;
+      element.append(line);
+    }
+    if (!restorable) return element;
+    const actions = document.createElement('span');
+    actions.className = 'asset-notice-actions';
+    for (const [action, label, className] of [
+      ['restore', 'Restore', 'btn-primary'],
+      ['remove', 'Remove from note', 'btn-secondary'],
+    ]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = className;
+      button.dataset.assetAction = action;
+      button.dataset.text = label;
+      button.setAttribute('aria-label', label);
+      actions.append(button);
+    }
+    element.append(actions);
+    return element;
+  }
+
+  // The index says what a file is; until it has loaded, or once the file is gone, its name does.
+  function kindOf(info, img) {
+    const {kindOf: kind, mediaType} = root.VylkAssetResponsePolicy;
+    if (info?.meta?.mime) return kind(info.meta.mime);
+    const guessed = kind(mediaType(info?.meta?.name || img.alt));
+    return guessed === 'file' ? 'image' : guessed;
+  }
+
+  // One of the frame's own buttons, made the first time it is needed. Editors must not see it
+  // pressed: they would drag or select the picture. It sits right after the image, so two
+  // drawings of one frame always match.
+  function frameButton(img, className, html, shown) {
+    const frame = img.parentElement;
+    let button = frame.querySelector(`.${className}`);
+    if (!shown) return void button?.remove();
+    if (button) return button;
+    button = frame.ownerDocument.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.innerHTML = html;
+    for (const type of ['pointerdown', 'mousedown'])
+      button.addEventListener(type, (event) => event.stopPropagation());
+    img.after(button);
+    return button;
+  }
+
+  function menuButton(img, shown) {
+    const button = frameButton(
+      img,
+      'asset-more',
+      '<svg class="icon" aria-hidden="true"><use href="#icon-dots"></use></svg>',
+      shown,
+    );
+    if (!button) return;
+    button.dataset.assetMenu = '';
+    button.title = 'File actions';
+    button.setAttribute('aria-label', 'File actions');
+    button.setAttribute('aria-haspopup', 'menu');
+  }
+
+  function loadButton(img, size) {
+    const button = frameButton(img, 'asset-load', '', Boolean(size));
+    if (!button) return;
+    button.dataset.text = `Download (${size})`;
+    button.setAttribute('aria-label', `Download image (${size})`);
+  }
+
+  // The hidden <img> stays: it names the file for selection, removal and refreshes.
+  function applyMedia(frame, img, info, kind) {
+    const id = img.dataset.assetId;
+    const meta = info?.meta || {};
+    root.VylkMediaPlayer.mount(frame, {
+      id,
+      kind,
+      meta,
+      name: meta.name || img.alt || (kind === 'video' ? 'Video' : 'Audio'),
+      note: status(info),
+      size: info ? root.VylkAssets.formatBytes(info.size) : '',
+      playable: !info || info.local || info.state === 'ready',
+      preview: preview(meta.thumbhash),
+      thumbnail: info?.thumb ? () => service.thumbnail(id) : null,
+    });
+  }
+
+  function applyImage(img, id) {
+    const info = lookUp(id);
+    const meta = info?.meta || {};
+    const kind = kindOf(info, img);
+    if (meta.w > 0 && meta.h > 0) {
+      img.setAttribute('width', String(meta.w));
+      img.setAttribute('height', String(meta.h));
+    }
+    img.classList.add('asset-image');
+    const frame = frameOf(img);
+    const missing = applyNotice(frame, img, info);
+    const media = !missing && (kind === 'video' || kind === 'audio');
+    frame.classList.toggle('is-media', media);
+    if (!media) root.VylkMediaPlayer.unmount(frame);
+    // A deleted file brings its own actions, and an audio player has the button in its row.
+    menuButton(img, !missing && kind !== 'audio');
+    if (missing || media) {
+      img.removeAttribute('src');
+      delete frame.dataset.status;
+      frame.classList.remove('is-held');
+      loadButton(img, '');
+      if (media) applyMedia(frame, img, info, kind);
+      return;
+    }
+    const placeholder = preview(meta.thumbhash);
+    if (placeholder) img.style.setProperty('--asset-preview', `url("${placeholder}")`);
+    const held = large(info, id);
+    const waiting = held || (Boolean(info) && !info.local && info.state !== 'ready');
+    const source = waiting ? placeholder || '' : `/assets/${id}`;
+    if (source && img.getAttribute('src') !== source) img.setAttribute('src', source);
+    if (!source) img.removeAttribute('src');
+    img.classList.toggle('is-waiting', waiting);
+    // The status is an attribute shown by CSS: the Rich editor maps every text node in a
+    // line to editable text, so the frame must hold none.
+    const text = status(info);
+    if (text) frame.dataset.status = text;
+    else delete frame.dataset.status;
+    frame.classList.toggle('is-held', held);
+    loadButton(img, held ? root.VylkAssets.formatBytes(info.size) : '');
+  }
+
+  // The whole picture works as its Download button.
+  function download(event) {
+    const frame = event.target.closest?.('.asset-frame.is-held');
+    if (!frame) return;
+    event.preventDefault();
+    const id = frame.querySelector('img')?.dataset.assetId;
+    if (!id) return;
+    requested.add(id);
+    refresh(frame.ownerDocument, [id]);
+  }
+
+  function frameOf(img) {
+    if (img.parentElement?.classList.contains('asset-frame')) return img.parentElement;
+    const frame = img.ownerDocument.createElement('span');
+    frame.className = 'asset-frame';
+    img.replaceWith(frame);
+    frame.append(img);
+    return frame;
+  }
+
+  // Called by renderers on each kept <img> and <a>; ignores anything not under /assets/.
+  function decorate(element) {
+    const attribute = element.tagName === 'IMG' ? 'src' : 'href';
+    const id =
+      element.dataset.assetId ||
+      root.VylkAssetLinks.assetIDFromURL(element.getAttribute(attribute) || '');
+    if (!id) return;
+    element.dataset.assetId = id;
+    if (element.tagName === 'IMG') {
+      applyImage(element, id);
+      return;
+    }
+    element.classList.add('asset-file');
+    element.target = '_blank';
+    element.rel = 'noopener noreferrer';
+    element.setAttribute('aria-haspopup', 'menu');
+    applyFile(element, id);
+    layOut(element);
+  }
+
+  // A file alone on its line shows as a row; within text it stays a chip.
+  function layOut(link) {
+    const ends = (side) => {
+      let node = link[side];
+      while (node?.nodeType === 3 && !node.data.trim()) node = node[side];
+      return !node || node.nodeName === 'BR';
+    };
+    const alone =
+      Boolean(link.parentElement?.matches('p, span[data-zen-line]')) &&
+      ends('previousSibling') &&
+      ends('nextSibling');
+    link.classList.toggle('is-row', alone);
+  }
+
+  // A file that is not ready or was deleted looks so, with its status as the tooltip. A row
+  // also shows the status, or else the size and type.
+  function applyFile(link, id) {
+    const info = lookUp(id);
+    const text = status(info);
+    link.classList.toggle('is-gone', info?.state === 'gone');
+    link.classList.toggle('is-deleted', Boolean(info?.deleteAfter));
+    link.classList.toggle('is-waiting', Boolean(info) && !info.local && info.state !== 'ready');
+    if (text) link.title = text;
+    else link.removeAttribute('title');
+    const detail = text || describe(info, info?.meta?.name || link.textContent);
+    if (detail) link.dataset.detail = detail;
+    else delete link.dataset.detail;
+  }
+
+  function refresh(document, ids) {
+    const changed = ids?.length ? new Set(ids) : null;
+    for (const img of document.querySelectorAll('img[data-asset-id]'))
+      if (!changed || changed.has(img.dataset.assetId)) applyImage(img, img.dataset.assetId);
+    for (const link of document.querySelectorAll('a.asset-file[data-asset-id]'))
+      if (!changed || changed.has(link.dataset.assetId)) applyFile(link, link.dataset.assetId);
+  }
+
+  function open(id, window) {
+    window.open(new URL(`/assets/${id}`, window.location).href, '_blank', 'noopener');
+  }
+
+  function connect(next, document = root.document) {
+    service = next;
+    service.subscribe((ids) => refresh(document, ids));
+    document.addEventListener('click', download);
+  }
+
+  root.VylkAssetView = Object.freeze({connect, decorate, describe, layOut, open, refresh, status});
+})(typeof window !== 'undefined' ? window : globalThis);

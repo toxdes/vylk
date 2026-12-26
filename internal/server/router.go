@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"vylk/acknowledgements"
+	"vylk/internal/asset"
 	notepkg "vylk/internal/note"
 	"vylk/internal/web"
 )
@@ -26,6 +27,8 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("GET /api/vault/migration/staged/{id}", a.auth(a.handleVaultMigrationStagedNote))
 	mux.HandleFunc("POST /api/vault/migration/verify", a.auth(a.vaultChange(a.handleVaultMigrationVerify)))
 	mux.HandleFunc("POST /api/vault/migration/commit", a.auth(a.vaultChange(a.handleVaultMigrationCommit)))
+	mux.HandleFunc("GET /api/vault/migration/assets/next", a.auth(a.handleVaultMigrationAssetsNext))
+	mux.HandleFunc("PUT /api/vault/migration/assets/{id}", a.auth(a.vaultChange(a.handleVaultMigrationAssetStage)))
 	mux.HandleFunc("GET /manifest.json", assets.Manifest)
 	mux.HandleFunc("GET /licenses", handleLicenses)
 	mux.HandleFunc("POST /api/logout", a.handleLogout)
@@ -47,6 +50,17 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("GET /api/tag-settings", a.vaultRoute(a.handleListTagSettings, a.handleListTagSettings, false))
 	mux.HandleFunc("PUT /api/tag-settings/{id}", a.vaultRoute(a.handlePutPlainTagSetting, a.handlePutVaultTagSetting, true))
 	mux.HandleFunc("DELETE /api/tag-settings/{id}", a.vaultRoute(a.handleDeleteTagSetting, a.handleDeleteTagSetting, true))
+	// Asset bytes are opaque in both modes, so one handler serves each contract.
+	mux.HandleFunc("GET /api/assets", compressJSON(a.vaultRoute(a.handleListAssets, a.handleListAssets, false)))
+	mux.HandleFunc("GET /api/assets/{id}/meta", a.vaultRoute(a.handleAssetMeta, a.handleAssetMeta, false))
+	mux.HandleFunc("HEAD /api/assets/{id}/upload", a.vaultRoute(a.handleAssetUploadOffset, a.handleAssetUploadOffset, false))
+	mux.HandleFunc("PATCH /api/assets/{id}/upload", a.vaultRoute(a.handleAssetUpload, a.handleAssetUpload, true))
+	mux.HandleFunc("GET /api/assets/{id}", a.vaultRoute(a.handleAssetDownload, a.handleAssetDownload, false))
+	mux.HandleFunc("DELETE /api/assets/{id}", a.vaultRoute(a.handleDeleteAsset, a.handleDeleteAsset, true))
+	mux.HandleFunc("POST /api/assets/{id}/restore", a.vaultRoute(a.handleRestoreAsset, a.handleRestoreAsset, true))
+	mux.HandleFunc("DELETE /api/assets/archived", a.vaultRoute(a.handleDeleteArchivedAssets, a.handleDeleteArchivedAssets, true))
+	mux.HandleFunc("GET /api/assets/{id}/thumb", a.vaultRoute(a.handleAssetThumbDownload, a.handleAssetThumbDownload, false))
+	mux.HandleFunc("PUT /api/assets/{id}/thumb", a.vaultRoute(a.handleAssetThumbUpload, a.handleAssetThumbUpload, true))
 	mux.HandleFunc("GET /api/prefs", compressJSON(a.auth(a.handleGetPrefs)))
 	mux.HandleFunc("PATCH /api/prefs", compressJSON(a.auth(a.handleSavePrefs)))
 	mux.HandleFunc("GET /api/ai/capabilities", a.aiEnabled(a.handleAICapabilities))
@@ -60,10 +74,17 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("DELETE /api/ai/sessions/{id}", a.aiEnabled(a.handleAISession))
 	mux.HandleFunc("GET /api/ai/sessions/{id}", compressJSON(a.aiEnabled(a.handleAISession)))
 	mux.HandleFunc("POST /api/ai/sessions/{id}/{action}", compressJSON(a.aiEnabled(a.handleAISession)))
-	mux.Handle("GET /", assets.Handler(func(path string) bool {
-		return isPreferencesPath(path) || notepkg.ValidID(strings.TrimPrefix(path, "/"))
-	}))
+	shell := assets.Handler(func(path string) bool {
+		return isPreferencesPath(path) || notepkg.ValidID(strings.TrimPrefix(path, "/")) || isAssetPath(path)
+	})
+	mux.HandleFunc("GET /assets/{id}", a.handleAssetPage(shell))
+	mux.Handle("GET /", shell)
 	return securityHeaders(artificialRTTDelayMiddleware(artificialDelay, mux))
+}
+
+func isAssetPath(path string) bool {
+	id, ok := strings.CutPrefix(path, "/assets/")
+	return ok && asset.ValidID(id)
 }
 
 func isPreferencesPath(path string) bool {
@@ -76,7 +97,7 @@ func isPreferencesPath(path string) bool {
 
 	sectionPath := strings.TrimPrefix(path, "/preferences/")
 	switch sectionPath {
-	case "appearance", "home", "editor", "zen", "shortcuts", "ai", "account", "encryption", "about":
+	case "appearance", "home", "editor", "zen", "shortcuts", "ai", "files", "account", "encryption", "about":
 		return true
 	case "encryption/setup", "encryption/passphrase", "encryption/recovery":
 		return true

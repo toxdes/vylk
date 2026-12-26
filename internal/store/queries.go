@@ -390,7 +390,7 @@ func DeleteNoteTx(tx *sql.Tx, id, now string) error {
 	if _, err := tx.Exec("DELETE FROM notes WHERE id = ?", id); err != nil {
 		return err
 	}
-	return nil
+	return releaseNoteAssetRefsTx(tx, id, now)
 }
 
 func CompactSyncChangesTx(tx *sql.Tx) error {

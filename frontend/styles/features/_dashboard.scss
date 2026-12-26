@@ -218,38 +218,10 @@ header .prefs-btn {
   min-width: 0;
 }
 
-/* Segmented controls: scope and layout. */
-.note-scope,
-.note-layout {
-  display: inline-flex;
-  flex: none;
-  padding: var(--space-0-5);
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--fg) 6%, var(--bg));
-}
-
-.note-scope button,
-.note-layout button {
-  min-height: var(--control-compact-height);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: color-mix(in srgb, var(--fg) 35%, var(--muted));
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-}
-
 .note-layout button {
   --icon-size: var(--icon-size-sm);
 
   padding: 0 var(--space-2);
-}
-
-.note-scope button[aria-pressed='true'],
-.note-layout button[aria-pressed='true'] {
-  background: var(--card-bg);
-  box-shadow: var(--shadow-raised);
-  color: var(--fg);
 }
 
 .filters-sep {

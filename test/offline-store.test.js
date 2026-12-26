@@ -5,6 +5,7 @@ import {markOperationAttempted} from './offline-store-fixture.js';
 await import('../internal/web/static/js/core/indexeddb.js');
 await import('../internal/web/static/js/core/note-summary.js');
 await import('../internal/web/static/js/core/offline-store.js');
+await import('../internal/web/static/js/core/asset-links.js');
 await import('../internal/web/static/js/core/sync-batch.js');
 await import('../internal/web/static/js/sync/remote-notes.js');
 

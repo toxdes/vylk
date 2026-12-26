@@ -101,11 +101,11 @@ test('Enter on an empty callout removes it', () => {
 test('Shift+Enter is a soft break inside the callout body', () => {
   const {editor, press, type} = createZen('> [!NOTE]\n> Body', bodyStart + 4);
   press('insertLineBreak');
-  type('lazy');
-  expect(editor.value).toBe('> [!NOTE]\n> Body\nlazy');
+  type('next');
+  expect(editor.value).toBe('> [!NOTE]\n> Body\n> next');
   const {element} = createZen(editor.value);
   expect(calloutGroup(element)).not.toBeNull();
-  expect(calloutGroup(element).textContent).toContain('Bodylazy');
+  expect(calloutGroup(element).textContent).toContain('Bodynext');
 });
 
 test('Backspace at the first body line unwraps the callout', () => {
@@ -120,7 +120,9 @@ test('Backspace at the first body line unwraps the callout', () => {
 
   const list = createZen('> [!NOTE]\n> - item\n> - two', bodyStart);
   list.press('deleteContentBackward');
-  expect(list.editor.value).toBe('- item\n- two');
+  expect(list.editor.value).toBe('> [!NOTE]\n> item\n> - two');
+  list.press('deleteContentBackward');
+  expect(list.editor.value).toBe('item\n- two');
 });
 
 test('typing an alert marker becomes a callout once a body line exists', () => {

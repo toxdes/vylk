@@ -884,6 +884,8 @@
         },
         pinned: operation.pinned,
         prefs: operation.prefs || null,
+        delete_assets: Boolean(operation.delete_assets),
+        asset: operation.asset || null,
       });
     }
 

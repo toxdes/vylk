@@ -20,6 +20,8 @@ func (a *app) publishChange(kind string) {
 	if a.db != nil {
 		if kind == "notes" {
 			_ = a.db.QueryRow("SELECT COALESCE(MAX(sequence), 0) FROM sync_changes").Scan(&change.Sequence)
+		} else if kind == "assets" {
+			change.Sequence, _ = store.AssetSequence(a.db)
 		} else if kind == "preferences" {
 			if current, err := store.GetPrefs(a.db); err == nil {
 				change.Revision = current.Revision

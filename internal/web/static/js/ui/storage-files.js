@@ -1,0 +1,450 @@
+(function (root) {
+  'use strict';
+
+  const FILTERS = {
+    all: () => true,
+    images: (file) => file.image,
+    files: (file) => !file.image,
+    unused: (file) => file.unused,
+  };
+
+  const PARTS = [
+    ['images', 'Images'],
+    ['files', 'Files'],
+    ['unused', 'Unused'],
+  ];
+
+  const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+  // A file still uploading from this device is linked by the note it was added to.
+  function describe(rows) {
+    return rows.map((row) => ({
+      ...row,
+      unused: row.state !== 'uploading' && !row.notes.length,
+    }));
+  }
+
+  // One collator: localeCompare with options builds its own on every comparison.
+  const names = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'});
+  const byName = (a, b) => names.compare(a.name, b.name);
+  // A file still being added sorts as newest.
+  const added = (file) => file.createdAt || '\uffff';
+
+  // The Files section of Preferences, the Files dialog it opens, and the dialog with a
+  // file's details and the notes that use it.
+  const ICONS = {image: 'image', video: 'video', audio: 'music'};
+  const fileIcon = (file) => ICONS[file.kind] || 'file-text';
+
+  function create({
+    document,
+    assets,
+    encrypted,
+    storage,
+    permissions,
+    noteTitles,
+    openNote,
+    openModal,
+    closeModal,
+    showToast,
+  }) {
+    const $ = (selector) => document.querySelector(selector);
+    const format = root.VylkAssets.formatBytes;
+    const filesModal = $('#files-modal');
+    const notesModal = $('#file-notes-modal');
+    let filter = 'all';
+
+    function renderUsage(files) {
+      const bytes = {images: 0, files: 0, unused: 0};
+      let total = 0;
+      for (const file of files) {
+        bytes[file.unused ? 'unused' : file.image ? 'images' : 'files'] += file.size;
+        total += file.size;
+      }
+      $('#storage-usage-total').textContent = files.length
+        ? `${format(total)} in ${plural(files.length, 'file')}`
+        : 'No files yet';
+      $('#storage-manage-files').disabled = !files.length;
+      renderArchived();
+      const limit = assets.limit();
+      $('#storage-limit').textContent = limit ? `Max file size: ${format(limit)}` : '';
+      const meter = $('#storage-meter');
+      meter.hidden = !total;
+      const parts = PARTS.filter(([key]) => bytes[key]);
+      const bar = meter.querySelector('.meter');
+      bar.setAttribute(
+        'aria-label',
+        parts.map(([key, label]) => `${label} ${format(bytes[key])}`).join(', '),
+      );
+      bar.replaceChildren(
+        ...parts.map(([key]) => {
+          const part = document.createElement('span');
+          part.dataset.part = key;
+          part.style.width = `${(bytes[key] / total) * 100}%`;
+          return part;
+        }),
+      );
+      meter.querySelector('.meter-legend').replaceChildren(
+        ...parts.map(([key, label]) => {
+          const item = document.createElement('li');
+          item.dataset.part = key;
+          item.textContent = `${label} ${format(bytes[key])}`;
+          return item;
+        }),
+      );
+    }
+
+    function usedIn(file) {
+      const opens = file.state !== 'uploading';
+      const tag = document.createElement(opens ? 'button' : 'span');
+      tag.className = 'tag';
+      tag.dataset.color = file.unused ? 'amber' : 'gray';
+      tag.textContent = !opens
+        ? 'Uploading'
+        : file.unused
+          ? 'Unused'
+          : plural(file.notes.length, 'note');
+      if (opens) {
+        tag.type = 'button';
+        tag.addEventListener('click', () => void showNotes(file));
+      }
+      return tag;
+    }
+
+    // Swaps `placeholder` for the file's thumbnail once it loads, when it has one.
+    function showThumb(file, placeholder) {
+      if (!file.thumb) return;
+      void assets.thumbnail(file.id).then((url) => {
+        if (!url || !placeholder.isConnected) return;
+        const image = document.createElement('img');
+        image.className = 'thumb';
+        image.alt = '';
+        image.src = url;
+        placeholder.replaceWith(image);
+      });
+    }
+
+    function nameCell(file) {
+      const content = document.createDocumentFragment();
+      const link = document.createElement('a');
+      link.href = `/assets/${file.id}`;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = file.name;
+      const slot = document.createElement('span');
+      content.append(slot, link);
+      showThumb(file, slot);
+      return content;
+    }
+
+    const table = root.VylkDataTable.create({
+      document,
+      table: $('#files-table'),
+      scroller: $('#files-scroller'),
+      columns: [
+        {key: 'name', label: 'Name', className: 'files-name', cell: nameCell, compare: byName},
+        {
+          key: 'size',
+          label: 'Size',
+          numeric: true,
+          descending: true,
+          cell: (file) => format(file.size),
+          compare: (a, b) => a.size - b.size || byName(a, b),
+        },
+        {
+          key: 'used',
+          label: 'Used in',
+          descending: true,
+          cell: usedIn,
+          compare: (a, b) => a.notes.length - b.notes.length || byName(a, b),
+        },
+        {
+          key: 'added',
+          label: 'Added',
+          descending: true,
+          cell: (file) =>
+            file.createdAt
+              ? new Date(file.createdAt).toLocaleDateString(undefined, {dateStyle: 'medium'})
+              : '',
+          compare: (a, b) => added(a).localeCompare(added(b)) || byName(a, b),
+        },
+      ],
+      rowLabel: (file) => file.name,
+      sort: {key: 'added', descending: true},
+      // Only an unused file can be deleted, which is all a selection is for.
+      selectable: (file) => file.unused,
+      onChange: renderDeleteButton,
+    });
+
+    function renderArchived() {
+      const summary = assets.archived();
+      const row = $('#storage-archived-row');
+      row.hidden = !summary;
+      if (!summary) return;
+      const confirming = !$('#storage-archived-confirm').hidden;
+      const files = `${plural(summary.files, 'file')} (${format(summary.bytes)})`;
+      const date = new Date(summary.expires_at).toLocaleDateString(undefined, {
+        day: 'numeric',
+        month: 'long',
+      });
+      $('#storage-archived-summary').textContent = confirming
+        ? `Delete ${files} now? This can't be undone.`
+        : `${files}. They can't be opened, and are deleted on ${date}.`;
+    }
+
+    function confirmArchived(confirming) {
+      $('#storage-archived-delete').hidden = confirming;
+      $('#storage-archived-confirm').hidden = !confirming;
+      renderArchived();
+    }
+
+    // Setup encrypts the files already on the server too, so this holds for every file.
+    function renderEncryption() {
+      const on = encrypted();
+      const state = $('#files-encryption-state');
+      state.textContent = on ? 'On' : 'Off';
+      state.className = `pill ${on ? 'pill--success' : 'pill--warning'}`;
+      $('#files-encryption-status').textContent = on
+        ? 'Files are encrypted on your device before they are uploaded. The server cannot read their contents or names.'
+        : 'Files are not encrypted, so the server can read them. You can set up encryption under Encryption.';
+    }
+
+    // Whether the browser may clear this device's unsynced changes and waiting uploads. Chrome
+    // and Safari decide without asking, so a refusal is explained rather than silent.
+    async function renderPersistence({refused = false} = {}) {
+      const row = $('#storage-persist-row');
+      row.hidden = !storage?.persisted;
+      if (row.hidden) return;
+      const kept = await storage.persisted().catch(() => false);
+      const blocked =
+        !kept &&
+        (await permissions
+          ?.query({name: 'persistent-storage'})
+          .then((status) => status.state === 'denied')
+          .catch(() => false));
+      const state = $('#storage-persist-state');
+      state.textContent = kept ? 'Allowed' : blocked ? 'Blocked' : 'Not allowed';
+      state.className = `pill ${kept ? 'pill--success' : 'pill--warning'}`;
+      // The browser grants this per site on each device, so the copy says so.
+      const risk =
+        'For this device only. The browser may delete unsynced changes and files waiting to upload when space runs low.';
+      $('#storage-persist-status').textContent = kept
+        ? 'For this device only. The browser keeps unsynced changes and files waiting to upload, even when space runs low.'
+        : blocked
+          ? `Blocked in this browser's site settings. ${risk}`
+          : refused
+            ? 'The browser declined. Browsers usually allow it for sites you install as an app or use often.'
+            : risk;
+      $('#storage-persist').hidden = kept || blocked;
+    }
+
+    function renderDeleteButton(files) {
+      const button = $('#files-delete');
+      button.disabled = !files.length;
+      button.textContent = files.length ? `Delete ${plural(files.length, 'file')}` : 'Delete';
+    }
+
+    function renderFiles(files) {
+      for (const button of filesModal.querySelectorAll('[data-filter]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+        button.querySelector('.tabs-count').textContent = String(
+          files.filter(FILTERS[button.dataset.filter]).length,
+        );
+      }
+      const query = $('#files-search').value.trim().toLowerCase();
+      const shown = files.filter(
+        (file) => FILTERS[filter](file) && file.name.toLowerCase().includes(query),
+      );
+      table.setRows(shown);
+      $('#files-table').hidden = !shown.length;
+      $('#files-empty').hidden = Boolean(shown.length);
+    }
+
+    function render() {
+      const files = describe(assets.list());
+      renderUsage(files);
+      if (!filesModal.classList.contains('hidden')) renderFiles(files);
+    }
+
+    const icon = (name) => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'icon');
+      svg.setAttribute('aria-hidden', 'true');
+      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      use.setAttribute('href', `#icon-${name}`);
+      svg.append(use);
+      return svg;
+    };
+
+    // The file first, then the notes that use it. Titles are read on opening, so a note
+    // linked a moment ago shows its own.
+    async function showNotes(file) {
+      const titles = await noteTitles();
+      $('#file-notes-title').textContent = file.name;
+      const art = $('#file-notes-art');
+      art.replaceChildren(icon(fileIcon(file)));
+      showThumb(file, art.firstChild);
+      $('#file-notes-size').textContent =
+        `${format(file.size)}${file.compressed ? ', compressed' : ''}`;
+      $('#file-notes-added').textContent = file.createdAt
+        ? `Added ${new Date(file.createdAt).toLocaleDateString(undefined, {dateStyle: 'medium'})}${file.uploaderName ? ` from ${file.uploaderName}` : ''}`
+        : '';
+      const open = $('#file-notes-open');
+      open.href = `/assets/${file.id}`;
+      // An upload that has not finished has nothing to open.
+      open.hidden = file.state !== 'ready';
+      $('#file-notes-count').textContent = file.unused
+        ? 'No note uses this file.'
+        : `Used in ${plural(file.notes.length, 'note')}`;
+      $('#file-notes-list').hidden = file.unused;
+      $('#file-notes-list').replaceChildren(
+        ...file.notes.map((id) => {
+          const item = document.createElement('li');
+          const button = document.createElement('button');
+          button.type = 'button';
+          const name = document.createElement('span');
+          name.className = 'scroll-list-name';
+          name.textContent = titles.get(id) || 'Untitled';
+          button.append(icon('file-text'), name, icon('chevron-right'));
+          button.addEventListener('click', () => openNote(id));
+          item.append(button);
+          return item;
+        }),
+      );
+      openModal(notesModal);
+    }
+
+    async function removeFiles(files) {
+      $('#files-delete').disabled = true;
+      const deleted = [];
+      for (const file of files) {
+        try {
+          await assets.remove(file.id);
+          deleted.push(file);
+        } catch (error) {
+          showToast(
+            error?.code === 'asset_in_use'
+              ? `Kept ${file.name}: a note links it now.`
+              : `Could not delete ${file.name}.`,
+            'warning',
+          );
+        }
+      }
+      render();
+      if (!deleted.length) return;
+      const what = deleted.length === 1 ? deleted[0].name : plural(deleted.length, 'file');
+      // An upload that never finished has nothing to restore.
+      const restorable = deleted.filter((file) => file.state === 'ready');
+      if (!restorable.length) return void showToast(`Deleted ${what}.`, 'success');
+      showToast(`Deleted ${what}. The space frees up in 24 hours.`, 'success', {
+        label: 'Undo',
+        run: () => void restoreFiles(restorable),
+      });
+    }
+
+    async function restoreFiles(files) {
+      for (const file of files) {
+        try {
+          await assets.restore(file.id);
+        } catch (_) {
+          showToast(`Could not restore ${file.name}.`, 'warning');
+        }
+      }
+    }
+
+    function openFiles() {
+      filter = 'all';
+      $('#files-search').value = '';
+      table.reset();
+      renderFiles(describe(assets.list()));
+      openModal(filesModal);
+    }
+
+    // Edit note lists the files this note links, in the order they appear.
+    function showNoteFiles(noteID, content) {
+      const byID = new Map(describe(assets.list()).map((file) => [file.id, file]));
+      const at = (id) => content.indexOf(`/assets/${id}`);
+      const files = root.VylkAssetLinks.assetIDsIn(content)
+        .map((id) => byID.get(id))
+        .filter(Boolean)
+        .sort((a, b) => at(a.id) - at(b.id));
+      const section = $('#note-attachments');
+      section.hidden = !files.length;
+      section.open = false;
+      const bytes = files.reduce((sum, file) => sum + file.size, 0);
+      $('#note-attachments-summary').textContent =
+        `${plural(files.length, 'attachment')} (${format(bytes)})`;
+      $('#note-attachments-list').replaceChildren(
+        ...files.map((file) => {
+          const item = document.createElement('li');
+          item.innerHTML = '<svg class="icon" aria-hidden="true"><use></use></svg>';
+          item.querySelector('use').setAttribute('href', `#icon-${fileIcon(file)}`);
+          const link = document.createElement('a');
+          link.className = 'scroll-list-name';
+          link.href = `/assets/${file.id}`;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.textContent = file.name;
+          item.append(link);
+          showThumb(file, item.querySelector('svg'));
+          const others = file.notes.filter((id) => id !== noteID).length;
+          if (others) {
+            const tag = document.createElement('span');
+            tag.className = 'tag';
+            tag.dataset.color = 'gray';
+            tag.textContent = `Also in ${plural(others, 'note')}`;
+            item.append(tag);
+          }
+          const size = document.createElement('span');
+          size.className = 'scroll-list-meta';
+          size.textContent = format(file.size);
+          item.append(size);
+          return item;
+        }),
+      );
+    }
+
+    $('#storage-manage-files').addEventListener('click', openFiles);
+    $('#prefs-tab-files').addEventListener('click', () => {
+      renderEncryption();
+      void renderPersistence();
+    });
+    $('#storage-archived-delete').addEventListener('click', () => confirmArchived(true));
+    $('#storage-archived-cancel').addEventListener('click', () => confirmArchived(false));
+    $('#storage-archived-confirm-delete').addEventListener('click', async () => {
+      try {
+        await assets.deleteArchived();
+      } catch (_) {
+        showToast('Could not delete the old files.', 'warning');
+      }
+      confirmArchived(false);
+    });
+    $('#storage-persist').addEventListener('click', async () => {
+      const allowed = await storage.persist().catch(() => false);
+      await renderPersistence({refused: !allowed});
+    });
+    for (const button of filesModal.querySelectorAll('[data-filter]'))
+      button.addEventListener('click', () => {
+        filter = button.dataset.filter;
+        render();
+      });
+    $('#files-search').addEventListener('input', render);
+    $('#files-delete').addEventListener('click', () => void removeFiles(table.selected()));
+    $('#files-close').addEventListener('click', () => closeModal(filesModal));
+    $('#file-notes-close').addEventListener('click', () => closeModal(notesModal));
+    assets.subscribe(render);
+    render();
+
+    return {open: openFiles, showNoteFiles};
+  }
+
+  // Asks once per device, after sign-in, for storage the browser won't clear under pressure.
+  // Chrome and Safari decide without asking; Firefox asks.
+  async function keepDeviceData({storage, localStorage}) {
+    const key = 'vylk-persist-asked';
+    if (!storage?.persist || localStorage.getItem(key)) return;
+    localStorage.setItem(key, '1');
+    if (!(await storage.persisted())) await storage.persist();
+  }
+
+  root.VylkStorageFiles = Object.freeze({create, keepDeviceData});
+})(typeof window !== 'undefined' ? window : globalThis);

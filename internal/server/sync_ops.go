@@ -42,7 +42,11 @@ func (a *app) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for index, operation := range request.Operations {
-		if err := notesync.Validate(operation); err != nil {
+		err := notesync.Validate(operation)
+		if err == nil && operation.Type == "asset.create" && !a.assetSizeAllowed(operation.Asset, false) {
+			err = errors.New("file is larger than this server allows")
+		}
+		if err != nil {
 			httpx.WriteJSONStatus(w, http.StatusBadRequest, map[string]any{
 				"error":           err.Error(),
 				"code":            "invalid_sync_operation",
@@ -84,12 +88,13 @@ func (a *app) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	uploader := a.assetUploader(r)
 	applyBatch(a, w, request.DeviceID, request.Operations, false,
 		func(op syncOperationRequest) operationIdentity {
 			return operationIdentity{op.ClientSequence, op.OpID, op.Type}
 		},
 		func(op syncOperationRequest) (syncOperationResult, error) {
-			return a.applySyncOperation(request.DeviceID, op)
+			return a.applySyncOperation(request.DeviceID, op, uploader)
 		})
 }
 
@@ -112,7 +117,12 @@ func applyBatch[T any](a *app, w http.ResponseWriter, deviceID string, operation
 	}
 	response := syncPushResponse{Acknowledged: make([]syncOperationResult, 0, len(operations)), ExpectedSequence: lastSequence + 1}
 	var notesChanged, preferencesChanged bool
+	// References change with note saves and deletes, so compare sequences rather than op types.
+	assetsBefore, _ := store.AssetSequence(a.db)
 	defer func() {
+		if assetsAfter, _ := store.AssetSequence(a.db); assetsAfter != assetsBefore {
+			a.publishChange("assets")
+		}
 		if preferencesChanged && !encrypted {
 			a.refreshAIEnabled()
 			a.publishChange("preferences")
@@ -186,7 +196,7 @@ func storedSyncOperation(db *sql.DB, deviceID string, sequence int64, opID strin
 	return result, nil
 }
 
-func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest) (syncOperationResult, error) {
+func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest, uploader assetUploader) (syncOperationResult, error) {
 	tx, err := a.db.Begin()
 	if err != nil {
 		return syncOperationResult{}, err
@@ -194,7 +204,8 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 	defer tx.Rollback()
 
 	result := syncOperationResult{ClientSequence: operation.ClientSequence, OpID: operation.OpID, Status: "applied"}
-	now := time.Now().UTC().Format(time.RFC3339)
+	appliedAt := time.Now().UTC()
+	now := appliedAt.Format(time.RFC3339)
 	var stagedName string
 	committed := false
 	defer func() {
@@ -234,6 +245,9 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 			if _, err := tx.Exec("UPDATE notes SET pinned = 1, pin_order = ? WHERE id = ?", result.PinOrder, operation.NoteID); err != nil {
 				return syncOperationResult{}, err
 			}
+		}
+		if err := applyNoteAssetRefs(tx, operation.Type, operation.NoteID, operation.AssetIDs, false, appliedAt); err != nil {
+			return syncOperationResult{}, err
 		}
 		fileOperationID, err := randID()
 		if err != nil {
@@ -293,6 +307,9 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 		if err != nil {
 			return syncOperationResult{}, err
 		}
+		if err := applyNoteAssetRefs(tx, operation.Type, operation.NoteID, nil, operation.DeleteAssets, appliedAt); err != nil {
+			return syncOperationResult{}, err
+		}
 		if err := store.DeleteNoteTx(tx, operation.NoteID, now); err != nil {
 			return syncOperationResult{}, err
 		}
@@ -303,6 +320,10 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 		}
 		pendingFileOperation = &fileOperation{ID: fileOperationID, Action: fileOperationDelete, NoteID: n.ID}
 		if err := recordFileOperation(tx, *pendingFileOperation); err != nil {
+			return syncOperationResult{}, err
+		}
+	case "asset.create":
+		if err := applyAssetCreate(tx, operation.Asset, operation.OpID, 0, uploader, now, &result); err != nil {
 			return syncOperationResult{}, err
 		}
 	case "prefs.save":

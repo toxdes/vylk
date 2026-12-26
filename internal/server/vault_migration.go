@@ -75,6 +75,13 @@ func (a *app) handleVaultMigrationStart(w http.ResponseWriter, r *http.Request) 
 			httpx.WriteAPIError(w, http.StatusConflict, "unexpected_note_files", err.Error())
 			return
 		}
+		if !a.refuseUnfinishedUploads(w) {
+			return
+		}
+		if err := a.dropThumbnails(); err != nil {
+			httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_status_failed", "could not remove thumbnails")
+			return
+		}
 		backupPath, err := os.MkdirTemp(filepath.Dir(a.notesDir), ".vylk-migration-backup-")
 		if err != nil {
 			httpx.WriteAPIError(w, http.StatusInsufficientStorage, "migration_backup_failed", "could not reserve backup directory")
@@ -127,9 +134,15 @@ func (a *app) handleVaultMigrationStatus(w http.ResponseWriter, r *http.Request)
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_status_failed", "could not count migration progress")
 		return
 	}
+	sourceFiles, sealedFiles, err := store.AssetSealProgress(a.db)
+	if err != nil {
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_status_failed", "could not count migration progress")
+		return
+	}
 	httpx.WriteJSON(w, map[string]any{
 		"mode": config.Mode, "backup_ready": config.BackupReady,
 		"source_notes": source, "staged_notes": staged, "verified_notes": verified,
+		"source_files": sourceFiles, "sealed_files": sealedFiles,
 	})
 }
 
@@ -296,6 +309,11 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 		httpx.WriteAPIError(w, http.StatusConflict, "vault_migration_incomplete", "some notes are not verified")
 		return
 	}
+	sourceFiles, sealedFiles, err := store.AssetSealProgress(a.db)
+	if err != nil || sourceFiles != sealedFiles {
+		httpx.WriteAPIError(w, http.StatusConflict, "vault_migration_incomplete", "some files are not encrypted")
+		return
+	}
 	if err := a.checkLegacyNoteFiles(); err != nil {
 		httpx.WriteAPIError(w, http.StatusConflict, "unexpected_note_files", err.Error())
 		return
@@ -360,6 +378,10 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
+	if err := store.SwapSealedAssetsTx(tx); err != nil {
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_commit_failed", "could not switch files to their encrypted copies")
+		return
+	}
 	if err := a.sessions.RevokeAllTx(tx, "vault_encrypted"); err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_commit_failed", "could not revoke old sessions")
 		return
@@ -410,6 +432,9 @@ func (a *app) finishVaultCleanup(config *store.VaultConfig) error {
 	if err := notepkg.SyncDirectory(a.notesDir); err != nil {
 		return err
 	}
+	if err := a.removePlaintextFiles(); err != nil {
+		return err
+	}
 	if _, err := a.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
 		return err
 	}
@@ -434,6 +459,9 @@ func (a *app) finishVaultCleanup(config *store.VaultConfig) error {
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec("DELETE FROM vault_staged_notes"); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("DELETE FROM vault_staged_assets"); err != nil {
 		return err
 	}
 	if _, err := tx.Exec("UPDATE vault_config SET mode = ?, backup_path = '', backup_ready = 0 WHERE id = 1", store.VaultReady); err != nil {

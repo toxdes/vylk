@@ -43,10 +43,15 @@
     async function releaseLease() {
       if (renewTimer) window.clearInterval(renewTimer);
       renewTimer = null;
-      await withOfflineStore(['state'], 'readwrite', async (stores) => {
-        const current = await requestValue(stores.state.get(leaseKey));
-        if (current?.value?.owner === tabID) await requestValue(stores.state.delete(leaseKey));
-      });
+      // A vault locked during the sync keeps the lease until it expires.
+      try {
+        await withOfflineStore(['state'], 'readwrite', async (stores) => {
+          const current = await requestValue(stores.state.get(leaseKey));
+          if (current?.value?.owner === tabID) await requestValue(stores.state.delete(leaseKey));
+        });
+      } catch (error) {
+        console.warn('could not release sync lease', error);
+      }
     }
 
     async function run(work) {

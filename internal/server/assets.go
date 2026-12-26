@@ -1,0 +1,662 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"time"
+
+	"vylk/internal/asset"
+	"vylk/internal/httpx"
+	"vylk/internal/notesync"
+	"vylk/internal/store"
+)
+
+const (
+	// Uploads and downloads may run for hours; each chunk of progress buys this much more time.
+	assetIdleTimeout = time.Minute
+	// A deleted file stays this long, so an undo, a restore or a note that links it can
+	// still claim it.
+	assetDeleteGrace = 24 * time.Hour
+	// Partial uploads with no row waiting for them are removed after this long.
+	assetStagingTTL = 24 * time.Hour
+	// A pending upload with no bytes for this long can no longer finish.
+	assetAbandonAfter = 7 * 24 * time.Hour
+	// With the delete-30d preference, files unused for this long are deleted.
+	unusedFilesAfter = 30 * 24 * time.Hour
+)
+
+type assetBackend struct {
+	dir     string
+	store   asset.Store
+	staging *asset.Staging
+	// sealing holds sealed copies arriving while encryption is being turned on.
+	sealing *asset.Staging
+	maxSize int64 // plaintext bytes per file
+	uploads sync.Map
+}
+
+// newAssetBackend stages uploads under dir and keeps complete files there, or in the S3
+// bucket when s3 is set. A bucket is checked now, so a wrong setting stops startup.
+func newAssetBackend(dir string, maxSize int64, s3 *asset.S3Config) (*assetBackend, error) {
+	var files asset.Store
+	if s3 != nil {
+		bucket, err := asset.NewS3Store(*s3)
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := bucket.Check(ctx); err != nil {
+			return nil, fmt.Errorf("S3 bucket %s: %w", s3.Bucket, err)
+		}
+		files = bucket
+	} else {
+		local, err := asset.NewLocalStore(dir)
+		if err != nil {
+			return nil, err
+		}
+		files = local
+	}
+	staging, err := asset.NewStaging(filepath.Join(dir, ".staging"))
+	if err != nil {
+		return nil, err
+	}
+	sealing, err := asset.NewStaging(filepath.Join(dir, ".sealing"))
+	if err != nil {
+		return nil, err
+	}
+	return &assetBackend{dir: dir, store: files, staging: staging, sealing: sealing, maxSize: maxSize}, nil
+}
+
+// defaultAssetDir is the asset directory's name inside the notes directory.
+const defaultAssetDir = ".vylk-assets"
+
+// isAssetDir reports whether a top-level entry of the notes directory holds asset files.
+func (a *app) isAssetDir(name string) bool {
+	return name == defaultAssetDir || (a.assets != nil && filepath.Join(a.notesDir, name) == a.assets.dir)
+}
+
+// storedLimit is the largest blob the server accepts: encrypted blobs carry the format's overhead.
+func (b *assetBackend) storedLimit(encrypted bool) int64 {
+	if encrypted {
+		return asset.MaxStoredSize(b.maxSize)
+	}
+	return b.maxSize
+}
+
+// claim admits one writer per asset. The returned release must run when the writer is done.
+func (b *assetBackend) claim(id string) (release func(), ok bool) {
+	if _, busy := b.uploads.LoadOrStore(id, struct{}{}); busy {
+		return nil, false
+	}
+	return func() { b.uploads.Delete(id) }, true
+}
+
+type assetUploader struct{ device, name string }
+
+func (a *app) assetUploader(r *http.Request) assetUploader {
+	if a.sessions == nil {
+		return assetUploader{}
+	}
+	device, name, err := a.sessions.SessionDevice(sessionToken(r))
+	if err != nil {
+		return assetUploader{}
+	}
+	return assetUploader{device, name}
+}
+
+func (a *app) assetSizeAllowed(op *notesync.AssetCreate, encrypted bool) bool {
+	return a.assets != nil && op.Size <= a.assets.storedLimit(encrypted)
+}
+
+// applyAssetCreate records a pending asset in tx. An ID taken by another operation is a conflict.
+func applyAssetCreate(tx *sql.Tx, op *notesync.AssetCreate, opID string, epoch int64, uploader assetUploader, now string, result *syncOperationResult) error {
+	key, err := asset.NewID()
+	if err != nil {
+		return err
+	}
+	err = store.CreateAssetTx(tx, store.Asset{ID: op.ID, BlobKey: key, Size: op.Size, Meta: op.Meta, Epoch: epoch,
+		UploaderDevice: uploader.device, UploaderName: uploader.name}, opID, now)
+	if errors.Is(err, store.ErrAssetExists) {
+		result.Status = "conflict"
+		return nil
+	}
+	return err
+}
+
+// applyNoteAssetRefs updates references for an applied note.save or note.delete.
+func applyNoteAssetRefs(tx *sql.Tx, opType, noteID string, ids *[]string, deleteAssets bool, now time.Time) error {
+	stamp := now.Format(time.RFC3339)
+	switch opType {
+	case "note.save":
+		if ids == nil {
+			return nil
+		}
+		return store.SetNoteAssetRefsTx(tx, noteID, *ids, stamp)
+	case "note.delete":
+		if !deleteAssets {
+			return nil
+		}
+		// Runs before the note row goes, while its references still exist.
+		current, err := store.NoteAssetIDsTx(tx, noteID)
+		if err != nil {
+			return err
+		}
+		if err := store.SetNoteAssetRefsTx(tx, noteID, nil, stamp); err != nil {
+			return err
+		}
+		return store.ScheduleAssetDeletesTx(tx, current, now.Add(assetDeleteGrace).Format(time.RFC3339))
+	}
+	return nil
+}
+
+func (a *app) requireAssets(w http.ResponseWriter) bool {
+	if a.assets == nil {
+		httpx.WriteAPIError(w, http.StatusServiceUnavailable, "assets_unavailable", "file storage is unavailable")
+		return false
+	}
+	return true
+}
+
+// assetPageSize caps one page of the file index; a client asks again while `more` is set.
+const assetPageSize = 500
+
+type assetList struct {
+	store.AssetPage
+	MaxSize  int64           `json:"max_size"`
+	Archived *archivedAssets `json:"archived,omitempty"`
+}
+
+func (a *app) handleListAssets(w http.ResponseWriter, r *http.Request) {
+	if !a.requireAssets(w) {
+		return
+	}
+	since, err := strconv.ParseInt(valueOrDefault(r.URL.Query().Get("since"), "0"), 10, 64)
+	if err != nil || since < 0 {
+		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_sequence", "invalid sequence")
+		return
+	}
+	limit, err := strconv.Atoi(valueOrDefault(r.URL.Query().Get("limit"), strconv.Itoa(assetPageSize)))
+	if err != nil || limit < 1 || limit > assetPageSize {
+		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_limit", "limit must be between 1 and "+strconv.Itoa(assetPageSize))
+		return
+	}
+	page, err := store.ListAssets(a.db, since, limit)
+	if err != nil {
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "list_assets_failed", "could not list files")
+		return
+	}
+	httpx.WriteJSON(w, assetList{page, a.assets.maxSize, a.archivedAssetSummary()})
+}
+
+// loadAsset writes the error response itself when it returns false.
+func (a *app) loadAsset(w http.ResponseWriter, r *http.Request) (store.Asset, bool) {
+	if !a.requireAssets(w) {
+		return store.Asset{}, false
+	}
+	id := r.PathValue("id")
+	if !asset.ValidID(id) {
+		httpx.WriteAPIError(w, http.StatusNotFound, "asset_not_found", "file not found")
+		return store.Asset{}, false
+	}
+	row, err := store.GetAsset(a.db, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		httpx.WriteAPIError(w, http.StatusNotFound, "asset_not_found", "file not found")
+		return row, false
+	}
+	if err != nil {
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "read_asset_failed", "could not read file")
+		return row, false
+	}
+	return row, true
+}
+
+func (a *app) handleAssetMeta(w http.ResponseWriter, r *http.Request) {
+	if row, ok := a.loadAsset(w, r); ok {
+		httpx.WriteJSON(w, row)
+	}
+}
+
+func (a *app) handleAssetUploadOffset(w http.ResponseWriter, r *http.Request) {
+	row, ok := a.loadAsset(w, r)
+	if !ok {
+		return
+	}
+	offset := row.Size
+	switch row.State {
+	case store.AssetReady:
+	case store.AssetPending:
+		var err error
+		if offset, err = a.assets.staging.Offset(row.ID); err != nil {
+			httpx.WriteAPIError(w, http.StatusInternalServerError, "read_upload_failed", "could not read upload")
+			return
+		}
+	default:
+		httpx.WriteAPIError(w, http.StatusGone, "asset_not_pending", "this upload can no longer finish")
+		return
+	}
+	writeUploadState(w, offset, row.Size)
+	w.WriteHeader(http.StatusOK)
+}
+
+func writeUploadState(w http.ResponseWriter, offset, size int64) {
+	w.Header().Set("Upload-Offset", strconv.FormatInt(offset, 10))
+	w.Header().Set("Upload-Length", strconv.FormatInt(size, 10))
+	w.Header().Set("Cache-Control", "no-store")
+}
+
+// handleAssetUpload appends one sequential stream at Upload-Offset. The request that delivers
+// the last byte commits the blob to the store and marks the asset ready.
+func (a *app) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
+	offset, err := strconv.ParseInt(r.Header.Get("Upload-Offset"), 10, 64)
+	if err != nil || offset < 0 {
+		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_upload_offset", "invalid Upload-Offset")
+		return
+	}
+	row, ok := a.loadAsset(w, r)
+	if !ok {
+		return
+	}
+	if row.State == store.AssetReady {
+		writeUploadState(w, row.Size, row.Size)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if row.State != store.AssetPending {
+		httpx.WriteAPIError(w, http.StatusGone, "asset_not_pending", "this upload can no longer finish")
+		return
+	}
+	release, ok := a.assets.claim(row.ID)
+	if !ok {
+		httpx.WriteAPIError(w, http.StatusConflict, "upload_in_progress", "this file is already uploading")
+		return
+	}
+	defer release()
+
+	controller := http.NewResponseController(w)
+	extend := func() { _ = controller.SetReadDeadline(time.Now().Add(assetIdleTimeout)) }
+	extend()
+	staged, err := a.assets.staging.Write(row.ID, offset, row.Size, r.Body, extend)
+	_ = controller.SetWriteDeadline(time.Now().Add(assetIdleTimeout))
+	now := time.Now().UTC().Format(time.RFC3339)
+	if touchErr := store.TouchAssetProgress(a.db, row.ID, now); touchErr != nil {
+		log.Printf("record upload progress for %s: %v", row.ID, touchErr)
+	}
+	switch {
+	case errors.Is(err, asset.ErrOffsetMismatch):
+		writeUploadState(w, staged, row.Size)
+		httpx.WriteAPIError(w, http.StatusConflict, "upload_offset_mismatch", "resume from Upload-Offset")
+		return
+	case errors.Is(err, asset.ErrTooLarge):
+		httpx.WriteAPIError(w, http.StatusRequestEntityTooLarge, "upload_too_large", "the upload is larger than the file")
+		return
+	case errors.Is(err, asset.ErrDiskFull):
+		httpx.WriteAPIError(w, http.StatusInsufficientStorage, "server_disk_full", "the server is out of disk space")
+		return
+	case err != nil:
+		writeUploadState(w, staged, row.Size)
+		httpx.WriteAPIError(w, http.StatusBadRequest, "upload_interrupted", "the upload was interrupted")
+		return
+	}
+	if staged < row.Size {
+		writeUploadState(w, staged, row.Size)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	// Moving a large file to a bucket can outlast the client, which then sees the upload
+	// complete through HEAD; the move goes on without it.
+	_ = controller.SetWriteDeadline(time.Time{})
+	if err := a.commitAsset(context.WithoutCancel(r.Context()), row); err != nil {
+		log.Printf("commit asset %s: %v", row.ID, err)
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "commit_upload_failed", "could not store the file")
+		return
+	}
+	writeUploadState(w, row.Size, row.Size)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *app) commitAsset(ctx context.Context, row store.Asset) error {
+	if err := a.assets.store.Put(ctx, row.BlobKey, a.assets.staging.Path(row.ID)); err != nil {
+		return err
+	}
+	if err := a.assets.staging.Remove(row.ID); err != nil {
+		log.Printf("remove staged upload %s: %v", row.ID, err)
+	}
+	ready, err := store.MarkAssetReady(a.db, row.ID, time.Now().UTC().Format(time.RFC3339))
+	if err != nil {
+		return err
+	}
+	if !ready {
+		// Deleted while its last bytes arrived; the delete already ran, so the blob is ours to drop.
+		return a.assets.store.Delete(ctx, row.BlobKey)
+	}
+	a.publishChange("assets")
+	return nil
+}
+
+// handleAssetDownload always sends bytes as a download. Opening a file inline goes through
+// /assets/{id}, which applies the type allowlist.
+func (a *app) handleAssetDownload(w http.ResponseWriter, r *http.Request) {
+	row, ok := a.loadAsset(w, r)
+	if !ok {
+		return
+	}
+	name := row.ID
+	if row.Epoch == 0 {
+		if meta, err := notesync.ParsePlainAssetMeta(row.Meta); err == nil {
+			name = meta.Name
+		}
+	}
+	a.serveAsset(w, r, row, row.BlobKey, asset.ResponseHeaders("", name, true))
+}
+
+// serveAsset streams the object at key, the file or its thumbnail, once the file is ready. A
+// file also answers a Range request, which players need to seek and to start before the end.
+func (a *app) serveAsset(w http.ResponseWriter, r *http.Request, row store.Asset, key string, headers http.Header) {
+	if row.State != store.AssetReady {
+		httpx.WriteAPIError(w, http.StatusNotFound, "asset_not_ready", "this file has not finished uploading")
+		return
+	}
+	var span *asset.Range
+	if key == row.BlobKey {
+		w.Header().Set("Accept-Ranges", "bytes")
+		var ok bool
+		if span, ok = asset.ParseRange(r.Header.Get("Range"), row.Size); !ok {
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", row.Size))
+			httpx.WriteAPIError(w, http.StatusRequestedRangeNotSatisfiable, "invalid_range", "the file has no such bytes")
+			return
+		}
+	}
+	var body io.ReadCloser
+	var size int64
+	var err error
+	if span == nil {
+		body, size, err = a.assets.store.Get(r.Context(), key)
+	} else {
+		body, err = a.assets.store.GetRange(r.Context(), key, *span)
+		size = span.Length()
+	}
+	if err != nil {
+		log.Printf("open asset %s: %v", row.ID, err)
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "read_asset_failed", "could not read file")
+		return
+	}
+	defer body.Close()
+	for name, values := range headers {
+		w.Header()[name] = values
+	}
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	controller := http.NewResponseController(w)
+	extend := func() { _ = controller.SetWriteDeadline(time.Now().Add(assetIdleTimeout)) }
+	extend()
+	if span != nil {
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", span.Start, span.End, row.Size))
+		w.WriteHeader(http.StatusPartialContent)
+	}
+	if r.Method == http.MethodHead {
+		return
+	}
+	if _, err := io.Copy(deadlineWriter{w, extend}, body); err != nil {
+		log.Printf("send asset %s: %v", row.ID, err)
+	}
+}
+
+type deadlineWriter struct {
+	w      io.Writer
+	extend func()
+}
+
+func (d deadlineWriter) Write(b []byte) (int, error) {
+	d.extend()
+	return d.w.Write(b)
+}
+
+// handleAssetPage serves a plaintext file inline by the response policy.
+// In a vault the service worker answers first; without it the app shell explains how to
+// unlock.
+func (a *app) handleAssetPage(shell http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		config, err := store.GetVaultConfig(a.db)
+		if err != nil || !a.validSession(r) || (config != nil && config.Mode == store.VaultReady) {
+			shell.ServeHTTP(w, r)
+			return
+		}
+		row, ok := a.loadAsset(w, r)
+		if !ok {
+			return
+		}
+		meta, err := notesync.ParsePlainAssetMeta(row.Meta)
+		if err != nil {
+			httpx.WriteAPIError(w, http.StatusNotFound, "asset_not_found", "file not found")
+			return
+		}
+		a.serveAsset(w, r, row, row.BlobKey, asset.ResponseHeaders(meta.MIME, meta.Name, false))
+	}
+}
+
+func (a *app) validSession(r *http.Request) bool {
+	cookie, err := r.Cookie("session")
+	if err != nil {
+		return false
+	}
+	valid, _ := a.sessions.ValidAndRenew(cookie.Value)
+	return valid
+}
+
+// handleDeleteAsset schedules a finished file's delete, so it can still be restored or
+// linked again. An upload that never finished has nothing to restore and goes now.
+func (a *app) handleDeleteAsset(w http.ResponseWriter, r *http.Request) {
+	row, ok := a.loadAsset(w, r)
+	if !ok {
+		return
+	}
+	release, ok := a.assets.claim(row.ID)
+	if !ok {
+		httpx.WriteAPIError(w, http.StatusConflict, "upload_in_progress", "this file is still uploading")
+		return
+	}
+	defer release()
+	// Read again under the claim: an upload may have just finished.
+	row, ok = a.loadAsset(w, r)
+	if !ok {
+		return
+	}
+	var err error
+	if row.State == store.AssetReady {
+		row, err = store.ScheduleAssetDelete(a.db, row.ID, time.Now().Add(assetDeleteGrace).UTC().Format(time.RFC3339))
+	} else {
+		row, err = store.BeginAssetDelete(a.db, row.ID, row.Sequence)
+	}
+	if errors.Is(err, store.ErrAssetReferenced) {
+		httpx.WriteJSONStatus(w, http.StatusConflict, map[string]any{
+			"code": "asset_in_use", "error": "notes still use this file", "notes": row.Notes,
+		})
+		return
+	}
+	if err != nil {
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "delete_asset_failed", "could not delete file")
+		return
+	}
+	a.publishChange("assets")
+	if row.State == store.AssetDeleting {
+		if err := a.finishAssetDelete(r.Context(), row); err != nil {
+			log.Printf("delete asset %s: %v", row.ID, err)
+			httpx.WriteAPIError(w, http.StatusInternalServerError, "delete_asset_failed", "could not delete file")
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *app) handleRestoreAsset(w http.ResponseWriter, r *http.Request) {
+	row, ok := a.loadAsset(w, r)
+	if !ok {
+		return
+	}
+	restored, err := store.RestoreAsset(a.db, row.ID, time.Now().UTC().Format(time.RFC3339))
+	if err != nil {
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "restore_asset_failed", "could not restore file")
+		return
+	}
+	if !restored {
+		httpx.WriteAPIError(w, http.StatusNotFound, "asset_not_found", "file not found")
+		return
+	}
+	a.publishChange("assets")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// finishAssetDelete removes a deleting asset's bytes, then its row. A restart replays it.
+func (a *app) finishAssetDelete(ctx context.Context, row store.Asset) error {
+	for _, key := range []string{row.BlobKey, row.ThumbKey} {
+		if key == "" {
+			continue
+		}
+		if err := a.assets.store.Delete(ctx, key); err != nil {
+			return err
+		}
+	}
+	if err := a.assets.staging.Remove(row.ID); err != nil {
+		return err
+	}
+	if err := store.DropAsset(a.db, row.ID); err != nil {
+		return err
+	}
+	a.publishChange("assets")
+	return nil
+}
+
+// sweepAssets abandons stalled uploads, finishes interrupted and due deletions, applies the
+// unused-files preference, retries failed commits and clears stale partial uploads, here and
+// in an S3 bucket.
+func (a *app) sweepAssets(ctx context.Context, now time.Time) error {
+	stamp := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+	abandoned, err := store.AbandonStaleUploads(a.db, stamp(now.Add(-assetAbandonAfter)))
+	if err != nil {
+		return err
+	}
+	if abandoned > 0 {
+		a.publishChange("assets")
+	}
+	due, err := store.DueAssetDeletes(a.db, stamp(now))
+	if err != nil {
+		return err
+	}
+	prefs, err := store.GetPrefs(a.db)
+	if err != nil {
+		return err
+	}
+	if prefs.UnusedFiles == "delete-30d" {
+		unused, err := store.UnusedAssets(a.db, stamp(now.Add(-unusedFilesAfter)))
+		if err != nil {
+			return err
+		}
+		due = append(due, unused...)
+	}
+	swept := map[string]bool{}
+	for _, row := range due {
+		if swept[row.ID] {
+			continue
+		}
+		swept[row.ID] = true
+		if err := a.sweepAssetDelete(ctx, row); err != nil {
+			return err
+		}
+	}
+	pending, err := store.PendingAssetIDs(a.db)
+	if err != nil {
+		return err
+	}
+	for id := range pending {
+		if err := a.retryCommit(ctx, id); err != nil {
+			log.Printf("commit asset %s: %v", id, err)
+		}
+	}
+	if err := a.assets.staging.Sweep(now.Add(-assetStagingTTL), func(id string) bool { return pending[id] }); err != nil {
+		return err
+	}
+	// A week, so even the largest file finishes moving to the bucket first.
+	if bucket, ok := a.assets.store.(interface {
+		AbortStaleUploads(context.Context, time.Time) error
+	}); ok {
+		return bucket.AbortStaleUploads(ctx, now.Add(-assetAbandonAfter))
+	}
+	return nil
+}
+
+// abandonDeviceUploads ends a signed-out device's pending uploads, which it can no longer finish.
+func (a *app) abandonDeviceUploads(device string) {
+	abandoned, err := store.AbandonDeviceUploads(a.db, device)
+	if err != nil {
+		log.Printf("abandon uploads from device %s: %v", device, err)
+		return
+	}
+	if abandoned > 0 {
+		a.publishChange("assets")
+	}
+}
+
+// retryCommit commits an upload whose bytes all arrived but whose commit failed. The client
+// has seen it complete and may have dropped its copy.
+func (a *app) retryCommit(ctx context.Context, id string) error {
+	release, ok := a.assets.claim(id)
+	if !ok {
+		return nil
+	}
+	defer release()
+	row, err := store.GetAsset(a.db, id)
+	if err != nil {
+		return err
+	}
+	// A row that changed state since the listing has no complete staged file.
+	if staged, err := a.assets.staging.Offset(id); err != nil || staged < row.Size {
+		return err
+	}
+	return a.commitAsset(ctx, row)
+}
+
+func (a *app) sweepAssetDelete(ctx context.Context, row store.Asset) error {
+	release, ok := a.assets.claim(row.ID)
+	if !ok {
+		return nil
+	}
+	defer release()
+	if row.State != store.AssetDeleting {
+		if a.sealingFiles() {
+			return nil
+		}
+		var err error
+		row, err = store.BeginAssetDelete(a.db, row.ID, row.Sequence)
+		if errors.Is(err, store.ErrAssetReferenced) || errors.Is(err, store.ErrAssetChanged) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		a.publishChange("assets")
+	}
+	return a.finishAssetDelete(ctx, row)
+}
+
+func (a *app) assetSweepLoop() {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-a.streamsClosed:
+			return
+		case now := <-ticker.C:
+			if err := a.sweepAssets(context.Background(), now); err != nil {
+				log.Printf("sweep files: %v", err)
+			}
+		}
+	}
+}

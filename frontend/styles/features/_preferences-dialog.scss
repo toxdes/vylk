@@ -49,56 +49,6 @@
   border-top: 0;
 }
 
-.pref-row input[type='checkbox'] {
-  --switch-thumb: calc(var(--switch-height) - 2 * var(--switch-inset));
-
-  position: relative;
-  width: var(--switch-width);
-  height: var(--switch-height);
-  padding: 0;
-  border: 0;
-  margin: 0;
-  appearance: none;
-  border-radius: var(--radius-pill);
-  background: var(--border);
-  cursor: pointer;
-  transition: background var(--control-duration) var(--control-ease);
-  flex-shrink: 0;
-}
-
-.pref-row input[type='checkbox']::before {
-  position: absolute;
-  top: var(--switch-inset);
-  left: var(--switch-inset);
-  width: var(--switch-thumb);
-  height: var(--switch-thumb);
-  border-radius: 50%;
-  background: var(--switch-thumb-color);
-
-  // The thumb reuses the checkbox's ::before; drop the check-mark mask it carries.
-  mask: none;
-  content: '';
-  transform: none;
-  transition: transform var(--control-duration) var(--control-ease);
-}
-
-.pref-row input[type='checkbox']:hover:not(:checked, :disabled) {
-  background: var(--border-strong);
-}
-
-.pref-row input[type='checkbox']:checked {
-  background: var(--accent);
-}
-
-.pref-row input[type='checkbox']:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-offset);
-}
-
-.pref-row input[type='checkbox']:checked::before {
-  transform: translateX(calc(var(--switch-width) - var(--switch-height)));
-}
-
 .prefs-encryption [hidden] {
   display: none !important;
 }
@@ -143,37 +93,12 @@
 }
 
 .vault-info summary {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: var(--field-gap);
-  min-height: var(--control-height);
-  border-radius: var(--radius-control);
-  color: var(--muted);
-  cursor: pointer;
-  list-style: none;
 }
 
 .vault-info-icon {
   display: flex;
   flex: none;
-}
-
-.vault-info summary::-webkit-details-marker {
-  display: none;
-}
-
-.vault-info summary:hover {
-  color: var(--accent);
-}
-
-.vault-info[open] summary {
-  color: var(--accent);
-}
-
-.vault-info summary:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-offset);
 }
 
 .vault-info-copy {

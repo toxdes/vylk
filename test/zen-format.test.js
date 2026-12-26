@@ -115,12 +115,9 @@ test('typing that completes a mark around the caret continues inside it', () => 
   type('two');
   expect(editor.value).toBe('Say **one _two_**');
   expect(element.querySelector('strong em').textContent).toBe('two');
-  editor.setValue('**bold** x', 8, 8);
-  type('y');
-  expect(editor.value).toBe('**bold**y x');
 });
 
-test('typing between pretyped delimiters stays in the mark until the caret moves', () => {
+test('typing between pretyped delimiters fills the mark', () => {
   for (const [marker, content, kind] of [
     ['**', 'two words', 'strong'],
     ['*', 'italic', 'em'],
@@ -129,15 +126,11 @@ test('typing between pretyped delimiters stays in the mark until the caret moves
   ]) {
     const source = 'Say ' + marker.repeat(2);
     const inside = source.length - marker.length;
-    const {editor, element, type, key} = createZen(source, inside, inside);
+    const {editor, element, type} = createZen(source, inside, inside);
     type(content);
     expect(element.textContent).toBe('Say ' + content);
     expect(element.querySelector(kind).textContent).toBe(content);
-
-    // Moving the caret ends the mark before this keystroke.
-    key('ArrowRight');
-    type('!');
-    expect(editor.value).toBe('Say ' + marker + content + marker + '!');
+    expect(editor.value).toBe('Say ' + marker + content + marker);
   }
 });
 
@@ -164,14 +157,6 @@ test('editing inside a rendered code span keeps its source syntax', () => {
   type('!');
   expect(element.querySelector('code').textContent).toBe('code');
   expect(editor.value).toBe(`${source}!`);
-});
-
-test('moving the caret ends a pending mark', () => {
-  const {editor, type, key} = createZen('**bold** x', 4, 6);
-  type('ld');
-  key('ArrowRight');
-  type('!');
-  expect(editor.value).toBe('**bold**! x');
 });
 
 test('an arrow key ends a pending mark even where the caret cannot move', () => {

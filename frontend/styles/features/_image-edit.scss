@@ -1,0 +1,180 @@
+/* The image dialog. */
+.image-edit-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--overlay-width-sm);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.image-edit-stage {
+  position: relative;
+  justify-self: center;
+  margin: var(--space-1-5);
+  touch-action: none;
+}
+
+// The shade dims what the crop leaves out; the box and its corners sit above, unclipped.
+.image-edit-canvas {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+}
+
+.image-edit-canvas canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 60dvh;
+}
+
+.image-edit-shade {
+  position: absolute;
+  box-shadow: 0 0 0 100vmax var(--overlay-backdrop);
+  pointer-events: none;
+}
+
+.image-edit-crop {
+  --handle-reach: var(--space-4);
+
+  position: absolute;
+  outline: var(--stroke-indicator) solid var(--accent);
+  cursor: move;
+}
+
+.image-edit-crop:focus-visible {
+  outline: var(--focus-outline);
+}
+
+// Eight handles: an edge's hit strip runs its whole length, and corners sit above the strips.
+// Each shows an accent square at its middle.
+.image-edit-crop > [data-handle] {
+  position: absolute;
+  width: var(--handle-reach);
+  height: var(--handle-reach);
+}
+
+.image-edit-crop > [data-handle]::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--space-2-5);
+  height: var(--space-2-5);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  box-shadow: 0 0 0 var(--hairline) var(--on-accent);
+  content: '';
+  translate: -50% -50%;
+}
+
+.image-edit-crop > :is([data-handle='n'], [data-handle='s']) {
+  right: 0;
+  left: 0;
+  width: auto;
+  cursor: ns-resize;
+}
+
+.image-edit-crop > :is([data-handle='e'], [data-handle='w']) {
+  top: 0;
+  bottom: 0;
+  height: auto;
+  cursor: ew-resize;
+}
+
+.image-edit-crop > :is([data-handle='n'], [data-handle='nw'], [data-handle='ne']) {
+  top: calc(-0.5 * var(--handle-reach));
+}
+
+.image-edit-crop > :is([data-handle='s'], [data-handle='sw'], [data-handle='se']) {
+  bottom: calc(-0.5 * var(--handle-reach));
+}
+
+.image-edit-crop > :is([data-handle='w'], [data-handle='nw'], [data-handle='sw']) {
+  left: calc(-0.5 * var(--handle-reach));
+}
+
+.image-edit-crop > :is([data-handle='e'], [data-handle='ne'], [data-handle='se']) {
+  right: calc(-0.5 * var(--handle-reach));
+}
+
+.image-edit-crop > :is([data-handle='nw'], [data-handle='se']) {
+  cursor: nwse-resize;
+}
+
+.image-edit-crop > :is([data-handle='ne'], [data-handle='sw']) {
+  cursor: nesw-resize;
+}
+
+.image-edit-controls {
+  display: grid;
+  gap: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+.image-edit-field {
+  display: grid;
+  gap: var(--space-1-5);
+}
+
+.image-edit-field strong {
+  font-weight: var(--weight-medium);
+}
+
+.image-edit-field small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.image-edit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.image-edit-field > .segmented {
+  justify-self: start;
+}
+
+.image-edit-name {
+  overflow: hidden;
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// The images being added; the current one is ringed in the accent.
+.image-edit-strip {
+  --thumb-size: calc(2 * var(--control-height));
+
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding: var(--space-1);
+}
+
+.image-edit-strip[hidden] {
+  display: none;
+}
+
+.image-edit-strip > button {
+  flex: none;
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+
+.image-edit-strip > button[aria-current='true'] {
+  box-shadow: 0 0 0 var(--stroke-indicator) var(--accent);
+}
+
+.image-edit-strip > button:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.image-edit-strip .thumb {
+  display: block;
+}
+
+@media (max-width: 40em) {
+  .image-edit-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

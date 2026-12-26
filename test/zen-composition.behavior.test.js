@@ -243,6 +243,35 @@ test('Alt+Shift+Arrow moves the block one step and keeps the caret', () => {
   expect(editor.value).toBe('Two\n\nOne\n\nThree');
 });
 
+test('Alt+Shift+Arrow moves everything selected and keeps it selected', () => {
+  const section = (body) => `<details open>\n<summary>T</summary>\n\n${body}</details>`;
+  const cases = [
+    ['One\n\nT|wo\n\nThr|ee\n\nFour', 'ArrowDown', 'One\n\nFour\n\nT|wo\n\nThr|ee'],
+    ['One\n\nT|wo\n\nThr|ee\n\nFour', 'ArrowUp', 'T|wo\n\nThr|ee\n\nOne\n\nFour'],
+    ['1. a\n2. |b\n3. c|\n4. d', 'ArrowDown', '1. a\n2. d\n3. |b\n4. c|'],
+    // Nested items go with the item that holds them.
+    ['- a\n- b\n  - |k\n- d|\n- e', 'ArrowUp', '- b\n  - |k\n- d|\n- a\n- e'],
+    ['- b\n  - |k\n  - l|\n  - m', 'ArrowDown', '- b\n  - m\n  - |k\n  - l|'],
+    // A list selected whole moves as a block.
+    ['x\n\n- |a\n- b|\n\ny', 'ArrowDown', 'x\n\ny\n\n- |a\n- b|'],
+    // Blocks move within their section, and step out of it at its edge.
+    [`p\n\n${section('a\n\n|b|\n\nc\n\n')}`, 'ArrowUp', `p\n\n${section('|b|\n\na\n\nc\n\n')}`],
+    [`p\n\n${section('|b|\n\na\n\n')}`, 'ArrowUp', `p\n\n|b|\n\n${section('a\n\n')}`],
+    [`${section('a\n\n|b|\n\n')}\n\np`, 'ArrowDown', `${section('a\n\n')}\n\n|b|\n\np`],
+  ];
+  for (const [before, arrow, after] of cases) {
+    const [start, end] = [before.indexOf('|'), before.lastIndexOf('|') - 1];
+    const {editor, key} = createZen(before.replaceAll('|', ''), start, end);
+    key(arrow, {altKey: true, shiftKey: true});
+    const moved = editor.selection();
+    const {value} = editor;
+    const shown = [value.slice(0, moved.start), value.slice(moved.start, moved.end)];
+    expect([...shown, value.slice(moved.end)].join('|'), before).toBe(after);
+    editor.undo();
+    expect(editor.value, `undo of ${before}`).toBe(before.replaceAll('|', ''));
+  }
+});
+
 test('the block menu moves, duplicates and deletes from the keyboard', () => {
   const {editor, window, key} = createZen('One\n\nTwo\n\nThree');
   place(editor, 'Two');
@@ -333,7 +362,7 @@ test('a dragged block moves to the drop line in one undo step', async () => {
   expect(editor.value).toBe('One\n\nTwo\n\nThree');
 });
 
-test('clicking below the last block adds the trailing paragraph', () => {
+test('clicking below the last block starts a paragraph there', () => {
   const source = 'Before\n\n| a | b |\n| --- | --- |\n| c | d |';
   const {editor, element, window, type} = createZen(source);
   const rows = element.querySelectorAll('.zen-table-row');
@@ -347,11 +376,10 @@ test('clicking below the last block adds the trailing paragraph', () => {
     height: 40,
   });
   element.dispatchEvent(new window.MouseEvent('click', {bubbles: true, clientY: 80}));
-  expect(editor.value).toBe(`${source}\n\n`);
+  // Nothing is saved until something is typed there.
+  expect(editor.value).toBe(source);
   type('After');
   expect(editor.value).toBe(`${source}\n\nAfter`);
-  editor.undo();
-  expect(editor.value).toBe(`${source}\n\n`);
   editor.undo();
   expect(editor.value).toBe(source);
 });

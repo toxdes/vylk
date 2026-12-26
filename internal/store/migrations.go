@@ -69,6 +69,48 @@ var Migrations = []Migration{
 	{Version: 28, Up: migrateTagBarPosition},
 	{Version: 29, Up: migrateRenameNoteView},
 	{Version: 30, Up: migrateNoteIndexes},
+	{Version: 31, Up: migrateAssets},
+}
+
+// asset_changes keeps one row per asset ID, so a client can catch up from a sequence and
+// learn about deletions without a tombstone table that grows. vault_staged_assets holds the
+// sealed copies uploaded while encryption is being turned on.
+func migrateAssets(tx *sql.Tx) error {
+	_, err := tx.Exec(`CREATE TABLE assets (
+			id                 TEXT PRIMARY KEY,
+			op_id              TEXT NOT NULL,
+			blob_key           TEXT NOT NULL,
+			thumb_key          TEXT NOT NULL DEFAULT '',
+			size               INTEGER NOT NULL,
+			meta               TEXT NOT NULL,
+			epoch              INTEGER NOT NULL,
+			state              TEXT NOT NULL CHECK (state IN ('pending', 'ready', 'abandoned', 'deleting')),
+			uploader_device    TEXT NOT NULL,
+			uploader_name      TEXT NOT NULL,
+			created_at         TEXT NOT NULL,
+			progress_at        TEXT NOT NULL,
+			unreferenced_since TEXT,
+			delete_after       TEXT
+		);
+		CREATE TABLE asset_refs (
+			note_id  TEXT NOT NULL,
+			asset_id TEXT NOT NULL,
+			PRIMARY KEY (note_id, asset_id)
+		);
+		CREATE INDEX idx_asset_refs_asset ON asset_refs(asset_id);
+		CREATE TABLE asset_changes (
+			sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+			asset_id TEXT NOT NULL UNIQUE
+		);
+		CREATE TABLE vault_staged_assets (
+			id           TEXT PRIMARY KEY,
+			blob_key     TEXT NOT NULL,
+			old_blob_key TEXT NOT NULL,
+			size         INTEGER NOT NULL,
+			meta         TEXT NOT NULL,
+			epoch        INTEGER NOT NULL
+		);`)
+	return err
 }
 
 func migrateNoteIndexes(tx *sql.Tx) error {

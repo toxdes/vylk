@@ -267,7 +267,69 @@
     return {anchor: index, kind: marker.kind, header: true};
   }
 
-  // `context` is the previous line's block; it decides lazy continuations.
+  // The width of a line's indentation, or of any text from `from`, with
+  // Markdown's tab stops of four.
+  function columns(text, from = 0) {
+    let column = from;
+    for (const character of text) column += character === '\t' ? 4 - (column % 4) : 1;
+    return column;
+  }
+
+  const indentation = (text) => columns(text.match(/^[ \t]*/)[0]);
+
+  // Where a list item's marker and text start. A box belongs to the text, and a
+  // `[ ]` without a dash counts as if it had one.
+  function itemColumns(source) {
+    const marker = source.match(/^([ \t]*)(?:([-+*]|\d{1,9}[.)])([ \t]*))?/);
+    const indent = columns(marker[1]);
+    if (!marker[2]) return {indent, content: indent + 2};
+    const after = indent + marker[2].length;
+    const content = columns(marker[3], after);
+    const empty = !source.slice(marker[0].length).trim();
+    return {indent, content: empty || content - after > 4 ? after + 1 : content};
+  }
+
+  // The list items, outermost first, that still hold a line starting at `column`.
+  // As in Markdown, a line belongs to an item when it reaches the item's text.
+  function openItems(items, column) {
+    let count = items.length;
+    while (count && items[count - 1].content > column) count--;
+    return count === items.length ? items : items.slice(0, count);
+  }
+
+  const noItems = [];
+
+  function listItem(type, tag, source, prefix, context, extra = null) {
+    const own = itemColumns(source);
+    const outer = openItems(context?.items || noItems, own.indent);
+    return {
+      type,
+      tag,
+      ...extra,
+      indent: outer.length,
+      items: [...outer, own],
+      prefix,
+      body: source.slice(prefix.length),
+    };
+  }
+
+  // The items open after a line that is not itself an item.
+  function itemsAfter(source, block, fence, context) {
+    const items = context?.items || noItems;
+    if (!items.length || block.type === 'blank' || block.type === 'continuation') return items;
+    if (fence.kind === 'inside' || fence.kind === 'close') return items;
+    return openItems(items, indentation(source));
+  }
+
+  // The part of the open items a later line's block depends on.
+  function itemsKey(block) {
+    const key = (items) =>
+      items ? items.map((item) => `${item.indent}:${item.content}`).join() : '';
+    return `${key(block?.items)}/${key(block?.innerItems)}`;
+  }
+
+  // `context` is the previous line's block; it decides lazy continuations and
+  // how deep a list item nests.
   function describeBase(source, fence, context = null) {
     if (fence.kind === 'open')
       return {
@@ -311,48 +373,35 @@
       };
     const check = source.match(todo);
     if (check)
-      return {
-        type: 'todo',
-        tag: 'li',
-        checked: /[xX]/.test(check[2]),
-        indent: Math.floor(check[1].replace(/\t/g, '  ').length / 2),
-        prefix: check[0],
-        body: source.slice(check[0].length),
-      };
+      return listItem('todo', 'li', source, check[0], context, {checked: /[xX]/.test(check[2])});
     const dash = source.match(bullet);
-    if (dash)
-      return {
-        type: 'bullet',
-        tag: 'li',
-        indent: Math.floor(dash[1].replace(/\t/g, '  ').length / 2),
-        prefix: dash[0],
-        body: source.slice(dash[0].length),
-      };
+    if (dash) return listItem('bullet', 'li', source, dash[0], context);
     const number = source.match(ordered);
-    if (number)
-      return {
-        type: 'ordered',
-        tag: 'li',
-        indent: Math.floor(number[1].replace(/\t/g, '  ').length / 2),
-        prefix: number[0],
-        body: source.slice(number[0].length),
-      };
+    if (number) return listItem('ordered', 'li', source, number[0], context);
     const bar = source.match(quote);
     if (bar) {
       const body = source.slice(bar[0].length);
-      const nested = bullet.test(body) || ordered.test(body) || todo.test(body);
-      return {
-        type: 'quote',
-        tag: 'blockquote',
-        prefix: bar[0],
-        body,
-        inner: nested ? describe(body, {kind: 'none'}) : null,
-      };
+      // A quoted list nests and continues by the lines before it in the quote.
+      const before = context?.type === 'quote' ? context : null;
+      const inside = {...before?.inner, items: before?.innerItems};
+      const inner = describe(body, {kind: 'none'}, inside);
+      const quoted = isList(inner.type) || inner.type === 'continuation';
+      const block = {type: 'quote', tag: 'blockquote', prefix: bar[0], body};
+      block.inner = quoted ? inner : null;
+      if (inner.items) block.innerItems = inner.items;
+      return block;
     }
-    if (!source.trim()) return {type: 'blank', tag: 'p', prefix: '', body: source};
+    // Only a line break just typed in an item leaves exactly the item's
+    // indentation; it is the item's next line, still empty.
+    const pending =
+      source && continuable(context) && indentation(source) === context.items?.at(-1).content;
+    if (!source.trim() && !pending) return {type: 'blank', tag: 'p', prefix: '', body: source};
     // A plain line directly after a list item or quote is a lazy continuation,
     // as the preview renders it. Shift+Enter writes exactly this shape.
-    if (continuable(context)) {
+    if (
+      continuable(context) ||
+      (awaitsText(context) && indentation(source) >= context.items.at(-1).content)
+    ) {
       const owner = context.type === 'continuation' ? context.owner : context;
       const indent = source.match(/^[ \t]*/)[0];
       return {
@@ -406,19 +455,38 @@
     if (details && (details.depth || details.hidden || details.anchor >= 0 || details.firstBody))
       block.details = details;
     if (callout && !callout.header) block.callout = callout;
+    if (!isList(block.type)) {
+      const items = itemsAfter(source, block, fence, context);
+      if (items.length) block.items = items;
+    }
     return block;
   }
 
-  // A line that may start a section; `refresh` has to revisit it when the line
-  // after it changes, because that line decides whether the summary exists.
-  function isDetailsOpener(text) {
-    return detailsOpen.test(text) || detailsCombined.test(text);
+  // The lines that a line's sections, callout, table and formula start at.
+  function placesKey({details, callout, table, math}) {
+    let key = `${callout?.anchor ?? ''}/${table?.anchor ?? ''}/${math?.anchor ?? ''}`;
+    if (!details || details === noDetails) return key;
+    key += `/${details.anchor}:${details.summaryLine}`;
+    for (const {line, summary, open} of details.stack) key += `/${line}:${summary}:${open}`;
+    return key;
   }
 
-  // An alert marker becomes structural only when the line after it is quoted, so
-  // editing that line has to revisit the marker too.
-  function isCalloutOpener(text) {
-    return calloutMarkerMatch(text) !== null;
+  // Moves the line numbers a line holds, for lines that moved by `by` from line
+  // `from` on. Lines of one group share their state, so each is moved once.
+  function lineShift(from, by) {
+    const done = new Set();
+    const shift = (state, keys) => {
+      if (!state || done.has(state)) return;
+      done.add(state);
+      for (const key of keys) if (state[key] >= from) state[key] += by;
+    };
+    return ({details, callout, table, math}) => {
+      shift(callout, ['anchor']);
+      shift(table, ['anchor']);
+      shift(math, ['anchor']);
+      shift(details, ['anchor', 'summaryLine', 'collapsedSummary']);
+      for (const entry of details?.stack || []) shift(entry, ['line', 'summary']);
+    };
   }
 
   // As in GFM, a table cannot interrupt the text of a list item or quote from
@@ -450,12 +518,6 @@
     return null;
   }
 
-  // A header's validity depends on the line after it (the delimiter row), so
-  // `refresh` revisits it when that line changes.
-  function isTableHeaderCandidate(text) {
-    return tableModel.isHeaderCandidate(text);
-  }
-
   function isList(type) {
     return type === 'bullet' || type === 'ordered' || type === 'todo';
   }
@@ -478,39 +540,45 @@
     return Boolean(owner && (isList(owner.type) || owner.type === 'quote') && block.body.trim());
   }
 
+  // Whether `block` is an item, or a line of one, that is still empty. Text at
+  // the item's indentation below it is the item's text.
+  function awaitsText(block) {
+    const owner = block?.type === 'continuation' ? block.owner : block;
+    return Boolean(isList(owner?.type) && !block.body.trim());
+  }
+
+  const leading = (prefix) => prefix.match(/^[ \t]*/)[0];
+
+  // The syntax of an item like `block` with nothing in it: same place, same
+  // marker, and an open box.
+  function emptyItem(block) {
+    if (block.type === 'todo')
+      return `${leading(block.prefix)}${block.prefix.trim()[0] === '[' ? '-' : block.prefix.trim()[0]} [ ] `;
+    return `${leading(block.prefix)}${block.prefix.trim()} `;
+  }
+
   // Enter continues a list, quote, or code block by inserting the same prefix
   // into the new source line. Headings, dividers, and plain lines end.
   function continuation(block) {
     if (block.type === 'continuation') return continuation(block.owner);
     if (block.type === 'code') return '';
-    if (block.type === 'quote') return `> ${block.inner?.prefix || ''}`;
-    if (block.type === 'todo') return `${'  '.repeat(block.indent)}- [ ] `;
-    if (block.type === 'bullet') return `${'  '.repeat(block.indent)}${block.prefix.trim()} `;
-    if (block.type === 'ordered') {
-      const start = Number.parseInt(block.prefix, 10) || 1;
-      return `${'  '.repeat(block.indent)}${start + 1}. `;
-    }
-    return '';
+    if (block.type === 'quote') return `> ${block.inner ? continuation(block.inner) : ''}`;
+    if (!isList(block.type)) return '';
+    const prefix = emptyItem(block);
+    return block.type === 'ordered'
+      ? prefix.replace(/\d+/, (number) => Number.parseInt(number, 10) + 1)
+      : prefix;
   }
 
-  // Indents the list item after `prefixLength`, which is 0 for a plain item and
-  // the quote prefix length for an item inside a callout or quote.
-  function indentItem(source, prefixLength, item, direction) {
-    if (direction < 0 && item.indent === 0) return null;
-    const spaces = '  '.repeat(item.indent + direction);
-    const rest = source.slice(prefixLength + item.prefix.length);
-    const prefix = source.slice(0, prefixLength);
-    if (item.type === 'todo') return `${prefix}${spaces}- [${item.checked ? 'x' : ' '}] ${rest}`;
-    if (item.type === 'ordered')
-      return `${prefix}${spaces}${Number.parseInt(item.prefix, 10) || 1}. ${rest}`;
-    return `${prefix}${spaces}${item.prefix.trim()} ${rest}`;
-  }
-
-  function indentSource(source, block, direction) {
-    if (isList(block.type)) return indentItem(source, 0, block, direction);
-    if (isList(block.inner?.type))
-      return indentItem(source, block.prefix.length, block.inner, direction);
-    return null;
+  // The source of a line break inside a block: the next line starts with what
+  // keeps it in the same item or quote.
+  function lineBreak(block) {
+    const quoted = block.type === 'quote';
+    const items = quoted ? block.inner && block.innerItems : block.items;
+    const inItem = quoted || isList((block.owner || block).type);
+    const indent = inItem && items?.length ? ' '.repeat(items.at(-1).content) : '';
+    const quotes = quoted || block.owner?.type === 'quote';
+    return `\n${quotes ? '> ' : ''}${indent}`;
   }
 
   // Prefix transforms are handled by the renderer. Only rules, fences and
@@ -523,8 +591,9 @@
       (inserted === '-' && /^ {0,3}-{3}[ \t]*$/.test(next)) ||
       (inserted === '`' && next === '```')
     ) {
-      const block = blockSource(inserted === '-' ? 'divider' : 'code', after);
-      return {source: block.source, caret: block.bodyStart};
+      if (inserted === '-') return {source: `---\n\n${after}`, caret: 5, divider: true};
+      const block = blockSource('code', after);
+      return {source: block.source, caret: block.bodyStart, fence: true};
     }
     if (inserted === '-' && /^ {0,3}\|--$/.test(next)) {
       const table = tableInsertion('', after);
@@ -558,6 +627,18 @@
     const suffix = `\n${rest ? `\n${rest}` : ''}`;
     return {source: prefix + table + suffix, caret: prefix.length + 2};
   }
+
+  // Names that set a code block's language when typed after its backticks.
+  const languages = new Set(
+    (
+      'bash c c# c++ clojure cmake cpp cs csharp css csv dart diff dockerfile elixir elm erlang ' +
+      'fish go golang graphql groovy haskell hcl html ini java javascript js json jsonc jsx julia ' +
+      'kotlin kt latex less lua makefile markdown md nginx nix objc ocaml perl php plaintext ' +
+      'powershell proto ps1 py python r rb rs ruby rust sass scala scss sh shell sql svelte swift ' +
+      'tex toml ts tsx txt typescript vim vue xml yaml yml zig zsh'
+    ).split(' '),
+  );
+  const isLanguage = (name) => languages.has(name);
 
   // The Markdown for converting a line's body into a block, and where the body
   // starts in it. Code fences are always closed so following lines stay
@@ -762,9 +843,14 @@
       block: 'todo',
     },
     {label: 'Insert media…', match: 'insert media image video', icon: 'image'},
-    {label: 'Attach files…', match: 'attach files upload', icon: 'cloud-upload'},
     {
-      label: 'Blockquote',
+      label: 'Attach files…',
+      match: 'attach files upload',
+      icon: 'cloud-upload',
+      action: 'attach-files',
+    },
+    {
+      label: 'Quote',
       match: 'quote blockquote',
       icon: 'quote',
       block: 'quote',
@@ -808,6 +894,7 @@
   global.VylkZenDocument = {
     changedRange,
     graphemeBoundary,
+    isLanguage,
     FenwickTree,
     describe,
     detailsState,
@@ -815,10 +902,9 @@
     calloutMarker: calloutMarkerMatch,
     calloutTypes,
     calloutType,
-    isDetailsOpener,
-    isCalloutOpener,
+    lineShift,
+    placesKey,
     tableState,
-    isTableHeaderCandidate,
     tableInsertion,
     mathState,
     isMathFence,
@@ -826,8 +912,12 @@
     isList,
     blankGap,
     continuable,
+    awaitsText,
     continuation,
-    indentSource,
+    emptyItem,
+    lineBreak,
+    indentation,
+    itemsKey,
     inputRule,
     blockSource,
     expandCollapsibleFences,

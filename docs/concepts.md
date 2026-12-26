@@ -17,11 +17,25 @@ vylk keeps your notes in two places on the computer that runs the program:
 - The notes folder holds one file for each note. The file contains the note text in Markdown. Its name is the note ID, such as `0f2e4f4b1e33db362bc94813757060bd.md`. You can open these files in any text editor.
 - The database file, `vylk.db`, holds everything else. This includes note titles, tags, pins, your preferences, signed-in devices, and the history that vylk uses to sync your devices.
 
-Neither part is complete without the other. A backup must contain both, copied at the same time. To find out how, read [Back up your notes](how-to.md#back-up-your-notes).
+Neither part is complete without the other. A backup must contain both, copied at the same time. Attached files are in the folder `.vylk-assets` inside the notes folder, unless you choose another place for them. To find out how, read [Back up your notes](how-to.md#back-up-your-notes).
 
 By default, both are in the folder where you start vylk. To choose other locations, set `VYLK_DIR` and `VYLK_DB`. The [command-line reference](cli-reference.md#environment-variables) lists every setting.
 
 When you turn on encryption, the notes folder and the database store titles, tags, and note text in encrypted form. For details, read [End-to-end encryption](encryption.md).
+
+## Files and images
+
+You can attach files to a note. Paste or drop a file into the note, and vylk adds a link to it at the cursor. Images open in the image editor first, where you can crop them and choose their quality. Images, videos and audio show in the note. Any other file shows as a row, or as a link within text.
+
+The file is saved on the device first and uploads in the background. If the upload stops, it continues from where it stopped. Other devices show the file once the upload finishes. A file opens only on a signed-in device. Its address, such as `/assets/ID`, does not work for anyone else.
+
+vylk keeps each file as you added it and never changes it. Editing an image saves a new file. A file that no note links is unused. Unused files stay until you delete them, or until 30 days after the last note stopped using them if you choose that in **Preferences** > **Files**.
+
+By default, the image editor compresses images to WebP, much as a messaging app does. Browsers that cannot write WebP use JPEG, or keep an image with transparency as it is. At original quality, vylk keeps the image with its details, such as the camera and location. It removes only the extra data that some cameras add after the picture, unless the image needs that data for HDR.
+
+Devices download files when they show them and keep no copies for offline use. Offline, an image shows its blurred preview. An image larger than 2 MB from another device also shows its blurred preview, with a **Download** button that loads it. A video or audio file loads only when you play it, in parts, so it starts before the whole file arrives.
+
+When you turn on encryption, devices encrypt each file, its name, and its thumbnail before they upload them.
 
 ## Devices
 

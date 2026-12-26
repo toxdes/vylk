@@ -99,25 +99,27 @@
     let underline = null;
     for (const token of tokens) {
       if (token.type === 'html' && /^<\/?u>$/i.test(token.raw)) {
-        if (token.raw.startsWith('</')) {
-          if (underline)
-            state.spans.push({
-              start: underline.start,
-              end: offset + token.raw.length,
-              contentStart: underline.contentStart,
-              contentEnd: offset,
-              kind: 'underline',
-              shown: false,
-            });
-          underline = null;
-        } else {
+        const end = offset + token.raw.length;
+        if (!token.raw.startsWith('</')) {
           const element = document.createElement('u');
           element.className = 'zen-md-underline';
           parent.append(element);
-          underline = {start: offset, contentStart: offset + token.raw.length, element};
+          underline = {element, start: offset, contentStart: end, at: state.spans.length};
+        } else if (underline) {
+          const {start, contentStart, at} = underline;
+          // Spans are listed outermost first.
+          state.spans.splice(at, 0, {
+            start,
+            end,
+            contentStart,
+            contentEnd: offset,
+            kind: 'underline',
+            shown: false,
+          });
+          underline = null;
         }
-        skip(state, offset, offset + token.raw.length);
-        offset += token.raw.length;
+        skip(state, offset, end);
+        offset = end;
         continue;
       }
       const target = underline?.element || parent;
@@ -131,21 +133,19 @@
       }
       // A backslash escape shows only its character, e.g. a demoted `\- `.
       if (token.type === 'escape') {
-        if (state.cellEscapes) {
-          // In a cell the backslash belongs to the character: deleting the
-          // visible pipe must not leave a stray `\` before the next space.
-          const character = token.raw.slice(1);
-          target.append(document.createTextNode(character));
-          state.chars[state.visible] = {start: offset, end: offset + token.raw.length};
-          state.map[state.visible] = offset;
-          state.map[state.visible + 1] = offset + token.raw.length;
-          state.visible++;
-          state.text += character;
-          offset += token.raw.length;
-          continue;
-        }
-        skip(state, offset, offset + 1);
-        text(state, target, token.raw.slice(1), offset + 1);
+        // The backslash belongs to it: no caret between them, and deleting the
+        // character takes both.
+        const character = token.raw.slice(1);
+        target.append(document.createTextNode(character));
+        state.chars[state.visible] = {start: offset, end: offset + token.raw.length};
+        state.map[state.visible] = offset;
+        state.visible++;
+        state.text += character;
+        offset += token.raw.length;
+        state.map[state.visible] = offset;
+        continue;
+      }
+      if (token.type === 'image' && image(state, target, token, offset)) {
         offset += token.raw.length;
         continue;
       }
@@ -174,6 +174,8 @@
         content.href = link.safeHref;
         content.target = '_blank';
         content.rel = 'noopener noreferrer';
+        global.VylkAssetView?.decorate(content);
+        if (content.matches('.asset-file')) content.setAttribute('spellcheck', 'false');
       }
       if (token.tokens) emitTokens(state, content, token.tokens, contentStart, source, linkStarts);
       else text(state, content, source.slice(contentStart, contentEnd), contentStart);
@@ -181,6 +183,58 @@
       skip(state, contentEnd, end);
       offset = end;
     }
+  }
+
+  // The alt text of `![alt](src)`, as offsets into the token's raw source.
+  function imageLabel(raw) {
+    if (!raw.startsWith('![')) return null;
+    for (let index = 2; index < raw.length - 1; index++) {
+      if (raw[index] === '\\') index++;
+      else if (raw[index] === ']') return raw[index + 1] === '(' ? {start: 2, end: index} : null;
+    }
+    return null;
+  }
+
+  // An image shows in a non-editable frame before its alt text, which stays editable as
+  // its caption. The frame holds no text, so caret offsets skip it.
+  function image(state, target, token, offset) {
+    const label = imageLabel(token.raw);
+    const url = global.VylkMarkdownLinks?.safeHref?.(token.href) ?? null;
+    // Without alt text the image would hold no caret position, so it stays as source text.
+    if (!label || label.end === label.start || !url || /^(mailto|tel):/i.test(url)) return false;
+    const frame = document.createElement('span');
+    frame.className = 'asset-frame zen-image';
+    frame.contentEditable = 'false';
+    // Where `![alt](src)` sits in the line, so the image can be selected and removed.
+    frame.dataset.zenStart = String(offset);
+    frame.dataset.zenEnd = String(offset + token.raw.length);
+    const img = document.createElement('img');
+    img.alt = token.text || '';
+    img.setAttribute('src', url);
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.draggable = false;
+    frame.append(img);
+    global.VylkAssetView?.decorate(img);
+    target.append(frame);
+    state.spans.push({
+      start: offset,
+      end: offset + token.raw.length,
+      contentStart: offset + label.start,
+      contentEnd: offset + label.end,
+      kind: 'image',
+      shown: false,
+      link: null,
+      className: '',
+    });
+    skip(state, offset, offset + label.start);
+    const alt = document.createElement('span');
+    alt.className = 'zen-md-image-alt';
+    if (/\.\w{1,5}$/.test(token.text)) alt.setAttribute('spellcheck', 'false');
+    text(state, alt, token.raw.slice(label.start, label.end), offset + label.start);
+    target.append(alt);
+    skip(state, offset + label.end, offset + token.raw.length);
+    return true;
   }
 
   // An empty line holds a zero-width character so the native caret lives in a
@@ -270,7 +324,7 @@
       checkbox.checked = item.checked;
       checkbox.tabIndex = -1;
       checkbox.contentEditable = 'false';
-      checkbox.setAttribute('aria-label', 'Toggle to-do');
+      checkbox.setAttribute('aria-label', 'Toggle task');
       // The label carries the touch hit area; a tap anywhere in it toggles.
       const hit = document.createElement('label');
       hit.className = 'zen-todo-hit';
@@ -331,6 +385,7 @@
     state.end = Math.max(start, end);
     if (start) skip(state, 0, start);
     if (!renderBody(element, source, state, start, state.end)) appendCaretAnchor(element);
+    for (const link of element.querySelectorAll('a.asset-file')) global.VylkAssetView.layOut(link);
     if (suffix) skipSyntax(state, state.end, source.length);
     return state;
   }
@@ -404,22 +459,24 @@
       lines.set(previous, state);
       return {element: previous, state};
     }
-    const tag =
-      block.type === 'continuation'
-        ? 'span'
-        : block.type === 'code'
-          ? 'div'
-          : block.inner
-            ? 'li'
-            : block.type === 'quote'
-              ? 'p'
-              : block.tag;
+    const continues = block.type === 'continuation' || block.inner?.type === 'continuation';
+    const tag = continues
+      ? 'span'
+      : block.type === 'code'
+        ? 'div'
+        : block.inner
+          ? 'li'
+          : block.type === 'quote'
+            ? 'p'
+            : block.tag;
     const element = document.createElement(tag);
     const state = render(element, source, {block});
-    if (block.type === 'continuation') element.prepend(document.createElement('br'));
+    if (continues) element.prepend(document.createElement('br'));
     if (block.type === 'table') return {element, state};
     if (!previous) return {element, state};
-    const attached = [...previous.children].filter((child) => child.matches(generated));
+    // Only a list item holds a nested list.
+    const kept = listTypes.includes((block.inner || block).type) ? generated : '[data-zen-line]';
+    const attached = [...previous.children].filter((child) => child.matches(kept));
     if (previous.localName !== tag) {
       element.append(...attached);
       return {element, state};
@@ -435,11 +492,18 @@
       if (node.data !== next.data) node.data = next.data;
       return;
     }
+    // A player holds state its markup does not show, so it is kept or swapped whole.
+    if ([node, next].some((element) => element.classList.contains('media-player'))) {
+      global.VylkMediaPlayer.settle(node, next);
+      return;
+    }
     for (const name of node.getAttributeNames())
       if (!next.hasAttribute(name)) node.removeAttribute(name);
     for (const name of next.getAttributeNames())
-      if (node.getAttribute(name) !== next.getAttribute(name))
-        node.setAttribute(name, next.getAttribute(name));
+      if (node.getAttribute(name) === next.getAttribute(name)) continue;
+      // The style policy blocks a style attribute set as markup, not through the CSSOM.
+      else if (name === 'style') node.style.cssText = next.style.cssText;
+      else node.setAttribute(name, next.getAttribute(name));
     if (node.localName === 'input') node.checked = next.checked;
     const own = [...node.childNodes].filter((child) => !kept.includes(child));
     const fresh = [...next.childNodes];
@@ -470,12 +534,17 @@
     });
   }
 
-  // Reuses the container the run's first line is already in, if it fits.
-  // Attributes are written only when they change: a write restyles the node.
-  function container(tag, className, first, used) {
+  // Reuses the container the run's first line is already in, if it fits. After
+  // an outdent that container still holds the item the list now nests in, and a
+  // node cannot go inside itself. Attributes are written only when they change:
+  // a write restyles the node.
+  function container(tag, className, first, used, owner = null) {
     const current = first.parentNode;
     const fits =
-      current?.localName === tag && current.className === className && !used.has(current);
+      current?.localName === tag &&
+      current.className === className &&
+      !used.has(current) &&
+      !(owner && current.contains(owner));
     const element = fits ? current : document.createElement(tag);
     if (!fits) element.className = className;
     used.add(element);
@@ -486,14 +555,21 @@
     if (element.dataset[name] !== value) element.dataset[name] = value;
   }
 
-  function listContainer(type, block, nested, first, used) {
+  function listContainer(type, block, nested, first, used, owner = null) {
     const list = container(
       type === 'ordered' ? 'ol' : 'ul',
       `zen-list zen-list-${type}${nested ? ' zen-list-nested' : ''}`,
       first,
       used,
+      owner,
     );
     setData(list, 'indent', String(block.indent || 0));
+    // After a blank line a nested item starts a box of its own, set in as deep.
+    if (!nested && block.indent) list.style.setProperty('--zen-list-depth', block.indent);
+    else if (list.hasAttribute('style')) {
+      list.style.removeProperty('--zen-list-depth');
+      if (!list.style.cssText) list.removeAttribute('style');
+    }
     if (type === 'ordered') {
       const start = Number.parseInt(block.prefix, 10) || 1;
       if (start === 1) list.removeAttribute('start');
@@ -521,7 +597,8 @@
       if (!tails.has(owner)) tails.set(owner, []);
       return tails.get(owner);
     };
-    const continues = (line) => line.block.type === 'continuation';
+    const continues = (line) =>
+      line.block.type === 'continuation' || line.block.inner?.type === 'continuation';
     const attach = (owner, cursor) => {
       tail(owner);
       while (cursor < allLines.length && continues(allLines[cursor])) {
@@ -533,7 +610,7 @@
     // The list block of a line: its own block, or a quoted item's inner one.
     const itemOf = (line, quoted) =>
       quoted
-        ? line.block.type === 'quote' && line.block.inner
+        ? line.block.type === 'quote' && !continues(line) && line.block.inner
         : listTypes.includes(line.block.type) && line.block;
     // As in Markdown, bullets and to-dos share a list and numbered items start
     // their own; a deeper item of either family nests in the item before it.
@@ -547,7 +624,7 @@
       children.set(root, []);
       const stack = [{indent, list: root, family: family(type), owner: null}];
       const nest = (block, element, owner) => {
-        const nested = listContainer(block.type, block, true, element, used);
+        const nested = listContainer(block.type, block, true, element, used, owner);
         global.VylkZenBlocks.clearDetails(nested);
         children.set(nested, []);
         tail(owner).push(nested);
@@ -669,7 +746,7 @@
             cursor = run.cursor;
             continue;
           }
-          if (candidate.block.inner) {
+          if (candidate.block.inner && !continues(candidate)) {
             const run = list(cursor, true);
             children.get(group).push(run.root);
             cursor = run.cursor;
@@ -727,7 +804,9 @@
         return allLines[index - 1]?.block.math?.anchor !== block.math.anchor;
       if (type === 'code')
         return !(previous?.type === 'code' && previous.callout?.anchor === block.callout?.anchor);
-      return !(previous?.type === type && listTypes.includes(type));
+      // A nested list of another kind may come between two items of one list, so
+      // only a line after something else surely starts a list.
+      return !(listTypes.includes(type) && listTypes.includes(previous?.type));
     };
     // A box the line still starts: nothing, not even a container emptied by
     // the edit, comes before the line in it.
@@ -802,8 +881,14 @@
     return state(element)?.text || '';
   }
 
-  const formatBits = {strong: 1, em: 2, del: 4};
-  const formatMarkers = ['**', '*', '~~'];
+  const formatBits = {strong: 1, em: 2, del: 4, underline: 8};
+  const formatMarkers = [
+    ['**', '**'],
+    ['*', '*'],
+    ['~~', '~~'],
+    ['<u>', '</u>'],
+  ];
+  const allMarks = 15;
 
   function formatStates(selections) {
     const kinds = [...Object.keys(formatBits), 'codespan'];
@@ -878,6 +963,7 @@
     function visit(node, mask = 0, link = null) {
       mask |= formatBits[node.kind] || 0;
       if (node.kind === 'link') link = node;
+      if (node.kind === 'image') return text(node.start, node.end, mask, link);
       if (node.kind === 'codespan') {
         // Code is an opaque atom: preserve its content, exact delimiter and
         // inherited styles, even when the visual selection clips its label.
@@ -913,6 +999,12 @@
     function visit(tokens, base = 0, mask = 0, link = '') {
       let offset = base;
       for (const token of tokens) {
+        const underline = token.type === 'html' && /^<(\/?)u>$/i.exec(token.raw);
+        if (underline) {
+          mask = underline[1] ? mask & ~formatBits.underline : mask | formatBits.underline;
+          offset += token.raw.length;
+          continue;
+        }
         const span = tokenSpan(token, offset, state);
         if (!span || token.type === 'codespan')
           actual.push({raw: token.raw, mask, link, code: token.type === 'codespan'});
@@ -969,14 +1061,20 @@
     );
   }
 
+  // `_` is used for a mark only where `*` would be read differently.
   function formatSelection(selections, kind) {
+    const change = writeFormat(selections, kind, false);
+    return change?.unsupported ? writeFormat(selections, kind, true) : change;
+  }
+
+  function writeFormat(selections, kind, underscores) {
     const bit = formatBits[kind];
     const parts = selections.map(formatRuns);
     let seen = false;
     let removing = true;
     for (const {runs} of parts)
       for (const run of runs)
-        if (run.selected && !run.code && /\S/.test(run.raw)) {
+        if (run.selected && /\S/.test(run.raw)) {
           seen = true;
           removing &&= !!(run.mask & bit);
         }
@@ -991,7 +1089,7 @@
       }
       value += raw;
     }
-    function serialize(runs, allowed = 7, following = '') {
+    function serialize(runs, allowed = allMarks, following = '') {
       for (let start = 0; start < runs.length;) {
         let flag = 0;
         let end = start;
@@ -1007,7 +1105,7 @@
           // Split crossing wrappers before the style that continues farther.
           if (next < runs.length)
             for (let i = start + 1; i < next; i++)
-              if (runs[i].mask & runs[next].mask & allowed & ~runs[start].mask & 7) {
+              if (runs[i].mask & runs[next].mask & allowed & ~runs[start].mask) {
                 next = i;
                 break;
               }
@@ -1025,11 +1123,12 @@
           continue;
         }
         const group = runs.slice(start, end);
-        let marker = formatMarkers[depth];
+        let [marker, closer] = formatMarkers[depth];
         const next = runs[end];
-        const nextMarked = next && /\S/.test(next.raw) && next.mask & allowed & 7;
+        const nextMarked = next && /\S/.test(next.raw) && next.mask & allowed;
         const after = next ? (nextMarked ? '*' : next.raw[0]) : following;
         if (
+          underscores &&
           depth < 2 &&
           (value.endsWith('*') ||
             nextMarked ||
@@ -1039,10 +1138,10 @@
           !/[\p{L}\p{N}]\*+$/u.test(value.slice(-8)) &&
           !(end === runs.length && /^\*+[\p{L}\p{N}]/u.test(following))
         )
-          marker = '_'.repeat(depth === 0 ? 2 : 1);
+          marker = closer = '_'.repeat(depth === 0 ? 2 : 1);
         append(marker);
-        serialize(group, allowed & ~flag, marker + after);
-        append(marker);
+        serialize(group, allowed & ~flag, closer + after);
+        append(closer);
         start = end;
       }
     }
@@ -1051,7 +1150,7 @@
       const lineStart = value.length;
       append(part.source.slice(0, part.from));
       for (const run of part.runs)
-        if (run.selected && !run.code) run.mask = removing ? run.mask & ~bit : run.mask | bit;
+        if (run.selected) run.mask = removing ? run.mask & ~bit : run.mask | bit;
       // A link remains one link. Put formatting inside its label so that a
       // partial change never duplicates anchors or touches their destinations.
       for (let start = 0; start < part.runs.length;) {
@@ -1070,7 +1169,7 @@
           for (; i < next; i++) group[i].mask = shared;
         }
         if (link) append(part.source.slice(link.start, link.contentStart));
-        serialize(group, 7, link ? ']' : part.source[part.to] || '');
+        serialize(group, allMarks, link ? ']' : part.source[part.to] || '');
         if (link) append(part.source.slice(link.contentEnd, link.end));
         start = end;
       }
@@ -1079,7 +1178,7 @@
       if (next !== part.source) {
         const expected = formatRuns({...selections[index], whole: true});
         for (const run of expected.runs)
-          if (run.selected && !run.code) run.mask = removing ? run.mask & ~bit : run.mask | bit;
+          if (run.selected) run.mask = removing ? run.mask & ~bit : run.mask | bit;
         const entry = lines.get(selections[index].element);
         const suffix = part.source.length - entry.end;
         if (!sameFormatting(expected, next, entry.bodyStart, next.length - suffix))
@@ -1107,7 +1206,8 @@
           Math.min(end, span.contentEnd),
         );
         if (inner) {
-          if (['strong', 'em', 'del'].includes(span.kind)) {
+          if (span.bare) result += inner;
+          else if (['strong', 'em', 'del'].includes(span.kind)) {
             // A split must not leave emphasis delimiters next to whitespace.
             const leading = inner.length - inner.trimStart().length;
             const trailing = inner.length - inner.trimEnd().length;
@@ -1129,6 +1229,27 @@
     return result + read(Math.min(cursor, end), end);
   }
 
+  // Where two pieces of text meet when one ends and the other starts with the same
+  // mark: `**one**` and `**two**` join as `**onetwo**`. Null when no mark meets.
+  function mergedSeam(read, leftSpans, cut, rightSpans, resume) {
+    let merged = null;
+    for (;;) {
+      const closing = leftSpans.find(
+        (span) => span.end === cut && !['image', 'link'].includes(span.kind),
+      );
+      const opening = rightSpans.find(
+        (span) =>
+          span.start === resume &&
+          span.kind === closing?.kind &&
+          read(closing.start, closing.contentStart) === read(span.start, span.contentStart),
+      );
+      if (!opening) return merged;
+      cut = closing.contentEnd;
+      resume = opening.contentStart;
+      merged = {cut, resume};
+    }
+  }
+
   function visibleEdit(read, start, end, inserted, entries) {
     let from = start;
     let to = end;
@@ -1140,6 +1261,8 @@
           to = Math.max(to, span.end);
         }
       }
+      const seam = mergedSeam(read, entries, from, entries, to);
+      if (seam) return {start: seam.cut, end: seam.resume, inserted: '', caret: seam.cut};
     }
     const multiline = inserted.includes('\n');
     for (const span of entries) {
@@ -1183,6 +1306,7 @@
     skip,
     fragment,
     visibleEdit,
+    mergedSeam,
     formatStates,
     formatSelection,
     closest,

@@ -1,14 +1,22 @@
 package notesync
 
 import (
+	"encoding/json"
 	"errors"
 	"regexp"
 
+	"vylk/internal/asset"
 	"vylk/internal/note"
 	"vylk/internal/preference"
 )
 
 const MaxPushBytes = 4 << 20
+
+// AssetsNoteID is the note_id of asset operations, which belong to no note.
+const AssetsNoteID = "__assets__"
+
+// MaxNoteAssets bounds the references one note can carry.
+const MaxNoteAssets = 10000
 
 var identifierPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
@@ -29,7 +37,21 @@ type Operation struct {
 	BaseContent    string                  `json:"base_content,omitempty"`
 	Pinned         bool                    `json:"pinned,omitempty"`
 	Prefs          *preference.Preferences `json:"prefs,omitempty"`
+	AssetIDs       *[]string               `json:"asset_ids,omitempty"`
+	DeleteAssets   bool                    `json:"delete_assets,omitempty"`
+	Asset          *AssetCreate            `json:"asset,omitempty"`
 }
+
+// AssetCreate announces an asset before its bytes upload. Size counts the bytes the server
+// will store; Meta is plaintext JSON or, in a vault, an encrypted envelope.
+type AssetCreate struct {
+	ID   string          `json:"id"`
+	Size int64           `json:"size"`
+	Meta json.RawMessage `json:"meta"`
+}
+
+// MaxAssetMetaBytes bounds an asset's metadata, sealed or not.
+const MaxAssetMetaBytes = 4 << 10
 
 type OperationResult struct {
 	ClientSequence  int64  `json:"client_sequence"`
@@ -53,7 +75,7 @@ func Validate(operation Operation) error {
 	}
 	switch operation.Type {
 	case "note.save":
-		if !note.ValidID(operation.NoteID) || operation.BaseRevision == nil || len(operation.Title) > note.MaxTitleBytes || len(operation.Tags) > note.MaxTagsBytes {
+		if !note.ValidID(operation.NoteID) || operation.BaseRevision == nil || len(operation.Title) > note.MaxTitleBytes || len(operation.Tags) > note.MaxTagsBytes || !ValidAssetIDs(operation.AssetIDs) {
 			return errors.New("invalid note save operation")
 		}
 	case "note.delete":
@@ -64,6 +86,10 @@ func Validate(operation Operation) error {
 		if !note.ValidID(operation.NoteID) || operation.BaseRevision == nil || *operation.BaseRevision < 0 {
 			return errors.New("invalid note pin operation")
 		}
+	case "asset.create":
+		if operation.NoteID != AssetsNoteID || !ValidAssetCreate(operation.Asset) || !validPlainAssetMeta(operation.Asset.Meta) {
+			return errors.New("invalid asset create operation")
+		}
 	case "prefs.save":
 		if operation.Prefs == nil || preference.Validate(operation.Prefs) != nil || preference.ValidatePatch(operation.Prefs.SyncPatch) != nil {
 			return errors.New("invalid preferences operation")
@@ -73,4 +99,68 @@ func Validate(operation Operation) error {
 		return errors.New("unknown sync operation")
 	}
 	return nil
+}
+
+// ValidAssetIDs accepts an absent list, which leaves a note's references unchanged.
+func ValidAssetIDs(ids *[]string) bool {
+	if ids == nil {
+		return true
+	}
+	if len(*ids) > MaxNoteAssets {
+		return false
+	}
+	for _, id := range *ids {
+		if !asset.ValidID(id) {
+			return false
+		}
+	}
+	return true
+}
+
+func ValidAssetCreate(create *AssetCreate) bool {
+	return create != nil && asset.ValidID(create.ID) && create.Size >= 0 &&
+		len(create.Meta) > 0 && len(create.Meta) <= MaxAssetMetaBytes
+}
+
+// PlainAssetMeta is the part of plaintext metadata the server reads to serve a file.
+type PlainAssetMeta struct {
+	Name string `json:"name"`
+	MIME string `json:"mime"`
+}
+
+func ParsePlainAssetMeta(raw json.RawMessage) (PlainAssetMeta, error) {
+	var meta PlainAssetMeta
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		return meta, err
+	}
+	if meta.Name == "" || len(meta.Name) > 1024 || len(meta.MIME) > 255 {
+		return meta, errors.New("invalid asset metadata")
+	}
+	return meta, nil
+}
+
+var (
+	thumbHashPattern = regexp.MustCompile(`^[A-Za-z0-9+/=]{0,64}$`)
+	peaksPattern     = regexp.MustCompile(`^[0-9a-z]{0,128}$`)
+)
+
+const maxMediaSeconds = 1e7
+
+// validPlainAssetMeta also checks what clients use to draw a file before it loads.
+func validPlainAssetMeta(raw json.RawMessage) bool {
+	if _, err := ParsePlainAssetMeta(raw); err != nil {
+		return false
+	}
+	var shown struct {
+		Width     uint32  `json:"w"`
+		Height    uint32  `json:"h"`
+		ThumbHash string  `json:"thumbhash"`
+		Duration  float64 `json:"duration"`
+		Frame     float64 `json:"frame"`
+		Peaks     string  `json:"peaks"`
+	}
+	return json.Unmarshal(raw, &shown) == nil &&
+		thumbHashPattern.MatchString(shown.ThumbHash) && peaksPattern.MatchString(shown.Peaks) &&
+		shown.Duration >= 0 && shown.Duration <= maxMediaSeconds &&
+		shown.Frame >= 0 && shown.Frame <= shown.Duration
 }

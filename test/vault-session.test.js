@@ -52,7 +52,10 @@ describe('remembered vault unlock', () => {
         return {ok: true, vault_mode: mode, vault_epoch: 2};
       }),
     };
-    vi.stubGlobal('VylkVaultCrypto', {noteKeys: vi.fn(async () => ({}))});
+    vi.stubGlobal('VylkVaultCrypto', {
+      noteKeys: vi.fn(async () => ({})),
+      assetKeys: vi.fn(async () => ({})),
+    });
     const session = globalThis.VylkVaultSession.create({apiClient, offlineStore});
     return {session, offlineStore, apiClient};
   }

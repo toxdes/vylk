@@ -415,7 +415,7 @@ test('partial formatting preserves surrounding styles and link labels', () => {
   key('z', {ctrlKey: true});
   expect(editor.value).toBe(source);
 
-  // Selecting across a code span formats only the text around it.
+  // A code span in the selection keeps its source and takes the format too.
   const literal = 'before ```` **literal** ```` after';
   editor.setValue(literal);
   editor.setSelection(0, literal.length);
@@ -423,8 +423,7 @@ test('partial formatting preserves surrounding styles and link labels', () => {
   expect(element.querySelector('code').textContent).toBe(' **literal** ');
   expect(editor.value).toContain('```` **literal** ````');
   expect([...element.querySelectorAll('strong')].map((mark) => mark.textContent)).toEqual([
-    'before',
-    'after',
+    'before  **literal**  after',
   ]);
   key('z', {ctrlKey: true});
   expect(editor.value).toBe(literal);

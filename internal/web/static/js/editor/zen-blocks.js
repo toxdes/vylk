@@ -183,23 +183,12 @@
       if (!range) return;
       let first = index;
       while (first > range.summary + 1 && !this.lines[first - 1].text.trim()) first--;
-      const start = this.offsets.prefix(first);
       // Leaving a section without a closer writes the closer it was missing.
-      if (!range.closed) {
-        this.replaceRange(start, this.length, '</details>\n', {inputType: 'insertParagraph'});
-        this.setSelection(start + '</details>'.length + 1);
-        return;
-      }
-      const close = this.lines[range.close];
-      const closeStart = this.offsets.prefix(range.close);
-      const next = this.lines[range.close + 1];
-      if (next && !next.text.trim())
-        this.replaceRange(start, closeStart, '', {inputType: 'insertParagraph'});
-      else
-        this.replaceRange(start, closeStart + close.text.length, `${close.text}\n`, {
-          inputType: 'insertParagraph',
-        });
-      this.setSelection(start + close.text.length + 1);
+      const closer = `\n\n${range.closed ? this.lines[range.close].text : '</details>'}`;
+      const from = this.lineEnd(first - 1);
+      const {gap, caret} = this.paragraphBelow(range.close);
+      this.replaceRange(from, this.sectionEnd(range), closer + gap, {inputType: 'insertParagraph'});
+      this.setSelection(from + closer.length + caret);
     }
 
     // The header, body and last body line of the callout whose header is `anchor`.
@@ -212,13 +201,6 @@
         last = index;
       }
       return {anchor, last};
-    }
-
-    // Text after the quote prefix; a header owns no body text.
-    calloutBody(line) {
-      if (line.block.callout?.header) return '';
-      if (line.block.type === 'quote') return line.text.slice(line.block.prefix.length);
-      return line.text;
     }
 
     // True when the line is an empty callout body line and every body line after
@@ -240,22 +222,6 @@
       const marker = helpers.doc.calloutMarker(line?.text || '');
       if (!marker) return false;
       return this.rewriteLine(anchor, `${marker.prefix}[!${kind}]${marker.suffix}`, inputType);
-    }
-
-    // Backspace on the first body line removes the marker and every quote prefix.
-    // The body becomes plain paragraphs; an empty body leaves an empty line.
-    unwrapCallout(index, inputType) {
-      const callout = this.lines[index].block.callout;
-      const range = this.calloutRange(callout?.anchor);
-      if (!range) return;
-      const body = [];
-      for (let cursor = range.anchor + 1; cursor <= range.last; cursor++)
-        body.push(this.calloutBody(this.lines[cursor]));
-      const start = this.offsets.prefix(range.anchor);
-      const last = this.lines[range.last];
-      const end = this.offsets.prefix(range.last) + last.text.length;
-      this.replaceRange(start, end, body.join('\n'), {inputType});
-      this.setSelection(start);
     }
 
     // Enter on the trailing empty body lines leaves the callout. Empty trailing
@@ -281,337 +247,74 @@
       this.setSelection(start + (content ? 1 : 0));
     }
 
-    // Backspace at the start of the title unwraps the section into plain
-    // paragraphs; an empty body disappears with its blank lines.
-    unwrapDetails(index, inputType) {
-      const details = this.lines[index].block.details;
-      const range = this.detailsRange(details.anchor);
-      if (!range) return;
-      const summary = this.lines[range.summary];
-      const suffix = summary.block.suffix?.length || 0;
-      const title = summary.text.slice(summary.block.prefix.length, summary.text.length - suffix);
-      const body = this.lines.slice(range.summary + 1, range.close);
-      const content = body.some((line) => line.text.trim());
-      const start = this.offsets.prefix(range.anchor);
-      const end = this.sectionEnd(range);
-      const replacement = content ? `${title}\n${body.map((line) => line.text).join('\n')}` : title;
-      this.replaceRange(start, end, replacement, {inputType});
-      this.setSelection(start + title.length);
-    }
-
-    // Appends a paragraph body line to the title, keeping the summary tags.
-    mergeIntoSummary(range, line, inputType) {
-      const summary = this.lines[range.summary];
-      const suffix = summary.block.suffix?.length || 0;
-      const end = summary.text.length - suffix;
-      const body = line.text.slice(bodyStart(line.block));
-      const merged = `${summary.text.slice(0, end)}${body}${summary.text.slice(end)}`;
-      const start = this.offsets.prefix(range.summary);
-      const lineBase = this.offsets.prefix(line.index);
-      // Merging the only body line leaves the canonical blank body line so the
-      // section keeps a place to type into.
-      const tail = this.lines[line.index + 1]?.block.type === 'details-close' ? '\n' : '';
-      this.replaceRange(start, lineBase + line.text.length, merged + tail, {inputType});
-      this.setSelection(start + end + body.length);
-    }
-
-    // Backspace at the start of the first body line joins it into the title.
-    joinIntoSummary(index, inputType) {
-      const details = this.lines[index].block.details;
-      const range = this.titleRange(details.anchor);
-      if (!range || index <= range.summary) return;
-      // Only the first content line merges; a later line is ordinary text.
-      for (let cursor = range.summary + 1; cursor < index; cursor++)
-        if (this.lines[cursor].text.trim()) return;
-      const line = this.lines[index];
-      if (!line.text.trim()) {
-        if (index !== range.summary + 1) return;
-        const base = this.offsets.prefix(index);
-        this.replaceRange(base - 1, base, '', {inputType});
-        return this.setSelection(this.titleEnd(range.summary));
-      }
-      if (line.block.type !== 'paragraph') return;
-      this.mergeIntoSummary(range, line, inputType);
-    }
-
-    // Delete at the end of the title moves the first paragraph body line into it.
-    deleteIntoSummary(index, inputType) {
-      const details = this.lines[index].block.details;
-      const range = this.titleRange(details.anchor);
-      if (!range) return;
-      const next = this.lines[range.summary + 1];
-      if (!next || next.block.type === 'details-close') return;
-      if (!next.text.trim()) {
-        const base = this.offsets.prefix(next.index);
-        this.replaceRange(base - 1, base, '', {inputType});
-        return this.setSelection(this.titleEnd(range.summary));
-      }
-      if (next.block.type !== 'paragraph') return;
-      this.mergeIntoSummary(range, next, inputType);
-    }
-
-    // Backspace at the start of the paragraph after a section pulls it inside.
-    // One blank line between the closer and the paragraph is kept as a spacer
-    // by the model, not as a guard against the join.
-    pullIntoTail(index, inputType) {
-      const closeIndex =
-        this.lines[index - 1]?.block.type === 'details-close'
-          ? index - 1
-          : this.lines[index - 2]?.block.type === 'details-close'
-            ? index - 2
-            : -1;
-      if (closeIndex < 0) return;
-      const close = this.lines[closeIndex];
-      const range = this.detailsRange(close.block.details?.anchor);
-      if (!range || range.close !== closeIndex) return;
-      const line = this.lines[index];
-      if (line.block.type !== 'paragraph') return;
-      const last = this.lines[range.close - 1];
-      if (!last || (last.text.trim() && last.block.type !== 'paragraph')) return;
-      const merged = last.text + line.text;
-      const start = this.offsets.prefix(last.index);
-      const end = this.offsets.prefix(index) + line.text.length;
-      this.replaceRange(start, end, `${merged}\n${close.text}`, {inputType});
-      this.setSelection(start + merged.length);
-    }
-
     // Replaces line `index` with a paragraph. After a list item or quote, a
-    // blank line keeps it from becoming that block's lazy continuation.
-    replaceParagraph(index, text, caret, inputType) {
-      const base = this.offsets.prefix(index);
-      const gap = helpers.doc.continuable(this.lines[index - 1]?.block) ? '\n' : '';
-      this.replaceRange(base, base + this.lines[index].text.length, gap + text, {inputType});
+    // blank line keeps it from becoming that block's lazy continuation. One is
+    // kept before a list too: only a list starting at 1 can follow text directly.
+    // `from` is an earlier line to replace along with it.
+    replaceParagraph(index, text, caret, inputType, from = index) {
+      const base = this.offsets.prefix(from);
+      const above = this.lines[from - 1]?.block;
+      const gap = helpers.doc.isList(above?.type) || helpers.doc.continuable(above) ? '\n' : '';
+      const after = helpers.doc.isList(this.lines[index + 1]?.block.type) ? '\n' : '';
+      const nested = this.liftedItems(index);
+      const rest = nested.length ? `\n${nested.join('\n')}` : '';
+      this.replaceRange(base, this.lineEnd(index + nested.length), gap + text + after + rest, {
+        inputType,
+      });
       this.setSelection(base + gap.length + caret);
     }
 
-    // Deletes the visible text before the caret. At a block start it demotes
-    // the block, preserving its text, and never deletes hidden syntax.
-    deleteBackward(selection, byWord = false) {
-      const inputType = byWord ? 'deleteWordBackward' : 'deleteContentBackward';
-      if (
-        this.selectionTouchesTable?.(selection) &&
-        this.beforeInputTable(inputType, selection, null)
-      )
-        return;
-      if (this.nodeSelection) return this.deleteNodeSelection();
-      if (selection.start !== selection.end)
-        return this.replaceVisibleRange(selection.start, selection.end, '', {inputType});
-      const location = this.visibleLocation(selection.start);
-      const index = location.line;
+    // Enter in code keeps the indentation. A name typed right after the opening
+    // backticks sets the language, and a second empty line at the end leaves the
+    // block. Returns whether it did more than start a line.
+    enterCode(index, selection, inputType) {
       const line = this.lines[index];
+      const {open, close} = this.codeBlock(index);
       const base = this.offsets.prefix(index);
-      if (location.visible > 0) {
-        const text = helpers.inline.visibleText(line.element);
-        const word = text.slice(0, location.visible).match(/\S+\s*$/);
-        const from = byWord
-          ? location.visible - (word?.[0].length ?? location.visible)
-          : helpers.graphemeBoundary(text, location.visible, true);
-        this.replaceVisibleRange(
-          this.sourceForVisible(index, Math.max(0, from)),
-          this.sourceForVisible(index, location.visible),
-          '',
-          {inputType},
-        );
-        return;
+      const typed = this.typedFence?.open === open && this.typedFence.step === this.history.at(-1);
+      const only = index === open + 1 && close === index + 1;
+      const name = line.text.trim().toLowerCase();
+      if (only && this.typedFence?.open === open && (typed || helpers.doc.isLanguage(name))) {
+        this.typedFence = null;
+        if (!name) return true;
+        if (helpers.doc.isLanguage(name)) {
+          const fence = this.lines[open].text + name;
+          this.replaceRange(this.offsets.prefix(open), this.lineEnd(index), `${fence}\n`, {
+            inputType,
+          });
+          return true;
+        }
       }
-      const {block, fence} = line;
-      const previous = this.lines[index - 1];
-      if (fence.kind === 'close') return;
-      if (fence.kind === 'open' || (fence.kind === 'inside' && previous?.fence.kind === 'open'))
-        return this.unwrapCode(index, inputType);
-      if (block.type === 'details-summary') return this.unwrapDetails(index, inputType);
-      if (block.type === 'details-open' || block.type === 'details-close') return;
-      if (block.type === 'math-open' || block.type === 'math-close') return;
-      if (block.callout?.header) return;
-      if (block.callout) {
-        if (index === block.callout.anchor + 1) return this.unwrapCallout(index, inputType);
-        // A later body line joins the one before it like any other line; the
-        // quote prefix stays and the callout is not split.
-        if (!block.inner) return this.joinLines(index, inputType);
+      const spare = (row) => row > open && !this.lines[row].text.trim();
+      const last = close < 0 ? this.lines.length : close;
+      // A formula has no blank lines, so there the first one leaves.
+      const math = line.block.type === 'math';
+      if (spare(index) && (math || spare(index - 1)) && index === last - 1) {
+        const marker = close < 0 ? line.fence.next?.marker || '```' : this.lines[close].text;
+        // An emptied block keeps one line to type on.
+        const top = math ? index : index - 1;
+        const kept = top === open + 1 ? '\n' : '';
+        const from = this.lineEnd(top - 1);
+        const to = close < 0 ? this.length : this.lineEnd(close);
+        const {gap, caret} = this.paragraphBelow(close < 0 ? this.lines.length : close);
+        const closed = `${kept}\n${marker}`;
+        this.replaceRange(from, to, closed + gap, {inputType});
+        this.setSelection(from + closed.length + caret);
+        return true;
       }
-      if (block.details?.anchor >= 0) {
-        // The canonical body has blank lines before its first content line;
-        // Backspace on the first content line merges it in one press.
-        const range = this.detailsRange(block.details.anchor);
-        let firstBody = block.details.summaryLine + 1;
-        while (
-          firstBody < (range?.close ?? firstBody) &&
-          this.lines[firstBody]?.block.type === 'blank'
-        )
-          firstBody++;
-        if (
-          index === firstBody ||
-          (index === block.details.summaryLine + 1 && this.lines[index]?.block.type === 'blank')
-        )
-          return this.joinIntoSummary(index, inputType);
-      }
-      // A structural block before the caret is selected first, then removed by
-      // the next press. A section is not: pulling the paragraph after it into
-      // the section's tail is the one-press behaviour the spec names.
-      const structural = this.structuralUnit(-1);
-      if (this.lines[structural?.unit.first]?.block.type === 'table')
-        return this.stepIntoTable(structural.unit, index, -1, inputType);
-      if (structural && structural.unit.label !== 'section')
-        return this.selectNodeUnit(structural.unit);
-      if (
-        previous?.block.type === 'details-close' ||
-        (previous?.block.type === 'blank' && this.lines[index - 2]?.block.type === 'details-close')
-      )
-        return this.pullIntoTail(index, inputType);
-      if (block.callout && !block.body.trim()) {
-        this.joinLines(index, inputType);
-        return;
-      }
-      // An empty list item leaves the list as Enter does: a nested item
-      // outdents, a top-level one becomes an empty paragraph kept apart from
-      // the list so text typed there is not a lazy continuation of the item.
-      if (helpers.doc.isList(block.type) && !block.body.trim()) {
-        if (block.indent) return this.indent(selection, -1);
-        return this.replaceParagraph(index, '', 0, inputType);
-      }
-      // A paragraph just after a list, such as an item Backspace turned into
-      // one, joins the end of the last item in one press, separator and all.
-      const item = this.lines[index - 2];
-      const owner = item?.block.type === 'continuation' ? item.block.owner : item?.block;
-      if (
-        (!line.text || block.type === 'paragraph') &&
-        previous?.block.type === 'blank' &&
-        helpers.doc.isList(owner?.type)
-      ) {
-        const end = this.offsets.prefix(index - 2) + item.text.length;
-        this.replaceRange(end, base, '', {inputType});
-        this.setSelection(end);
-        return;
-      }
-      if (block.inner) {
-        this.replaceRange(base + block.prefix.length, base + bodyStart(block), '', {inputType});
-        this.setSelection(base + block.prefix.length);
-        return;
-      }
-      if (fence.kind === 'none' && block.type !== 'continuation' && bodyStart(block)) {
-        this.replaceParagraph(index, line.text.slice(bodyStart(block)), 0, inputType);
-        return;
-      }
-      if (!previous) return;
-      // A blank line after a table keeps the table from swallowing the next
-      // paragraph; Backspace never removes that guard or joins a row.
-      if (
-        previous.block.type === 'table' ||
-        (previous.block.type === 'blank' && this.lines[index - 2]?.block.type === 'table')
-      )
-        return;
-      // Text after a code block cannot join its closing fence. An empty line
-      // is removed; otherwise the caret moves into the code.
-      if (previous.fence.kind === 'close') {
-        const code = this.lines[index - 2];
-        const end = this.offsets.prefix(index - 2) + code.text.length;
-        if (!line.text) this.replaceRange(base - 1, base, '', {inputType});
-        this.setSelection(end);
-        return;
-      }
-      if (previous.block.type === 'divider') {
-        const start = this.offsets.prefix(index - 1);
-        this.replaceRange(start, base, '', {inputType});
-        this.setSelection(start);
-        return;
-      }
-      this.joinLines(index, inputType);
+      const indent = /^[ \t]*/.exec(line.text.slice(0, selection.start - base))[0];
+      if (!indent) return false;
+      this.replaceRange(selection.start, selection.start, `\n${indent}`, {inputType});
+      return true;
     }
 
-    deleteForward(selection, byWord = false) {
-      const inputType = byWord ? 'deleteWordForward' : 'deleteContentForward';
-      if (
-        this.selectionTouchesTable?.(selection) &&
-        this.beforeInputTable(inputType, selection, null)
-      )
-        return;
-      if (this.nodeSelection) return this.deleteNodeSelection();
-      if (selection.start !== selection.end)
-        return this.replaceVisibleRange(selection.start, selection.end, '', {inputType});
-      const location = this.visibleLocation(selection.start);
-      const index = location.line;
-      const line = this.lines[index];
-      const total = helpers.inline.visibleLength(line.element);
-      if (location.visible < total) {
-        const text = helpers.inline.visibleText(line.element);
-        const to = byWord
-          ? location.visible + (text.slice(location.visible).match(/^\s*\S+/)?.[0].length || 1)
-          : helpers.graphemeBoundary(text, location.visible, false);
-        this.replaceVisibleRange(
-          this.sourceForVisible(index, location.visible),
-          this.sourceForVisible(index, Math.min(total, to)),
-          '',
-          {inputType},
-        );
-        return;
-      }
-      const next = this.lines[index + 1];
-      if (line.block.type === 'details-summary') return this.deleteIntoSummary(index, inputType);
-      // Delete at the end of a block selects the structural block that follows
-      // it; the next Delete removes that block in one undo step.
-      const structural = this.structuralUnit(1);
-      if (this.lines[structural?.unit.first]?.block.type === 'table')
-        return this.stepIntoTable(structural.unit, index, 1, inputType);
-      if (structural) return this.selectNodeUnit(structural.unit);
-      // Fences never join a neighbouring line.
-      if (!next || ['open', 'close'].includes(line.fence.kind) || next.fence.kind === 'close')
-        return;
-      // The closer is structure; pulling the next block in is Backspace's job.
-      if (next.block.type === 'details-close' || next.block.type === 'math-close') return;
-      // A callout or math header is structure too: joining it would corrupt it.
-      if (next.block.type === 'callout' || next.block.type === 'math-open') return;
-      // Joining a table into the line before it would turn the row into prose;
-      // the blank line between a table and a paragraph is also a guard.
-      if (
-        next.block.type === 'table' ||
-        (next.block.type === 'blank' && this.lines[index + 2]?.block.type === 'table')
-      )
-        return;
-      const nextBase = this.offsets.prefix(index + 1);
-      // An empty line before a code block or divider is removed. A divider
-      // after text is removed instead; code after text stays as it is.
-      if (next.fence.kind === 'open' || next.block.type === 'divider') {
-        if (!line.text) this.replaceRange(nextBase - 1, nextBase, '', {inputType});
-        else if (next.block.type === 'divider')
-          this.replaceRange(nextBase - 1, nextBase + next.text.length, '', {inputType});
-        return;
-      }
-      this.joinLines(index + 1, inputType);
-    }
-
-    // Joins line `index` onto the previous line, dropping its block syntax.
-    // Matching wrappers merge, so `**a**` + `**b**` becomes `**ab**` rather
-    // than showing a closing and an opening delimiter mid-line.
-    joinLines(index, inputType) {
-      const left = this.lines[index - 1];
-      const right = this.lines[index];
-      const leftSpans = helpers.inline.spans(left.element);
-      const rightSpans = helpers.inline.spans(right.element);
-      let cut = left.text.length;
-      let resume = bodyStart(right.block);
-      for (;;) {
-        const closing = leftSpans.find(
-          (span) => span.end === cut && span.kind !== 'link' && span.kind !== 'codespan',
-        );
-        const opening = rightSpans.find(
-          (span) => span.start === resume && span.kind === closing?.kind,
-        );
-        if (
-          !closing ||
-          !opening ||
-          left.text.slice(closing.contentEnd, closing.end) !==
-            right.text.slice(opening.start, opening.contentStart)
-        )
-          break;
-        cut = closing.contentEnd;
-        resume = opening.contentStart;
-      }
-      const start = this.offsets.prefix(index - 1);
-      const end = this.offsets.prefix(index) + right.text.length;
-      this.replaceRange(start, end, left.text.slice(0, cut) + right.text.slice(resume), {
-        inputType,
-      });
-      this.setSelection(start + cut);
+    // The line breaks that open an empty paragraph below line `index`, with a blank
+    // line on both sides, and the caret's place in them.
+    paragraphBelow(index) {
+      const blank = (row) => this.lines[row] && !this.lines[row].text.trim();
+      if (!this.lines[index + 1]) return {gap: '\n\n', caret: 2};
+      if (!blank(index + 1)) return {gap: '\n\n\n', caret: 2};
+      return {gap: this.lines[index + 2] ? '\n\n' : '\n', caret: 2};
     }
 
     enter(selection, soft) {
@@ -628,7 +331,7 @@
       // one or two newlines the seam needs. This keeps one blank line between
       // paragraphs and never leaves the old block syntax behind.
       if (hadRange) {
-        const after = this.value.slice(selection.start, selection.start + 2);
+        const after = this.source.slice(selection.start, selection.start + 2);
         if (soft) {
           if (!after.startsWith('\n')) {
             this.replaceVisibleRange(selection.start, selection.start, '\n', {inputType});
@@ -649,6 +352,14 @@
         this.setSelection(selection.start + 2);
         return;
       }
+      // An image cannot be split: a new line in its caption goes below it.
+      const image = this.inlineSpans(selection.start).find(
+        (span) =>
+          span.kind === 'image' &&
+          selection.start >= span.contentStart &&
+          selection.start < span.end,
+      );
+      if (image) selection = {...selection, start: image.end, end: image.end};
       const location = this.visibleLocation(selection.start);
       const index = location.line;
       const line = this.lines[index];
@@ -674,9 +385,11 @@
       )
         return;
       if (block.details?.anchor >= 0 && this.sectionTail(index)) return this.exitSection(index);
-      // A line break is a plain newline; the next line continues the block.
+      if (this.enterItem(index, location.visible, soft, inputType)) return;
+      // A line break keeps the next line in the same paragraph or quote.
       if (soft) {
-        this.replaceVisibleRange(selection.start, selection.start, '\n', {inputType});
+        const lineBreak = helpers.doc.lineBreak(block);
+        this.replaceVisibleRange(selection.start, selection.start, lineBreak, {inputType});
         return;
       }
       const empty = !block.body.trim();
@@ -686,33 +399,15 @@
         this.replaceVisibleRange(selection.start, selection.start, '\n> ', {inputType});
         return;
       }
-      if (empty && atEnd && (helpers.doc.isList(block.type) || block.type === 'quote')) {
-        if (block.indent) return this.indent(selection, -1);
-        this.replaceParagraph(index, '', 0, inputType);
+      if (empty && atEnd && block.type === 'quote') {
+        // Leaving a quote takes the empty quoted lines above along.
+        const emptyQuote = (row) => row?.block.type === 'quote' && !row.block.body.trim();
+        let top = index;
+        while (emptyQuote(this.lines[top - 1])) top--;
+        this.replaceParagraph(index, '', 0, inputType, top);
         return;
       }
-      // Enter on a trailing empty code line leaves the block.
-      if (empty && fence.kind === 'inside') {
-        const {open, close} = this.codeBlock(index);
-        if (close < 0 && index === this.lines.length - 1) {
-          this.replaceRange(base, base + line.text.length, `${fence.next.marker}\n`, {inputType});
-          return;
-        }
-        if (close === index + 1 && index > open + 1) {
-          const marker = this.lines[close].text;
-          const after = close + 1 < this.lines.length ? '' : '\n';
-          this.replaceRange(
-            base - 1,
-            base + line.text.length + 1 + marker.length,
-            `\n${marker}${after}`,
-            {
-              inputType,
-            },
-          );
-          this.setSelection(base + marker.length + 1);
-          return;
-        }
-      }
+      if (fence.kind === 'inside' && this.enterCode(index, selection, inputType)) return;
       // At the start of a heading, a new paragraph opens above it.
       if (location.visible === 0 && !empty && block.type === 'heading') {
         this.replaceRange(base, base, '\n', {inputType});
@@ -726,38 +421,12 @@
       const prefix = helpers.doc.continuation(block);
       const breakSource = prefix
         ? `\n${prefix}`
-        : owner?.type === 'paragraph' && !empty
+        : ['paragraph', 'heading'].includes(owner?.type) && !empty
           ? '\n\n'
           : '\n';
       this.replaceVisibleRange(selection.start, selection.start, breakSource, {
         inputType,
       });
-    }
-
-    // Indents or outdents every list line the selection touches, keeping the
-    // caret on the same visible characters.
-    indent(selection, direction) {
-      const first = this.visibleLocation(selection.start);
-      const last = this.visibleLocation(selection.end);
-      const texts = [];
-      let changed = false;
-      for (let index = first.line; index <= last.line; index++) {
-        const line = this.lines[index];
-        const next = helpers.doc.indentSource(line.text, line.block, direction);
-        texts.push(next ?? line.text);
-        changed ||= next !== null;
-      }
-      if (!changed) return false;
-      const start = this.offsets.prefix(first.line);
-      const end = this.lineEnd(last.line);
-      this.replaceRange(start, end, texts.join('\n'), {inputType: 'insertReplacementText'});
-      this.setSelection(
-        this.sourceForVisible(first.line, first.visible),
-        this.sourceForVisible(last.line, last.visible),
-        selection.direction,
-      );
-      if (this.history.length) this.history.at(-1).selectionAfter = this.selection();
-      return true;
     }
 
     // Converts the selected lines into `kind` in place, keeping their inline
@@ -830,8 +499,22 @@
         this.amendLastStep(options.selectionBefore || selection);
         return;
       }
+      if (['bullet', 'ordered', 'todo'].includes(kind) && options.body === undefined)
+        return this.convertToList(kind, selection, first, last);
       const start = this.offsets.prefix(first);
       const end = this.lineEnd(last);
+      if (kind === 'divider') {
+        // The line goes below the text, with the caret on a new line after it.
+        const body = options.body ?? lines.map((line) => line.text).join('\n');
+        const text = body.trim() ? `${body.trimEnd()}\n\n` : '';
+        const gap = !text && this.lines[first - 1]?.text.trim() ? '\n' : '';
+        const source = `${gap}${text}---`;
+        const below = this.paragraphBelow(last);
+        this.replaceRange(start, end, source + below.gap, {inputType: 'insertReplacementText'});
+        this.setSelection(start + source.length + below.caret);
+        this.amendLastStep(options.selectionBefore || selection);
+        return;
+      }
       if (kind === 'callout') {
         const bodies = lines.map((line, position) =>
           position === 0 && options.body !== undefined
@@ -881,7 +564,7 @@
         kind = 'paragraph';
       let source;
       let caret;
-      if (kind === 'code' || kind === 'divider' || kind === 'math') {
+      if (kind === 'code' || kind === 'math') {
         const block = helpers.doc.blockSource(kind, bodies.join('\n'));
         source = block.source;
         caret = block.bodyStart + (options.caret ?? bodies.join('\n').length);
@@ -897,15 +580,35 @@
       this.amendLastStep(options.selectionBefore || selection);
     }
 
-    toggleTodo(line) {
+    // Ticks the tasks of the selection, or unticks them when all are done.
+    toggleTodos() {
+      const {start, end} = this.selection();
+      const [first, last] = [start, end].map((offset) => this.visibleLocation(offset).line);
+      const own = (line) => (line.block.type === 'todo' ? line.block : line.block.inner);
+      const from = Math.max(0, this.itemLine(first));
+      const tasks = this.lines.slice(from, last + 1).filter((line) => own(line)?.type === 'todo');
+      if (!tasks.length) return false;
+      const done = !tasks.every((line) => own(line).checked);
+      this.inOneStep(() => tasks.forEach(({index}) => this.toggleTodo(this.lines[index], done)));
+      return true;
+    }
+
+    toggleTodo(line, done = null) {
       const block = line.block.type === 'todo' ? line.block : line.block.inner;
       if (block?.type !== 'todo') return;
-      const base = this.offsets.prefix(line.index);
-      const next = line.text.replace(
-        /\[([ xX]?)\]/,
-        (_, mark) => `[${/[xX]/.test(mark) ? ' ' : 'x'}]`,
-      );
-      this.replaceRange(base, base + line.text.length, next, {inputType: 'insertReplacementText'});
+      const next = done ?? !block.checked;
+      if (next === Boolean(block.checked)) return;
+      const {start, end, direction} = this.selection();
+      const box = line.text.match(/\[[ xX]?\]/);
+      const at = this.offsets.prefix(line.index) + box.index + 1;
+      const old = box[0].length - 2;
+      this.replaceRange(at, at + old, next ? 'x' : ' ', {
+        inputType: 'insertReplacementText',
+      });
+      // Ticking a task never moves the caret, which may be in another one.
+      const kept = (offset) => (offset > at ? offset + 1 - old : offset);
+      this.setSelection(kept(start), kept(end), direction);
+      this.settle();
     }
   }
 

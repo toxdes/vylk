@@ -98,7 +98,17 @@ func Main() {
 		}
 	}
 
+	assetDir, err := filepath.Abs(valueOrDefault(config.AssetDir, filepath.Join(notesDir, defaultAssetDir)))
+	if err != nil {
+		log.Fatalf("invalid asset directory: %v", err)
+	}
+	assetBackend, err := newAssetBackend(assetDir, config.AssetMaxSize, config.AssetS3)
+	if err != nil {
+		log.Fatalf("asset storage: %v", err)
+	}
+
 	app := &app{
+		assets:                 assetBackend,
 		aiConcurrency:          config.AIConcurrency,
 		db:                     db,
 		instanceID:             instanceID,
@@ -124,9 +134,13 @@ func Main() {
 	if err := app.cleanupVaultArchives(time.Now().UTC()); err != nil {
 		log.Printf("clean expired vault archives: %v", err)
 	}
+	if err := app.sweepAssets(context.Background(), time.Now()); err != nil {
+		log.Printf("sweep files: %v", err)
+	}
 
 	go sessions.CleanupLoop()
 	go app.vaultArchiveCleanupLoop()
+	go app.assetSweepLoop()
 
 	if config.ArtificialDelay > 0 {
 		log.Printf("artificial request delay enabled: %s per request", config.ArtificialDelay)

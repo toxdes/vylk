@@ -11,6 +11,7 @@
     'shortcuts',
     'account',
     'ai',
+    'files',
     'encryption',
     'about',
   ]);

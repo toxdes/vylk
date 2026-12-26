@@ -72,7 +72,7 @@
   function create({document, window, getEditor, isLocked, onUnsupported = () => {}}) {
     const toolbar = document.createElement('div');
     toolbar.id = 'zen-selection-toolbar';
-    toolbar.className = 'popover zen-selection-toolbar';
+    toolbar.className = 'popover icon-toolbar zen-selection-toolbar';
     toolbar.hidden = true;
     toolbar.setAttribute('role', 'toolbar');
     toolbar.setAttribute('aria-label', 'Format selected text');
@@ -177,12 +177,19 @@
       )
         return;
       dismissed = null;
+      if (selection.isCollapsed) return hide();
       const link = selectedLink(editor, offsets);
-      if (selection.isCollapsed && !link && !editor.pendingFormats) return hide();
-      const range = selection.getRangeAt(0);
-      const rects = range.getClientRects();
-      const rect = offsets.direction === 'backward' ? rects[0] : rects[rects.length - 1];
-      anchor = rect || editor.caretRect();
+      const rects = [...selection.getRangeAt(0).getClientRects()].filter((rect) => rect.height);
+      const near = offsets.direction === 'backward' ? rects[0] : rects.at(-1);
+      // Clear of every selected line: above the first or below the last.
+      anchor = near
+        ? {
+            left: near.left,
+            width: near.width,
+            top: Math.min(...rects.map((rect) => rect.top)),
+            bottom: Math.max(...rects.map((rect) => rect.bottom)),
+          }
+        : editor.caretRect();
       const bounds = editor.element.getBoundingClientRect();
       if (
         !anchor ||
@@ -242,7 +249,7 @@
         editor,
         selection,
         link,
-        value: editor.value,
+        value: editor.source,
         revision: editor.documentRevision,
         text,
       };
@@ -272,31 +279,13 @@
       if (!editor || !action) return;
       if (action.block) {
         editor.setBlock(action.block);
+        editor.settle();
         schedule();
         return;
       }
       const kind = action.kind;
       if (!kind) return;
-      const {start, end, direction} = editor.selection();
-      if (start === end) {
-        editor.togglePendingFormat(kind);
-        schedule();
-        return;
-      }
-      const change = editor.inlineFormatChange(start, end, kind);
-      if (!change) return;
-      if (change.unsupported) {
-        onUnsupported(
-          'Markdown cannot represent this formatting exactly. Select complete words or spans.',
-        );
-        return;
-      }
-      hide();
-      editor.replaceRange(change.start, change.end, change.inserted, {
-        inputType: 'insertReplacementText',
-      });
-      restore(editor, {...change.selection, direction});
-      if (editor.history.length) editor.history.at(-1).selectionAfter = editor.selection();
+      editor.applyFormat(kind);
       schedule();
     }
 
@@ -305,7 +294,7 @@
       if (
         !state ||
         available() !== state.editor ||
-        state.editor.value !== state.value ||
+        state.editor.source !== state.value ||
         state.editor.documentRevision !== state.revision
       )
         return hide();
@@ -362,8 +351,7 @@
       // The caret lands after the link, so typing goes on in plain text.
       const after = start + insertion.length;
       restore(editor, {start: after, end: after});
-      if (insertion !== value.slice(start, end) && editor.history.length)
-        editor.history.at(-1).selectionAfter = editor.selection();
+      editor.settle();
     }
 
     toolbar.addEventListener('pointerdown', (event) => event.preventDefault(), {signal});
@@ -431,7 +419,7 @@
     document.addEventListener('selectionchange', schedule, {signal});
     document.addEventListener(
       'zenformatunsupported',
-      () => onUnsupported('Formatting ended here. The typed text was preserved.'),
+      (event) => onUnsupported(event.detail.message),
       {signal},
     );
     document.addEventListener(

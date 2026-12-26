@@ -7,14 +7,14 @@ const track = installAppLifecycle();
 describe('F-04 service worker revisions', () => {
   test('does not register a provisional legacy revision before the server revision is known', async () => {
     const register = vi.fn(async () => {});
-    track(await createApp({serviceWorker: {register}}));
+    track(await createApp({serviceWorker: {register, addEventListener() {}}}));
 
     expect(register).not.toHaveBeenCalled();
   });
 
   test('registers the worker with the server-provided frontend revision', async () => {
     const register = vi.fn(async () => {});
-    const app = track(await createApp({serviceWorker: {register}}));
+    const app = track(await createApp({serviceWorker: {register, addEventListener() {}}}));
     register.mockClear();
 
     app.hooks.registerServiceWorker('frontend-hash-123');

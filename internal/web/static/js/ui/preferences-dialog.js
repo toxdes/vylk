@@ -22,6 +22,10 @@
     const $$ = (selector) => document.querySelectorAll(selector);
     const vaultDetails = new Set(['setup', 'passphrase', 'recovery']);
     let suppressSectionRoute = false;
+    const choiceFields = [
+      ['pref-image-quality', 'imageQuality'],
+      ['pref-unused-files', 'unusedFiles'],
+    ];
 
     function updateManualSaveControl() {
       const mode = $('#pref-sync-mode');
@@ -48,9 +52,13 @@
       $('#pref-interactive-preview').checked = preferences.interactivePreview;
       $('#pref-home-hide-content').checked = preferences.homeHideContent;
       $('#pref-show-app-version').checked = preferences.showAppVersion;
+      $('#pref-thumbnails').checked = preferences.thumbnails;
       $('#pref-show-encryption-status').checked = preferences.showEncryptionStatus;
       $('#pref-home-default-layout').value = preferences.homeDefaultLayout;
       $('#pref-status').value = preferences.statusDisplay;
+      for (const [name, key] of choiceFields)
+        for (const input of $$(`input[name="${name}"]`))
+          input.checked = input.value === preferences[key];
       $('#pref-content-width').value = preferences.contentWidth;
       $('#pref-zen-page-width').value = preferences.zenPageWidth;
       $('#pref-theme').value = preferences.theme;
@@ -119,6 +127,14 @@
         const task = save(key, invert ? !this.checked : this.checked);
         if (afterSave) void task.then(afterSave);
       });
+    }
+
+    // Segmented controls are radio groups named after their field.
+    function bindChoice(name, key) {
+      for (const input of $$(`input[name="${name}"]`))
+        input.addEventListener('change', () => {
+          if (input.checked) void save(key, input.value);
+        });
     }
 
     function bindValue(selector, key) {
@@ -199,6 +215,7 @@
     bindCheckbox('#pref-interactive-preview', 'interactivePreview');
     bindCheckbox('#pref-home-hide-content', 'homeHideContent');
     bindCheckbox('#pref-show-app-version', 'showAppVersion');
+    bindCheckbox('#pref-thumbnails', 'thumbnails');
     bindCheckbox('#pref-show-encryption-status', 'showEncryptionStatus');
     bindValue('#pref-home-default-layout', 'homeDefaultLayout');
     bindCheckbox('#pref-zen-word-count', 'zenWordCount');
@@ -210,6 +227,7 @@
     bindValue('#pref-status', 'statusDisplay');
     bindValue('#pref-content-width', 'contentWidth');
     bindValue('#pref-zen-page-width', 'zenPageWidth');
+    for (const [name, key] of choiceFields) bindChoice(name, key);
 
     $('#pref-accent-mode').addEventListener('change', function () {
       const color = $('#pref-accent');

@@ -118,6 +118,19 @@
 
     function render() {
       menu.replaceChildren();
+      if (state.header) {
+        const header = document.createElement('div');
+        header.className = 'zen-menu-header';
+        const title = document.createElement('strong');
+        title.textContent = state.header.title;
+        header.append(title);
+        for (const line of state.header.lines) {
+          const detail = document.createElement('small');
+          detail.textContent = line;
+          header.append(detail);
+        }
+        menu.append(header);
+      }
       for (const item of state.items) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -161,10 +174,12 @@
 
     // `items` is a flat list; `icon` leads an item, a boolean `checked` makes it
     // a radio item, `disabled` blocks it. `onBack` turns the popover into a submenu with a Back row.
+    // An optional `header` ({title, lines}) names what the menu acts on.
     function open({
       anchor = null,
       editor,
       focusOnClose = 'trigger',
+      header = null,
       items,
       label,
       onBack = null,
@@ -182,6 +197,7 @@
         anchor: anchor || trigger || editor?.caretRect?.() || null,
         editor,
         focusOnClose,
+        header,
         items: entries,
         onBack,
         onChoose,

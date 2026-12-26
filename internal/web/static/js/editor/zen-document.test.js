@@ -38,8 +38,16 @@ test('fence state keeps code literal until a matching closer', () => {
 
 test('input rules fire on the third delimiter and close code fences', () => {
   expect(doc.inputRule('-', '-', '')).toBeNull();
-  expect(doc.inputRule('--', '-', 'after')).toEqual({source: '---\nafter', caret: 4});
-  expect(doc.inputRule('``', '`', 'code')).toEqual({source: '```\ncode\n```', caret: 4});
+  expect(doc.inputRule('--', '-', 'after')).toEqual({
+    source: '---\n\nafter',
+    caret: 5,
+    divider: true,
+  });
+  expect(doc.inputRule('``', '`', 'code')).toEqual({
+    source: '```\ncode\n```',
+    caret: 4,
+    fence: true,
+  });
   expect(doc.inputRule('a-', '-', '')).toBeNull();
   expect(doc.inputRule('--', '-', '', true)).toBeNull();
   expect(doc.inputRule('**', '*', '')).toBeNull();
@@ -54,11 +62,12 @@ test('Enter continues lists, quotes, and code blocks', () => {
   expect(doc.continuation(doc.describe('# Title', none))).toBe('');
 });
 
-test('indent and outdent move list prefixes only', () => {
-  const block = doc.describe('- item', none);
-  expect(doc.indentSource('- item', block, 1)).toBe('  - item');
-  expect(doc.indentSource('  - item', doc.describe('  - item', none), -1)).toBe('- item');
-  expect(doc.indentSource('- item', block, -1)).toBeNull();
+test('a line break keeps the next line in the item or quote', () => {
+  expect(doc.lineBreak(doc.describe('text', none))).toBe('\n');
+  expect(doc.lineBreak(doc.describe('- item', none))).toBe('\n  ');
+  expect(doc.lineBreak(doc.describe('10. item', none))).toBe('\n    ');
+  expect(doc.lineBreak(doc.describe('> text', none))).toBe('\n> ');
+  expect(doc.lineBreak(doc.describe('> - item', none))).toBe('\n>   ');
 });
 
 test('block sources put the body after the block syntax', () => {
@@ -136,8 +145,6 @@ test('collapsible variants: combined, case, spaces, and rejected shapes', () => 
   );
   expect(doc.detailsState('<summary>x</summary>', none, null, 0, null).kind).toBe('none');
   expect(doc.detailsState('</details>', none, null, 0, null).kind).toBe('none');
-  expect(doc.isDetailsOpener('<details>')).toBe(true);
-  expect(doc.isDetailsOpener('plain')).toBe(false);
 });
 
 test('nested sections carry depth and a closed ancestor hides its body', () => {
@@ -235,8 +242,6 @@ test('a GFM table needs a matching delimiter row and inherits its alignment', ()
   const body = doc.tableState('| API | Done |', none, delimiter, 2, '');
   expect(body).toMatchObject({anchor: 0, row: 'body', columns: 2, aligns: [null, 'center']});
   expect(doc.tableState('| a | b |', none, null, 0, '| --- |')).toBeNull();
-  expect(doc.isTableHeaderCandidate('| a | b |')).toBe(true);
-  expect(doc.isTableHeaderCandidate('# a | b')).toBe(false);
   expect(doc.describe('| a | b |', none, null, null, null, header)).toMatchObject({
     type: 'table',
     tag: 'tr',

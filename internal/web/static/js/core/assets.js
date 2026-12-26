@@ -1,0 +1,659 @@
+(function (root) {
+  'use strict';
+
+  // Files waiting to upload live in their own database, so the service worker can serve
+  // them at /assets/<id> without the offline store's schema.
+  const DATABASE = 'vylk-assets';
+  const UPLOADS = 'uploads';
+  const IDLE_TIMEOUT_MS = 60_000;
+  const RETRY_MS = [2_000, 10_000, 30_000, 120_000];
+
+  class AssetError extends Error {}
+
+  function openDatabase(indexedDB) {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(DATABASE, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore(UPLOADS, {keyPath: 'id'});
+      request.onsuccess = () => {
+        request.result.onversionchange = () => request.result.close();
+        resolve(request.result);
+      };
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error('the file store is open in an older tab'));
+    });
+  }
+
+  // Other devices fetch a larger image only when asked to, to show it or make its thumbnail.
+  const LARGE_BYTES = 2 * 1024 * 1024;
+  // A larger file that is not opened in the image editor is added only once confirmed.
+  const LARGE_ADD_BYTES = 5 * 1024 * 1024;
+
+  const kindOf = (meta) => root.VylkAssetResponsePolicy.kindOf(meta?.mime);
+
+  function formatBytes(bytes) {
+    const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+    let value = bytes;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024;
+      unit++;
+    }
+    return `${unit ? Number(value.toFixed(value < 10 ? 1 : 0)) : value} ${units[unit]}`;
+  }
+
+  function create({
+    window,
+    indexedDB = window.indexedDB,
+    queueOperation,
+    prepareFile,
+    request,
+    // Null for plain files; in an encrypted vault, seals new files and opens metadata.
+    cipher = () => null,
+    extraHeaders = () => ({}),
+    onUploadError = () => {},
+    // An image's bytes or a video's URL to a JPEG thumbnail, or null; thumbnails() is the
+    // Files preference.
+    makeThumb = async () => null,
+    makeVideoThumb = async () => null,
+    thumbnails = () => false,
+    XMLHttpRequest = window.XMLHttpRequest,
+    fetch = (...args) => window.fetch(...args),
+  }) {
+    const {requestValue} = root.VylkIndexedDB;
+    const links = root.VylkAssetLinks;
+    let database = null;
+    let sequence = 0;
+    // The server's per-file limit, and the files a vault reset left, from the last listing.
+    let maxSize = 0;
+    let archived = null;
+    // Server rows by ID, and this device's files that are not ready yet.
+    const server = new Map();
+    const local = new Map();
+    const listeners = new Set();
+    let uploading = null;
+    let retry = 0;
+    let retryTimer = null;
+    // Thumbnail object URLs by ID, and images this page already tried to make one for.
+    const thumbURLs = new Map();
+    const thumbTried = new Set();
+    let backfilling = null;
+    // IDs the notes link and the index lacks. One is gone only once a listing that started
+    // after it was asked for still lacks it, so a file that is still arriving is not.
+    const unknown = new Set();
+    const gone = new Set();
+    let listed = false;
+    let verifying = null;
+
+    async function uploads(mode, work) {
+      database ||= await openDatabase(indexedDB);
+      const transaction = database.transaction(UPLOADS, mode);
+      const done = root.VylkIndexedDB.transactionComplete(transaction);
+      const result = await work(transaction.objectStore(UPLOADS));
+      await done;
+      return result;
+    }
+
+    function notify(ids) {
+      for (const listener of listeners) listener(ids);
+    }
+
+    // What a renderer needs: null when the ID is unknown, which renders as a plain image.
+    // A `gone` file has no bytes left; one with `deleteAfter` can be restored until then.
+    function info(id) {
+      const pending = local.get(id);
+      if (pending) return {...pending, state: 'ready', local: true};
+      const row = server.get(id);
+      if (row?.state === 'deleting' || (!row && gone.has(id)))
+        return {id, state: 'gone', meta: {}, size: 0, notes: [], local: false};
+      if (!row) return null;
+      const meta = row.meta && typeof row.meta === 'object' ? row.meta : {};
+      return {
+        id,
+        state: row.state,
+        meta,
+        size: meta.size ?? row.size,
+        uploaderName: row.uploader_name,
+        notes: row.notes,
+        thumb: Boolean(row.thumb),
+        createdAt: row.created_at || '',
+        deleteAfter: row.delete_after || '',
+        local: false,
+      };
+    }
+
+    // Finds out whether an unknown ID a note links still exists. The first listing answers
+    // for IDs asked about before it.
+    function verify(id) {
+      if (unknown.has(id) || gone.has(id) || server.has(id) || local.has(id)) return;
+      unknown.add(id);
+      if (!listed) return;
+      verifying ||= Promise.resolve()
+        .then(() => {
+          verifying = null;
+          return refresh();
+        })
+        .catch(() => {});
+    }
+
+    // A file another tab added may not have reached the server yet.
+    async function settleUnknown(asked) {
+      const lost = [];
+      for (const id of asked) {
+        if (!server.has(id) && !local.has(id)) {
+          if (await uploads('readonly', (store) => requestValue(store.get(id)))) continue;
+          gone.add(id);
+          lost.push(id);
+        }
+        unknown.delete(id);
+      }
+      if (lost.length) notify(lost);
+    }
+
+    // Sealed metadata opens with the vault's keys; a file it cannot open shows by name only.
+    async function openMeta(id, meta, epoch) {
+      if (!epoch) return meta;
+      try {
+        return (await cipher()?.openMeta(id, meta, epoch)) ?? null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    // The files a note links that no other note uses, for "also delete its files".
+    function filesOnlyIn(noteID, content) {
+      let count = 0;
+      let bytes = 0;
+      let shared = 0;
+      for (const id of new Set(links.assetIDsIn(content))) {
+        const row = server.get(id);
+        const pending = local.get(id);
+        if (!row && !pending) continue;
+        if (row?.notes?.some((note) => note !== noteID)) {
+          shared++;
+          continue;
+        }
+        count++;
+        bytes += pending?.meta?.size ?? row?.meta?.size ?? row?.size ?? 0;
+      }
+      return {count, bytes, shared};
+    }
+
+    // Every file this account keeps, for Files in Preferences. Files still
+    // uploading from this device count as in use by the notes that link them.
+    function list() {
+      const rows = [];
+      for (const id of new Set([...server.keys(), ...local.keys()])) {
+        const row = server.get(id);
+        const pending = local.get(id);
+        if (!pending && (row.state === 'deleting' || row.delete_after)) continue;
+        const meta = pending
+          ? pending.meta
+          : row.meta && typeof row.meta === 'object'
+            ? row.meta
+            : null;
+        const mime = typeof meta?.mime === 'string' ? meta.mime : '';
+        rows.push({
+          id,
+          name: meta?.name || 'Encrypted file',
+          image: mime.startsWith('image/'),
+          kind: kindOf(meta),
+          size: meta?.size ?? row?.size ?? pending.size,
+          state: pending ? 'uploading' : row.state,
+          thumb: Boolean(row?.thumb),
+          notes: row?.notes || [],
+          compressed: Boolean(meta?.compressed),
+          createdAt: row?.created_at || '',
+          uploaderName: row?.uploader_name || '',
+        });
+      }
+      return rows;
+    }
+
+    // The server keeps a deleted file's bytes for a day. It refuses while a note still links
+    // the file; the listing then names them.
+    async function remove(id) {
+      try {
+        await request(`/api/assets/${id}`, {method: 'DELETE'});
+      } finally {
+        await refresh().catch(() => {});
+      }
+    }
+
+    async function restore(id) {
+      try {
+        await request(`/api/assets/${id}/restore`, {method: 'POST'});
+      } finally {
+        await refresh().catch(() => {});
+      }
+    }
+
+    // Deletes the files a vault reset left; nothing could open them. The server's assets
+    // event refreshes the listing.
+    function deleteArchived() {
+      return request('/api/assets/archived', {method: 'DELETE'});
+    }
+
+    async function init() {
+      const pending = await uploads('readonly', (store) => requestValue(store.getAll()));
+      for (const record of pending)
+        local.set(record.id, {
+          id: record.id,
+          meta: await openMeta(record.id, record.meta, record.epoch),
+          size: record.size,
+          progress: 0,
+        });
+      notify(pending.map((record) => record.id));
+      await refresh().catch(() => {});
+      resume();
+    }
+
+    // The index comes in pages; each applies before the next is asked for.
+    async function refresh() {
+      const asked = [...unknown];
+      let page;
+      do {
+        page = await request(`/api/assets?since=${sequence}`);
+        await applyPage(page);
+      } while (page.more);
+      listed = true;
+      await settleUnknown(asked);
+      void backfillThumbs();
+      return page;
+    }
+
+    async function applyPage(page) {
+      const changed = [];
+      if (!sequence) server.clear();
+      const rows = await Promise.all(
+        (page.assets || []).map(async (row) => ({
+          ...row,
+          meta: await openMeta(row.id, row.meta, row.epoch),
+        })),
+      );
+      for (const row of rows) {
+        if (!row.thumb) dropThumbURL(row.id);
+        server.set(row.id, row);
+        changed.push(row.id);
+        if (row.state === 'ready' && local.has(row.id)) await forget(row.id);
+      }
+      for (const id of page.deleted || []) {
+        dropThumbURL(id);
+        server.delete(id);
+        gone.add(id);
+        changed.push(id);
+      }
+      sequence = Number(page.sequence) || 0;
+      maxSize = Number(page.max_size) || 0;
+      if (JSON.stringify(page.archived || null) !== JSON.stringify(archived)) {
+        archived = page.archived || null;
+        notify([]);
+      }
+      if (changed.length) notify(changed);
+    }
+
+    // An object URL for the file's thumbnail, or null when it has none or cannot load it.
+    function thumbnail(id) {
+      const row = server.get(id);
+      if (!row?.thumb) return Promise.resolve(null);
+      if (!thumbURLs.has(id))
+        thumbURLs.set(
+          id,
+          loadThumb(id, row.epoch).catch(() => {
+            thumbURLs.delete(id);
+            return null;
+          }),
+        );
+      return thumbURLs.get(id);
+    }
+
+    async function loadThumb(id, epoch) {
+      const response = await fetch(`/api/assets/${id}/thumb`, {
+        credentials: 'same-origin',
+        headers: extraHeaders(),
+      });
+      if (!response.ok) return null;
+      const body = await response.blob();
+      const jpeg = epoch ? await cipher().open(id, body, epoch, {thumb: true}) : body;
+      return window.URL.createObjectURL(new window.Blob([jpeg], {type: 'image/jpeg'}));
+    }
+
+    // The bytes the server keeps, sealed in a vault.
+    async function storedBytes(id) {
+      const response = await fetch(`/api/assets/${id}`, {
+        credentials: 'same-origin',
+        headers: extraHeaders(),
+      });
+      if (!response.ok) throw new Error(`could not read file: HTTP ${response.status}`);
+      return response.blob();
+    }
+
+    // The file's own bytes, opened with the vault's keys when it is sealed.
+    async function read(id) {
+      const record = local.has(id)
+        ? await uploads('readonly', (store) => requestValue(store.get(id)))
+        : null;
+      const row = record || server.get(id);
+      if (!row) throw new Error('unknown file');
+      const stored = record?.blob || (await storedBytes(id));
+      return row.epoch ? cipher().open(id, stored, row.epoch, {size: info(id).meta.size}) : stored;
+    }
+
+    function dropThumbURL(id) {
+      thumbURLs.get(id)?.then((url) => url && window.URL.revokeObjectURL(url));
+      thumbURLs.delete(id);
+    }
+
+    // Makes the thumbnail and stores it: an image's from its stored bytes, sealed or plain, and
+    // a video's from its URL, which reads only the parts around one frame.
+    async function sendThumb(id, meta, epoch, stored) {
+      const sealer = epoch ? cipher() : null;
+      let thumb;
+      if (kindOf(meta) === 'video') thumb = await makeVideoThumb(`/assets/${id}`, meta);
+      else {
+        const bytes = await stored();
+        thumb = await makeThumb(
+          sealer ? await sealer.open(id, bytes, epoch, {size: meta.size}) : bytes,
+        );
+      }
+      if (!thumb) return;
+      await fetch(`/api/assets/${id}/thumb`, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: extraHeaders(),
+        body: sealer ? await sealer.sealThumb(id, thumb) : thumb,
+      });
+    }
+
+    // With thumbnails on, images and videos without one get one, one tab at a time. One that
+    // fails waits for the next page load.
+    function backfillThumbs() {
+      if (backfilling) return backfilling;
+      const work = async () => {
+        for (const [id, row] of server) {
+          if (!thumbnails()) return;
+          if (row.state !== 'ready' || row.thumb || !row.meta?.w || local.has(id)) continue;
+          if ((row.meta.size ?? row.size) > LARGE_BYTES) continue;
+          if (thumbTried.has(id)) continue;
+          thumbTried.add(id);
+          try {
+            await sendThumb(id, {size: row.size, ...row.meta}, row.epoch, () => storedBytes(id));
+          } catch (_) {}
+        }
+      };
+      const locks = window.navigator?.locks;
+      backfilling = (
+        locks
+          ? locks.request('vylk-asset-thumbs', {ifAvailable: true}, (lock) => lock && work())
+          : work()
+      )
+        .catch(() => {})
+        .finally(() => (backfilling = null));
+      return backfilling;
+    }
+
+    // The device that uploads an image or a video makes its thumbnail from its own copy.
+    async function thumbFromUpload(id, record) {
+      const meta = local.get(id)?.meta;
+      if (!thumbnails() || !meta?.w || thumbTried.has(id)) return;
+      thumbTried.add(id);
+      await sendThumb(id, meta, record.epoch, async () => record.blob).catch(() => {});
+    }
+
+    // An `assets` event carries the server's latest sequence.
+    function onServerChange(latest) {
+      if (Number.isSafeInteger(latest) && latest <= sequence) return;
+      void refresh().catch(() => {});
+    }
+
+    async function forget(id) {
+      local.delete(id);
+      await uploads('readwrite', (store) => requestValue(store.delete(id)));
+    }
+
+    // Prepares each file, keeps it locally and queues asset.create. Returns the Markdown to
+    // insert; the bytes upload after the next sync.
+    async function addFiles(files, {compress = true} = {}) {
+      const inserted = [];
+      const sealer = cipher();
+      for (const file of files) {
+        const prepared = await prepareFile(file, {compress});
+        if (maxSize && prepared.blob.size > maxSize)
+          throw new AssetError(
+            `${prepared.name} is larger than ${formatBytes(maxSize)}, the limit on this server.`,
+          );
+        const id = links.newID();
+        const meta = {name: prepared.name, mime: prepared.mime, size: prepared.blob.size};
+        if (prepared.image)
+          Object.assign(meta, {
+            w: prepared.width,
+            h: prepared.height,
+            thumbhash: prepared.thumbhash,
+            compressed: prepared.compressed,
+          });
+        Object.assign(meta, prepared.media);
+        // An encrypted vault keeps and sends only the sealed file and metadata.
+        const stored = sealer
+          ? await sealer.seal(id, prepared.blob, meta)
+          : {blob: prepared.blob, meta};
+        const record = {
+          id,
+          blob: stored.blob,
+          size: stored.blob.size,
+          meta: stored.meta,
+          epoch: sealer?.epoch,
+          created_at: new Date().toISOString(),
+        };
+        try {
+          await uploads('readwrite', (store) => requestValue(store.put(record)));
+        } catch (error) {
+          if (error?.name === 'QuotaExceededError')
+            throw new AssetError('Not enough space on this device to add this file.');
+          throw error;
+        }
+        local.set(id, {id, meta, size: record.size, progress: 0});
+        await queueOperation({
+          type: 'asset.create',
+          note_id: '__assets__',
+          asset: {id, size: record.size, meta: stored.meta},
+        });
+        notify([id]);
+        inserted.push(
+          links.markdownFor({
+            id,
+            name: meta.name,
+            embed: prepared.image || Boolean(prepared.media),
+          }),
+        );
+      }
+      // The upload starts once the sync that pushes asset.create completes.
+      return inserted;
+    }
+
+    function resume() {
+      if (uploading || !local.size) return;
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+      // One tab uploads at a time; the others see progress through the server index.
+      const locks = window.navigator?.locks;
+      uploading = (
+        locks
+          ? locks.request('vylk-asset-upload', {ifAvailable: true}, (lock) => lock && uploadAll())
+          : uploadAll()
+      )
+        .catch(() => scheduleRetry())
+        .finally(() => (uploading = null));
+    }
+
+    function scheduleRetry() {
+      if (retryTimer) return;
+      retryTimer = window.setTimeout(
+        () => {
+          retryTimer = null;
+          resume();
+        },
+        RETRY_MS[Math.min(retry++, RETRY_MS.length - 1)],
+      );
+    }
+
+    async function uploadAll() {
+      for (const id of [...local.keys()]) {
+        const outcome = await uploadOne(id);
+        if (outcome === 'retry') {
+          scheduleRetry();
+          return;
+        }
+        // The server has not seen asset.create yet; the next sync resumes.
+        if (outcome === 'wait') return;
+      }
+      retry = 0;
+    }
+
+    async function uploadOne(id) {
+      const record = await uploads('readonly', (store) => requestValue(store.get(id)));
+      if (!record) {
+        local.delete(id);
+        return 'done';
+      }
+      let offset;
+      for (;;) {
+        const head = offset === undefined ? await send('HEAD', id) : null;
+        if (head) {
+          if (head.status === 404) return 'wait';
+          if (head.status === 410) return drop(id, 'This upload can no longer finish.');
+          if (head.status !== 200) return 'retry';
+          offset = Number(head.offset);
+        }
+        if (offset >= record.size) {
+          await thumbFromUpload(id, record);
+          await forget(id);
+          notify([id]);
+          return 'done';
+        }
+        const result = await send('PATCH', id, offset, record.blob.slice(offset), (sent) => {
+          const entry = local.get(id);
+          if (!entry) return;
+          entry.progress = (offset + sent) / record.size;
+          notify([id]);
+        });
+        if (
+          result.status === 204 ||
+          (result.status === 409 && result.code === 'upload_offset_mismatch')
+        ) {
+          offset = Number(result.offset);
+          continue;
+        }
+        if (result.status === 404) return 'wait';
+        if (result.status === 410 || result.status === 413)
+          return drop(id, 'This upload can no longer finish.');
+        if (result.status === 507)
+          onUploadError('The server is out of disk space. Files will upload when space frees up.');
+        return 'retry';
+      }
+    }
+
+    async function drop(id, message) {
+      await forget(id);
+      notify([id]);
+      onUploadError(message);
+      return 'done';
+    }
+
+    // XHR, not fetch: it reports upload progress, which resets the idle timer.
+    function send(method, id, offset = 0, body = null, onProgress = () => {}) {
+      return new Promise((resolve) => {
+        const xhr = new XMLHttpRequest();
+        let timer = null;
+        const idle = () => {
+          window.clearTimeout(timer);
+          timer = window.setTimeout(() => xhr.abort(), IDLE_TIMEOUT_MS);
+        };
+        const finish = (status) => {
+          window.clearTimeout(timer);
+          let code = '';
+          try {
+            code = JSON.parse(xhr.responseText || '{}').code || '';
+          } catch (_) {}
+          resolve({status, code, offset: xhr.getResponseHeader('Upload-Offset')});
+        };
+        xhr.open(method, `/api/assets/${id}/upload`);
+        for (const [name, value] of Object.entries(extraHeaders()))
+          xhr.setRequestHeader(name, value);
+        if (method === 'PATCH') {
+          xhr.setRequestHeader('Upload-Offset', String(offset));
+          xhr.setRequestHeader('Content-Type', 'application/offset+octet-stream');
+          xhr.upload.onprogress = (event) => {
+            idle();
+            onProgress(event.loaded);
+          };
+        }
+        xhr.onload = () => finish(xhr.status);
+        xhr.onerror = () => finish(0);
+        xhr.onabort = () => finish(0);
+        idle();
+        xhr.send(body);
+      });
+    }
+
+    // Locking forgets what was opened with the vault's keys; files waiting to upload stay.
+    function reset() {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+      server.clear();
+      local.clear();
+      for (const id of [...thumbURLs.keys()]) dropThumbURL(id);
+      thumbTried.clear();
+      unknown.clear();
+      gone.clear();
+      listed = false;
+      sequence = 0;
+      notify([]);
+    }
+
+    async function clear() {
+      reset();
+      database?.close();
+      database = null;
+      await new Promise((resolve) => {
+        const deletion = indexedDB.deleteDatabase(DATABASE);
+        deletion.onsuccess = deletion.onerror = deletion.onblocked = () => resolve();
+      });
+    }
+
+    return {
+      addFiles,
+      archived: () => archived,
+      backfillThumbs,
+      deleteArchived,
+      clear,
+      filesOnlyIn,
+      info,
+      init,
+      limit: () => maxSize,
+      list,
+      onServerChange,
+      read,
+      refresh,
+      remove,
+      reset,
+      restore,
+      resume,
+      thumbnail,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      verify,
+    };
+  }
+
+  root.VylkAssets = Object.freeze({
+    AssetError,
+    create,
+    DATABASE,
+    UPLOADS,
+    LARGE_ADD_BYTES,
+    LARGE_BYTES,
+    formatBytes,
+    kindOf,
+  });
+})(typeof window !== 'undefined' ? window : globalThis);

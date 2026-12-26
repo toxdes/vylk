@@ -20,8 +20,9 @@ and radii. All values are relative to the selected interface font size (16px by 
 - Control heights and radii round to the root-font pixel increment to reduce fractional edge blur.
 - Strokes: `--hairline` borders and separators, `--stroke-indicator` selection marks, `--ring-width` focus rings.
 - Opacity: `--opacity-disabled`, `--opacity-dimmed` (busy or secondary), `--opacity-drag` (drag ghosts).
-- Stacking: `--layer-*`, from `--layer-sticky` up to `--layer-alert`. Values below 10 only order siblings
-  inside one component.
+- Stacking: `--layer-*`, from `--layer-sticky` up to `--layer-drag`. Values below 10 only order siblings
+  inside one component. Modals and alerts stack in opening order from `--layer-modal`, each dimming
+  what lies below it.
 - Note text follows its own tokens; see [Documents](#documents).
 
 Every scale value comes from `settings/_tokens.scss`; `bun run lint` rejects raw sizes, weights,
@@ -29,12 +30,14 @@ durations, layers, and opacities elsewhere (`vylk/design-tokens`, plus inline st
 Use the nearest token. If the scale lacks a value that recurs or names a real role, add a token. A true
 one-off needs `/* stylelint-disable-next-line vylk/design-tokens -- reason */`.
 
-Interface chrome also keeps three rules, outside note and preview text:
+Interface chrome also keeps four rules, outside note and preview text:
 
 - No left-edge border on its own (`vylk/no-edge-border`); quote bars belong to document text.
 - Icon-only buttons stay bare glyphs in every state, with no fill, frame or padding; only their
   colour changes (`vylk/bare-icon-buttons`).
 - Single-line controls take a `--control-*` height token, so neighbours line up (`vylk/control-height`).
+- Dialog actions sit in `.modal-actions`, on the right with the primary one last; an action set apart,
+  such as a removal, takes `.modal-action-start`.
 
 Opposite padding edges match unless content on one side needs room, such as a leading icon,
 an inset search icon, or tighter spacing below a section. Reserve scrollbar

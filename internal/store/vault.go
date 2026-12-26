@@ -147,5 +147,8 @@ func DeleteVaultNoteTx(tx *sql.Tx, id string) (int64, error) {
 	if _, err := tx.Exec("DELETE FROM vault_notes WHERE id = ?", id); err != nil {
 		return 0, err
 	}
+	if err := releaseNoteAssetRefsTx(tx, id, now); err != nil {
+		return 0, err
+	}
 	return revision + 1, CompactSyncChangesTx(tx)
 }

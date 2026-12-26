@@ -67,20 +67,6 @@ test('Backspace and Delete at a link label edge keep the link syntax intact', ()
   expect(forward.editor.value).toBe('see [labe](https://example.com)');
 });
 
-test('typing at a mark closing boundary stays outside the mark', () => {
-  for (const [source, offset, expected] of [
-    ['**bold** end', 6, '**bold**X end'],
-    ['*italic* end', 7, '*italic*X end'],
-    ['`code` end', 5, '`code`X end'],
-    ['~~strike~~ end', 9, '~~strike~~X end'],
-    ['[link](https://example.com) end', 5, '[link](https://example.com)X end'],
-  ]) {
-    const {editor, type} = createZen(source, offset, offset);
-    type('X');
-    expect(editor.value, source).toBe(expected);
-  }
-});
-
 test('consecutive blocks share one container and indentation nests a list', () => {
   const {editor, element} = createZen('- one\n  - two\n    - three\n- four');
   expect(element.querySelectorAll(':scope > ul')).toHaveLength(1);
@@ -101,7 +87,7 @@ test('a line after a list item or quote continues it', () => {
   const {editor, element, type, press} = createZen('- first', 7, 7);
   press('insertLineBreak');
   type('second');
-  expect(editor.value).toBe('- first\nsecond');
+  expect(editor.value).toBe('- first\n  second');
   expect(element.querySelectorAll('li')).toHaveLength(1);
   expect(element.querySelector('li').textContent).toBe('firstsecond');
 
@@ -277,11 +263,11 @@ test('typed rules, checklists and fences transform on the trigger keystroke', ()
   expect(element.querySelector('hr')).toBeNull();
 });
 
-test('a code block is left by Enter on its last empty line and unwrapped by Backspace', () => {
-  const {editor, press, type} = createZen('```\ncode\n\n```', 9, 9);
-  press('insertParagraph');
+test('a code block is left by a third Enter at its end and unwrapped by Backspace', () => {
+  const {editor, press, type} = createZen('```\ncode\n```', 8, 8);
+  for (let count = 0; count < 3; count++) press('insertParagraph');
   type('after');
-  expect(editor.value).toBe('```\ncode\n```\nafter');
+  expect(editor.value).toBe('```\ncode\n```\n\nafter');
   editor.setValue('```\ncode\n```', 4, 4);
   press('deleteContentBackward');
   expect(editor.value).toBe('code');
@@ -580,4 +566,20 @@ test('the slash menu lists items A to Z, marks unbuilt ones Soon and starts on o
     rows.findIndex((row) => !row.classList.contains('is-disabled')),
   );
   expect(window.document.querySelector('.zen-slash-shortcut, .kbd')).toBeNull();
+});
+
+test('an action item removes the query and asks the app to act', () => {
+  const {editor, window, type, key} = createZen('Intro ', 6);
+  const actions = [];
+  window.document.addEventListener('zen-slash-action', (event) =>
+    actions.push(event.detail.action),
+  );
+  type('/attach');
+  const selected = window.document.querySelector('.zen-slash-row.is-selected');
+  expect(selected.querySelector('.zen-slash-label').textContent).toBe('Attach files…');
+  expect(selected.classList.contains('is-disabled')).toBe(false);
+  expect(key('Enter').defaultPrevented).toBe(true);
+  expect(actions).toEqual(['attach-files']);
+  expect(editor.value).toBe('Intro ');
+  expect(editor.slash.isOpen()).toBe(false);
 });

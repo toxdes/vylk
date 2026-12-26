@@ -20,6 +20,9 @@
     showAppVersion: false,
     showEncryptionStatus: true,
     statusDisplay: 'normal',
+    imageQuality: 'compressed',
+    unusedFiles: 'keep',
+    thumbnails: false,
     contentWidth: 'standard',
     zenPageWidth: 'standard',
     theme: 'default-light',
@@ -132,6 +135,10 @@
         : 1;
     if (!['normal', 'compact', 'off'].includes(merged.statusDisplay))
       merged.statusDisplay = defaults.statusDisplay;
+    if (!['compressed', 'original'].includes(merged.imageQuality))
+      merged.imageQuality = defaults.imageQuality;
+    if (!['keep', 'delete-30d'].includes(merged.unusedFiles))
+      merged.unusedFiles = defaults.unusedFiles;
     if (!contentWidths.includes(merged.contentWidth)) merged.contentWidth = defaults.contentWidth;
     if (!contentWidths.includes(merged.zenPageWidth)) merged.zenPageWidth = defaults.zenPageWidth;
     const savedStartView = value.startView ?? fallback.startView;

@@ -1,0 +1,226 @@
+/* Media player: a video or audio file in a note. It stands in an image's frame. Labels come
+   from attributes, since the Rich editor maps every text node in a line to editable text. */
+.asset-frame.is-media > img {
+  display: none;
+}
+
+.media-player {
+  --icon-size: var(--icon-size-md);
+
+  position: relative;
+  display: block;
+  max-width: 100%;
+  font-family: var(--font);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+}
+
+.media-player [data-text]::before {
+  content: attr(data-text);
+}
+
+.media-controls {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.media-controls .icon-btn {
+  --icon-size: var(--icon-size-md);
+}
+
+.media-track {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.media-time {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.media-player .media-volume {
+  --slider-width: var(--space-16);
+
+  flex: none;
+}
+
+.preview .asset-frame.is-media {
+  margin-block: var(--doc-space-1);
+}
+
+/* A narrow player keeps play and position, and audio its menu. On a phone, whose buttons set
+   the volume, the waveform takes the room of Mute. */
+@container (max-width: 27rem) {
+  .media-player .media-volume {
+    display: none;
+  }
+}
+
+@container (max-width: 18rem) {
+  .is-audio .media-mute {
+    display: none;
+  }
+}
+
+@container (max-width: 15rem) {
+  .media-time,
+  .media-mute {
+    display: none;
+  }
+}
+
+/* Video: the picture keeps an image's size, with the controls over its lower edge. */
+.preview .media-player > video,
+.zen-source-editor .media-player > video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-card);
+  background: var(--asset-preview, var(--surface-hover)) center / cover no-repeat;
+}
+
+.media-player.is-video .media-controls {
+  position: absolute;
+  inset: auto var(--space-2) var(--space-2);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--card-bg) 92%, transparent);
+  transition: opacity var(--control-duration) var(--control-ease);
+}
+
+.media-player.is-video:not(.is-started) .media-controls {
+  display: none;
+}
+
+@media (hover: hover) {
+  .media-player.is-playing:not(:hover, :focus-within) .media-controls {
+    opacity: 0;
+  }
+}
+
+.media-start {
+  --icon-size: var(--icon-size-lg);
+
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: var(--control-touch-size);
+  height: var(--control-touch-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--card-bg) 92%, transparent);
+  color: var(--fg);
+  place-items: center;
+  translate: -50% -50%;
+}
+
+.media-start:hover:not(:disabled) {
+  background: var(--card-bg);
+  color: var(--accent);
+}
+
+.media-player.is-started .media-start,
+.media-player.has-note .media-start:disabled {
+  display: none;
+}
+
+.media-player.is-video .media-note {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--card-bg) 92%, transparent);
+  color: var(--fg);
+}
+
+/* Audio: a row as wide as a file's, whose track is the waveform; the played part takes the
+   accent. Text or another player beside it goes above or below, as in Rich. */
+.preview .asset-frame.is-media:has(> .is-audio) {
+  width: 100%;
+}
+
+.media-player.is-audio {
+  width: var(--asset-row-width);
+  padding: var(--space-3) var(--space-4);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+}
+
+.media-name {
+  display: block;
+  overflow: hidden;
+  margin-block-end: var(--space-1);
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* In Rich the caption below the player is the name. */
+.zen-image .media-name {
+  display: none;
+}
+
+.is-audio .media-track {
+  container-type: inline-size;
+  height: var(--control-height);
+}
+
+.media-wave {
+  position: absolute;
+  inset: var(--space-0-5) 0;
+  width: 100%;
+  height: calc(100% - var(--space-1));
+  overflow: visible;
+  color: color-mix(in srgb, var(--fg) 28%, transparent);
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+
+  /* A bar takes about half its share of the track, which holds 64. */
+  stroke-width: clamp(var(--hairline), calc(100cqi / 128), var(--space-1));
+}
+
+.media-wave path {
+  vector-effect: non-scaling-stroke;
+}
+
+.media-wave + .media-wave {
+  clip-path: inset(0 calc(100% - var(--progress, 0) * 100%) 0 0);
+  color: var(--accent);
+}
+
+/* The slider lies unseen over the waveform, which shows its place. */
+.is-audio input[type='range'].media-seek {
+  position: relative;
+  height: 100%;
+  background: none;
+}
+
+.is-audio .media-seek::-webkit-slider-thumb {
+  opacity: 0;
+}
+
+.is-audio .media-seek::-moz-range-thumb {
+  opacity: 0;
+}
+
+.is-audio .media-note {
+  display: block;
+  color: var(--muted);
+}
+
+.media-player .media-note[hidden] {
+  display: none;
+}

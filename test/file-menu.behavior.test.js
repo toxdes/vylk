@@ -1,0 +1,237 @@
+// Every file has one menu, which shows the file and what can be done with it.
+import {afterAll, beforeAll, expect, test, vi} from 'vitest';
+import {newNote, open, startServer} from './app-session.js';
+import {paste, relayXHR} from './asset-helpers.js';
+import {chooseItem, chooseView, click, menuItems, openMenu, until} from './user.js';
+
+vi.setConfig({testTimeout: 45000});
+let server;
+beforeAll(async () => {
+  server = await startServer();
+});
+afterAll(async () => {
+  await server?.stop();
+});
+
+test('a file chip opens a menu to open, download, rename, copy or remove the file', async () => {
+  const writer = await open(server, {
+    preferences: {startView: 'split', interactivePreview: false},
+    realMarked: true,
+    setupWindow: relayXHR,
+  });
+  const {document} = writer;
+  const window = document.defaultView;
+  const assets = writer.app.hooks.assets;
+  const source = await newNote(document, 'Report:\n');
+  source.selectionStart = source.selectionEnd = source.value.length;
+  paste(document, source, [new File(['quarterly numbers'], 'q4.txt', {type: 'text/plain'})]);
+  await until(() => expect(source.value).toMatch(/\[q4\.txt\]\(\/assets\/[a-z2-7]{26}\)$/));
+  const id = source.value.match(/\/assets\/([a-z2-7]{26})/)[1];
+  await until(() => expect(assets.info(id)).toMatchObject({state: 'ready', local: false}));
+  await chooseView(document, 'Rich');
+  const rich = document.querySelector('#zen-source-editor');
+  const chip = () => rich.querySelector('a.asset-file');
+  await until(() => expect(chip()).not.toBeNull());
+  const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
+  const menu = () => document.querySelector('.zen-menu:not([hidden])');
+  const show = (init = {}) =>
+    chip().dispatchEvent(
+      new window.MouseEvent('click', {bubbles: true, cancelable: true, ...init}),
+    );
+  const choose = (label) =>
+    click([...menu().querySelectorAll('.menu-item')].find((item) => item.textContent === label));
+
+  // Ctrl-click opens the file without the menu.
+  show({ctrlKey: true});
+  expect(opened).toHaveBeenCalledWith(chip().href, '_blank', 'noopener');
+  expect(menu()).toBeNull();
+
+  show();
+  expect(menu().getAttribute('aria-label')).toBe('q4.txt actions');
+  expect(menu().querySelector('.zen-menu-header strong').textContent).toBe('q4.txt');
+  // Its size and type on one line, the date on the next.
+  expect([...menu().querySelectorAll('.zen-menu-header small')].map((e) => e.textContent)).toEqual([
+    '17 bytes, TXT',
+    expect.stringMatching(/^Added \w.*\d$/),
+  ]);
+  expect(
+    [...menu().querySelectorAll('.menu-item')].map(
+      (item) => `${item.textContent}${item.disabled ? ' (off)' : ''}`,
+    ),
+  ).toEqual(['Open', 'Download', 'Rename', 'Copy link', 'Remove from note']);
+  await choose('Open');
+  expect(opened).toHaveBeenCalledTimes(2);
+
+  let copied = null;
+  Object.defineProperty(window.navigator, 'clipboard', {
+    configurable: true,
+    value: {writeText: async (text) => (copied = text)},
+  });
+  show();
+  await choose('Copy link');
+  await until(() => expect(copied).toBe(`${window.location.origin}/assets/${id}`));
+  await until(() =>
+    expect(document.querySelector('#toast-region').textContent).toContain('Link copied.'),
+  );
+
+  // The download carries the file's bytes, not a link that could skip the service worker.
+  const made = [];
+  window.URL.createObjectURL = (blob) => `blob:made/${made.push(blob)}`;
+  window.URL.revokeObjectURL = () => {};
+  const saved = [];
+  const realClick = window.HTMLAnchorElement.prototype.click;
+  window.HTMLAnchorElement.prototype.click = function () {
+    if (this.download) saved.push([this.getAttribute('href'), this.download]);
+    else realClick.call(this);
+  };
+  show();
+  await choose('Download');
+  await until(() => expect(saved).toEqual([['blob:made/1', 'q4.txt']]));
+  expect(await made[0].text()).toBe('quarterly numbers');
+  window.HTMLAnchorElement.prototype.click = realClick;
+
+  const reading = vi.spyOn(assets, 'read').mockRejectedValue(new Error('offline'));
+  show();
+  await choose('Download');
+  await until(() =>
+    expect(document.querySelector('#toast-region').textContent).toContain(
+      'Could not download q4.txt.',
+    ),
+  );
+  reading.mockRestore();
+
+  // Rename selects the link text, so typing replaces it.
+  show();
+  await choose('Rename');
+  expect(window.getSelection().toString()).toBe('q4.txt');
+  const typed = new window.Event('beforeinput', {bubbles: true, cancelable: true});
+  Object.defineProperties(typed, {inputType: {value: 'insertText'}, data: {value: 'Numbers'}});
+  rich.dispatchEvent(typed);
+  expect(chip().textContent).toBe('Numbers');
+
+  show();
+  await choose('Remove from note');
+  expect(chip()).toBeNull();
+  await chooseView(document, 'Markdown');
+  expect(source.value).toBe('Report:\n');
+});
+
+test('a file that never finished uploading can be replaced, renamed or removed, but not opened', async () => {
+  const writer = await open(server, {
+    preferences: {startView: 'split', interactivePreview: false},
+    realMarked: true,
+  });
+  const {document} = writer;
+  const window = document.defaultView;
+  const assets = writer.app.hooks.assets;
+  vi.spyOn(assets, 'info').mockImplementation((asked) => ({
+    id: asked,
+    state: 'abandoned',
+    local: false,
+    size: 4,
+    meta: {name: 'gone.bin'},
+    uploaderName: 'Old laptop',
+  }));
+  await newNote(document, `Draft:\n[gone.bin](/assets/ab3dkq7mzx2vlp5r6yfh4wncte)`);
+  await chooseView(document, 'Rich');
+  const rich = document.querySelector('#zen-source-editor');
+  await until(() => expect(rich.querySelector('a.asset-file')).not.toBeNull());
+  rich
+    .querySelector('a.asset-file')
+    .dispatchEvent(new window.MouseEvent('click', {bubbles: true, cancelable: true}));
+  const menu = document.querySelector('.zen-menu:not([hidden])');
+  expect(menu.querySelector('.zen-menu-header small').textContent).toBe(
+    "Upload didn't finish on Old laptop",
+  );
+  expect(
+    [...menu.querySelectorAll('.menu-item')]
+      .filter((item) => !item.disabled)
+      .map((item) => item.textContent),
+  ).toEqual(['Replace with a file…', 'Rename', 'Remove from note']);
+});
+
+test('Open is offered only for a file the browser can show', async () => {
+  const writer = await open(server, {
+    preferences: {startView: 'split', interactivePreview: false},
+    realMarked: true,
+  });
+  const {document} = writer;
+  const window = document.defaultView;
+  const id = 'ab3dkq7mzx2vlp5r6yfh4wncte';
+  const info = vi.spyOn(writer.app.hooks.assets, 'info');
+  await newNote(document, `[report](/assets/${id})`);
+  await chooseView(document, 'Rich');
+  const chip = () => document.querySelector('#zen-source-editor a.asset-file');
+  await until(() => expect(chip()).not.toBeNull());
+  const offered = (name, mime) => {
+    info.mockReturnValue({id, state: 'ready', local: false, size: 4, meta: {name, mime}});
+    chip().dispatchEvent(new window.MouseEvent('click', {bubbles: true, cancelable: true}));
+    return [...document.querySelectorAll('.zen-menu:not([hidden]) .menu-item')]
+      .map((item) => item.textContent)
+      .slice(0, 2);
+  };
+  expect(offered('report.pdf', 'application/pdf')).toEqual(['Open', 'Download']);
+  expect(offered('photos.zip', 'application/zip')).toEqual(['Download', 'Rename']);
+});
+
+test('a file alone on its line is a row with its size and type; within text it is a chip', async () => {
+  const writer = await open(server, {
+    preferences: {startView: 'split', interactivePreview: false},
+    realMarked: true,
+  });
+  const {document} = writer;
+  const window = document.defaultView;
+  const id = 'ab3dkq7mzx2vlp5r6yfh4wncte';
+  const link = `[photos.zip](/assets/${id})`;
+  const ready = {id, state: 'ready', local: false, size: 3e6, meta: {name: 'photos.zip'}};
+  const info = vi.spyOn(writer.app.hooks.assets, 'info').mockReturnValue(ready);
+  const source = await newNote(
+    document,
+    `${link}\n\nBefore\n${link}\n${link}\nAfter\n\nSee ${link}\n${link} here\n\n# ${link}\n\n| a |\n| - |\n| ${link} |`,
+  );
+  const links = (view) => [...document.querySelectorAll(`${view} a.asset-file`)];
+  const rows = (view) => links(view).map((found) => found.classList.contains('is-row'));
+  const expected = [true, true, true, false, false, false, false];
+  await until(() => expect(rows('#preview')).toEqual(expected));
+  expect(links('#preview')[0].dataset.detail).toBe('2.9 MB, ZIP');
+
+  // In a preview the row opens the same menu, and Ctrl-click follows the link.
+  const tap = (init) => {
+    const event = new window.MouseEvent('click', {bubbles: true, cancelable: true, ...init});
+    links('#preview')[1].dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(tap({ctrlKey: true})).toBe(false);
+  expect(openMenu(document)).toBeNull();
+  links('#preview')[1].getBoundingClientRect = () => ({
+    top: 10,
+    bottom: 70,
+    right: 500,
+    height: 60,
+  });
+  expect(tap()).toBe(true);
+  // Under the dots, not under the middle of the row.
+  expect(openMenu(document).style.left).toBe('470px');
+  expect(openMenu(document).querySelector('small').textContent).toBe('2.9 MB, ZIP');
+  expect(menuItems(document)).toEqual(['Download', 'Copy link', 'Remove from note']);
+
+  // The status takes the place of the details while there is one.
+  info.mockReturnValue({...ready, state: 'pending', uploaderName: 'Phone'});
+  window.VylkAssetView.refresh(document, [id]);
+  expect(links('#preview')[0].dataset.detail).toBe('Uploading from Phone');
+  info.mockReturnValue(ready);
+
+  await chooseView(document, 'Rich');
+  await until(() => expect(rows('#zen-source-editor')).toEqual(expected));
+  // Text typed beside a file turns its row into a chip.
+  const editor = writer.app.hooks.zenEditor();
+  editor.replaceRange(0, 0, 'See ');
+  expect(rows('#zen-source-editor')).toEqual([false, ...expected.slice(1)]);
+  await chooseView(document, 'Split');
+  await until(() => expect(rows('#preview')[0]).toBe(false));
+  links('#preview')[0].dispatchEvent(
+    new window.MouseEvent('click', {bubbles: true, cancelable: true}),
+  );
+  await chooseItem(document, 'Remove from note');
+  expect(source.value).not.toContain('/assets/');
+});

@@ -1,0 +1,38 @@
+/* Scroll list: rows of one fixed height; up to --scroll-list-rows show and the rest scroll. */
+.scroll-list {
+  --scroll-list-rows: 5;
+
+  max-height: calc(var(--scroll-list-rows) * var(--control-compact-height));
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.scroll-list > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-compact-height);
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
+}
+
+.scroll-list > li:hover {
+  background: var(--surface-hover);
+}
+
+.scroll-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scroll-list-meta {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

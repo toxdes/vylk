@@ -258,7 +258,8 @@
       }
       render();
     });
-    entry.addEventListener('focus', () => void loadCounts());
+    // Counts only rank suggestions; if local storage has closed (lock, sign-out), keep the last ones.
+    entry.addEventListener('focus', () => void loadCounts().catch(() => {}));
     entry.addEventListener('click', render);
     // Leaving the field keeps what was typed, so the note never hides an unsaved tag.
     entry.addEventListener('blur', () => {

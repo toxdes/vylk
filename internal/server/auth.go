@@ -32,6 +32,7 @@ type app struct {
 	noteCache              *notepkg.Cache
 	rl                     *auth.RateLimiter
 	events                 *event.Broker
+	assets                 *assetBackend
 	// Closed when the server shuts down; event streams never end on their own.
 	streamsClosed chan struct{}
 }
@@ -109,6 +110,7 @@ func (a *app) handleLogout(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteAPIError(w, http.StatusInternalServerError, "logout_failed", "could not sign out device")
 			return
 		}
+		a.abandonDeviceUploads(id)
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session",

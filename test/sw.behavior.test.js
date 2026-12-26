@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import {fileURLToPath} from 'node:url';
+import {IDBFactory} from 'fake-indexeddb';
 import {expect, test, vi} from 'vitest';
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -100,7 +101,7 @@ function createCacheStorage() {
   return caches;
 }
 
-function loadWorker({revision = 'new', caches, fetchImpl}) {
+function loadWorker({revision = 'new', caches, fetchImpl, indexedDB = undefined, windows = []}) {
   const handlers = new Map();
   const self = {
     location: new URL(`http://localhost:8080/sw.js?revision=${revision}`),
@@ -108,7 +109,7 @@ function loadWorker({revision = 'new', caches, fetchImpl}) {
       handlers.set(type, handler);
     },
     skipWaiting: vi.fn(async () => {}),
-    clients: {claim: vi.fn(async () => {})},
+    clients: {claim: vi.fn(async () => {}), matchAll: async () => windows},
   };
   const context = {
     self,
@@ -119,6 +120,24 @@ function loadWorker({revision = 'new', caches, fetchImpl}) {
     Response,
     Headers,
     console,
+    indexedDB,
+    TextEncoder,
+    TextDecoder,
+    Blob,
+    atob,
+    btoa,
+    crypto: globalThis.crypto,
+    ReadableStream,
+    TransformStream,
+    setTimeout,
+  };
+  context.globalThis = context;
+  context.importScripts = (...paths) => {
+    for (const script of paths)
+      vm.runInNewContext(
+        fs.readFileSync(path.join(testDirectory, '../internal/web/static', script), 'utf8'),
+        context,
+      );
   };
   vm.runInNewContext(serviceWorkerSource, context);
   return {
@@ -132,6 +151,9 @@ function loadWorker({revision = 'new', caches, fetchImpl}) {
       const promises = [];
       handlers.get('activate')({waitUntil: (promise) => promises.push(Promise.resolve(promise))});
       return Promise.all(promises);
+    },
+    message(data, source) {
+      handlers.get('message')({data, source});
     },
     async fetch(request) {
       let responsePromise;
@@ -231,4 +253,239 @@ test.each(['put', 'match'])('returns a fetched font when cache %s rejects', asyn
   const response = await worker.fetch(fontRequest);
   expect(response.status).toBe(200);
   expect(await response.text()).toBe('font binary');
+});
+
+const assetURL = 'http://localhost:8080/assets/ab3dkq7mzx2vlp5r6yfh4wncte';
+
+async function storeUpload(indexedDB, record) {
+  await new Promise((resolve, reject) => {
+    const request = indexedDB.open('vylk-assets', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('uploads', {keyPath: 'id'});
+    request.onsuccess = () => {
+      const transaction = request.result.transaction('uploads', 'readwrite');
+      transaction.objectStore('uploads').put(record);
+      transaction.oncomplete = () => {
+        request.result.close();
+        resolve();
+      };
+      transaction.onerror = () => reject(transaction.error);
+    };
+    request.onerror = () => reject(request.error);
+  });
+}
+
+test('serves a file this device is still uploading, under the asset response policy', async () => {
+  const indexedDB = new IDBFactory();
+  await storeUpload(indexedDB, {
+    id: 'ab3dkq7mzx2vlp5r6yfh4wncte',
+    blob: new Blob(['<svg onload=alert(1)>']),
+    meta: {name: 'drawing.svg', mime: 'image/svg+xml'},
+  });
+  const fetchImpl = vi.fn();
+  const worker = loadWorker({caches: createCacheStorage(), fetchImpl, indexedDB});
+  const response = await worker.fetch(new Request(assetURL));
+  expect(await response.text()).toBe('<svg onload=alert(1)>');
+  expect(response.headers.get('Content-Security-Policy')).toMatch(/^sandbox;/);
+  expect(response.headers.get('Content-Type')).toBe('application/octet-stream');
+  expect(response.headers.get('Content-Disposition')).toMatch(/^attachment;/);
+  expect(fetchImpl).not.toHaveBeenCalled();
+});
+
+test('opens a file in a tab from the server, never as the cached app shell', async () => {
+  const caches = createCacheStorage();
+  await (await caches.open('vylk-shell-new')).put('/index.html', new Response('shell'));
+  const indexedDB = new IDBFactory();
+  const worker = loadWorker({
+    caches,
+    indexedDB,
+    fetchImpl: async (request) => new Response(`server ${new URL(request.url).pathname}`),
+  });
+  const navigation = new Request(assetURL);
+  Object.defineProperty(navigation, 'mode', {value: 'navigate'});
+  const response = await worker.fetch(navigation);
+  expect(await response.text()).toBe('server /assets/ab3dkq7mzx2vlp5r6yfh4wncte');
+  // Looking for a local copy must not create the upload database.
+  expect((await indexedDB.databases()).map((database) => database.name)).toEqual([]);
+});
+
+await import('../internal/web/static/js/core/vault-crypto.js');
+const vault = globalThis.VylkVaultCrypto;
+const assetID = 'ab3dkq7mzx2vlp5r6yfh4wncte';
+
+async function storeOffline(indexedDB, records) {
+  await new Promise((resolve, reject) => {
+    const request = indexedDB.open('vylk-offline', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('keys', {keyPath: 'id'});
+    request.onsuccess = () => {
+      const transaction = request.result.transaction('keys', 'readwrite');
+      for (const record of records) transaction.objectStore('keys').put(record);
+      transaction.oncomplete = () => {
+        request.result.close();
+        resolve();
+      };
+      transaction.onerror = () => reject(transaction.error);
+    };
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// An encrypted vault on the server, and the file it holds.
+async function sealedVault({remember, plain = 'meeting notes'}) {
+  const vaultID = vault.toBase64(vault.randomBytes(16));
+  const rootKey = await vault.importRoot(vault.randomBytes(32));
+  const keys = await vault.assetKeys(rootKey, vaultID);
+  const scope = {vaultID, id: assetID, epoch: 1};
+  const meta = {name: 'notes.txt', mime: 'text/plain', size: plain.length};
+  const blob = await vault.sealAsset(new Blob([plain]), keys.content, scope);
+  const envelope = await vault.sealAssetMeta(meta, keys.meta, scope);
+  const indexedDB = new IDBFactory();
+  await storeOffline(indexedDB, [
+    {id: 'bootstrap', value: {mode: 'encrypted', vault_id: vaultID, epoch: 1}},
+    ...(remember ? [{id: 'root', vaultID, epoch: 1, key: rootKey}] : []),
+  ]);
+  const requests = [];
+  const fetchImpl = async (input, options = {}) => {
+    const url = String(input?.url ?? input);
+    requests.push({url, protocol: new Headers(options.headers).get('X-Vylk-Vault-Protocol')});
+    if (url.endsWith('/meta'))
+      return Response.json({id: assetID, state: 'ready', epoch: 1, meta: envelope});
+    if (url === `/api/assets/${assetID}`) {
+      const [, from, to] = /(\d+)-(\d+)/.exec(new Headers(options.headers).get('Range')) || [];
+      if (!from) return new Response(blob);
+      return new Response(blob.slice(Number(from), Number(to) + 1), {status: 206});
+    }
+    return new Response('server shell');
+  };
+  return {vaultID, keys, blob, envelope, indexedDB, fetchImpl, requests, plain};
+}
+
+test('opens a file from an encrypted vault with the remembered key', async () => {
+  const sealed = await sealedVault({remember: true});
+  const worker = loadWorker({caches: createCacheStorage(), ...sealed});
+  const response = await worker.fetch(new Request(assetURL));
+  expect(await response.text()).toBe(sealed.plain);
+  expect(response.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
+  expect(response.headers.get('Content-Security-Policy')).toMatch(/^sandbox;/);
+  expect(sealed.requests).toEqual([
+    {url: `/api/assets/${assetID}/meta`, protocol: '1'},
+    {url: `/api/assets/${assetID}`, protocol: '1'},
+  ]);
+});
+
+test('opens a sealed file this device is still uploading without the network', async () => {
+  const sealed = await sealedVault({remember: true});
+  await storeUpload(sealed.indexedDB, {
+    id: assetID,
+    blob: sealed.blob,
+    meta: sealed.envelope,
+    epoch: 1,
+  });
+  const worker = loadWorker({caches: createCacheStorage(), ...sealed});
+  expect(await (await worker.fetch(new Request(assetURL))).text()).toBe(sealed.plain);
+  expect(sealed.requests).toEqual([]);
+});
+
+test('takes keys only from an unlocked tab of this origin, and forgets them on lock', async () => {
+  const sealed = await sealedVault({remember: false});
+  const caches = createCacheStorage();
+  await (await caches.open('vylk-shell-new')).put('/index.html', new Response('shell'));
+  const keys = {type: 'vylk-asset-keys', vaultID: sealed.vaultID, epoch: 1, ...sealed.keys};
+  let answer = 'foreign';
+  const page = {type: 'window', url: 'http://localhost:8080/'};
+  const windows = [
+    {
+      postMessage(data) {
+        expect(data).toEqual({type: 'vylk-asset-keys-request'});
+        if (answer === 'foreign') worker.message(keys, {type: 'window', url: 'http://evil.test/'});
+        if (answer === 'page') worker.message(keys, page);
+      },
+    },
+  ];
+  const worker = loadWorker({caches, windows, ...sealed});
+  const navigate = () => {
+    const request = new Request(assetURL);
+    Object.defineProperty(request, 'mode', {value: 'navigate'});
+    return worker.fetch(request);
+  };
+  // No tab could unlock: the app opens so the person can.
+  expect(await (await navigate()).text()).toBe('shell');
+  expect((await worker.fetch(new Request(assetURL))).status).toBe(503);
+
+  answer = 'page';
+  expect(await (await navigate()).text()).toBe(sealed.plain);
+  worker.message({type: 'vylk-asset-keys-clear'}, page);
+  answer = 'none';
+  expect(await (await navigate()).text()).toBe('shell');
+}, 15_000);
+
+const part = (worker, range) => worker.fetch(new Request(assetURL, {headers: {Range: range}}));
+
+test('a player gets the part it asks for of a file still uploading, plain or sealed', async () => {
+  const plain = new IDBFactory();
+  await storeUpload(plain, {
+    id: assetID,
+    blob: new Blob(['0123456789']),
+    meta: {name: 'a.mp3', mime: 'audio/mpeg'},
+  });
+  const sealed = await sealedVault({remember: true, plain: '0123456789'});
+  await storeUpload(sealed.indexedDB, {
+    id: assetID,
+    blob: sealed.blob,
+    meta: sealed.envelope,
+    epoch: 1,
+  });
+  for (const source of [{indexedDB: plain, fetchImpl: vi.fn()}, sealed]) {
+    const worker = loadWorker({caches: createCacheStorage(), ...source});
+    const response = await part(worker, 'bytes=3-6');
+    expect(response.status).toBe(206);
+    expect(response.headers.get('Content-Range')).toBe('bytes 3-6/10');
+    expect(response.headers.get('Content-Length')).toBe('4');
+    expect(await response.text()).toBe('3456');
+    expect((await part(worker, 'bytes=10-')).status).toBe(416);
+    const whole = await worker.fetch(new Request(assetURL));
+    expect([whole.status, whole.headers.get('Accept-Ranges')]).toEqual([200, 'bytes']);
+  }
+});
+
+test('a player reads a sealed file in bounded parts, fetching only the chunks it needs', async () => {
+  const MiB = 1 << 20;
+  const plain = 'x'.repeat(5 * MiB) + 'the end';
+  const sealed = await sealedVault({remember: true, plain});
+  const ranges = [];
+  const {fetchImpl} = sealed;
+  sealed.fetchImpl = (input, options) => {
+    ranges.push(new Headers(options?.headers).get('Range'));
+    return fetchImpl(input, options);
+  };
+  const worker = loadWorker({caches: createCacheStorage(), ...sealed});
+  const first = await part(worker, 'bytes=0-');
+  expect(first.headers.get('Content-Range')).toBe(`bytes 0-${4 * MiB - 1}/${plain.length}`);
+  expect((await first.text()).length).toBe(4 * MiB);
+  const last = await part(worker, `bytes=${5 * MiB}-`);
+  expect(await last.text()).toBe('the end');
+  const chunk = MiB + 28;
+  expect(ranges.filter(Boolean)).toEqual([
+    `bytes=8-${8 + 4 * chunk - 1}`,
+    `bytes=${8 + 5 * chunk}-${sealed.blob.size - 1}`,
+  ]);
+});
+
+test('a plain file answers a player through a bounded request of its own', async () => {
+  const asked = [];
+  const worker = loadWorker({
+    caches: createCacheStorage(),
+    indexedDB: new IDBFactory(),
+    fetchImpl: async (input, options) => {
+      asked.push([typeof input, options?.headers?.Range]);
+      return new Response('3456', {status: 206, headers: {'Content-Range': 'bytes 3-6/10'}});
+    },
+  });
+  const response = await part(worker, 'bytes=3-');
+  expect([response.status, response.headers.get('Content-Range')]).toEqual([206, 'bytes 3-6/10']);
+  expect(await response.text()).toBe('3456');
+  await part(worker, 'bytes=3-6');
+  expect(asked).toEqual([
+    ['string', `bytes=3-${3 + 4 * (1 << 20) - 1}`],
+    ['string', 'bytes=3-6'],
+  ]);
 });

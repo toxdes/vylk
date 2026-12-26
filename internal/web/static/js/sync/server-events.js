@@ -11,6 +11,7 @@
     onHeartbeat,
     onAIChanged = () => {},
     onTagSettingsChanged = () => {},
+    onAssetsChanged = () => {},
     scheduleSync,
     syncNow,
     window,
@@ -52,6 +53,10 @@
       }
       if (type === 'tag_settings') {
         onTagSettingsChanged();
+        return true;
+      }
+      if (type === 'assets') {
+        onAssetsChanged(Number(change.sequence));
         return true;
       }
       if (type === 'preferences') {

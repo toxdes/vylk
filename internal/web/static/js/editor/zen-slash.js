@@ -36,13 +36,13 @@
       signal: viewportListeners.signal,
     });
 
+    // A block item converts the line; an action item asks the app to do something.
+    const usable = (item) => Boolean(item.block || item.action);
+
     // The highlight starts on the first item that can be inserted.
     const result = (items) => ({
       items,
-      index: Math.max(
-        0,
-        items.findIndex((item) => item.block),
-      ),
+      index: Math.max(0, items.findIndex(usable)),
     });
 
     function matches(query) {
@@ -94,8 +94,8 @@
         row.classList.toggle('is-selected', position === index);
         // Non-Markdown items are listed for discoverability but cannot be
         // inserted; a DOM model for them is out of scope for this editor.
-        row.classList.toggle('is-disabled', !item.block);
-        if (!item.block) row.setAttribute('aria-disabled', 'true');
+        row.classList.toggle('is-disabled', !usable(item));
+        if (!usable(item)) row.setAttribute('aria-disabled', 'true');
         const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         icon.setAttribute('class', 'icon');
         icon.setAttribute('aria-hidden', 'true');
@@ -106,7 +106,7 @@
         label.className = 'zen-slash-label';
         label.textContent = item.label;
         row.append(icon, label);
-        if (item.block) row.dataset.index = String(position);
+        if (usable(item)) row.dataset.index = String(position);
         else {
           // Not built yet: listed as a reminder, marked Soon.
           const soon = document.createElement('span');
@@ -148,7 +148,8 @@
 
     function position() {
       const editor = getEditor();
-      const rect = editor?.caretRect();
+      const point = editor && state && editor.domPoint(state.start);
+      const rect = point && editor.rectAt(point.node, point.offset);
       if (!rect) return;
       const view = bounds();
       const width = panel.offsetWidth || 242;
@@ -184,7 +185,6 @@
     function close() {
       open = false;
       state = null;
-      dismissed = null;
       backdrop.hidden = true;
       panel.hidden = true;
       panel.style.maxHeight = '';
@@ -193,7 +193,7 @@
     function moveSelection(direction) {
       const enabled = state.items
         .map((item, index) => ({item, index}))
-        .filter((entry) => entry.item.block);
+        .filter((entry) => usable(entry.item));
       if (!enabled.length) return;
       const current = enabled.findIndex((entry) => entry.index === state.index);
       state.index = enabled[(current + direction + enabled.length) % enabled.length].index;
@@ -223,17 +223,12 @@
         slash >= 0 &&
         (slash === 0 || /\s/.test(prefix[slash - 1])) &&
         !/^\s/.test(prefix.slice(slash + 1));
-      if (
-        dismissed &&
-        dismissed.line === location.line &&
-        dismissed.text === line.text &&
-        dismissed.caret === selection.start
-      )
-        return close();
+      const start = valid ? editor.sourceForVisible(location.line, slash) : null;
+      // Escape closes the menu for this slash; the next one opens it again.
+      if (start === dismissed) return close();
       dismissed = null;
       if (!valid) return close();
       const query = prefix.slice(slash + 1);
-      const start = editor.sourceForVisible(location.line, slash);
       const next = {...matches(query), query, start, caret: selection.start, line: location.line};
       // A new query highlights its best match; the same query keeps the row the arrows chose.
       if (open && state?.query === query)
@@ -246,7 +241,15 @@
     function insert() {
       const editor = getEditor();
       const item = state?.items[state.index];
-      if (!editor || !item?.block) return close();
+      if (!editor || !item || !usable(item)) return close();
+      if (item.action) {
+        dropQuery();
+        const detail = {action: item.action};
+        editor.element.dispatchEvent(
+          new window.CustomEvent('zen-slash-action', {bubbles: true, detail}),
+        );
+        return;
+      }
       const {start, caret, line} = state;
       const selectionBefore = editor.selection();
       const base = editor.offsets.prefix(line);
@@ -262,18 +265,16 @@
         caret: before.length,
         selectionBefore,
       });
+      editor.settle();
     }
 
     function dropQuery() {
       const editor = getEditor();
-      let dismissedFor = null;
       if (editor && state) {
-        const {start, caret, line} = state;
-        dismissedFor = {line, text: editor.lines[line].text, caret: start};
+        const {start, caret} = state;
         editor.replaceRange(start, caret, '', {inputType: 'deleteContentBackward'});
       }
       close();
-      dismissed = dismissedFor;
     }
 
     function onKey(event) {
@@ -290,14 +291,8 @@
       }
       if (event.key === 'Escape') {
         event.preventDefault();
-        const editor = getEditor();
-        const dismissedFor = {
-          line: state.line,
-          text: editor?.lines[state.line].text || '',
-          caret: state.caret,
-        };
+        dismissed = state.start;
         close();
-        dismissed = dismissedFor;
         return true;
       }
       if (event.key === 'Tab') {

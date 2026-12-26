@@ -1,0 +1,81 @@
+/* Data table: compact rows divided by hairlines; numbers align right. */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+}
+
+.data-table th {
+  padding: var(--space-1-5);
+  border-bottom: var(--hairline) solid var(--border);
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.data-table td {
+  height: var(--control-compact-height);
+  padding: 0 var(--space-1-5);
+  border-bottom: var(--hairline) solid var(--border);
+  vertical-align: middle;
+}
+
+.data-table .is-number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.data-table .is-check {
+  width: var(--icon-size-md);
+}
+
+.data-table .is-check > input {
+  vertical-align: middle;
+}
+
+/* Sortable headers are buttons; the arrow shows on the sorted column only. */
+.data-table-sort {
+  --icon-size: var(--icon-size-xs);
+
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  vertical-align: middle;
+}
+
+.data-table-sort:hover,
+.data-table th[aria-sort] {
+  color: var(--fg);
+}
+
+.data-table th:not([aria-sort]) .data-table-sort > .icon {
+  visibility: hidden;
+}
+
+// Right-aligned columns put the arrow before the label, so labels stay flush with the numbers.
+.data-table .is-number > .data-table-sort {
+  flex-direction: row-reverse;
+}
+
+.data-table-sort:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+/* Selected rows take the accent wash; the focused row is ringed inside its edges. */
+.data-table tbody > tr.is-selected > td {
+  background: var(--accent-soft);
+}
+
+.data-table tbody > tr:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset-inset);
+}

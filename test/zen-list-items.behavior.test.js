@@ -30,7 +30,7 @@ test('a list offers each item, with its nested items, as its own drag entry', ()
     '- [x] three',
   ]);
   const two = entryFor(editor, '- [ ] two');
-  expect(two.label).toBe('to-do');
+  expect(two.label).toBe('task');
   expect(two.dragElements).toHaveLength(1);
   expect(two.afterElement.textContent).toBe('nested');
 });

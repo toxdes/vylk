@@ -99,6 +99,9 @@ SOFTWARE.
         <path d="M14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
         <path d="M14 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
       </symbol>
+      <symbol id="icon-rotate" viewBox="0 0 24 24">
+        <path d="M4.05 11a8 8 0 1 1 .5 4m-.5 5v-5h5" />
+      </symbol>
       <symbol id="icon-edit" viewBox="0 0 24 24">
         <path d="M4 20h4l10.5-10.5a2.83 2.83 0 0 0-4-4L4 16v4Z" />
         <path d="m13.5 6.5 4 4" />
@@ -167,6 +170,11 @@ SOFTWARE.
         <path d="M6 14l0 .01" />
         <path d="M18 14l0 .01" />
         <path d="M10 14l4 .01" />
+      </symbol>
+      <symbol id="icon-paperclip" viewBox="0 0 24 24">
+        <path
+          d="M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5"
+        />
       </symbol>
       <symbol id="icon-user" viewBox="0 0 24 24">
         <path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0" />
@@ -304,6 +312,36 @@ SOFTWARE.
         <path
           d="M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463"
         />
+      </symbol>
+      <symbol id="icon-player-play" viewBox="0 0 24 24"><path d="M7 4v16l13 -8z" /></symbol>
+      <symbol id="icon-player-pause" viewBox="0 0 24 24">
+        <path d="M6 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12" />
+        <path d="M14 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12" />
+      </symbol>
+      <symbol id="icon-volume" viewBox="0 0 24 24">
+        <path d="M15 8a5 5 0 0 1 0 8" />
+        <path d="M17.7 5a9 9 0 0 1 0 14" />
+        <path
+          d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"
+        />
+      </symbol>
+      <symbol id="icon-volume-off" viewBox="0 0 24 24">
+        <path
+          d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"
+        />
+        <path d="M16 10l4 4m0 -4l-4 4" />
+      </symbol>
+      <symbol id="icon-video" viewBox="0 0 24 24">
+        <path
+          d="M15 10l4.553 -2.276a1 1 0 0 1 1.447 .894v6.764a1 1 0 0 1 -1.447 .894l-4.553 -2.276v-4"
+        />
+        <path d="M3 8a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2l0 -8" />
+      </symbol>
+      <symbol id="icon-music" viewBox="0 0 24 24">
+        <path d="M3 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" />
+        <path d="M13 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" />
+        <path d="M9 17v-13h10v13" />
+        <path d="M9 8h10" />
       </symbol>
       <symbol id="icon-image" viewBox="0 0 24 24">
         <path d="M15 8h.01" />
@@ -756,7 +794,7 @@ SOFTWARE.
               </div>
             </div>
             <div id="dashboard-filters" class="dashboard-filters">
-              <div class="note-scope" role="group" aria-label="Show">
+              <div class="tabs note-scope" role="group" aria-label="Show">
                 <button type="button" data-scope="all" aria-pressed="true">All</button>
                 <button type="button" data-scope="pinned" aria-pressed="false">Pinned</button>
               </div>
@@ -773,7 +811,7 @@ SOFTWARE.
                     <use href="#icon-selector"></use></svg
                 ></span>
               </label>
-              <div class="note-layout" role="group" aria-label="Layout">
+              <div class="tabs note-layout" role="group" aria-label="Layout">
                 <button
                   type="button"
                   data-layout="list"
@@ -966,6 +1004,23 @@ SOFTWARE.
                     <svg class="icon prefs-nav-icon" aria-hidden="true">
                       <use href="#icon-sparkles"></use></svg
                     ><span class="prefs-nav-label">AI</span
+                    ><svg class="icon prefs-nav-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-right"></use>
+                    </svg>
+                  </button>
+                  <button
+                    id="prefs-tab-files"
+                    class="prefs-nav"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="prefs-panel-files"
+                    tabindex="-1"
+                    type="button"
+                    data-pref-section="files"
+                  >
+                    <svg class="icon prefs-nav-icon" aria-hidden="true">
+                      <use href="#icon-paperclip"></use></svg
+                    ><span class="prefs-nav-label">Files</span
                     ><svg class="icon prefs-nav-chevron" aria-hidden="true">
                       <use href="#icon-chevron-right"></use>
                     </svg>
@@ -1190,13 +1245,13 @@ SOFTWARE.
                         >Shows whether notes are end-to-end encrypted, including the warning when
                         they are not.</small
                       ></span
-                    ><input type="checkbox" id="pref-show-encryption-status"
+                    ><input class="switch" type="checkbox" id="pref-show-encryption-status"
                   /></label>
                   <label class="pref-row"
                     ><span
                       ><strong>Show app version</strong
                       ><small>Shows the app version next to the logo on Home.</small></span
-                    ><input type="checkbox" id="pref-show-app-version"
+                    ><input class="switch" type="checkbox" id="pref-show-app-version"
                   /></label>
                 </section>
               </section>
@@ -1215,7 +1270,7 @@ SOFTWARE.
                       >Hides note text in the list, grid and preview. Search still shows the line
                       that matched.</small
                     ></span
-                  ><input type="checkbox" id="pref-home-hide-content"
+                  ><input class="switch" type="checkbox" id="pref-home-hide-content"
                 /></label>
                 <div class="pref-control">
                   <span
@@ -1254,7 +1309,7 @@ SOFTWARE.
                     ><span
                       ><strong>Start in Zen</strong
                       ><small>Opens notes in Zen, around the view above.</small></span
-                    ><input type="checkbox" id="pref-start-zen"
+                    ><input class="switch" type="checkbox" id="pref-start-zen"
                   /></label>
                 </section>
                 <section class="pref-subsection" aria-label="Note chrome">
@@ -1262,7 +1317,7 @@ SOFTWARE.
                     ><span
                       ><strong>Show tags</strong
                       ><small>Lists the note's tags above it. Edit note changes them.</small></span
-                    ><input type="checkbox" id="pref-show-tags" /></label
+                    ><input class="switch" type="checkbox" id="pref-show-tags" /></label
                   ><label class="pref-control"
                     ><span><strong>Switcher position</strong></span
                     ><span class="select"
@@ -1390,17 +1445,17 @@ SOFTWARE.
                     ><span
                       ><strong>Highlight Markdown syntax</strong
                       ><small>Color Markdown in the Markdown view and Split.</small></span
-                    ><input type="checkbox" id="pref-syntax-highlight" /></label
+                    ><input class="switch" type="checkbox" id="pref-syntax-highlight" /></label
                   ><label class="pref-row"
                     ><span
                       ><strong>Hide the caret highlight in Split</strong
                       ><small>Split marks the Preview block the caret is in.</small></span
-                    ><input type="checkbox" id="pref-hidecursor" /></label
+                    ><input class="switch" type="checkbox" id="pref-hidecursor" /></label
                   ><label class="pref-row"
                     ><span
                       ><strong>Edit blocks in Preview</strong
                       ><small>Click a Preview block to edit its Markdown in place.</small></span
-                    ><input type="checkbox" id="pref-interactive-preview"
+                    ><input class="switch" type="checkbox" id="pref-interactive-preview"
                   /></label>
                 </section>
                 <section class="pref-subsection" aria-labelledby="prefs-editor-sync-title">
@@ -1488,17 +1543,17 @@ SOFTWARE.
                 </div>
                 <label class="pref-row"
                   ><span><strong>Show word count</strong></span
-                  ><input type="checkbox" id="pref-zen-word-count"
+                  ><input class="switch" type="checkbox" id="pref-zen-word-count"
                 /></label>
                 <label class="pref-row"
                   ><span><strong>Show title</strong></span
-                  ><input type="checkbox" id="pref-zen-show-title"
+                  ><input class="switch" type="checkbox" id="pref-zen-show-title"
                 /></label>
                 <label class="pref-row"
                   ><span
                     ><strong>Show view switcher</strong
                     ><small>Exit stays available when this is off.</small></span
-                  ><input type="checkbox" id="pref-zen-show-controls"
+                  ><input class="switch" type="checkbox" id="pref-zen-show-controls"
                 /></label>
               </section>
               <section
@@ -1531,6 +1586,116 @@ SOFTWARE.
                   ></button>
                 </div>
                 <div id="shortcut-groups" class="shortcut-groups"></div>
+              </section>
+              <section
+                id="prefs-panel-files"
+                class="prefs-section"
+                role="tabpanel"
+                aria-labelledby="prefs-tab-files"
+                data-pref-panel="files"
+                hidden
+              >
+                <div class="pref-control storage-usage">
+                  <span
+                    ><strong id="storage-usage-total">No files yet</strong
+                    ><small id="storage-limit"></small
+                  ></span>
+                  <button id="storage-manage-files" class="btn-secondary" type="button">
+                    Manage files
+                  </button>
+                  <div id="storage-meter" class="storage-meter" hidden>
+                    <div class="meter" role="img"></div>
+                    <ul class="meter-legend"></ul>
+                  </div>
+                </div>
+                <div class="pref-control">
+                  <span
+                    ><strong class="pref-title-row"
+                      >End-to-end encryption
+                      <span id="files-encryption-state" class="pill"></span></strong
+                    ><small id="files-encryption-status"></small
+                  ></span>
+                </div>
+                <div class="pref-control">
+                  <span
+                    ><strong id="pref-image-quality-label">Image quality</strong
+                    ><small>Applied when you paste or drop an image.</small></span
+                  >
+                  <div
+                    class="segmented"
+                    role="radiogroup"
+                    aria-labelledby="pref-image-quality-label"
+                  >
+                    <label
+                      ><input
+                        type="radio"
+                        name="pref-image-quality"
+                        value="compressed"
+                      />Compressed</label
+                    ><label
+                      ><input
+                        type="radio"
+                        name="pref-image-quality"
+                        value="original"
+                      />Original</label
+                    >
+                  </div>
+                </div>
+                <label class="pref-control"
+                  ><span
+                    ><strong>Thumbnails</strong
+                    ><small
+                      >Small previews of images and videos in Files, attachments and notes.</small
+                    ></span
+                  ><input class="switch" type="checkbox" id="pref-thumbnails"
+                /></label>
+                <div class="pref-control">
+                  <span
+                    ><strong id="pref-unused-files-label">Unused files</strong
+                    ><small>Files no note uses.</small></span
+                  >
+                  <div
+                    class="segmented"
+                    role="radiogroup"
+                    aria-labelledby="pref-unused-files-label"
+                  >
+                    <label><input type="radio" name="pref-unused-files" value="keep" />Keep</label
+                    ><label
+                      ><input type="radio" name="pref-unused-files" value="delete-30d" />Delete
+                      after 30 days</label
+                    >
+                  </div>
+                </div>
+                <div id="storage-archived-row" class="pref-control" hidden>
+                  <span
+                    ><strong>Files from before the vault reset</strong
+                    ><small id="storage-archived-summary"></small
+                  ></span>
+                  <button id="storage-archived-delete" class="btn-secondary" type="button">
+                    Delete now
+                  </button>
+                  <div id="storage-archived-confirm" class="storage-actions" hidden>
+                    <button id="storage-archived-cancel" class="btn-secondary" type="button">
+                      Cancel
+                    </button>
+                    <button
+                      id="storage-archived-confirm-delete"
+                      class="btn-primary danger"
+                      type="button"
+                    >
+                      Delete files
+                    </button>
+                  </div>
+                </div>
+                <div id="storage-persist-row" class="pref-control" hidden>
+                  <span
+                    ><strong class="pref-title-row"
+                      >Persistent storage
+                      <span id="storage-persist-state" class="pill"></span></strong
+                    ><small id="storage-persist-status"></small
+                  ></span>
+                  <button id="storage-persist" class="btn-secondary" type="button">Allow</button>
+                </div>
               </section>
               <section
                 id="prefs-panel-account"
@@ -1571,7 +1736,7 @@ SOFTWARE.
                 data-pref-panel="encryption"
                 hidden
               >
-                <details class="vault-overview vault-info">
+                <details class="vault-overview vault-info disclosure">
                   <summary aria-label="About encryption" title="About encryption">
                     <span class="vault-overview-label">
                       <span class="vault-status-line">
@@ -1926,6 +2091,15 @@ SOFTWARE.
               and the old notes cannot be recovered
             </label>
             <p id="vault-progress" class="vault-progress" role="status" aria-live="polite"></p>
+            <div
+              id="vault-progress-bar"
+              class="progress"
+              role="progressbar"
+              aria-label="Encryption progress"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              hidden
+            ></div>
             <div class="modal-actions vault-form-actions">
               <button id="vault-setup-cancel" class="btn-secondary" type="button">Cancel</button>
               <button id="vault-setup-continue" type="button" class="btn-primary">Continue</button>
@@ -2384,6 +2558,13 @@ SOFTWARE.
           <p id="delete-note-copy" class="modal-copy">
             This removes the note from this device and syncs the deletion to your other devices.
           </p>
+          <label id="delete-note-files" class="check-row" hidden>
+            <input id="delete-note-files-check" type="checkbox" checked />
+            <span>
+              <span id="delete-note-files-label"></span>
+              <span id="delete-note-files-hint" class="check-row-hint"></span>
+            </span>
+          </label>
           <div class="modal-actions">
             <button id="delete-note-cancel" class="btn-secondary" type="button" autofocus>
               Cancel
@@ -2391,6 +2572,223 @@ SOFTWARE.
             <button id="delete-note-confirm" class="btn-primary danger" type="button">
               Delete note
             </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="files-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body modal-body--wide files-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="files-title"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="files-title">Files</h3>
+            <button id="files-close" class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <div class="files-toolbar">
+            <div class="tabs" role="group" aria-label="Show">
+              <button type="button" data-filter="all" aria-pressed="true">
+                All <span class="tabs-count"></span>
+              </button>
+              <button type="button" data-filter="images" aria-pressed="false">
+                Images <span class="tabs-count"></span>
+              </button>
+              <button type="button" data-filter="files" aria-pressed="false">
+                Files <span class="tabs-count"></span>
+              </button>
+              <button type="button" data-filter="unused" aria-pressed="false">
+                Unused <span class="tabs-count"></span>
+              </button>
+            </div>
+            <label class="search-field">
+              <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+              <input
+                id="files-search"
+                type="search"
+                placeholder="Search files"
+                aria-label="Search files"
+                autocomplete="off"
+              />
+            </label>
+          </div>
+          <div id="files-scroller" class="files-table">
+            <table id="files-table" class="data-table" aria-label="Files">
+              <thead>
+                <tr></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+            <p id="files-empty" class="modal-copy" hidden>No files here.</p>
+          </div>
+          <div class="modal-actions">
+            <button id="files-delete" class="btn-primary danger" type="button" disabled>
+              Delete
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="file-notes-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="file-notes-title"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="file-notes-title"></h3>
+            <button id="file-notes-close" class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <div class="file-summary">
+            <span id="file-notes-art" class="file-summary-art"></span>
+            <span id="file-notes-size"></span>
+            <span id="file-notes-added"></span>
+          </div>
+          <p id="file-notes-count" class="file-notes-count"></p>
+          <ul id="file-notes-list" class="scroll-list file-notes-list"></ul>
+          <div class="modal-actions">
+            <a id="file-notes-open" class="btn-primary" target="_blank" rel="noopener">Open</a>
+          </div>
+        </div>
+      </div>
+
+      <div id="image-edit-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body modal-body--wide image-edit"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="image-edit-title"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="image-edit-title">Edit image</h3>
+            <button id="image-edit-close" class="modal-close" type="button" aria-label="Cancel">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <div class="image-edit-body">
+            <div id="image-edit-stage" class="image-edit-stage">
+              <div class="image-edit-canvas">
+                <canvas></canvas>
+                <div class="image-edit-shade"></div>
+              </div>
+              <div
+                id="image-edit-crop"
+                class="image-edit-crop"
+                tabindex="0"
+                role="group"
+                aria-label="Crop area"
+                aria-describedby="image-edit-crop-keys"
+              >
+                <span data-handle="n"></span><span data-handle="e"></span
+                ><span data-handle="s"></span><span data-handle="w"></span
+                ><span data-handle="nw"></span><span data-handle="ne"></span
+                ><span data-handle="sw"></span><span data-handle="se"></span>
+              </div>
+              <span id="image-edit-crop-keys" class="sr-only"
+                >Arrow keys move the crop area; Shift with an arrow key resizes it.</span
+              >
+            </div>
+            <div class="image-edit-controls">
+              <div id="image-edit-all" class="image-edit-field" hidden>
+                <strong id="image-edit-all-label">Quality for all images</strong>
+                <div class="segmented" role="radiogroup" aria-labelledby="image-edit-all-label">
+                  <label
+                    ><input
+                      type="radio"
+                      name="image-edit-all"
+                      value="compressed"
+                    />Compressed</label
+                  ><label
+                    ><input type="radio" name="image-edit-all" value="original" />Original</label
+                  >
+                </div>
+              </div>
+              <strong id="image-edit-name" class="image-edit-name" hidden></strong>
+              <div class="image-edit-field">
+                <strong id="image-edit-crop-label">Crop</strong>
+                <div class="image-edit-row">
+                  <div class="segmented" role="radiogroup" aria-labelledby="image-edit-crop-label">
+                    <label
+                      ><input
+                        type="radio"
+                        name="image-edit-ratio"
+                        value="free"
+                        checked
+                      />Free</label
+                    ><label><input type="radio" name="image-edit-ratio" value="1:1" />1:1</label
+                    ><label><input type="radio" name="image-edit-ratio" value="4:3" />4:3</label
+                    ><label><input type="radio" name="image-edit-ratio" value="16:9" />16:9</label>
+                  </div>
+                  <button
+                    id="image-edit-rotate"
+                    class="icon-btn"
+                    type="button"
+                    aria-label="Rotate right"
+                    title="Rotate right"
+                  >
+                    <svg class="icon" aria-hidden="true"><use href="#icon-rotate"></use></svg>
+                  </button>
+                </div>
+                <small id="image-edit-dimensions"></small>
+              </div>
+              <div class="image-edit-field">
+                <strong id="image-edit-quality-label">Quality</strong>
+                <div class="segmented" role="radiogroup" aria-labelledby="image-edit-quality-label">
+                  <label id="image-edit-quality-all" hidden
+                    ><input type="radio" name="image-edit-quality" value="all" />Same as all</label
+                  ><label
+                    ><input
+                      type="radio"
+                      name="image-edit-quality"
+                      value="compressed"
+                    />Compressed</label
+                  ><label
+                    ><input
+                      type="radio"
+                      name="image-edit-quality"
+                      value="original"
+                    />Original</label
+                  >
+                </div>
+                <small id="image-edit-compress-hint"></small>
+              </div>
+              <div class="label-input">
+                <input
+                  class="label-input__control"
+                  type="text"
+                  id="image-edit-alt"
+                  placeholder=" "
+                  autocomplete="off"
+                />
+                <label class="label-input__label" for="image-edit-alt">Description</label>
+              </div>
+            </div>
+          </div>
+          <div
+            id="image-edit-strip"
+            class="image-edit-strip"
+            role="group"
+            aria-label="Images to add"
+            hidden
+          ></div>
+          <div class="modal-actions">
+            <button id="image-edit-remove" class="btn-secondary modal-action-start" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-trash"></use></svg>Remove image
+            </button>
+            <button id="image-edit-cancel" class="btn-secondary" type="button">Cancel</button>
+            <button id="image-edit-save" class="btn-primary" type="button" disabled>Save</button>
           </div>
         </div>
       </div>
@@ -2458,6 +2856,15 @@ SOFTWARE.
                 </button>
               </div>
             </div>
+            <details id="note-attachments" class="disclosure note-attachments" hidden>
+              <summary>
+                <svg class="icon disclosure-chevron" aria-hidden="true">
+                  <use href="#icon-chevron-right"></use>
+                </svg>
+                <span id="note-attachments-summary"></span>
+              </summary>
+              <ul id="note-attachments-list" class="scroll-list"></ul>
+            </details>
             <h4 class="note-options-group">Danger zone</h4>
             <div class="note-options-card">
               <div class="note-options-row is-split">
@@ -2707,6 +3114,31 @@ SOFTWARE.
           </div>
         </div>
       </div>
+      <div id="large-file-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="large-file-title"
+          aria-describedby="large-file-copy"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="large-file-title"></h3>
+            <button id="large-file-close" class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <p id="large-file-copy" class="modal-copy"></p>
+          <div class="modal-actions">
+            <button id="large-file-cancel" class="btn-secondary" type="button" autofocus>
+              Cancel
+            </button>
+            <button id="large-file-confirm" class="btn-primary" type="button">Add</button>
+          </div>
+        </div>
+      </div>
       <div id="shortcut-confirm-modal" class="modal hidden" aria-hidden="true">
         <div class="modal-backdrop"></div>
         <div
@@ -2733,7 +3165,7 @@ SOFTWARE.
           </p>
           <label class="pref-row shortcut-confirm-skip"
             ><span>Don’t ask again for this shortcut</span
-            ><input id="shortcut-confirm-skip" type="checkbox"
+            ><input id="shortcut-confirm-skip" class="switch" type="checkbox"
           /></label>
           <div class="modal-actions shortcut-confirm-actions">
             <button id="shortcut-confirm-cancel" class="btn-secondary" type="button">Cancel</button
@@ -3011,7 +3443,7 @@ SOFTWARE.
               <div class="editor-source-wrap">
                 <div class="editor-current-line" aria-hidden="true"></div>
                 <textarea id="note-content" placeholder="Write markdown here..."></textarea>
-                <div class="zen-selection-toolbar" hidden>
+                <div class="icon-toolbar zen-selection-toolbar" hidden>
                   <button id="ai-selection-launch" class="ai-selection-launch" type="button">
                     <svg class="icon" aria-hidden="true"><use href="#icon-sparkles"></use></svg>
                     Ask AI
@@ -3072,6 +3504,10 @@ SOFTWARE.
     <script src="/js/core/note-summary.js"></script>
     <script src="/js/core/offline-store.js"></script>
     <script src="/js/core/vault-session.js"></script>
+    <script src="/js/core/asset-links.js"></script>
+    <script src="/js/core/asset-response-policy.js"></script>
+    <script src="/js/core/thumbhash.js"></script>
+    <script src="/js/core/assets.js"></script>
     <script src="/js/core/sync-batch.js"></script>
     <script src="/js/sync/server-events.js"></script>
     <script src="/js/sync/conflict-actions.js"></script>
@@ -3085,6 +3521,13 @@ SOFTWARE.
     <script src="/js/sync/coordinator.js"></script>
     <script src="/js/editor/math-render.js"></script>
     <script src="/js/editor/preview-markdown.js"></script>
+    <script src="/js/editor/media-files.js"></script>
+    <script src="/js/editor/media-player.js"></script>
+    <script src="/js/editor/asset-view.js"></script>
+    <script src="/js/editor/image-crop.js"></script>
+    <script src="/js/editor/image-editor.js"></script>
+    <script src="/js/editor/image-trim.js"></script>
+    <script src="/js/editor/image-compress.js"></script>
     <script src="/js/editor/preview-content.js"></script>
     <script src="/js/editor/preview-dom.js"></script>
     <script src="/js/editor/preview-navigation.js"></script>
@@ -3112,13 +3555,18 @@ SOFTWARE.
     <script src="/js/editor/zen-navigation.js"></script>
     <script src="/js/editor/zen-table.js"></script>
     <script src="/js/editor/zen-menu.js"></script>
+    <script src="/js/editor/file-menu.js"></script>
     <script src="/js/editor/zen-table-menu.js"></script>
     <script src="/js/editor/zen-block-menu.js"></script>
     <script src="/js/editor/zen-math.js"></script>
     <script src="/js/editor/zen-slash.js"></script>
     <script src="/js/editor/zen-input.js"></script>
+    <script src="/js/editor/zen-clipboard.js"></script>
     <script src="/js/editor/zen-format.js"></script>
     <script src="/js/editor/zen-blocks.js"></script>
+    <script src="/js/editor/zen-lists.js"></script>
+    <script src="/js/editor/zen-delete.js"></script>
+    <script src="/js/editor/zen-history.js"></script>
     <script src="/js/editor/zen-block-actions.js"></script>
     <script src="/js/editor/zen-block-chrome.js"></script>
     <script src="/js/editor/zen-editor.js"></script>
@@ -3141,6 +3589,8 @@ SOFTWARE.
     <script src="/js/ui/vault-setup.js"></script>
     <script src="/js/ui/encryption-status.js"></script>
     <script src="/js/ui/preferences.js"></script>
+    <script src="/js/ui/data-table.js"></script>
+    <script src="/js/ui/storage-files.js"></script>
     <script src="/js/ui/preferences-dialog.js"></script>
     <script src="/js/ui/preferences-store.js"></script>
     <script src="/js/ui/appearance.js"></script>

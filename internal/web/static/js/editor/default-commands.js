@@ -144,7 +144,7 @@
       ['format.ul', 'Bulleted list', 'Turn text into a bulleted list.', 'ul'],
       ['format.ol', 'Numbered list', 'Turn text into a numbered list.', 'ol'],
       ['format.task', 'Task list', 'Turn text into a task list.', 'task'],
-      ['format.blockquote', 'Blockquote', 'Turn text into a quote.', 'blockquote'],
+      ['format.blockquote', 'Quote', 'Turn text into a quote.', 'blockquote'],
     ].map(([id, label, description, formatID, defaultBinding = null]) => ({
       id,
       group: 'Formatting',

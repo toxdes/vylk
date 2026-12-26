@@ -1,0 +1,14 @@
+Vylk is MIT licensed (see LICENSE). It includes code ported from the projects below,
+which keep their own license.
+
+internal/asset/sigv4.go and internal/asset/sigv4_test.go are ported from:
+
+AWS SDK for Go v2 (https://github.com/aws/aws-sdk-go-v2)
+Copyright 2015 Amazon.com, Inc. or its affiliates. All Rights Reserved.
+Copyright 2014-2015 Stripe, Inc.
+
+smithy-go (https://github.com/aws/smithy-go)
+Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+
+Both are licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0

@@ -153,9 +153,21 @@
 
     // kind: 'info' (default), 'success', 'warning', or 'error'. Errors that belong to no
     // single field show here; they stay a little longer, since they ask the reader to act.
-    function showToast(text, kind = '') {
+    // An `action` ({label, run}) adds a button, and time to reach it.
+    function showToast(text, kind = '', action = null) {
       const {toast} = createToast(kind || 'info', text);
-      window.setTimeout(() => dismissToast(toast), kind === 'error' ? 6000 : 3200);
+      if (action) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-primary toast-action';
+        button.textContent = action.label;
+        button.addEventListener('click', () => {
+          dismissToast(toast);
+          action.run();
+        });
+        toast.append(button);
+      }
+      window.setTimeout(() => dismissToast(toast), action || kind === 'error' ? 6000 : 3200);
     }
 
     function showUpdateAvailable() {

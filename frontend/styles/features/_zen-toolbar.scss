@@ -5,31 +5,6 @@
   max-width: calc(100vw - 2 * var(--space-2));
 }
 
-/* Glyphs with hit areas that meet; the padding leaves room for the outer half of each. */
-.zen-selection-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(var(--icon-button-size) - var(--icon-size-sm));
-  padding: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2 + var(--space-1));
-}
-
-.zen-selection-toolbar button {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  color: var(--fg);
-}
-
-.zen-selection-toolbar button[aria-pressed='true'],
-.zen-selection-toolbar button[aria-pressed='mixed'] {
-  color: var(--accent);
-}
-
-.zen-selection-toolbar button:disabled {
-  opacity: var(--opacity-disabled);
-  cursor: default;
-}
-
 /* Two stacked fields; the URL field holds the apply action. The top padding
    leaves room for the first field's floating label. */
 .zen-link-popup form {
@@ -49,7 +24,6 @@
 }
 
 @media (pointer: coarse) {
-  .zen-selection-toolbar,
   .zen-link-popup {
     --icon-button-size: var(--control-touch-size);
   }
@@ -123,4 +97,35 @@
   width: calc(14 * var(--font-size));
   max-height: calc(20 * var(--font-size));
   overflow-y: auto;
+}
+
+.zen-menu[hidden] {
+  display: none;
+}
+
+// What the menu acts on, above its actions.
+.zen-menu-header {
+  display: grid;
+  gap: var(--space-0-5);
+  margin-bottom: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  border-bottom: var(--hairline) solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.zen-menu-header > strong {
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zen-menu-header > small {
+  color: var(--fg);
+  font-size: var(--text-xs);
+}
+
+.zen-menu-header > small + small {
+  color: var(--muted);
+  font-size: var(--text-2xs);
 }

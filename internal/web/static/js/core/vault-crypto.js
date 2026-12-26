@@ -242,6 +242,176 @@
     return decoder.decode(bodyBytes);
   }
 
+  // Files: the marker, then 1 MiB plaintext chunks, each sealed as [12-byte nonce][ciphertext
+  // and tag]. The context binds each chunk's place and whether it ends the file, so chunks
+  // cannot be reordered, dropped or appended to.
+  const assetMarker = encoder.encode('VYLKAST1');
+  const assetChunk = 1 << 20;
+  const sealedChunk = assetChunk + 28;
+
+  async function assetKeys(rootKey, vaultID) {
+    const [content, meta] = await Promise.all(
+      ['asset-content', 'asset-meta'].map((label) => aesKey(rootKey, vaultID, label)),
+    );
+    return {content, meta};
+  }
+
+  function assetChunkContext({vaultID, id, epoch, label = 'chunk'}, index, final) {
+    return ['vylk', format, vaultID, id, label, assetChunk, index, final, epoch];
+  }
+
+  function sealedAssetSize(size) {
+    return assetMarker.length + Math.max(1, Math.ceil(size / assetChunk)) * 28 + size;
+  }
+
+  // Reads the file one chunk at a time; `scope` is {vaultID, id, epoch, label?}.
+  async function sealAsset(blob, key, scope) {
+    const parts = [assetMarker];
+    const count = Math.max(1, Math.ceil(blob.size / assetChunk));
+    for (let index = 0; index < count; index++) {
+      const plain = await blob.slice(index * assetChunk, (index + 1) * assetChunk).arrayBuffer();
+      const nonce = randomBytes(12);
+      const context = assetChunkContext(scope, index, index === count - 1);
+      const sealed = await root.crypto.subtle.encrypt(
+        {name: 'AES-GCM', iv: nonce, additionalData: encoder.encode(JSON.stringify(context))},
+        key,
+        plain,
+      );
+      parts.push(nonce, new Uint8Array(sealed));
+    }
+    return new Blob(parts, {type: 'application/octet-stream'});
+  }
+
+  // Bytes as they arrive, taken out in the lengths a reader needs.
+  function byteQueue() {
+    const pieces = [];
+    return {
+      length: 0,
+      push(chunk) {
+        pieces.push(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
+        this.length += chunk.byteLength;
+      },
+      take(length) {
+        const out = new Uint8Array(length);
+        let filled = 0;
+        while (filled < length) {
+          const piece = pieces[0];
+          const used = Math.min(piece.length, length - filled);
+          out.set(piece.subarray(0, used), filled);
+          filled += used;
+          if (used === piece.length) pieces.shift();
+          else pieces[0] = piece.subarray(used);
+        }
+        this.length -= length;
+        return out;
+      },
+    };
+  }
+
+  async function openAssetChunk(key, scope, sealed, index, final) {
+    const context = assetChunkContext(scope, index, final);
+    try {
+      return new Uint8Array(
+        await root.crypto.subtle.decrypt(
+          {
+            name: 'AES-GCM',
+            iv: sealed.subarray(0, 12),
+            additionalData: encoder.encode(JSON.stringify(context)),
+          },
+          key,
+          sealed.subarray(12),
+        ),
+      );
+    } catch (cause) {
+      throw new Error('encrypted file failed authentication', {cause});
+    }
+  }
+
+  // Reads bytes `start` to `end` of a sealed file: `sealed` is the span of the stored file to
+  // pipe through `stream`, whole chunks, each checked for its place in the file.
+  function openAssetRange(key, scope, size, {start, end}) {
+    const last = Math.max(1, Math.ceil(size / assetChunk)) - 1;
+    const to = Math.floor(end / assetChunk);
+    let index = Math.floor(start / assetChunk);
+    const offset = (chunk) => assetMarker.length + chunk * sealedChunk;
+    const queue = byteQueue();
+    const stream = new TransformStream({
+      async transform(chunk, controller) {
+        queue.push(chunk);
+        while (index <= to) {
+          const length = index === last ? sealedAssetSize(size) - offset(last) : sealedChunk;
+          if (queue.length < length) return;
+          const plain = await openAssetChunk(key, scope, queue.take(length), index, index === last);
+          const base = index++ * assetChunk;
+          controller.enqueue(plain.subarray(Math.max(0, start - base), end + 1 - base));
+        }
+      },
+      flush() {
+        if (index <= to) throw new Error('encrypted file is incomplete');
+      },
+    });
+    const sealed = {start: offset(index), end: Math.min(offset(to + 1), sealedAssetSize(size)) - 1};
+    return {sealed, stream};
+  }
+
+  // Decrypts a sealed file as it streams. The stream errors when a chunk fails to
+  // authenticate, the file ends early, or its length is not `size`.
+  function openAssetStream(key, scope, size) {
+    const queue = byteQueue();
+    let markerSeen = false;
+    let index = 0;
+    let total = 0;
+
+    async function open(sealed, final) {
+      const plain = await openAssetChunk(key, scope, sealed, index, final);
+      index++;
+      total += plain.length;
+      if (total > size) throw new Error('encrypted file is longer than its metadata says');
+      return plain;
+    }
+
+    return new TransformStream({
+      async transform(chunk, controller) {
+        queue.push(chunk);
+        if (!markerSeen) {
+          if (queue.length < assetMarker.length) return;
+          const marker = queue.take(assetMarker.length);
+          if (marker.some((byte, i) => byte !== assetMarker[i]))
+            throw new Error('unsupported encrypted file format');
+          markerSeen = true;
+        }
+        // A full chunk with bytes after it is not the last one.
+        while (queue.length > sealedChunk)
+          controller.enqueue(await open(queue.take(sealedChunk), false));
+      },
+      async flush(controller) {
+        if (queue.length < 28) throw new Error('encrypted file is incomplete');
+        controller.enqueue(await open(queue.take(queue.length), true));
+        if (total !== size) throw new Error('encrypted file is shorter than its metadata says');
+      },
+    });
+  }
+
+  function assetMetaContext({vaultID, id, epoch}) {
+    return ['vylk', format, vaultID, id, 'meta', epoch];
+  }
+
+  async function sealAssetMeta(meta, key, scope) {
+    return encrypt(key, encoder.encode(JSON.stringify(meta)), assetMetaContext(scope));
+  }
+
+  async function openAssetMeta(envelope, key, scope) {
+    const meta = JSON.parse(decoder.decode(await decrypt(key, envelope, assetMetaContext(scope))));
+    if (
+      typeof meta?.name !== 'string' ||
+      typeof meta.mime !== 'string' ||
+      !Number.isSafeInteger(meta.size) ||
+      meta.size < 0
+    )
+      throw new Error('invalid encrypted file metadata');
+    return meta;
+  }
+
   async function credential(passphrase, salt, vaultID, params = kdf) {
     const derived = await deriveMaster(passphrase, salt, params);
     try {
@@ -300,6 +470,7 @@
   }
 
   root.VylkVaultCrypto = Object.freeze({
+    assetKeys,
     credential,
     decrypt,
     decryptNote,
@@ -315,9 +486,15 @@
     kdf,
     noteContext,
     noteKeys,
+    openAssetMeta,
+    openAssetRange,
+    openAssetStream,
     randomBytes,
     recoveryCredential,
     createRecoveryKey,
+    sealAsset,
+    sealAssetMeta,
+    sealedAssetSize,
     toBase64,
     unwrapRawVaultKey,
     unwrapVaultKey,

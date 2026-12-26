@@ -65,6 +65,15 @@ export function get(root, role, name) {
 // A ceiling, not a delay: it only matters when the condition never holds.
 export const until = (assertion, timeout = 15000) => vi.waitFor(assertion, {timeout, interval: 10});
 
+// The open menu, and its items as people read them: one that is off says so.
+export const openMenu = (document) => document.querySelector('.zen-menu:not([hidden])');
+export const menuItems = (document) =>
+  [...openMenu(document).querySelectorAll('.menu-item')].map(
+    (item) => `${item.textContent}${item.disabled ? ' (off)' : ''}`,
+  );
+export const chooseItem = (document, label) =>
+  click(get(openMenu(document) || document, 'button', label));
+
 export const disabled = (element) =>
   element.disabled || element.getAttribute('aria-disabled') === 'true';
 

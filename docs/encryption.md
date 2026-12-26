@@ -10,6 +10,8 @@ To turn encryption on, follow [Turn on encryption](how-to.md#turn-on-encryption)
 | --------------------------------------------- | --------- |
 | Note titles and tags                          | Yes       |
 | Note text                                     | Yes       |
+| Attached files, their names, and thumbnails   | Yes       |
+| File sizes and which notes link each file     | No        |
 | Notes and pending edits stored in the browser | Yes       |
 | Note IDs, revisions, and timestamps           | No        |
 | Pin state                                     | No        |

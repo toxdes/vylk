@@ -139,6 +139,14 @@
   color: var(--accent);
 }
 
+// A setting's name with its status pill beside it.
+.pref-title-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 // The label column; a picker's shell is also a span, and sizes to its value.
 .pref-control > span:not(.select) {
   display: grid;

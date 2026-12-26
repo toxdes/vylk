@@ -165,7 +165,7 @@ test('Backspace after a cell break and Delete before one remove the break', () =
   expect(end.editor.value).toBe('| abcd | b |\n| --- | --- |\n| c | d |');
 });
 
-test('Backspace and Delete never merge cells or join the table to its neighbours', () => {
+test('Backspace and Delete never merge cells, and select the table from beside it', () => {
   const table = '| a | b |\n| --- | --- |\n| c | d |';
   const start = createZen(table, 2, 2);
   start.press('deleteContentBackward');
@@ -174,14 +174,15 @@ test('Backspace and Delete never merge cells or join the table to its neighbours
   end.press('deleteContentForward');
   expect(end.editor.value).toBe(table);
 
-  // Beside a table, Backspace and Delete step into it; nothing is selected or joined.
   const after = createZen(`${table}\n\nnext`, table.length + 2, table.length + 2);
   after.press('deleteContentBackward');
   expect(after.editor.value).toBe(`${table}\n\nnext`);
-  expect(after.editor.nodeSelection).toBeFalsy();
-  expect(caret(after.editor)).toEqual([2, 1, 1]);
+  expect(after.editor.nodeSelection.label).toBe('Table');
+  after.press('deleteContentBackward');
+  expect(after.editor.value).toBe('\n\nnext');
 
   const empty = createZen(`${table}\n\n`, table.length + 2, table.length + 2);
+  // An empty line goes first, and the caret moves into the table.
   empty.press('deleteContentBackward');
   expect(empty.editor.value).toBe(table);
   expect(caret(empty.editor)).toEqual([2, 1, 1]);
@@ -189,7 +190,7 @@ test('Backspace and Delete never merge cells or join the table to its neighbours
   const before = createZen(`above\n\n${table}`, 5, 5);
   before.press('deleteContentForward');
   expect(before.editor.value).toBe(`above\n\n${table}`);
-  expect(before.editor.nodeSelection).toBeFalsy();
+  expect(before.editor.nodeSelection.label).toBe('Table');
 
   const blank = createZen(`\n\n${table}`, 0, 0);
   blank.press('deleteContentForward');
@@ -225,7 +226,7 @@ test('Enter twice in the last row leaves the table for a new line', () => {
 
 test('arrows move between cells, out of the table and remember the column', () => {
   const value = `${source}\n`;
-  const {editor, key} = createZen(value, 2, 2);
+  const {editor, key, window} = createZen(value, 2, 2);
   editor.cellCaret(0, 0, 4);
   key('ArrowRight');
   expect(caret(editor)).toEqual([0, 1, 0]);
@@ -237,14 +238,21 @@ test('arrows move between cells, out of the table and remember the column', () =
   expect(caret(editor)).toEqual([3, 0, 0]);
   key('ArrowDown');
   expect(caret(editor)).toBeNull();
-  expect(editor.selection().start).toBe(value.length);
+  // An empty paragraph opens below, and goes when the caret leaves it unused.
+  expect(editor.value).toBe(value);
   key('ArrowUp');
+  expect(editor.value).toBe(value);
   expect(caret(editor)).toEqual([3, 0, 2]);
   key('ArrowUp');
   key('ArrowUp');
   expect(caret(editor)).toEqual([0, 0, 4]);
+  // Above it too.
   key('ArrowUp');
-  expect(editor.selection().start).toBe(6);
+  expect(caret(editor)).toBeNull();
+  expect(editor.value).toBe(value);
+  key('ArrowDown');
+  window.document.dispatchEvent(new window.Event('selectionchange'));
+  expect(caret(editor)).toEqual([0, 0, 0]);
 
   editor.cellCaret(2, 1, 0);
   key('Home');
@@ -594,4 +602,12 @@ test('resizing writes the widths comment once and even columns remove it', () =>
   editor.undo();
   editor.undo();
   expect(editor.value).toBe(`${source}\n<!-- vylk:columns 40 60 -->\n\nAfter`);
+});
+
+test('an empty cell is one line high, and a cell ending in a break has two', () => {
+  const {element} = createZen('| a |\n| --- |\n|  |\n| x<br> |');
+  const [, empty, broken] = element.querySelectorAll('.zen-table-cell');
+  const lines = (cell) => cell.innerHTML.split('<br>').map((part) => part.includes('\u200b'));
+  expect(lines(empty)).toEqual([true, false]);
+  expect(lines(broken)).toEqual([false, true]);
 });
