@@ -96,7 +96,7 @@
       } catch (error) {
         showToast(
           error?.code === 'asset_not_found'
-            ? 'Too late to restore this file.'
+            ? 'This file can no longer be restored.'
             : 'Could not restore the file.',
           'warning',
         );

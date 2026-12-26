@@ -324,7 +324,7 @@ To turn on encryption:
 2. Select **Set up encryption**.
 3. In **Current password**, enter your vylk password, and then select **Continue**.
 4. Write down the 24 words of your recovery key, or select **Download recovery key**. Keep the recovery key away from the computer that runs vylk.
-5. Select **I've saved my key**.
+5. Select **I saved my key**.
 6. Enter the 24 words in order, one at a time.
 7. Select **Encrypt notes**.
 
@@ -347,7 +347,7 @@ If setup stopped before it finished, vylk keeps your notes readable but does not
 ### Sign in with your recovery key
 
 1. On the sign-in page, select **Forgot password?**.
-2. Select **I have my recovery key**.
+2. Select **Use recovery key**.
 3. Enter the 24 words in order, or paste the whole key.
 4. Select **Sign in**.
 
@@ -357,7 +357,7 @@ vylk asks you to change your password. Select **Change password** and choose a n
 
 1. Open **Preferences**, and then select **Encryption**.
 2. Select **Change password**.
-3. Select **I know my encryption password** or **I have my recovery key**, and enter it.
+3. Select **Use password** or **Use recovery key**, and enter it.
 4. Enter the new password in **New password** and **Repeat new password**.
 5. To keep other devices signed in, clear **Sign out other devices**.
 6. Select **Save password**.

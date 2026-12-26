@@ -35,7 +35,7 @@
     }
     const device = info.uploaderName || 'another device';
     if (info.state === 'pending') return `Uploading from ${device}`;
-    if (info.state === 'abandoned') return `Upload didn't finish on ${device}`;
+    if (info.state === 'abandoned') return `Upload incomplete on ${device}`;
     if (info.state === 'gone') return 'Deleted';
     if (info.deleteAfter) return `Deleted. ${restorableUntil(info)}`;
     return '';
@@ -46,7 +46,7 @@
       dateStyle: 'medium',
       timeStyle: 'short',
     });
-    return `It can be restored until ${until}.`;
+    return `Restore available until ${until}.`;
   }
 
   // A file's size and type, as far as they are known.

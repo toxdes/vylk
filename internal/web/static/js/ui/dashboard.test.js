@@ -151,22 +151,20 @@ describe('dashboard view', () => {
     state = 'ready';
     view.dashboard.render([], new Set());
     const start = view.document.querySelector('.note-start');
-    expect(start.querySelector('.note-start-title').textContent).toBe('No notes yet');
+    expect(start.querySelector('.note-start-title').textContent).toBe('No notes');
     start.querySelector('.note-start-create').click();
     expect(created).toBe(1);
 
     // Filters that hide every note are not the first-run state.
     view.document.querySelector('[data-scope="pinned"]').click();
     expect(view.document.querySelector('.note-start')).toBeNull();
-    expect(view.document.querySelector('.note-empty').textContent).toBe('No notes here yet');
+    expect(view.document.querySelector('.note-empty').textContent).toBe('No notes');
   });
 
   test('renders the lifecycle-specific empty state', () => {
     const view = createDashboard({emptyState: () => 'offline-empty'});
     view.dashboard.render([], new Set());
-    expect(view.document.querySelector('.note-empty').textContent).toBe(
-      'No notes are available on this device yet.',
-    );
+    expect(view.document.querySelector('.note-empty').textContent).toBe('No notes on this device.');
   });
 
   test('folds filters behind one toggle that marks an applied filter', () => {
@@ -202,7 +200,7 @@ describe('dashboard view', () => {
     );
     const titles = () =>
       [...view.document.querySelectorAll('.note-title')].map((node) => node.textContent);
-    expect(view.document.querySelector('#note-count').textContent).toBe('3 notes · 2 pinned');
+    expect(view.document.querySelector('#note-count').textContent).toBe('3 notes, 2 pinned');
     const sort = view.document.querySelector('#note-sort');
     sort.value = 'title';
     sort.dispatchEvent(new view.document.defaultView.Event('change'));

@@ -124,11 +124,11 @@
           from && !(pixelsChanged(item) || compresses(item) || altInput.value.trim() !== from.alt),
         );
       const hint = $('#image-edit-compress-hint');
-      if (from?.meta.compressed) hint.textContent = 'Compressed when it was added.';
+      if (from?.meta.compressed) hint.textContent = 'Already compressed.';
       else if (qualityOf(item) === 'original')
         hint.textContent = `Original quality, ${format(item.blob.size)}.`;
-      else if (item.estimate === undefined) hint.textContent = 'Working out the saving…';
-      else if (item.estimate === null) hint.textContent = 'Already small, so it stays as it is.';
+      else if (item.estimate === undefined) hint.textContent = 'Calculating size…';
+      else if (item.estimate === null) hint.textContent = 'Already optimized.';
       else
         hint.textContent = `Saves ${format(item.blob.size - item.estimate)} (${format(item.blob.size)} to ${format(item.estimate)}).`;
     }

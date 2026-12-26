@@ -146,7 +146,7 @@ export function create({
       'API Key',
       'password',
       16384,
-      configuration?.has_key ? 'Saved key — leave blank to keep' : 'e.g. sk-or-v1-...',
+      configuration?.has_key ? 'Saved. Leave blank to keep.' : 'e.g. sk-or-v1-...',
       keyRow,
     );
     const testing = text('div', '', keyRow);
@@ -167,7 +167,7 @@ export function create({
     }
     const limits = text('div', '', form);
     limits.className = 'ai-config-limits';
-    field('context_tokens', 'Context window (tokens)', 'number', 8, 'Filled in by Test', limits);
+    field('context_tokens', 'Context window (tokens)', 'number', 8, 'Set by Test', limits);
     field('concurrency', 'Parallel requests', 'number', 1, 'Server default', limits);
     Object.assign(inputs.context_tokens, {min: 2048, max: 16777216, step: 1});
     Object.assign(inputs.concurrency, {min: 1, max: 8, step: 1});
@@ -471,7 +471,7 @@ export function create({
                   {
                     label: 'Use this provider',
                     disabled: !configuration.checked,
-                    title: configuration.checked ? '' : 'Check this configuration first',
+                    title: configuration.checked ? '' : 'Test this configuration first',
                     run: () =>
                       action((signal) =>
                         api(`/api/ai/configurations/${configuration.id}/default`, {

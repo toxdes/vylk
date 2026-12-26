@@ -65,7 +65,7 @@
       }
       $('#storage-usage-total').textContent = files.length
         ? `${format(total)} in ${plural(files.length, 'file')}`
-        : 'No files yet';
+        : 'No files';
       $('#storage-manage-files').disabled = !files.length;
       renderArchived();
       const limit = assets.limit();
@@ -190,8 +190,8 @@
         month: 'long',
       });
       $('#storage-archived-summary').textContent = confirming
-        ? `Delete ${files} now? This can't be undone.`
-        : `${files}. They can't be opened, and are deleted on ${date}.`;
+        ? `Delete ${files}? This cannot be undone.`
+        : `${files}. Deleted on ${date}.`;
     }
 
     function confirmArchived(confirming) {
@@ -296,7 +296,7 @@
       // An upload that has not finished has nothing to open.
       open.hidden = file.state !== 'ready';
       $('#file-notes-count').textContent = file.unused
-        ? 'No note uses this file.'
+        ? 'Not used in any note.'
         : `Used in ${plural(file.notes.length, 'note')}`;
       $('#file-notes-list').hidden = file.unused;
       $('#file-notes-list').replaceChildren(
@@ -326,7 +326,7 @@
         } catch (error) {
           showToast(
             error?.code === 'asset_in_use'
-              ? `Kept ${file.name}: a note links it now.`
+              ? `${file.name} is used in a note and was not deleted.`
               : `Could not delete ${file.name}.`,
             'warning',
           );
@@ -338,7 +338,7 @@
       // An upload that never finished has nothing to restore.
       const restorable = deleted.filter((file) => file.state === 'ready');
       if (!restorable.length) return void showToast(`Deleted ${what}.`, 'success');
-      showToast(`Deleted ${what}. The space frees up in 24 hours.`, 'success', {
+      showToast(`Deleted ${what}. Space is freed in 24 hours.`, 'success', {
         label: 'Undo',
         run: () => void restoreFiles(restorable),
       });

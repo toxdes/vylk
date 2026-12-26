@@ -552,7 +552,7 @@
     })()
       .catch((error) => {
         console.error('could not preserve local edits while locking', error);
-        showToast('Could not save local changes before locking. Keep this tab open.', 'warning');
+        showToast('Could not save changes before locking. Keep this tab open.', 'warning');
       })
       .finally(() => {
         if (sessionLock === operation) sessionLock = null;
@@ -572,7 +572,7 @@
     const result = await offlineStore.checkServerIdentity(instanceID);
     if (result.blocked) {
       const error = new APIError(
-        'The server database changed. Sync is paused to protect your unsynced edits. Restore the previous database and notes directory, then choose Retry.',
+        'The server database changed. Sync is paused. Restore the previous database and notes directory, then select Retry.',
         {status: 409, code: 'server_instance_changed', retryable: false},
       );
       showSyncPaused(error.message);
@@ -1038,7 +1038,7 @@
         credentials: 'same-origin',
         signal: AbortSignal.timeout(15000),
       });
-      if (!response.ok) throw new Error('Could not sign out. Your local data is kept; try again.');
+      if (!response.ok) throw new Error('Could not sign out. Try again.');
     },
     pause: () => {
       $('#app').classList.remove('booting');
@@ -1050,7 +1050,7 @@
         showLoginScreen();
       for (const screen of Object.values(screens)) screen.setAttribute('inert', '');
       const message =
-        'This server has different notes. Sync is paused and your changes stay on this device.';
+        'This server has different notes. Sync is paused. Your changes are saved on this device.';
       // The banner keeps the paused state visible in the app; the toast also reaches the
       // sign-in screen, where the banner is not shown.
       showSyncPaused(message);
@@ -1363,7 +1363,7 @@
     },
     beforeMigration: async () => {
       if (isDirty && !(await saveCurrentNote(false))) {
-        throw new Error('Save the current note before starting vault encryption.');
+        throw new Error('Save the current note before setting up encryption.');
       }
       // A file queued before encryption would otherwise upload unencrypted afterwards.
       const queued = assetService.list().filter((row) => row.state === 'uploading').length;
@@ -2012,7 +2012,7 @@
         showToast('Changes synced.', 'success');
       } else if (!syncCoordinator.failed())
         // Offline already has its own banner and toast; this covers the other failures.
-        showToast('Could not sync. Your changes are still on this device. Try again.', 'error');
+        showToast('Could not sync. Your changes are saved on this device. Try again.', 'error');
     } finally {
       spinner.remove();
       this.disabled = false;
@@ -2292,9 +2292,9 @@
   $('#delete-btn').addEventListener('click', () => {
     if (!currentNoteId) return;
     $('#delete-note-copy').textContent =
-      'This removes the note from this device and syncs the deletion to your other devices.' +
+      'The note is deleted from all your devices.' +
       (aiController?.hasWork()
-        ? ' It also discards the AI conversation and pending suggestions.'
+        ? ' The AI conversation and pending suggestions are discarded.'
         : '');
     noteToDelete = currentNoteId;
     showFilesToDelete(currentNoteId);
@@ -3311,7 +3311,7 @@
     button.title = !online
       ? 'AI is unavailable offline'
       : aiDefault
-        ? `Open AI · ${aiDefault.name}`
+        ? `Open AI (${aiDefault.name})`
         : 'Choose a provider to use in Preferences → AI';
     scheduleAISelectionLaunch();
   }
@@ -3666,7 +3666,7 @@
         markServerOffline();
       } else {
         showLoginScreen();
-        errors.alert('Could not start the app. Please reload.', 'Could not start Vylk');
+        errors.alert('Could not start the app. Reload the page.', 'Could not start Vylk');
       }
     } finally {
       starting = false;

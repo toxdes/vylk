@@ -34,8 +34,8 @@
       const manual = isManualSync();
       mode.value = manual ? 'manual' : 'automatic';
       copy.textContent = manual
-        ? 'Changes stay on this device until you sync them with Ctrl+S or the Pending button.'
-        : 'Changes sync to your other devices as you type.';
+        ? 'Sync manually with Ctrl+S or the Pending button.'
+        : 'Syncs changes as you type.';
     }
 
     function render() {

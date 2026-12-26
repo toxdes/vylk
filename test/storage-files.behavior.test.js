@@ -56,7 +56,7 @@ async function storageScenario(target) {
   await click(document.querySelector('#prefs-btn'));
   await click(document.querySelector('#prefs-tab-files'));
   await until(() =>
-    expect(document.querySelector('#storage-usage-total').textContent).toBe('No files yet'),
+    expect(document.querySelector('#storage-usage-total').textContent).toBe('No files'),
   );
   expect(document.querySelector('#storage-manage-files').disabled).toBe(true);
   await click(document.querySelector('#prefs-close'));
@@ -130,7 +130,7 @@ async function storageScenario(target) {
   await until(() =>
     expect(document.querySelector('#file-notes-title').textContent).toBe('Spare.txt'),
   );
-  expect(document.querySelector('#file-notes-count').textContent).toBe('No note uses this file.');
+  expect(document.querySelector('#file-notes-count').textContent).toBe('Not used in any note.');
   expect(visible(document.querySelector('#file-notes-list'))).toBe(false);
   expect(visible(openLink)).toBe(true);
   await click(document.querySelector('#file-notes-close'));
@@ -196,7 +196,7 @@ async function storageScenario(target) {
   // Undo brings a deleted file back.
   const undo = () =>
     [...document.querySelectorAll('#toast-region .toast')].find((toast) =>
-      toast.textContent.startsWith('Deleted Spare.txt. The space frees up in 24 hours.'),
+      toast.textContent.startsWith('Deleted Spare.txt. Space is freed in 24 hours.'),
     );
   await until(() => expect(undo()).toBeTruthy());
   await click(undo().querySelector('button'));
@@ -243,7 +243,7 @@ async function storageScenario(target) {
   await click(document.querySelector('#files-delete'));
   await until(() =>
     expect(document.querySelector('#toast-region').textContent).toContain(
-      'Kept loose.txt: a note links it now.',
+      'loose.txt is used in a note and was not deleted.',
     ),
   );
   const {assets: stored} = await json(writer.fetchImpl, '/api/assets');

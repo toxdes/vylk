@@ -178,7 +178,7 @@ test('an offline reload restores the cached note and says it is offline', async 
     expect(visible(reloadedDocument.querySelector('#dashboard .offline-btn'))).toBe(true),
   );
   expect(reloadedDocument.querySelector('#sync-status').title).toContain(
-    'changes are saved on this device',
+    'Changes are saved on this device',
   );
   expect(visible(dashboard(reloadedDocument))).toBe(true);
   const item = await until(() => {
@@ -205,7 +205,7 @@ test('offline is reported by the status, which retries, and reconnecting says so
   await newNote(document, 'Written without a connection');
   await saveNote(session);
   await until(() => expect(visible(status)).toBe(true));
-  expect(normalized(status.textContent)).toBe('Offline · Retry');
+  expect(normalized(status.textContent)).toBe('Offline. Retry');
 
   // Another failed sync still shows no banner or toast; offline is a normal mode.
   const attempts = () => session.requests.filter((path) => path.startsWith('/api/sync')).length;

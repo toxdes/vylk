@@ -47,7 +47,7 @@
         const detail = document.createElement('small');
         const lastSeen = new Date(device.last_seen_at);
         detail.textContent = device.localOnly
-          ? 'The server is unavailable. You can sign out of this browser.'
+          ? 'Server unavailable. You can only sign out of this browser.'
           : Number.isNaN(lastSeen.getTime())
             ? 'Last activity unavailable'
             : `Last active ${lastSeen.toLocaleString()}`;
@@ -60,8 +60,8 @@
         action.addEventListener('click', () => {
           selected = device;
           $('#device-signout-copy').textContent = device.localOnly
-            ? 'Sign out of this browser? Notes and pending changes will stay on this device. The server session cannot be revoked while the server is unavailable.'
-            : `Sign out ${device.name}? Encrypted local changes will be kept. If it is offline, it will lock when it reconnects.`;
+            ? 'Sign out of this browser? Notes and unsynced changes stay on this device. The server session cannot be ended until the server is available.'
+            : `Sign out ${device.name}? Its unsynced changes are kept, encrypted. If offline, it locks when it reconnects.`;
           openModal(modal);
         });
         row.append(text, action);

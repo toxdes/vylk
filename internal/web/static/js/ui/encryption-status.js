@@ -8,15 +8,15 @@
       icon: '#icon-shield-check',
       title: 'End-to-end encryption is active',
       lead: '',
-      copy: "The server can't read your notes. Only your devices can read their content.",
+      copy: 'Only your devices can read your notes.',
       dismiss: 'OK',
     },
     off: {
       label: 'Notes are not end-to-end encrypted',
       icon: '#icon-shield-alert',
       title: 'End-to-end encryption is off',
-      lead: 'Your notes are stored on the server as readable text, so anyone who runs or can access the server, including its owner, can read them.',
-      copy: 'You can turn on end-to-end encryption in Preferences.',
+      lead: 'Anyone with access to the server, including its owner, can read your notes.',
+      copy: 'Turn on end-to-end encryption in Preferences.',
       dismiss: 'Not now',
     },
   };

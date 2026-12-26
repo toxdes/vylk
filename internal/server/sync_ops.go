@@ -24,7 +24,7 @@ var maxSyncOperationAcknowledgements int64 = 100000
 // Fence its push before any sequence, acknowledgement, or note is changed.
 func (a *app) requireServerInstance(w http.ResponseWriter, r *http.Request) bool {
 	if expected := r.Header.Get("X-Vylk-Instance-ID"); expected != "" && expected != a.instanceID {
-		httpx.WriteAPIError(w, http.StatusConflict, "server_instance_changed", "The server database changed. Sync is paused to protect your unsynced edits. Restore the previous database and notes directory, then choose Retry.")
+		httpx.WriteAPIError(w, http.StatusConflict, "server_instance_changed", "The server database changed. Sync is paused. Restore the previous database and notes directory, then select Retry.")
 		return false
 	}
 	return true

@@ -1107,8 +1107,8 @@ describe('editor display preferences', () => {
 
     await app.hooks.savePref('autoSave', false);
     expect(app.window.document.querySelector('#pref-sync-mode').value).toBe('manual');
-    expect(app.window.document.querySelector('#pref-sync-copy').textContent).toContain(
-      'until you sync them',
+    expect(app.window.document.querySelector('#pref-sync-copy').textContent).toMatch(
+      /^Sync manually/,
     );
     await app.hooks.savePref('autoSave', true);
     expect(app.window.document.querySelector('#pref-sync-mode').value).toBe('automatic');

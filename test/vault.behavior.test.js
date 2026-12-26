@@ -443,7 +443,7 @@ test('an existing note converts and syncs ciphertext between independent devices
   );
   expect(visible(signedOutDocument.querySelector('#login-recovery-entry-modal'))).toBe(false);
   expect(normalized(signedOutDocument.querySelector('#login-recovery-lost').textContent)).toContain(
-    'Restarting the server alone will not reset it.',
+    'Restarting the server does not reset it.',
   );
   await click(signedOutDocument.querySelector('#login-recovery-lost-back'));
   await click(signedOutDocument.querySelector('#login-have-recovery'));
@@ -837,7 +837,7 @@ test('the encryption password and recovery key can be rotated', async () => {
   await until(() =>
     expect(
       rotatedDocument.querySelector('#login-recovery-words').nextElementSibling.textContent,
-    ).toBe('That recovery key did not unlock your notes. Check the words and their order.'),
+    ).toBe('Incorrect recovery key. Check the words and their order.'),
   );
   await click(rotatedDocument.querySelector('#login-recovery-back'));
   await click(rotatedDocument.querySelector('#login-have-recovery'));

@@ -447,10 +447,10 @@
           bip39.wordlist,
         );
       } catch (_) {
-        throw new Error('Enter the 24 words from your recovery key.');
+        throw new Error('Enter all 24 recovery words.');
       }
     }
-    if (bytes.length !== 32) throw new Error('Enter the 24 words from your recovery key.');
+    if (bytes.length !== 32) throw new Error('Enter all 24 recovery words.');
     const rootKey = await importRoot(bytes);
     return {
       loginProof: toBase64(await deriveBytes(rootKey, vaultID, 'recovery-login')),

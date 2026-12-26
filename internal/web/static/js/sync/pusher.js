@@ -41,7 +41,7 @@
         // Repeated acknowledgements/repairs without queue progress must stop.
         if (batch === previousBatch && repeatedBatch)
           throw new APIError(
-            'Sync paused because the same batch keeps repeating. Your local changes are kept. Reload or use Retry to try again.',
+            'Sync is paused: the same changes keep repeating. Your changes are saved on this device. Reload or select Retry.',
             {code: 'sync_no_progress', retryable: false},
           );
         repeatedBatch = batch === previousBatch;

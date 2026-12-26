@@ -152,7 +152,7 @@ test('a file that never finished uploading can be replaced, renamed or removed, 
     .dispatchEvent(new window.MouseEvent('click', {bubbles: true, cancelable: true}));
   const menu = document.querySelector('.zen-menu:not([hidden])');
   expect(menu.querySelector('.zen-menu-header small').textContent).toBe(
-    "Upload didn't finish on Old laptop",
+    'Upload incomplete on Old laptop',
   );
   expect(
     [...menu.querySelectorAll('.menu-item')]

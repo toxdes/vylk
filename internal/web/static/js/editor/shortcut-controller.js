@@ -311,7 +311,7 @@
             return;
           }
           if (shortcuts.isReservedBinding(binding)) {
-            setStatus('That shortcut belongs to your browser or operating system.', true);
+            setStatus('Reserved by your browser or operating system.', true);
             return;
           }
           const conflict = conflictingCommand(recording.id, binding);
@@ -404,7 +404,7 @@
         closeResetModal();
         showToast('Default shortcuts restored.', 'success');
       } catch (_) {
-        showToast('Could not restore shortcuts. Please try again.', 'warning');
+        showToast('Could not restore shortcuts. Try again.', 'warning');
       } finally {
         this.disabled = false;
       }

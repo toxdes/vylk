@@ -59,7 +59,7 @@ export function create({
     const now = performance.now();
     if (now - editNoticeAt < 3200) return;
     editNoticeAt = now;
-    showToast('Close AI to edit the note directly.', 'warning');
+    showToast('Close AI to edit the note.', 'warning');
   }
   const editEvents = {signal: lifetime.signal};
   for (const [node, wasReadOnly] of readonly) {
@@ -212,7 +212,7 @@ export function create({
   body.tabIndex = 0;
   body.setAttribute('role', 'region');
   body.setAttribute('aria-label', 'AI conversation');
-  const offlineNotice = text('p', 'AI is unavailable offline. Your conversation is kept.', body);
+  const offlineNotice = text('p', 'AI is unavailable offline.', body);
   offlineNotice.className = 'ai-offline-notice';
   offlineNotice.setAttribute('role', 'status');
   const emptyState = text('div', '', body);
@@ -706,7 +706,7 @@ export function create({
         row.dataset.hunkId = hunk.id;
         const controls = text('div', '', row);
         controls.className = 'ai-actions';
-        const reference = text('span', `${hunk.ref} · Outdated`, controls);
+        const reference = text('span', `${hunk.ref}, outdated`, controls);
         reference.className = 'ai-hunk-ref';
         reference.id = `ai-hunk-ref-${hunk.id}`;
         const dismiss = button(
@@ -1015,7 +1015,7 @@ export function create({
       )
         return;
       if (historyBytes + prompt.value.length > 1 << 20) {
-        showToast('Conversation limit reached. Close AI and start again.', 'warning');
+        showToast('Conversation limit reached. Start a new conversation.', 'warning');
         return;
       }
       const query = prompt.value;

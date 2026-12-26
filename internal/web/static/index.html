@@ -546,13 +546,13 @@ SOFTWARE.
           </div>
           <div class="vault-master-methods">
             <button id="login-have-recovery" class="vault-option" type="button">
-              <span><strong>I have my recovery key</strong></span>
+              <span><strong>Use recovery key</strong></span>
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="m9 6 6 6-6 6" />
               </svg>
             </button>
             <button id="login-no-recovery" class="vault-option" type="button">
-              <span><strong>I don’t have my recovery key</strong></span>
+              <span><strong>No recovery key</strong></span>
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="m9 6 6 6-6 6" />
               </svg>
@@ -657,8 +657,7 @@ SOFTWARE.
               Without your password or recovery key, your existing notes cannot be recovered.
             </p>
             <p class="modal-copy">
-              Contact the server owner to reset the vault and start empty. Restarting the server
-              alone will not reset it.
+              Contact the server owner to reset the vault. Restarting the server does not reset it.
             </p>
             <div class="modal-actions">
               <button id="login-recovery-lost-back" class="btn-secondary" type="button">
@@ -707,9 +706,7 @@ SOFTWARE.
               >
                 <svg class="icon sync-indicator-icon" aria-hidden="true">
                   <use href="#icon-cloud-off"></use></svg
-                ><span class="sync-indicator-label"
-                  >Offline <span aria-hidden="true">·</span> Retry</span
-                >
+                ><span class="sync-indicator-label">Offline. Retry</span>
               </button>
               <span
                 id="sync-status"
@@ -734,10 +731,7 @@ SOFTWARE.
           </div>
         </header>
         <div id="recovery-signin-notice" class="recovery-signin-notice" role="status" hidden>
-          <span
-            >You signed in with a recovery key. Change your password so you can sign in without it
-            next time.</span
-          >
+          <span>You signed in with a recovery key. Change your password.</span>
           <div>
             <button id="recovery-change-passphrase" class="btn-secondary" type="button">
               Change password
@@ -866,9 +860,7 @@ SOFTWARE.
                     ><svg class="icon"><use href="#icon-eye-off"></use></svg
                   ></span>
                   <h3 class="note-start-title">Note content is hidden</h3>
-                  <p class="note-start-text">
-                    Home preferences are set to show titles only. Open the note to read it.
-                  </p>
+                  <p class="note-start-text">Home shows titles only.</p>
                   <button type="button" class="btn-primary note-reader-notice-action">
                     Home preferences
                   </button>
@@ -1115,7 +1107,7 @@ SOFTWARE.
                   ><span
                     ><strong>Enable AI Assist</strong
                     ><small
-                      >vylk supports bring your own AI for AI Assist.
+                      >Use your own AI provider for AI Assist.
                       <a
                         href="https://vylk.app/docs/#ai-assist"
                         target="_blank"
@@ -1245,16 +1237,13 @@ SOFTWARE.
                   <label class="pref-row"
                     ><span
                       ><strong>Show encryption status</strong
-                      ><small
-                        >Shows whether notes are end-to-end encrypted, including the warning when
-                        they are not.</small
-                      ></span
+                      ><small>Shows whether notes are end-to-end encrypted.</small></span
                     ><input class="switch" type="checkbox" id="pref-show-encryption-status"
                   /></label>
                   <label class="pref-row"
                     ><span
                       ><strong>Show app version</strong
-                      ><small>Shows the app version next to the logo on Home.</small></span
+                      ><small>Shows the version next to the logo on Home.</small></span
                     ><input class="switch" type="checkbox" id="pref-show-app-version"
                   /></label>
                 </section>
@@ -1271,15 +1260,15 @@ SOFTWARE.
                   ><span
                     ><strong>Show titles only</strong
                     ><small
-                      >Hides note text in the list, grid and preview. Search still shows the line
-                      that matched.</small
+                      >Hides note text in the list, grid and preview. Search still shows matching
+                      lines.</small
                     ></span
                   ><input class="switch" type="checkbox" id="pref-home-hide-content"
                 /></label>
                 <div class="pref-control">
                   <span
                     ><label for="pref-home-default-layout"><strong>Default layout</strong></label
-                    ><small>Applies until a device picks its own layout.</small></span
+                    ><small>For devices without their own layout.</small></span
                   ><span class="select"
                     ><select id="pref-home-default-layout">
                       <option value="list">List</option>
@@ -1310,24 +1299,19 @@ SOFTWARE.
                       ><svg class="icon select-chevron" aria-hidden="true">
                         <use href="#icon-chevron-down"></use></svg></span></label
                   ><label class="pref-row"
-                    ><span
-                      ><strong>Start in Zen</strong
-                      ><small>Opens notes in Zen, around the view above.</small></span
+                    ><span><strong>Start in Zen</strong><small>Opens notes in Zen.</small></span
                     ><input class="switch" type="checkbox" id="pref-start-zen"
                   /></label>
                 </section>
                 <section class="pref-subsection" aria-label="Note chrome">
                   <label class="pref-row"
-                    ><span
-                      ><strong>Show tags</strong
-                      ><small>Lists the note's tags above it. Edit note changes them.</small></span
+                    ><span><strong>Show tags</strong><small>Shows tags above the note.</small></span
                     ><input class="switch" type="checkbox" id="pref-show-tags" /></label
                   ><label class="pref-row"
                     ><span
                       ><strong>Enable link preview on hover</strong
                       ><small
-                        >Shows the title and picture of a web page. Your server reads the page, so
-                        it learns the address.</small
+                        >Shows the page title and image. The server fetches the page.</small
                       ></span
                     ><input class="switch" type="checkbox" id="pref-link-previews" /></label
                   ><label class="pref-control"
@@ -1456,17 +1440,17 @@ SOFTWARE.
                   <label class="pref-row"
                     ><span
                       ><strong>Highlight Markdown syntax</strong
-                      ><small>Color Markdown in the Markdown view and Split.</small></span
+                      ><small>Colors syntax in the Markdown view and Split.</small></span
                     ><input class="switch" type="checkbox" id="pref-syntax-highlight" /></label
                   ><label class="pref-row"
                     ><span
                       ><strong>Hide the caret highlight in Split</strong
-                      ><small>Split marks the Preview block the caret is in.</small></span
+                      ><small>By default, Split marks the Preview block at the caret.</small></span
                     ><input class="switch" type="checkbox" id="pref-hidecursor" /></label
                   ><label class="pref-row"
                     ><span
                       ><strong>Edit blocks in Preview</strong
-                      ><small>Click a Preview block to edit its Markdown in place.</small></span
+                      ><small>Click a block to edit its Markdown.</small></span
                     ><input class="switch" type="checkbox" id="pref-interactive-preview"
                   /></label>
                 </section>
@@ -1475,9 +1459,7 @@ SOFTWARE.
                   <label class="pref-control"
                     ><span
                       ><strong>Sync</strong
-                      ><small id="pref-sync-copy"
-                        >Changes sync to your other devices as you type.</small
-                      ></span
+                      ><small id="pref-sync-copy">Syncs changes as you type.</small></span
                     ><span class="select"
                       ><select id="pref-sync-mode" aria-describedby="pref-sync-copy">
                         <option value="automatic">Automatic</option>
@@ -1563,8 +1545,7 @@ SOFTWARE.
                 /></label>
                 <label class="pref-row"
                   ><span
-                    ><strong>Show view switcher</strong
-                    ><small>Exit stays available when this is off.</small></span
+                    ><strong>Show view switcher</strong><small>Exit is always shown.</small></span
                   ><input class="switch" type="checkbox" id="pref-zen-show-controls"
                 /></label>
               </section>
@@ -1609,7 +1590,7 @@ SOFTWARE.
               >
                 <div class="pref-control storage-usage">
                   <span
-                    ><strong id="storage-usage-total">No files yet</strong
+                    ><strong id="storage-usage-total">No files</strong
                     ><small id="storage-limit"></small
                   ></span>
                   <button id="storage-manage-files" class="btn-secondary" type="button">
@@ -1634,7 +1615,7 @@ SOFTWARE.
                 <div class="pref-control">
                   <span
                     ><strong id="pref-image-quality-label">Image quality</strong
-                    ><small>Applied when you paste or drop an image.</small></span
+                    ><small>For images you paste or drop.</small></span
                   >
                   <div
                     class="segmented"
@@ -1658,16 +1639,13 @@ SOFTWARE.
                 </div>
                 <label class="pref-control"
                   ><span
-                    ><strong>Thumbnails</strong
-                    ><small
-                      >Small previews of images and videos in Files, attachments and notes.</small
-                    ></span
+                    ><strong>Thumbnails</strong><small>Previews of images and videos.</small></span
                   ><input class="switch" type="checkbox" id="pref-thumbnails"
                 /></label>
                 <div class="pref-control">
                   <span
                     ><strong id="pref-unused-files-label">Unused files</strong
-                    ><small>Files no note uses.</small></span
+                    ><small>Files not used in any note.</small></span
                   >
                   <div
                     class="segmented"
@@ -1683,7 +1661,7 @@ SOFTWARE.
                 </div>
                 <div id="storage-archived-row" class="pref-control" hidden>
                   <span
-                    ><strong>Files from before the vault reset</strong
+                    ><strong>Files from the previous vault</strong
                     ><small id="storage-archived-summary"></small
                   ></span>
                   <button id="storage-archived-delete" class="btn-secondary" type="button">
@@ -1723,9 +1701,7 @@ SOFTWARE.
                 <div class="pref-row pref-restore-settings">
                   <span
                     ><strong>Preferences</strong
-                    ><small
-                      >Restore appearance, editor, Zen mode, and shortcut settings.</small
-                    ></span
+                    ><small>Resets appearance, editor, Zen and shortcuts.</small></span
                   ><button id="prefs-restore-defaults" class="btn-secondary" type="button">
                     Restore default settings
                   </button>
@@ -1733,10 +1709,7 @@ SOFTWARE.
                 <div class="pref-row">
                   <span
                     ><strong>Devices</strong
-                    ><small
-                      >Browsers signed in to this instance. Offline devices are signed out when they
-                      reconnect.</small
-                    ></span
+                    ><small>Offline devices are signed out when they reconnect.</small></span
                   >
                   <button id="devices-refresh" class="btn-secondary" type="button">Refresh</button>
                 </div>
@@ -1765,7 +1738,7 @@ SOFTWARE.
                         <strong id="vault-status-copy">End-to-end encryption is off</strong>
                       </span>
                       <span id="vault-overview-copy" class="vault-overview-description">
-                        Protect your notes across devices.
+                        The server can read your notes.
                       </span>
                     </span>
                     <span class="vault-info-icon" aria-hidden="true">
@@ -1776,13 +1749,9 @@ SOFTWARE.
                     </span>
                   </summary>
                   <div class="vault-info-copy">
+                    <p>The server cannot read your note titles, tags, content or files.</p>
                     <p>
-                      Once enabled, end-to-end encryption keeps the server from reading your note
-                      titles, tags, and content.
-                    </p>
-                    <p>
-                      Keep your password and recovery key safe. If you lose both, your notes can’t
-                      be recovered.
+                      If you lose your password and recovery key, your notes cannot be recovered.
                     </p>
                   </div>
                 </details>
@@ -1797,9 +1766,7 @@ SOFTWARE.
                     <button id="vault-open-setup" class="vault-option" type="button">
                       <span
                         ><strong id="vault-title">Set up encryption</strong
-                        ><small
-                          >Protect your notes using your current password and a recovery key.</small
-                        ></span
+                        ><small>Uses your password and a recovery key.</small></span
                       >
                       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                         <path d="m9 6 6 6-6 6" />
@@ -1810,7 +1777,7 @@ SOFTWARE.
                     <button id="vault-open-passphrase" class="vault-option" type="button">
                       <span
                         ><strong>Change password</strong
-                        ><small>Your password unlocks encrypted notes on your devices.</small></span
+                        ><small>Unlocks your notes on your devices.</small></span
                       >
                       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                         <path d="m9 6 6 6-6 6" />
@@ -1820,7 +1787,7 @@ SOFTWARE.
                       <span
                         ><strong>Change recovery key</strong
                         ><small
-                          >These 24 words can unlock notes if you forget your password.</small
+                          >24 words that unlock your notes if you forget your password.</small
                         ></span
                       >
                       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -1897,7 +1864,7 @@ SOFTWARE.
                   <a class="about-row" href="/licenses" target="_blank" rel="noopener noreferrer"
                     ><span
                       ><strong>Open source licenses</strong
-                      ><small>Projects whose code __VYLK_APP_NAME__ includes</small></span
+                      ><small>Open source software used in __VYLK_APP_NAME__</small></span
                     ><svg class="icon about-row-icon" aria-hidden="true">
                       <use href="#icon-external-link"></use></svg
                   ></a>
@@ -1963,11 +1930,8 @@ SOFTWARE.
             <div id="vault-reset-warning" class="vault-reset-warning" role="alert" hidden>
               <strong>This permanently starts a new, empty vault.</strong>
               <p>Your old notes cannot be opened or restored in Vylk.</p>
-              <p>A protected copy stays on this server for 30 days, then is deleted.</p>
-              <p>
-                Other devices must use the new password. Their unsynced old-vault changes will be
-                discarded.
-              </p>
+              <p>An encrypted copy stays on this server for 30 days.</p>
+              <p>Other devices need the new password. Their unsynced changes are discarded.</p>
             </div>
             <div id="vault-reset-password-fields" class="vault-master-fields" hidden>
               <div class="vault-passphrase-field">
@@ -2034,11 +1998,11 @@ SOFTWARE.
               <strong id="vault-recovery-heading">Write down your recovery key</strong>
               <div id="vault-recovery-display" class="vault-recovery-display">
                 <p class="vault-recovery-hint">
-                  These 24 words can unlock your notes if you forget your password. Save them
-                  somewhere private, away from this device.
+                  These 24 words unlock your notes if you forget your password. Store them
+                  privately, away from this device.
                 </p>
                 <p class="vault-recovery-hint vault-recovery-warning">
-                  If you forget your password and lose this key, your notes can’t be recovered.
+                  Without your password or this key, your notes cannot be recovered.
                 </p>
                 <ol
                   id="vault-recovery-key"
@@ -2050,7 +2014,7 @@ SOFTWARE.
                     Download recovery key
                   </button>
                   <button id="vault-recovery-begin" type="button" class="btn-primary" disabled>
-                    I've saved my key
+                    I saved my key
                   </button>
                 </div>
               </div>
@@ -2138,15 +2102,15 @@ SOFTWARE.
           </div>
           <form id="vault-master-form" class="vault-setup-form">
             <div id="vault-master-methods" class="vault-master-methods">
-              <p>How would you like to confirm it’s you?</p>
+              <p>Confirm your identity</p>
               <button class="vault-option" type="button" data-vault-master-method="password">
-                <span><strong>I know my encryption password</strong></span>
+                <span><strong>Use password</strong></span>
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="m9 6 6 6-6 6" />
                 </svg>
               </button>
               <button class="vault-option" type="button" data-vault-master-method="recovery">
-                <span><strong>I have my recovery key</strong></span>
+                <span><strong>Use recovery key</strong></span>
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="m9 6 6 6-6 6" />
                 </svg>
@@ -2300,8 +2264,8 @@ SOFTWARE.
                   Sign out other devices
                 </label>
                 <p class="vault-hint">
-                  Their encrypted local changes are kept. Offline devices can still read cached
-                  notes until they reconnect.
+                  Their unsynced changes are kept, encrypted. Offline devices can read cached notes
+                  until they reconnect.
                 </p>
               </div>
             </div>
@@ -2334,15 +2298,15 @@ SOFTWARE.
           </div>
           <form id="vault-recovery-form" class="vault-setup-form">
             <div id="vault-recovery-methods" class="vault-master-methods">
-              <p>How would you like to confirm it’s you?</p>
+              <p>Confirm your identity</p>
               <button class="vault-option" type="button" data-vault-recovery-method="password">
-                <span><strong>I know my encryption password</strong></span>
+                <span><strong>Use password</strong></span>
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="m9 6 6 6-6 6" />
                 </svg>
               </button>
               <button class="vault-option" type="button" data-vault-recovery-method="recovery">
-                <span><strong>I have my recovery key</strong></span>
+                <span><strong>Use recovery key</strong></span>
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="m9 6 6 6-6 6" />
                 </svg>
@@ -2431,11 +2395,11 @@ SOFTWARE.
                 <strong id="vault-new-recovery-heading">Write down your new recovery key</strong>
                 <div id="vault-new-recovery-display" class="vault-recovery-display">
                   <p class="vault-recovery-hint">
-                    Use these 24 words if you forget your password. Keep them private and somewhere
-                    safe.
+                    These 24 words unlock your notes if you forget your password. Store them
+                    privately, away from this device.
                   </p>
                   <p class="vault-recovery-hint vault-recovery-warning">
-                    If you forget your password and lose this key, your notes can’t be recovered.
+                    Without your password or this key, your notes cannot be recovered.
                   </p>
                   <ol
                     id="vault-new-recovery-key"
@@ -2447,7 +2411,7 @@ SOFTWARE.
                       Download recovery key
                     </button>
                     <button id="vault-new-recovery-begin" type="button" class="btn-primary">
-                      I've saved my key
+                      I saved my key
                     </button>
                   </div>
                 </div>
@@ -2568,9 +2532,7 @@ SOFTWARE.
               <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
             </button>
           </div>
-          <p id="delete-note-copy" class="modal-copy">
-            This removes the note from this device and syncs the deletion to your other devices.
-          </p>
+          <p id="delete-note-copy" class="modal-copy">The note is deleted from all your devices.</p>
           <label id="delete-note-files" class="check-row" hidden>
             <input id="delete-note-files-check" type="checkbox" checked />
             <span>
@@ -2882,7 +2844,7 @@ SOFTWARE.
               <div class="note-options-row is-split">
                 <span class="note-options-copy"
                   ><strong>Delete note</strong
-                  ><small>Also deletes it on your other devices.</small></span
+                  ><small>The note is deleted from all your devices.</small></span
                 >
                 <button id="delete-btn" class="note-options-delete" type="button">
                   <svg class="icon" aria-hidden="true"><use href="#icon-trash"></use></svg>
@@ -2910,9 +2872,7 @@ SOFTWARE.
               <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
             </button>
           </div>
-          <p id="unsynced-copy" class="modal-copy">
-            These notes have changes saved only on this device.
-          </p>
+          <p id="unsynced-copy" class="modal-copy">Notes with changes only on this device.</p>
           <ul id="unsynced-list" class="unsynced-list" aria-labelledby="unsynced-title"></ul>
           <p id="unsynced-empty" class="modal-copy" hidden>Everything is synced.</p>
           <div class="modal-actions">
@@ -2968,8 +2928,7 @@ SOFTWARE.
             </button>
           </div>
           <p id="manual-sync-copy" class="modal-copy">
-            Your edits are still saved on this device, but your other devices won't see them until
-            you sync them with Ctrl+S or the Pending button in the header.
+            Changes stay on this device until you sync with Ctrl+S or the Pending button.
           </p>
           <div class="modal-actions">
             <button id="manual-sync-cancel" class="btn-secondary" type="button" autofocus>
@@ -3003,8 +2962,7 @@ SOFTWARE.
             </button>
           </div>
           <p id="restore-defaults-copy" class="modal-copy">
-            This resets your appearance, editor, Zen mode, and shortcut settings. Your notes are not
-            affected.
+            Resets appearance, editor, Zen and shortcuts. Notes are not affected.
           </p>
           <div class="modal-actions">
             <button id="restore-defaults-cancel" class="btn-secondary" type="button" autofocus>
@@ -3034,7 +2992,7 @@ SOFTWARE.
             </button>
           </div>
           <p id="shortcut-reset-copy" class="modal-copy">
-            Your custom shortcuts and prefix will be replaced with the defaults.
+            Your custom shortcuts and prefix are replaced.
           </p>
           <div class="modal-actions">
             <button id="shortcut-reset-cancel" class="btn-secondary" type="button" autofocus>
@@ -3062,8 +3020,8 @@ SOFTWARE.
           </div>
           <div id="dataset-switch-copy">
             <p class="modal-copy">
-              Switching clears this browser’s copy of your notes, including changes that haven’t
-              synced. Nothing on the server is deleted.
+              Switching deletes this browser's copy of your notes, including unsynced changes.
+              Nothing on the server is deleted.
             </p>
             <p class="modal-copy">
               To keep those changes, reconnect the previous server and reload.
@@ -3172,11 +3130,9 @@ SOFTWARE.
               <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
             </button>
           </div>
-          <p id="shortcut-confirm-copy" class="modal-copy">
-            Your current note will be saved on this device first.
-          </p>
+          <p id="shortcut-confirm-copy" class="modal-copy">The current note is saved first.</p>
           <label class="pref-row shortcut-confirm-skip"
-            ><span>Don’t ask again for this shortcut</span
+            ><span>Don't ask again</span
             ><input id="shortcut-confirm-skip" class="switch" type="checkbox"
           /></label>
           <div class="modal-actions shortcut-confirm-actions">
@@ -3212,8 +3168,7 @@ SOFTWARE.
             </button>
           </div>
           <p id="conflict-intro" class="modal-copy conflict-intro">
-            This note changed on another device while you were editing it. Review both versions,
-            then save the result you want to keep.
+            This note was also edited on another device. Choose a version or edit the result.
           </p>
           <div id="conflict-deleted-details" class="conflict-base hidden">
             <strong>Changes saved on this device</strong>
@@ -3276,7 +3231,7 @@ SOFTWARE.
             </section>
           </div>
           <p id="conflict-selection-status" class="conflict-selection-status" aria-live="polite">
-            Selected: this device. You can edit the result below.
+            Selected: this device. Edit the result below.
           </p>
           <label class="meta-field conflict-result">
             <span class="input-label">Merged note to save</span>
@@ -3360,9 +3315,7 @@ SOFTWARE.
               >
                 <svg class="icon sync-indicator-icon" aria-hidden="true">
                   <use href="#icon-cloud-off"></use></svg
-                ><span class="sync-indicator-label"
-                  >Offline <span aria-hidden="true">·</span> Retry</span
-                >
+                ><span class="sync-indicator-label">Offline. Retry</span>
               </button>
               <span
                 id="editor-status"

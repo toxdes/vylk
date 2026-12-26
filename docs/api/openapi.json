@@ -2077,7 +2077,7 @@
                     "summary": "`X-Vylk-Instance-ID` does not match the server. The database changed. Do not resend the queue without a decision from the user.",
                     "value": {
                       "code": "server_instance_changed",
-                      "error": "The server database changed. Sync is paused to protect your unsynced edits. Restore the previous database and notes directory, then choose Retry."
+                      "error": "The server database changed. Sync is paused. Restore the previous database and notes directory, then select Retry."
                     }
                   },
                   "invalid_replayed_operation": {
@@ -9108,7 +9108,7 @@
           "showAppVersion": {
             "type": "boolean",
             "default": false,
-            "description": "Shows the app version next to the logo on Home."
+            "description": "Shows the version next to the logo on Home."
           },
           "showEncryptionStatus": {
             "type": "boolean",

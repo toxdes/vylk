@@ -35,7 +35,7 @@
     const numbered = key.split(' ').map((word, index) => `${index + 1}. ${word}`);
     return [
       'Vylk recovery key',
-      'Keep this file private. Anyone with these words can unlock your notes.',
+      'Keep this private. Anyone with these words can unlock your notes.',
       '',
       ...numbered,
       '',
@@ -64,22 +64,22 @@
 
   function setupErrorMessage(cause, resetMode) {
     if (cause?.vaultResetState === 'created')
-      return 'Your new vault was created, but this device could not finish setup. Reload Vylk and sign in with the new password.';
+      return 'The new vault was created, but this device could not finish setup. Reload and sign in with the new password.';
     if (cause?.vaultResetState === 'unknown')
-      return 'Vylk lost contact while starting the new vault, so it could not confirm the result. Reload before trying again. If sign-in appears, use the new password you just created.';
+      return 'Connection lost while creating the new vault. Reload before trying again. If sign-in appears, use the new password.';
     if (
       cause?.code === 'invalid_vault_reset' ||
       /invalid base64url value|invalidcharactererror/i.test(cause?.message || '')
     ) {
       if (!resetMode)
-        return 'Vylk could not read the encryption setup information. Reload and try again; your notes are still available.';
-      return 'Vylk could not prepare the new vault. Close this window and try again; your current vault has not been changed.';
+        return 'Could not read the encryption setup. Reload and try again. Your notes are not affected.';
+      return 'Could not prepare the new vault. Close this window and try again. Your current vault is unchanged.';
     }
     return (
       cause?.message ||
       (resetMode
-        ? 'Could not finish setting up the new vault. Please try again.'
-        : 'Conversion stopped. Your original notes remain available for retry.')
+        ? 'Could not finish setting up the new vault. Try again.'
+        : 'Encryption stopped. Your notes are unchanged. Try again.')
     );
   }
 
@@ -244,10 +244,10 @@
           ? 'Setup is paused'
           : 'End-to-end encryption is off';
       document.querySelector('#vault-overview-copy').textContent = encrypted
-        ? 'Your notes are protected across devices.'
+        ? 'Only your devices can read your notes.'
         : mode === 'preparing'
-          ? 'Finish setup to protect your notes.'
-          : 'Protect your notes across devices.';
+          ? 'Finish setup to encrypt your notes.'
+          : 'The server can read your notes.';
       document.querySelector('#vault-inactive').hidden = encrypted;
       document.querySelector('#vault-active').hidden = !encrypted;
       const insecure = root.isSecureContext === false;
@@ -864,7 +864,7 @@
           return;
         }
         if (!strong && !weakConfirm.checked) {
-          errors.field(weakConfirm, 'Confirm that you understand this password is easy to guess.');
+          errors.field(weakConfirm, 'Confirm that this password is easy to guess.');
           weakConfirm.focus();
           return;
         }
@@ -878,7 +878,7 @@
         return;
       }
       if (resetMode && !resetAck.checked) {
-        errors.field(resetAck, 'Confirm that you understand the old notes cannot be recovered.');
+        errors.field(resetAck, 'Confirm that the old notes cannot be recovered.');
         return;
       }
       void runSetup();
@@ -951,10 +951,7 @@
           return;
         }
         if (!strong && !newWeakConfirm.checked) {
-          errors.field(
-            newWeakConfirm,
-            'Confirm that you understand this password is easy to guess.',
-          );
+          errors.field(newWeakConfirm, 'Confirm that this password is easy to guess.');
           newWeakConfirm.focus();
           return;
         }

@@ -156,7 +156,7 @@
         setDashboardRoute({replace: true});
       }
       closeResolver();
-      showToast('The remote deletion was accepted.', 'success');
+      showToast('Note deleted.', 'success');
       scheduleSync();
     }
 

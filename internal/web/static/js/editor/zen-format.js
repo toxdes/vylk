@@ -119,8 +119,7 @@
       const areas = range
         ? this.selectedCells().map(({line, cell}) => this.formatArea(line, cell.start, cell.end))
         : this.formatAreas(start, end);
-      if (!areas.length)
-        return this.refuseFormat('Code, formulas and pictures cannot be formatted.');
+      if (!areas.length) return this.refuseFormat('Code, formulas and images cannot be formatted.');
       const change = this.formatChange(areas, kind);
       if (!change) return;
       if (change.unsupported) return this.refuseFormat();
@@ -433,7 +432,7 @@
         // A backtick right after code would open it again.
         const plain = pending.active.has('codespan') ? typed.replace(/`/g, '\\`') : typed;
         this.replaceRange(offset, offset, plain, {inputType, group});
-        this.refuseFormat('Formatting ended here. The typed text was kept.');
+        this.refuseFormat('Formatting ended.');
         return true;
       }
       const change = helpers.changedRange(area, result.source);

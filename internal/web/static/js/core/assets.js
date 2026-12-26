@@ -591,7 +591,7 @@
         const head = offset === undefined ? await send('HEAD', id) : null;
         if (head) {
           if (head.status === 404) return 'wait';
-          if (head.status === 410) return drop(id, 'This upload can no longer finish.');
+          if (head.status === 410) return drop(id, 'This upload cannot be completed.');
           if (head.status !== 200) return 'retry';
           offset = Number(head.offset);
         }
@@ -620,9 +620,9 @@
         }
         if (result.status === 404) return 'wait';
         if (result.status === 410 || result.status === 413)
-          return drop(id, 'This upload can no longer finish.');
+          return drop(id, 'This upload cannot be completed.');
         if (result.status === 507)
-          onUploadError('The server is out of disk space. Files will upload when space frees up.');
+          onUploadError('The server is out of disk space. Uploads resume when space is available.');
         return 'retry';
       }
     }

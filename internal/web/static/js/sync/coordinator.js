@@ -169,7 +169,7 @@
           if (work.progress === previousProgress)
             throw Object.assign(
               new Error(
-                'Sync paused because no progress was made. Your local changes are kept. Reload or use Retry to try again.',
+                'Sync is paused: no progress. Your changes are saved on this device. Reload or select Retry.',
               ),
               {code: 'sync_no_progress'},
             );

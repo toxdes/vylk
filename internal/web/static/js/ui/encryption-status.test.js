@@ -74,7 +74,7 @@ test('encrypted: confirms with the success shield, and a quiet OK as the only ac
   button.click();
   expect(document.querySelector('#e2e-title').textContent).toBe('End-to-end encryption is active');
   expect(document.querySelector('.e2e-title use').getAttribute('href')).toBe('#icon-shield-check');
-  expect(document.querySelector('#e2e-copy-text').textContent).toContain("server can't read");
+  expect(document.querySelector('#e2e-copy-text').textContent).toContain('Only your devices');
   expect(document.querySelector('#e2e-lead').hidden).toBe(true);
   expect(actions(document)).toEqual([['OK', 'btn-secondary']]);
 });

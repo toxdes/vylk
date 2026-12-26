@@ -40,12 +40,12 @@ test('Preferences lists the files a vault reset left, and deletes them when aske
     month: 'long',
   });
   await until(() => expect(visible(row)).toBe(true));
-  expect(summary()).toBe(`2 files (3 MB). They can't be opened, and are deleted on ${date}.`);
+  expect(summary()).toBe(`2 files (3 MB). Deleted on ${date}.`);
 
   await click(document.querySelector('#storage-archived-delete'));
-  expect(summary()).toBe("Delete 2 files (3 MB) now? This can't be undone.");
+  expect(summary()).toBe('Delete 2 files (3 MB)? This cannot be undone.');
   await click(document.querySelector('#storage-archived-cancel'));
-  expect(summary()).toMatch(/^2 files \(3 MB\)\. They can't be opened/);
+  expect(summary()).toMatch(/^2 files \(3 MB\)\. Deleted on/);
   expect(existsSync(blob)).toBe(true);
 
   await click(document.querySelector('#storage-archived-delete'));

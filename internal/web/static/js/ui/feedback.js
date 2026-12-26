@@ -14,7 +14,7 @@
     syncing: {label: 'Syncing', title: 'Synchronizing changes', icon: 'cloud'},
     offline: {
       label: 'Offline',
-      title: 'Offline — changes are saved on this device',
+      title: 'Offline. Changes are saved on this device.',
       icon: 'cloud-off',
     },
     unsaved: {
@@ -46,7 +46,7 @@
         if (matches()) finish();
       };
       const timer = setTimeout(
-        () => finish(new Error('The update is not ready yet. Try Reload again.')),
+        () => finish(new Error('The update is not ready. Try again.')),
         timeoutMs,
       );
       serviceWorker.addEventListener('controllerchange', changed);
@@ -185,8 +185,7 @@
           await beforeReload();
           const target = latestRevision;
           await prepareReload(target);
-          if (target !== latestRevision)
-            throw new Error('Another update arrived. Try Reload again.');
+          if (target !== latestRevision) throw new Error('A newer update is available. Try again.');
           window.location.reload();
         } catch (error) {
           console.warn('app update failed', error);
@@ -202,8 +201,7 @@
     async function prepareReload(revision = latestRevision) {
       if (!navigator.serviceWorker) return;
       const registration = await registerServiceWorker(revision);
-      if (!registration)
-        throw new Error('Could not download the update. Try again when connected.');
+      if (!registration) throw new Error('Could not download the update. Check your connection.');
       await registration.update();
       await waitForRevisionController(navigator.serviceWorker, revision);
     }

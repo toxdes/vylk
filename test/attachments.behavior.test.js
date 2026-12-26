@@ -205,7 +205,7 @@ test('an image or file whose upload never finished can be removed from the note'
   );
   const image = () => document.querySelector(`#preview img[data-asset-id="${id}"]`);
   await until(() =>
-    expect(image()?.parentElement.dataset.status).toMatch(/^Upload didn't finish on /),
+    expect(image()?.parentElement.dataset.status).toMatch(/^Upload incomplete on /),
   );
   await click(image().parentElement.querySelector('.asset-more'));
   expect(menuItems(document)).toEqual(['Replace with a file…', 'Remove from note']);
@@ -218,7 +218,7 @@ test('an image or file whose upload never finished can be removed from the note'
     expect(found?.classList).toContain('is-waiting');
     return found;
   });
-  expect(link.title).toMatch(/^Upload didn't finish on /);
+  expect(link.title).toMatch(/^Upload incomplete on /);
   const tap = new document.defaultView.MouseEvent('click', {bubbles: true, cancelable: true});
   link.dispatchEvent(tap);
   expect(tap.defaultPrevented).toBe(true);

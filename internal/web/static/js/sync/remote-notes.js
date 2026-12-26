@@ -206,7 +206,7 @@
         )
           throw Object.assign(
             new Error(
-              `Sync paused because the server cursor did not advance (since ${since}, next ${nextSince}). Your local changes are kept. Reload or use Retry to try again.`,
+              `Sync paused because the server cursor did not advance (since ${since}, next ${nextSince}). Your changes are saved on this device. Reload or select Retry.`,
             ),
             {code: 'sync_no_progress'},
           );

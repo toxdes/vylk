@@ -213,7 +213,7 @@
           button.disabled = !editor.canLinkSelection(offsets.start, offsets.end);
           button.setAttribute('aria-label', link ? 'Edit link' : 'Link');
           button.title = button.disabled
-            ? 'Select text on one line without spanning existing links'
+            ? 'Select text on one line, outside other links'
             : link
               ? 'Edit link'
               : 'Link';

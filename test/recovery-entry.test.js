@@ -30,7 +30,7 @@ describe('recovery word confirmation', () => {
     input.dispatchEvent(paste);
     expect(paste.defaultPrevented).toBe(true);
     expect(entry.value()).toBe('');
-    expect(error).toContain('Enter each recovery word yourself');
+    expect(error).toContain('Type each word');
 
     input.value = 'abandon ability';
     entry.addCurrent();

@@ -60,9 +60,7 @@ describe('formatting a selection over several blocks', () => {
     element.addEventListener('zenformatunsupported', ({detail}) => messages.push(detail.message));
     for (const kind of Object.keys(wrap)) editor.applyFormat(kind);
     expect(editor.value).toBe('```\nlet x\n```');
-    expect(new Set(messages)).toEqual(
-      new Set(['Code, formulas and pictures cannot be formatted.']),
-    );
+    expect(new Set(messages)).toEqual(new Set(['Code, formulas and images cannot be formatted.']));
   });
 });
 

@@ -64,10 +64,10 @@
       select('#conflict-use-remote').setAttribute('aria-pressed', String(remoteSelected));
       select('#conflict-selection-status').textContent =
         next === 'local'
-          ? 'Selected: this device. You can edit the result below.'
+          ? 'Selected: this device. Edit the result below.'
           : next === 'remote'
-            ? 'Selected: other device. You can edit the result below.'
-            : 'Custom result. You can continue editing it below.';
+            ? 'Selected: other device. Edit the result below.'
+            : 'Custom result. Edit it below.';
     }
 
     function fill(version, nextSelection) {
@@ -82,7 +82,7 @@
       activeID = conflict.note_id;
       select('#conflict-title').textContent = 'Resolve conflicting edits';
       select('.conflict-intro').textContent =
-        'This note changed on another device while you were editing it. Review both versions, then save the result you want to keep.';
+        'This note was also edited on another device. Choose a version or edit the result.';
       select('#conflict-deleted-details').classList.add('hidden');
       selectAll(
         '.conflict-fields, .conflict-metadata-compare, .conflict-compare, #conflict-selection-status, .conflict-result, .conflict-base:not(#conflict-deleted-details)',
@@ -118,7 +118,7 @@
       activeID = conflict.note_id;
       select('#conflict-title').textContent = 'Note deleted on another device';
       select('.conflict-intro').textContent =
-        'Your changes are saved on this device. Choose whether to keep them as a new note or accept the deletion.';
+        'Keep your version as a new note, or accept the deletion.';
       selectAll(
         '.conflict-fields, .conflict-metadata-compare, .conflict-compare, #conflict-selection-status, .conflict-result, .conflict-base',
       ).forEach((element) => element.classList.add('hidden'));

@@ -79,7 +79,7 @@ test('a deleted file still in its day can be restored from the note', async () =
   expect(preview.querySelector('.asset-more')).toBeNull();
   expect(texts(card)).toEqual([
     'hall.webp was deleted',
-    expect.stringMatching(/^It can be restored until .*\d.*\.$/),
+    expect.stringMatching(/^Restore available until .*\d.*\.$/),
     'Restore',
     'Remove from note',
   ]);
@@ -95,7 +95,7 @@ test('a deleted file still in its day can be restored from the note', async () =
   // The file's chip offers it in a menu, in the preview and in Rich.
   const chip = preview.querySelector('a.asset-file');
   expect(chip.classList).toContain('is-deleted');
-  expect(chip.title).toMatch(/^Deleted\. It can be restored until /);
+  expect(chip.title).toMatch(/^Deleted\. Restore available until /);
   await click(chip);
   expect(choices(document)).toEqual([
     'Restore',
@@ -137,7 +137,7 @@ test('a restore that comes too late says so', async () => {
   await click(get(preview.querySelector('.asset-notice'), 'button', 'Restore'));
   await until(() =>
     expect(document.querySelector('#toast-region').textContent).toContain(
-      'Too late to restore this file.',
+      'This file can no longer be restored.',
     ),
   );
 });

@@ -376,7 +376,7 @@ test('an image in a note is edited and removed from its menu', async () => {
   // A compressed image cannot go back to its original.
   expect(dialog(document).state()).toMatchObject({
     quality: 'compressed',
-    hint: 'Compressed when it was added.',
+    hint: 'Already compressed.',
   });
   expect(
     document.querySelector('input[name="image-edit-quality"][value="original"]').disabled,

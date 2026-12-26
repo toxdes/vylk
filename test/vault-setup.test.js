@@ -43,13 +43,11 @@ describe('vault setup errors', () => {
     const completed = new Error('unexpected local decoding issue');
     completed.vaultResetState = 'created';
     expect(globalThis.VylkVaultSetup.formatError(completed, true)).toContain(
-      'Your new vault was created',
+      'The new vault was created',
     );
 
     const unknown = new Error('fetch failed');
     unknown.vaultResetState = 'unknown';
-    expect(globalThis.VylkVaultSetup.formatError(unknown, true)).toContain(
-      'could not confirm the result',
-    );
+    expect(globalThis.VylkVaultSetup.formatError(unknown, true)).toContain('Connection lost');
   });
 });

@@ -352,12 +352,11 @@
     function emptyContent() {
       if (terms.length && scan) return {kind: 'busy', text: 'Searching…'};
       if (terms.length) return {kind: 'text', text: `No notes match "${search.value.trim()}"`};
-      if (scope === 'pinned' || activeTag) return {kind: 'text', text: 'No notes here yet'};
+      if (scope === 'pinned' || activeTag) return {kind: 'text', text: 'No notes'};
       const state = emptyState();
       if (state === 'loading') return {kind: 'busy', text: 'Loading notes…'};
-      if (state === 'offline-empty')
-        return {kind: 'text', text: 'No notes are available on this device yet.'};
-      return {kind: 'start', text: 'No notes yet'};
+      if (state === 'offline-empty') return {kind: 'text', text: 'No notes on this device.'};
+      return {kind: 'start', text: 'No notes'};
     }
 
     function spinner() {
@@ -477,7 +476,7 @@
     function renderCount(notes) {
       const pinned = notes.filter((note) => note.pinned).length;
       const total = `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`;
-      count.textContent = pinned ? `${total} · ${pinned} pinned` : total;
+      count.textContent = pinned ? `${total}, ${pinned} pinned` : total;
     }
 
     function refresh() {

@@ -62,10 +62,7 @@
       });
       applyPreferences(next);
       if (conflicts.length)
-        showToast(
-          'Some preferences changed on another device. Those settings were kept.',
-          'warning',
-        );
+        showToast('Some preferences changed on another device and were kept.', 'warning');
       scheduleSync();
     };
   }

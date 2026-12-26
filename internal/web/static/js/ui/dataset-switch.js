@@ -22,10 +22,11 @@
     let busy = false;
 
     function mismatchError() {
-      return new root.VylkHTTP.APIError(
-        'The notes database changed. Sync is paused to protect your local changes.',
-        {status: 409, code: 'server_instance_changed', retryable: false},
-      );
+      return new root.VylkHTTP.APIError('The notes database changed. Sync is paused.', {
+        status: 409,
+        code: 'server_instance_changed',
+        retryable: false,
+      });
     }
 
     async function inspect(config, {notify = true} = {}) {
@@ -61,9 +62,7 @@
         const config = await fetchBootstrap();
         if (config.instance_id !== target.instance_id) {
           await inspect(config);
-          throw new Error(
-            'The server changed again. Review the current database before switching.',
-          );
+          throw new Error('The server changed again. Review it before switching.');
         }
         // Install the current app before discarding anything. A plain reload
         // can otherwise load the old worker's cached shell after a server change.
@@ -73,20 +72,18 @@
         const verified = await fetchBootstrap();
         if (verified.instance_id !== config.instance_id) {
           await inspect(verified);
-          throw new Error(
-            'The server changed again. Review the current database before switching.',
-          );
+          throw new Error('The server changed again. Review it before switching.');
         }
         if (verified.revision && verified.revision !== config.revision)
-          throw new Error('The app updated again. Try Switch again to load the latest version.');
+          throw new Error('The app was updated. Select Switch again.');
         const cleared = await offlineStore.switchDataset(verified);
         broadcast({type: 'dataset-switched', instanceID: config.instance_id});
         await switched(config, cleared);
       } catch (cause) {
         errors.alert(
           cause.code === 'server_instance_changed'
-            ? 'The server changed again. Review the current database before switching.'
-            : cause.message || 'Could not switch databases. Your local data is kept.',
+            ? 'The server changed again. Review it before switching.'
+            : cause.message || 'Could not switch databases. Try again.',
           'Could not switch databases',
         );
       } finally {

@@ -153,7 +153,7 @@
           if (response.status === 404) return text(404, 'This file does not exist.');
           if (!response.ok) return text(502, 'Could not open this file.');
           row = await response.json();
-          if (row.state !== 'ready') return text(409, 'This file has not finished uploading.');
+          if (row.state !== 'ready') return text(409, 'This file is not uploaded yet.');
         }
         const found = await keysFor(vaultID, row.epoch);
         if (!found) return null;
