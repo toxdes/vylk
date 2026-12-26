@@ -170,6 +170,31 @@ describe('offline store', () => {
     expect(await store.getOfflineState('syncSequence')).toBe(2);
   });
 
+  test('a note deleted here stays deleted when a pull brings it back changed', async () => {
+    await store.queueOperation({type: 'note.delete', note_id: 'gone', base_revision: 1});
+    const remote = globalThis.VylkRemoteNotes.create({
+      ...store,
+      requestValue: globalThis.VylkIndexedDB.requestValue,
+      getCurrentNoteID: () => null,
+      isCurrentDirty: () => false,
+      handleServerIdentity: () => false,
+      api: async (path) =>
+        path.includes('?ids=')
+          ? {
+              notes: ['gone', 'kept'].map((id) => ({id, revision: 2, content: 'from the server'})),
+              missing: [],
+            }
+          : {
+              changes: ['gone', 'kept'].map((note_id) => ({note_id, revision: 2})),
+              nextSequence: 2,
+              hasMore: false,
+            },
+    });
+    await remote.pull();
+    expect(await store.getLocalNote('kept')).toMatchObject({content: 'from the server'});
+    expect(await store.getLocalNote('gone')).toBeFalsy();
+  });
+
   test('claims exactly the UTF-8 wire budget and permits one oversized operation', async () => {
     const {claim} = globalThis.VylkSyncBatch.create(store);
     expect(await store.hasPendingOperations()).toBe(false);

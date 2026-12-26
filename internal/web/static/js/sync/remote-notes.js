@@ -24,18 +24,10 @@
     }
 
     async function guardsIn(stores) {
-      const guarded = new Set();
-      const queued = new Promise((resolve, reject) => {
-        const request = stores.queue.index('note_id').openKeyCursor(null, 'nextunique');
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (!cursor) return resolve();
-          guarded.add(cursor.key);
-          cursor.continue();
-        };
-      });
-      const [keys] = await Promise.all([requestValue(stores.state.getAllKeys()), queued]);
+      const [keys, guarded] = await Promise.all([
+        requestValue(stores.state.getAllKeys()),
+        global.VylkIndexedDB.uniqueKeys(stores.queue.index('note_id')),
+      ]);
       const conflicts = keys.filter(
         (key) => key.startsWith('unresolvedConflict:') || key.startsWith('rejectedSync:'),
       );

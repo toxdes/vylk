@@ -805,6 +805,12 @@
       );
     }
 
+    function pendingNoteIDs() {
+      return withOfflineStore(['queue'], 'readonly', (stores) =>
+        root.VylkIndexedDB.uniqueKeys(stores.queue.index('note_id')),
+      );
+    }
+
     function pendingOperations() {
       return withOfflineStore(['queue'], 'readonly', async (stores) => {
         const items = await requestValue(stores.queue.getAll());
@@ -1125,6 +1131,7 @@
       nextLocalPinOrder,
       openOfflineDB,
       hasPendingOperations,
+      pendingNoteIDs,
       pendingOperations,
       pendingOperationsForNote,
       putLocalNote,

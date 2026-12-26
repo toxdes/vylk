@@ -8,6 +8,21 @@
     });
   }
 
+  // The distinct keys of an index, read without its records.
+  function uniqueKeys(index) {
+    return new Promise((resolve, reject) => {
+      const keys = new Set();
+      const request = index.openKeyCursor(null, 'nextunique');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return resolve(keys);
+        keys.add(cursor.key);
+        cursor.continue();
+      };
+    });
+  }
+
   function transactionComplete(transaction) {
     return new Promise((resolve, reject) => {
       transaction.oncomplete = resolve;
@@ -122,5 +137,6 @@
     requestValue,
     transactionComplete,
     withTransaction,
+    uniqueKeys,
   });
 })(globalThis);

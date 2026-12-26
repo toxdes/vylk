@@ -89,8 +89,7 @@ describe('cross-tab session notifications', () => {
     );
     app.window.localStorage.setItem('vylk-local-signout', '1');
     await app.hooks.init();
-    expect(requests.length).toBeGreaterThan(0);
-    expect(requests.every((path) => path === '/api/vault/bootstrap')).toBe(true);
+    expect(requests).toEqual(['/api/vault/bootstrap']);
     expect(app.window.document.querySelector('#login-screen').classList.contains('hidden')).toBe(
       false,
     );

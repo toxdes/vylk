@@ -405,9 +405,9 @@
           }
         } else if (!svg) {
           const emptyLines = element.getAttribute('data-empty-lines');
-          const emptyFlush = element.hasAttribute('data-empty-flush');
+          const emptyFlush = emptyLines && element.hasAttribute('data-empty-flush');
           const widths = name === 'TABLE' && element.getAttribute('data-widths');
-          const emptyClosed = element.hasAttribute('data-empty-closed');
+          const emptyClosed = emptyLines && element.hasAttribute('data-empty-closed');
           [...element.attributes].forEach((attribute) => {
             const attributeName = attribute.name.toLowerCase();
             if (!ALLOWED_ATTRIBUTES.has(attributeName) || attributeName.startsWith('on'))

@@ -141,6 +141,7 @@
     hasPendingOperations,
     latestLaterOperation,
     nextLocalPinOrder,
+    pendingNoteIDs,
     pendingOperations,
     pendingOperationsForNote,
     putLocalNote,
@@ -265,16 +266,12 @@
   // In manual sync, a header button counts the notes waiting to sync and lists them.
   let unsyncedGeneration = 0;
   async function unsyncedNotes() {
-    const ids = new Set(
-      (await pendingOperations())
-        .map((operation) => operation.note_id)
-        .filter((id) => id && id !== '__prefs__'),
-    );
+    const ids = await pendingNoteIDs();
+    ids.delete('__prefs__');
     if (!ids.size) return [];
     const summaries = await getNoteSummaries({deleted: true});
-    return [...ids].map(
-      (id) => summaries.find((note) => note.id === id) || {id, title: '', deleted: true},
-    );
+    const byID = new Map(summaries.map((note) => [note.id, note]));
+    return [...ids].map((id) => byID.get(id) || {id, title: '', deleted: true});
   }
 
   async function refreshUnsynced() {
@@ -366,7 +363,8 @@
       return;
     }
     if (loginVersionTimer) return;
-    void checkLoginVersion();
+    // Startup has just asked the same.
+    if (!$('#app').classList.contains('booting')) void checkLoginVersion();
     loginVersionTimer = window.setInterval(() => void checkLoginVersion(), 60_000);
   }
 
