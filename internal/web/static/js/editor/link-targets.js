@@ -44,12 +44,14 @@
     }));
   }
 
-  // How well a name fits, or 0: the whole query first, then all its words in any order.
+  // How well a name fits, or 0: the whole query first, best at the start
+  // of a word, then all its words in any order.
   function score(name, query, terms) {
     if (name === query) return 5;
     if (name.startsWith(query)) return 4;
-    const at = name.indexOf(query);
-    if (at > 0) return /[\p{L}\p{N}]/u.test(name[at - 1]) ? 2 : 3;
+    for (let at = name.indexOf(query); at > 0; at = name.indexOf(query, at + 1))
+      if (!/[\p{L}\p{N}]/u.test(name[at - 1])) return 3;
+    if (name.includes(query)) return 2;
     return terms.every((term) => name.includes(term)) ? 1 : 0;
   }
 

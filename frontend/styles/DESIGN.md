@@ -73,6 +73,14 @@ not interface density.
   Each view keeps only its own layout and rhythm. The dashboard and editor previews share the
   `.preview` rules; the editor's interactive cards add controls without changing the rhythm.
 
+## Panels about a target
+
+- `VylkHoverCard` (`ui/hover-card.js`) is the panel for something the pointer rests on: it waits, stays
+  while the pointer crosses into it, and closes on a press, a key or a scroll. It may hold links and
+  buttons, so it is not for plain labels; those use `title`.
+- Touch has no hover. What a card offers must also open by a tap, such as a sheet
+  (`VylkZenMenu` with `sheet`), which rises from the bottom over the dimmed page.
+
 ## Feedback
 
 - An error that one field causes shows under that field (`errors.field`). Editing the field clears it.

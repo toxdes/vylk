@@ -1,0 +1,49 @@
+/* A panel about what the pointer rests on. It may hold links and buttons. */
+.hover-card {
+  position: fixed;
+  z-index: var(--layer-popover);
+  width: max-content;
+  padding: var(--space-2-5) var(--space-3);
+  animation: overlay-content-in var(--overlay-enter-duration) var(--overlay-enter-ease);
+}
+
+.hover-card[hidden] {
+  display: none;
+}
+
+.hover-card > * {
+  max-width: var(--overlay-width-sm);
+}
+
+/* Where a link leads: its title, which opens it, and one line about it. */
+.link-card {
+  display: grid;
+  gap: var(--space-0-5);
+}
+
+.link-card.is-missing {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.link-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  color: var(--accent);
+  font-weight: var(--weight-medium);
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.link-card-title:hover {
+  text-decoration: underline;
+  text-underline-offset: var(--underline-offset);
+}
+
+.link-card-detail {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}

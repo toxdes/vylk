@@ -65,10 +65,27 @@
     return lines.join('\n');
   }
 
+  // Points this text's links to the note `from` at the note `to`.
+  function repoint(markdown, from, to) {
+    const source = String(markdown || '');
+    let next = '';
+    let cursor = 0;
+    for (const match of root.VylkAssetLinks.proseOf(source).matchAll(
+      /\]\(<?\/([\w-]{1,64})(?=[)>\s])/g,
+    )) {
+      if (match[1] !== from) continue;
+      const end = match.index + match[0].length;
+      next += source.slice(cursor, end - from.length) + to;
+      cursor = end;
+    }
+    return next + source.slice(cursor);
+  }
+
   root.VylkNoteLinks = Object.freeze({
     adopt,
     markdownFor,
     normalizeTitle,
     noteIDFromURL,
+    repoint,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

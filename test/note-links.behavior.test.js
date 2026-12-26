@@ -10,7 +10,6 @@ import {
   startServer,
   storedNote,
   syncSettled,
-  toasts,
 } from './app-session.js';
 import {chooseView, click, fill, get, until, visible} from './user.js';
 
@@ -86,7 +85,7 @@ test('a [[Title]] link becomes a link to the note, which outlives a new title', 
   await until(() => expect(title(document)).toBe('Groceries'));
 });
 
-test('a link to a note that is gone shows so and opens nothing', async () => {
+test('a link to a note that is gone offers to make the note', async () => {
   const session = await openApp();
   const {document} = session;
   await addNote(session, 'Kept', 'Here');
@@ -100,8 +99,126 @@ test('a link to a note that is gone shows so and opens nothing', async () => {
     ]),
   );
   await click(links(document)[0]);
-  await until(() => expect(toasts(document)).toContain('That note is no longer available.'));
+  await until(() => expect(card(document)).toBe('Note not found Create'));
   expect(session.app.window.location.pathname).toBe(path);
+  await click(get(document, 'button', 'Create'));
+  const id = await until(() => {
+    const [, found] = /^See \[the boats\]\(\/(\w+)\) and \[me\]/.exec(source(document).value);
+    expect(found).not.toMatch(/^0+$/);
+    return found;
+  });
+  expect(card(document)).toBe('the boats Updated just now');
+  await saveNote(session);
+  await click(get(document.querySelector('.hover-card'), 'link', 'the boats'));
+  await until(() => expect(title(document)).toBe('the boats'));
+  expect(session.app.window.location.pathname).toBe(`/${id}`);
+});
+
+const card = (document) => {
+  const panel = document.querySelector('.hover-card');
+  return panel.hidden ? null : [...panel.firstChild.children].map((e) => e.textContent).join(' ');
+};
+const gone = '0'.repeat(32);
+
+function point(target, type = 'pointermove', pointerType = 'mouse') {
+  const {Event} = target.ownerDocument.defaultView;
+  const event = new Event(type, {bubbles: true, cancelable: true});
+  target.dispatchEvent(
+    Object.assign(event, {clientX: point.x++, clientY: 1, buttons: 0, button: 0, pointerType}),
+  );
+}
+point.x = 1;
+
+test('pointing at a link in Rich says which note it leads to', async () => {
+  const session = await openApp();
+  const {document} = session;
+  const list = await addNote(session, 'Packing list', 'Socks');
+  await backToNotes(document);
+  await addNote(
+    session,
+    'Trip three',
+    `Take [the usual](/${list}). Ask [**Ana**](/${gone}) and [her](/${gone} "x") \`](/${gone})\``,
+  );
+  await chooseView(document, 'Rich');
+  const rich = document.querySelector('#zen-source-editor');
+  const link = (text) =>
+    until(() => {
+      const found = [...rich.querySelectorAll('a')].find((a) => a.textContent === text);
+      expect(found).toBeTruthy();
+      return found;
+    });
+  point(await link('Ana'));
+  await until(() => expect(card(document)).toBe('Note not found Create'));
+  await click(get(document, 'button', 'Create'));
+  await until(() => expect(card(document)).toBe('Ana Updated just now'));
+  // Every link to the missing note now leads to the new one; code is only text.
+  const written = await storedNoteWhen(session, (content) => !content.includes(`**](/${gone}`));
+  const [, made] = /\*\*Ana\*\*\]\(\/(\w+)\)/.exec(written);
+  expect(written).toBe(
+    `Take [the usual](/${list}). Ask [**Ana**](/${made}) and [her](/${made} "x") \`](/${gone})\``,
+  );
+  point(document.body);
+  point(await link('the usual'));
+  await until(() => expect(card(document)).toBe('Packing list Updated just now'));
+  await click(get(document.querySelector('.hover-card'), 'link', 'Packing list'));
+  await until(() => expect(title(document)).toBe('Packing list'));
+  await click(document.querySelector('#back-btn'));
+  await until(() => expect(title(document)).toBe('Trip three'));
+});
+
+async function storedNoteWhen(session, matches) {
+  const id = openNoteID(session);
+  return until(async () => {
+    const {content} = await storedNote(session.indexedDB, id);
+    expect(matches(content)).toBe(true);
+    return content;
+  });
+}
+
+test('a tapped link in Rich opens its actions', async () => {
+  const session = await openApp();
+  const {document, app} = session;
+  const list = await addNote(session, 'Tap list', 'Socks');
+  await backToNotes(document);
+  await addNote(session, 'Trip four', `[one **two**](/${list}) [web](https://a.example/b)`);
+  await chooseView(document, 'Rich');
+  const rich = document.querySelector('#zen-source-editor');
+  const tap = async (text) => {
+    const link = await until(() => {
+      const found = [...rich.querySelectorAll('a')].find((a) => a.textContent === text);
+      expect(found).toBeTruthy();
+      return found;
+    });
+    point(link, 'pointerdown', 'touch');
+    const press = new app.window.Event('mousedown', {bubbles: true, cancelable: true});
+    link.dispatchEvent(press);
+    // The keyboard stays away.
+    expect(press.defaultPrevented).toBe(true);
+    link.click();
+    return until(() => get(document, 'menu', 'Link actions'));
+  };
+  const labels = (menu) => [...menu.children].map((row) => row.textContent);
+  expect(labels(await tap('one two'))).toEqual([
+    'Tap listUpdated just now',
+    'Open',
+    'Edit link',
+    'Copy link',
+    'Remove link',
+  ]);
+  await click(document.querySelector('.zen-menu-backdrop:not([hidden])'));
+  expect(document.querySelector('.zen-menu-backdrop:not([hidden])')).toBeNull();
+
+  expect(labels(await tap('web'))[0]).toBe('a.example/b');
+  await click(get(document, 'menuitem', 'Edit link'));
+  const field = await until(() => get(document, 'combobox', /^Link to/));
+  expect(field.value).toBe('https://a.example/b');
+  fill(field, 'https://a.example/c');
+  field.form.requestSubmit();
+  await tap('one two');
+  await click(get(document, 'menuitem', 'Remove link'));
+  expect(
+    await storedNoteWhen(session, (content) => content.includes('/c)') && content[0] === 'o'),
+  ).toBe('one **two** [web](https://a.example/c)');
 });
 
 test('a note made from the list at the caret is stored, synced and opens', async () => {

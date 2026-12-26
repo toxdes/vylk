@@ -6,6 +6,7 @@
   // The popover is created on first use, so notes that never open a menu pay nothing.
   function create({document, window}) {
     let menu = null;
+    let backdrop = null;
     let listeners = null;
     let signal = null;
     let state = null;
@@ -16,7 +17,11 @@
       menu.className = 'popover zen-menu';
       menu.setAttribute('role', 'menu');
       menu.hidden = true;
-      document.body.append(menu);
+      // Dims the page behind a sheet, and keeps a tap beside it from reaching the page.
+      backdrop = document.createElement('div');
+      backdrop.className = 'zen-menu-backdrop';
+      backdrop.hidden = true;
+      document.body.append(backdrop, menu);
       listeners = new window.AbortController();
       signal = listeners.signal;
 
@@ -47,6 +52,7 @@
         {signal},
       );
 
+      backdrop.addEventListener('click', () => close(), {signal});
       menu.addEventListener(
         'click',
         (event) => {
@@ -71,8 +77,8 @@
       document.addEventListener(
         'pointerdown',
         (event) => {
-          if (!state || menu.contains(event.target) || state.trigger?.contains(event.target))
-            return;
+          if (!state || state.sheet) return;
+          if (menu.contains(event.target) || state.trigger?.contains(event.target)) return;
           close();
         },
         {capture: true, signal},
@@ -83,7 +89,7 @@
       document.addEventListener(
         'scroll',
         (event) => {
-          if (!state || menu.contains(event.target)) return;
+          if (!state || state.sheet || menu.contains(event.target)) return;
           close();
         },
         {capture: true, passive: true, signal},
@@ -92,7 +98,9 @@
     }
 
     function place(anchor) {
+      menu.classList.toggle('is-sheet', Boolean(state?.sheet));
       if (!state) return;
+      if (state.sheet) return menu.removeAttribute('style');
       const rect = anchor?.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor;
       if (!rect) return;
       if (global.VylkZenToolbar?.placeNearSelection)
@@ -107,10 +115,14 @@
       if (selection) editor.setSelection(selection.start, selection.end, selection.direction);
     }
 
+    function conceal() {
+      if (menu) menu.hidden = backdrop.hidden = true;
+    }
+
     function close({refocus = false} = {}) {
       const current = state;
       state = null;
-      if (menu) menu.hidden = true;
+      conceal();
       if (!current) return;
       if (current.trigger?.isConnected) current.trigger.setAttribute('aria-expanded', 'false');
       if (!refocus) {
@@ -169,7 +181,7 @@
         return;
       }
       state = null;
-      menu.hidden = true;
+      conceal();
       current.trigger?.setAttribute('aria-expanded', 'false');
       current.onChoose(action);
       // The action may have opened a submenu, which has the focus.
@@ -185,6 +197,7 @@
     // a radio item, `disabled` blocks it. `onBack` turns the popover into a submenu with a Back row.
     // `current` is the action to focus first.
     // An optional `header` ({title, lines}) names what the menu acts on.
+    // A `sheet` rises from the bottom of a phone's screen instead of opening at an anchor.
     function open({
       anchor = null,
       current = null,
@@ -196,12 +209,13 @@
       onBack = null,
       onChoose,
       revision,
+      sheet = false,
       trigger,
     }) {
       ensure();
       const previous = state;
       state = null;
-      menu.hidden = true;
+      conceal();
       if (previous?.trigger?.isConnected) previous.trigger.setAttribute('aria-expanded', 'false');
       const entries = onBack ? [{label: 'Back', action: 'back'}, ...items] : items;
       state = {
@@ -214,9 +228,11 @@
         onBack,
         onChoose,
         revision,
+        sheet,
         trigger,
       };
       menu.hidden = false;
+      backdrop.hidden = !sheet;
       menu.setAttribute('aria-label', label);
       render();
       place(state.anchor);
@@ -228,6 +244,7 @@
         close();
         if (!menu) return;
         listeners.abort();
+        backdrop.remove();
         menu.remove();
         menu = null;
       },

@@ -673,7 +673,8 @@
         return;
       }
       // A first click on a link selects its label; the Link action opens the dialog. A file
-      // asks the app for its menu instead, or to open it with Ctrl or Cmd.
+      // asks the app for its menu instead, or to open it with Ctrl or Cmd, and a tapped link
+      // for its actions: a finger can't point at it, and its label leaves no room to select.
       const link = event.target.closest?.('.zen-md-link');
       const file = link?.classList.contains('asset-file');
       if (link && (file || !(event.ctrlKey || event.metaKey))) {
@@ -685,12 +686,13 @@
         const entry = entries[Math.max(0, anchors.indexOf(link))];
         if (!entry) return;
         const base = this.offsets.prefix(line.index);
-        if (!file) {
+        if (!file && !this.touched) {
           this.setSelection(base + entry.labelStart, base + entry.labelEnd);
           return;
         }
         const detail = {
           link,
+          href: entry.href,
           open: event.ctrlKey || event.metaKey,
           start: base + entry.start,
           end: base + entry.end,
@@ -698,7 +700,7 @@
           labelEnd: base + entry.labelEnd,
         };
         this.element.dispatchEvent(
-          new global.CustomEvent('zen-file-click', {bubbles: true, detail}),
+          new global.CustomEvent(file ? 'zen-file-click' : 'zen-link-tap', {bubbles: true, detail}),
         );
       }
     }

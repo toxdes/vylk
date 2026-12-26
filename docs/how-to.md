@@ -32,7 +32,9 @@ To give a link a text of your own, or to link to a web page:
 3. In **Text**, enter the text to show.
 4. In **Link**, enter a web address and press Enter. For a note or a file, enter part of its name and select it.
 
-The text of a link and the title of its note are separate: when you rename the note, the link still opens it and keeps its text. A link to a note that no longer exists has a dashed underline.
+The text of a link and the title of its note are separate: when you rename the note, the link still opens it and keeps its text. To see the current title, point to the link; select the title to open the note. On a touch screen in **Rich** view, tap a link to open, edit, copy or remove it.
+
+A link to a note that no longer exists has a dashed underline. To make a new note for it, point to the link, or tap it, and select **Create**. The new note's title is the text of the link.
 
 In **Markdown** view, type `[[` and `]]` around the title of a note, such as `[[Shopping list]]`. When you next open the note, vylk shows it as a link to that note, and stores it that way when you edit the note. If several notes have that title, the text stays as it is. If no note has it, select it in the preview to make the note.
 

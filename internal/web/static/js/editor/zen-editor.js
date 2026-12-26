@@ -83,6 +83,7 @@
       // The native input event is the only record of what the browser wrote.
       listen('input', () => this.onNativeInput());
       listen('pointerdown', (event) => {
+        this.touched = event.pointerType === 'touch';
         if (event.target.closest?.('[data-zen-table-resize]')) {
           this.startColumnResize(event);
           return;
@@ -124,8 +125,10 @@
       });
       listen('copy', (event) => this.onCopy(event));
       listenAndSettle('cut', (event) => this.onCut(event));
-      listen('mousedown', ({target}) => {
-        this.pressedFormula = target.closest?.('zen-formula')?.parentElement;
+      listen('mousedown', (event) => {
+        this.pressedFormula = event.target.closest?.('zen-formula')?.parentElement;
+        // A tap on a link opens its actions, so it must not bring up the keyboard first.
+        if (this.touched && event.target.closest?.('.zen-md-link')) event.preventDefault();
       });
       listen('click', (event) => this.onClick(event));
       listen('dblclick', (event) => {

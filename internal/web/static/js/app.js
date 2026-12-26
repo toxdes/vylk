@@ -2570,7 +2570,7 @@
   async function followNoteLink(link) {
     const id = link.dataset.noteId;
     if (await getNoteSummary(id)) await openNote(id);
-    else showToast('That note is no longer available.', 'warning');
+    else void linkCard.offer(link);
   }
 
   $('#preview').addEventListener('click', (event) => {
@@ -3214,6 +3214,35 @@
     captionAsset,
     replaceAsset,
     removeAsset,
+    showToast,
+  });
+
+  // Links keep their place in the text, so the caret does too.
+  function relinkNote(from, to) {
+    const editor = zenSourceIsActive() ? editorSource.zenEditor() : null;
+    const {start, end, direction} = editor?.selection() || {};
+    const shift = (offset) =>
+      window.VylkNoteLinks.repoint(editorSourceValue().slice(0, offset), from, to).length;
+    const [nextStart, nextEnd] = editor ? [shift(start), shift(end)] : [];
+    replaceSourceText(window.VylkNoteLinks.repoint(editorSourceValue(), from, to));
+    editor?.setSelection(nextStart, nextEnd, direction);
+    editor?.settle();
+  }
+
+  const linkCard = window.VylkLinkCard.create({
+    document,
+    window,
+    getEditor: () => (zenSourceIsActive() ? editorSource.zenEditor() : null),
+    canEdit: canEditNote,
+    notes: {
+      find: getNoteSummary,
+      create: createLinkedNote,
+      open: (id) => void openNote(id),
+      when: (updated) => window.VylkDashboard.relativeTime(updated, new Date()),
+    },
+    relink: relinkNote,
+    editLink: (at) => zenToolbar.editLink(at),
+    place: (card, rect) => window.VylkZenToolbar.placeNearSelection(window, card, rect, 0, 6, true),
     showToast,
   });
 

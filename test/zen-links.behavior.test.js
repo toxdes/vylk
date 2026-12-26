@@ -6,11 +6,11 @@ import {click, fill, get, press, until} from './user.js';
 
 const file = 'ab3dkq7mzx2vlp5r6yfh4wncte';
 const notes = [
+  {id: 'pipe', title: 'This | that', updated_at: '2025-01-01T10:00:00Z'},
   {id: 'list', title: 'Shopping list', updated_at: '2026-12-20T10:00:00Z'},
   {id: 'hours', title: 'Bike shop hours', updated_at: '2026-03-01T10:00:00Z'},
   {id: 'diary1', title: 'Diary', updated_at: '2026-01-02T10:00:00Z'},
   {id: 'diary2', title: 'Diary', updated_at: '2026-01-01T10:00:00Z'},
-  {id: 'pipe', title: 'This | that', updated_at: '2025-01-01T10:00:00Z'},
   {id: 'here', title: 'Shop open now', updated_at: '2026-12-21T10:00:00Z'},
 ];
 const files = [
@@ -112,11 +112,46 @@ test('the arrows, Tab and a click choose a row; Escape and moving away keep the 
   expect(rows(zen.window)).toBeNull();
   await type(zen, ' @di');
   expect(rows(zen.window)).toEqual(['Diary', 'Diary', 'New note “di”']);
+  // A title that a note already has offers no second one.
+  await type(zen, 'ary');
+  expect(rows(zen.window)).toEqual(['Diary', 'Diary']);
 
   zen = await start();
   zen.key('ArrowLeft');
   expect(rows(zen.window)).toBeNull();
   expect(zen.editor.value).toBe('@shop');
+
+  zen = await start();
+  const outside = new zen.window.Event('pointerdown', {bubbles: true});
+  zen.window.document.body.dispatchEvent(outside);
+  expect(rows(zen.window)).toBeNull();
+});
+
+test('the list ranks names by how they match, then by date', async () => {
+  const zen = note('|');
+  await type(zen, '@');
+  expect(rows(zen.window)).toEqual([
+    'Shopping list',
+    'Bike shop hours',
+    'Diary',
+    'Diary',
+    'This | that',
+  ]);
+  await type(zen, 'h');
+  // The start of a word comes before the middle of a newer name.
+  expect(rows(zen.window)[0]).toBe('Bike shop hours');
+  expect(zen.service.reads()).toBe(1);
+});
+
+test('on a phone the best match is at the bottom, and the arrows follow the screen', async () => {
+  const zen = note('|');
+  zen.window.matchMedia = (query) => ({matches: query.includes('max-width')});
+  await type(zen, '@shop');
+  expect(panel(zen.window).classList.contains('is-docked')).toBe(true);
+  zen.key('ArrowUp');
+  expect(highlighted(zen.window)).toBe('shop-front.webp');
+  zen.key('ArrowDown');
+  expect(highlighted(zen.window)).toBe('Shopping list');
 });
 
 test('Enter after a name nobody has starts a new line, never a new note', async () => {
@@ -245,6 +280,7 @@ test('the link box finds notes and files, and shows a note by its title', async 
   editor.setSelection(12);
   toolbar.format('link');
   await until(() => expect(field().value).toBe('Bike shop hours'));
+  await until(() => expect(listed()).toEqual([]));
   fill(get(window.document, 'textbox', 'Link text'), 'opening times');
   await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('Pack the [opening times](/hours) today');
@@ -253,8 +289,12 @@ test('the link box finds notes and files, and shows a note by its title', async 
   editor.setSelection(12);
   toolbar.format('link');
   await until(() => expect(field().value).toBe('Bike shop hours'));
+  // A file's name can read like an address; the file comes first.
+  fill(field(), 'shop-front.webp');
+  expect(listed()).toEqual(['shop-front.webp', 'shop-front.webp']);
+  expect(box.querySelector('.is-selected .zen-suggest-detail').textContent).toBe('420 KB');
   fill(field(), 'shop.example');
-  expect(listed()[0]).toBe('shop.example');
+  expect(listed()).toEqual(['shop.example']);
   await click(box.querySelector('.zen-suggest-row'));
   expect(editor.value).toBe('Pack the [opening times](https://shop.example) today');
 });
@@ -274,6 +314,16 @@ test('the link box never makes a note, or a link to nowhere, by Enter alone', as
   await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('[Ask](/made) Ana');
   expect(service.created).toEqual(['Boats']);
+});
+
+test('what is typed while the note is looked up stays', async () => {
+  const {editor, window, toolbar} = note('[Ana](/list)', {toolbar: true});
+  editor.setSelection(2);
+  toolbar.format('link');
+  const field = get(window.document, 'combobox', 'Link to a note, file or web address');
+  fill(field, 'Di');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(field.value).toBe('Di');
 });
 
 test('an address of this app is stored as the note it names', async () => {

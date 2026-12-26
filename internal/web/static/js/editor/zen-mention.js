@@ -64,12 +64,9 @@
     }
 
     function show(found) {
-      const shown = menu.state();
       const next = rows(found);
-      if (!next) return close();
-      // A new query highlights its best match; the same query keeps the row the arrows chose.
-      if (shown?.query === found.query && shown.index < next.items.length) next.index = shown.index;
-      menu.show({...found, ...next});
+      if (next) menu.show({...found, ...next});
+      else close();
     }
 
     function sync(inputType = '') {
@@ -90,10 +87,8 @@
       }
       if (loaded === found.start) return show(found);
       // Reads the notes once for each trigger, then answers every key from memory.
-      const revision = editor.documentRevision;
       targets.load().then(() => {
         if (getEditor() !== editor || !editor.active || dismissed === found.start) return;
-        if (editor.documentRevision !== revision) return;
         const now = trigger(editor);
         if (!now || now.closed) return;
         loaded = now.start;

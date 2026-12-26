@@ -137,6 +137,31 @@
   display: none;
 }
 
+/* On a phone, a link's actions rise from the bottom, over the dimmed note. */
+.zen-menu-backdrop {
+  position: fixed;
+  z-index: var(--layer-popover);
+  inset: 0;
+  background: var(--overlay-backdrop);
+  animation: modal-backdrop-in var(--overlay-enter-duration) var(--overlay-enter-ease);
+}
+
+.zen-menu-backdrop[hidden] {
+  display: none;
+}
+
+.zen-menu.is-sheet {
+  --control-compact-height: var(--control-touch-size);
+
+  inset: auto 0 0;
+  width: auto;
+  max-height: 80dvh;
+  padding: var(--space-2) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  animation: overlay-content-in var(--overlay-enter-duration) var(--overlay-enter-ease);
+}
+
 // What the menu acts on, above its actions.
 .zen-menu-header {
   display: grid;
