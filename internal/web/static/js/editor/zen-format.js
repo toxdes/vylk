@@ -9,16 +9,26 @@
   // Emphasis that cannot close right after whitespace; code spans and <u> can.
   const closesOnText = ['strong', 'em', 'del'];
 
-  // Literal characters typed inside a mark must not close or open syntax.
+  // Literal characters typed inside a mark must not close or open syntax. A table
+  // cell's own `\|` and `<br>` stay.
   function escapeMarkdown(text) {
-    return text.replace(/[\\`*_~[\]<]/g, '\\$&');
+    return text.replace(/\\(?!\|)|<(?!br>)|[`*_~[\]]/g, '\\$&');
+  }
+
+  // `text` as a code span: its opening, the text and its closing.
+  function codeSpan(text) {
+    if (!text) return ['', '', ''];
+    const longest = Math.max(0, ...(text.match(/`+/g) || []).map((run) => run.length));
+    const fence = '`'.repeat(longest + 1);
+    const padding = /^`|`$/.test(text) || /^ .*\S.* $/.test(text) ? ' ' : '';
+    return [fence + padding, text, padding + fence];
   }
 
   // Inline formatting: toolbar states, selection formatting, links and marks
   // pending at a caret. `attach` copies these onto the editor prototype.
   class FormatMethods {
     inlineFormatStates(start, end) {
-      if (start !== end) return helpers.inline.formatStates(this.inlineSelections(start, end));
+      if (start !== end) return helpers.inline.formatStates(this.formatAreas(start, end));
       const pending = this.pendingFormats;
       if (pending?.caret === start)
         return Object.fromEntries([...pending.active].map((kind) => [kind, true]));
@@ -29,11 +39,76 @@
       );
     }
 
-    // Formula source is plain text: a Markdown marker would change the LaTeX.
-    inMathSource(start, end = start) {
+    // The text a format applies to in a range: each line's, or that of each cell in
+    // a table. Code, formulas and pictures have none.
+    formatAreas(start, end) {
       const first = this.offsets.locate(start).line;
       const last = this.offsets.locate(end).line;
-      return this.lines.slice(first, last + 1).some((line) => line.block.type === 'math');
+      return this.lines.slice(first, last + 1).flatMap((line) => {
+        if (line.fence.kind !== 'none' || line.block.type === 'math') return [];
+        const base = this.offsets.prefix(line.index);
+        const from = Math.max(0, start - base);
+        const to = Math.min(line.text.length, end - base);
+        const {bodyStart, spans} = line.state;
+        const last = line.state.end ?? line.text.length;
+        const picture = ({kind, start, end}) =>
+          kind === 'image' && start === bodyStart && end === last;
+        if (spans.some(picture)) return [];
+        if (!line.block.table) return [this.formatArea(line, from, to)];
+        return (line.state.cells || [])
+          .map((cell) => this.formatArea(line, Math.max(from, cell.start), Math.min(to, cell.end)))
+          .filter((area) => area.start < area.end);
+      });
+    }
+
+    canFormat(start, end) {
+      return this.formatAreas(start, end).length > 0;
+    }
+
+    formatArea({index, element, text}, start, end) {
+      return {index, element, source: text, start, end};
+    }
+
+    // The edit that turns `kind` on in all areas, or off when they all have it, and
+    // where the selected text is after it.
+    formatChange(areas, kind) {
+      const parts = areas
+        .map((area) => ({area, has: helpers.inline.formatStates([area])[kind]}))
+        .filter(({has}) => has !== undefined);
+      if (!parts.length) return null;
+      const removing = parts.every(({has}) => has === true);
+      const change = {start: 0, end: 0, inserted: '', from: 0, to: 0, grown: 0};
+      for (const [position, {area, has}] of parts.entries()) {
+        const base = this.offsets.prefix(area.index);
+        let edit = {
+          start: area.start,
+          end: area.start,
+          inserted: '',
+          from: area.start,
+          to: area.end,
+        };
+        if (removing || has !== true) {
+          edit = kind === 'codespan' ? this.codeEdit(area, removing) : this.markEdit(area, kind);
+          if (!edit) return {unsupported: true};
+        }
+        const start = base + edit.start;
+        if (!position) Object.assign(change, {start, end: start, from: base + edit.from});
+        change.inserted += this.textBetween(change.end, start) + edit.inserted;
+        change.to = base + edit.to + change.grown;
+        change.end = base + edit.end;
+        change.grown += edit.inserted.length - (edit.end - edit.start);
+      }
+      return change;
+    }
+
+    markEdit(area, kind) {
+      const result = helpers.inline.formatSelection([area], kind);
+      if (!result || result.unsupported) return null;
+      return {
+        ...helpers.changedRange(area.source, result.value),
+        from: result.start,
+        to: result.end,
+      };
     }
 
     // Turns a format on or off for the selection, or for the text typed next.
@@ -41,48 +116,36 @@
       const {start, end, direction} = this.selection();
       const range = this.selectedCellRange?.();
       if (start === end && !range) return this.togglePendingFormat(kind);
-      const change = this.inlineFormatChange(start, end, kind);
+      const areas = range
+        ? this.selectedCells().map(({line, cell}) => this.formatArea(line, cell.start, cell.end))
+        : this.formatAreas(start, end);
+      if (!areas.length)
+        return this.refuseFormat('Code, formulas and pictures cannot be formatted.');
+      const change = this.formatChange(areas, kind);
       if (!change) return;
-      if (change.unsupported) {
-        this.refuseFormat(change.unsupported);
-        return;
-      }
+      if (change.unsupported) return this.refuseFormat();
+      const lineOf = (offset) => this.offsets.locate(offset).line;
+      const above = lineOf(start) < lineOf(change.start);
+      const below = lineOf(end) > lineOf(change.end);
       this.replaceRange(change.start, change.end, change.inserted, {
         inputType: 'insertReplacementText',
       });
       if (range) this.restoreCellRange(range);
-      else this.setSelection(change.selection.start, change.selection.end, direction);
+      else
+        this.setSelection(
+          above ? start : change.from,
+          below ? end + change.grown : change.to,
+          direction,
+        );
       this.settle();
     }
 
-    refuseFormat(reason) {
-      const message =
-        typeof reason === 'string'
-          ? reason
-          : 'Markdown cannot represent this formatting exactly. Select complete words or spans.';
+    refuseFormat(
+      message = 'Markdown cannot represent this formatting exactly. Select complete words or spans.',
+    ) {
       this.element.dispatchEvent(
         new CustomEvent('zenformatunsupported', {bubbles: true, detail: {message}}),
       );
-    }
-
-    inlineFormatChange(start, end, kind) {
-      const cells = this.selectedCells?.();
-      if (cells) return this.cellFormatChange(cells, kind);
-      if (this.crossesTable?.({start, end}))
-        return {unsupported: 'Select table cells, or text outside the table.'};
-      if (this.inMathSource(start, end)) return {unsupported: 'A formula cannot be formatted.'};
-      if (kind === 'codespan') return this.codeChange(start, end);
-      const first = this.offsets.locate(start).line;
-      const last = this.offsets.locate(end).line;
-      const result = helpers.inline.formatSelection(this.inlineSelections(start, end), kind);
-      if (!result || result.unsupported) return result;
-      const base = this.offsets.prefix(first);
-      return {
-        start: base,
-        end: this.lineEnd(last),
-        inserted: result.value,
-        selection: {start: base + result.start, end: base + result.end},
-      };
     }
 
     // The source range of a visible selection, expanded to include whole
@@ -107,98 +170,45 @@
       return {start: from, end: to};
     }
 
-    // Formats the text of each selected table cell, and keeps the cells selected.
-    cellFormatChange(cells, kind) {
-      const filled = cells.filter(({cell}) => cell.state?.visible);
-      if (!filled.length) return null;
-      const area = ({line, cell}) => ({
-        element: line.element,
-        source: line.text,
-        start: cell.start,
-        end: cell.end,
-      });
-      const has = (entry) => helpers.inline.formatStates([area(entry)])[kind] === true;
-      const removing = filled.every(has);
-      const texts = new Map(filled.map(({line}) => [line, line.text]));
-      // Last cell first, so a change does not move the cells still to do.
-      for (const entry of [...filled].reverse()) {
-        if (!removing && has(entry)) continue;
-        const {line, cell} = entry;
-        let change;
-        if (kind === 'codespan') {
-          const {start, end, inserted} = this.codeChange(
-            this.offsets.prefix(line.index) + cell.start,
-            this.offsets.prefix(line.index) + cell.end,
-          );
-          const base = this.offsets.prefix(line.index);
-          change = {start: start - base, end: end - base, inserted};
-        } else {
-          const result = helpers.inline.formatSelection([area(entry)], kind);
-          if (!result || result.unsupported) return {unsupported: true};
-          change = helpers.changedRange(line.text, result.value);
-        }
-        const text = texts.get(line);
-        texts.set(line, text.slice(0, change.start) + change.inserted + text.slice(change.end));
+    // Inline code on or off. Taking it off part of a code span leaves the rest as code.
+    codeEdit({element, source, start, end}, removing) {
+      const chars = helpers.inline
+        .charsOf(helpers.inline.state(element))
+        .filter((char) => char.end > start && char.start < end);
+      const blank = ({start, end}) => /\s/.test(source.slice(start, end));
+      while (blank(chars[0])) chars.shift();
+      while (blank(chars.at(-1))) chars.pop();
+      const at = chars[0].start;
+      const until = chars.at(-1).end;
+      const spans = helpers.inline
+        .spans(element)
+        .filter(({kind, start, end}) => kind === 'codespan' && end >= at && start <= until);
+      const from = Math.min(at, spans[0]?.start ?? at);
+      const to = Math.max(until, spans.at(-1)?.end ?? until);
+      // The text without the backticks in it, and what its first and last code hold beside it.
+      let text = '';
+      let cursor = at;
+      for (const span of spans) {
+        text += source.slice(cursor, Math.max(cursor, span.start));
+        text += source.slice(Math.max(at, span.contentStart), Math.min(until, span.contentEnd));
+        cursor = Math.min(until, span.end);
       }
-      const first = filled[0].line.index;
-      const last = filled.at(-1).line.index;
-      const rows = this.lines.slice(first, last + 1).map((line) => texts.get(line) ?? line.text);
+      text += source.slice(cursor, until);
+      const before =
+        from < at ? source.slice(spans[0].contentStart, Math.min(at, spans[0].contentEnd)) : '';
+      const after =
+        to > until
+          ? source.slice(Math.max(until, spans.at(-1).contentStart), spans.at(-1).contentEnd)
+          : '';
+      const [open, code, close] = codeSpan(before + text + after);
+      const left = removing ? codeSpan(before).join('') : open + before;
       return {
-        start: this.offsets.prefix(first),
-        end: this.lineEnd(last),
-        inserted: rows.join('\n'),
+        start: from,
+        end: to,
+        inserted: removing ? left + text + codeSpan(after).join('') : open + code + close,
+        from: from + left.length,
+        to: from + left.length + text.length,
       };
-    }
-
-    // Inline code on or off, on each line of the range.
-    codeChange(start, end) {
-      const first = this.offsets.locate(start).line;
-      const parts = this.inlineSelections(start, end).flatMap(({element, ...part}, index) => {
-        const base = this.offsets.prefix(first + index);
-        const chars = helpers.inline
-          .charsOf(helpers.inline.state(element))
-          .filter((char) => char.end > part.start && char.start < part.end);
-        while (chars.length && /\s/.test(part.source.slice(chars[0].start, chars[0].end)))
-          chars.shift();
-        while (chars.length && /\s/.test(part.source.slice(chars.at(-1).start, chars.at(-1).end)))
-          chars.pop();
-        if (!chars.length) return [];
-        const at = base + chars[0].start;
-        const until = base + chars.at(-1).end;
-        const code = this.inlineSpans(at, until).find(
-          (span) => span.kind === 'codespan' && at >= span.contentStart && until <= span.contentEnd,
-        );
-        return [{at, until, code}];
-      });
-      if (!parts.length) return null;
-      const removing = parts.every(({code}) => code);
-      const edits = parts
-        .filter(({code}) => removing || !code)
-        .map(({at, until, code}) => {
-          if (removing)
-            return {
-              start: code.start,
-              end: code.end,
-              open: '',
-              text: this.textBetween(code.contentStart, code.contentEnd),
-              close: '',
-            };
-          const text = this.textBetween(at, until);
-          const longest = Math.max(0, ...(text.match(/`+/g) || []).map((run) => run.length));
-          const fence = '`'.repeat(longest + 1);
-          const padding = /^`|`$/.test(text) ? ' ' : '';
-          return {start: at, end: until, open: fence + padding, text, close: padding + fence};
-        });
-      let inserted = '';
-      let cursor = edits[0].start;
-      const selection = {start: cursor + edits[0].open.length, end: 0};
-      for (const edit of edits) {
-        inserted += this.textBetween(cursor, edit.start) + edit.open + edit.text;
-        selection.end = edits[0].start + inserted.length;
-        inserted += edit.close;
-        cursor = edit.end;
-      }
-      return {start: edits[0].start, end: cursor, inserted, selection};
     }
 
     linkAt(start, end = start) {
@@ -226,6 +236,7 @@
     canLinkSelection(start, end) {
       const first = this.offsets.locate(start).line;
       if (first !== this.offsets.locate(end).line) return false;
+      if (this.lines[first].fence.kind !== 'none') return false;
       if (this.linkAt(start, end)) return true;
       const base = this.offsets.prefix(first);
       return (
@@ -267,18 +278,22 @@
       this.typingGroup = null;
       const selection = this.selection();
       if (selection.start !== selection.end) return;
-      if (this.inMathSource(selection.start)) return;
-      const line = this.lines[this.offsets.locate(selection.start).line];
-      if (line.fence.kind !== 'none') return;
-      if (this.pendingFormats?.caret !== selection.start)
-        this.pendingFormats = {
-          caret: selection.start,
-          offset: this.typingPlace(selection.start),
-          active: this.marksAt(this.typingPlace(selection.start)),
-        };
-      const {active} = this.pendingFormats;
+      const caret = selection.start;
+      const line = this.lines[this.offsets.locate(caret).line];
+      if (line.fence.kind !== 'none' || line.block.type === 'math') return;
+      const place = this.typingPlace(caret);
+      const active =
+        this.pendingFormats?.caret === caret ? this.pendingFormats.active : this.marksAt(place);
       if (active.has(kind)) active.delete(kind);
       else active.add(kind);
+      // Turned off at the end of its text, a mark is left behind, and typing goes on as
+      // usual past it.
+      let offset = place;
+      const extra = () => [...this.marksAt(offset)].some((mark) => !active.has(mark));
+      for (let span; extra() && (span = this.markEndingAt(offset));) offset = span.end;
+      const marks = this.marksAt(offset);
+      const raw = marks.size === active.size && !extra();
+      this.pendingFormats = {caret, offset: raw ? offset : place, active, raw};
     }
 
     // Marks at a caret include a run that ends there, so Ctrl+B at the end
@@ -333,14 +348,15 @@
       if (start !== end || this.pendingFormats?.caret === start) return selection;
       const offset = this.typingPlace(start);
       const active = this.marksAt(offset);
-      this.pendingFormats = this.endsMark(offset)
+      this.pendingFormats = this.markEndingAt(offset)
         ? {caret: start, offset, active, raw: true}
         : null;
       return this.pendingFormats ? selection : {...selection, start: offset, end: offset};
     }
 
-    endsMark(offset) {
-      return this.inlineSpans(offset).some(
+    // The innermost mark whose text ends at `offset`.
+    markEndingAt(offset) {
+      return this.inlineSpans(offset).findLast(
         (span) =>
           pendingKinds.includes(span.kind) &&
           span.contentEnd === offset &&
@@ -385,8 +401,10 @@
       const location = this.offsets.locate(pending.offset);
       const line = this.lines[location.line];
       const cell = line.block.table && this.currentCell?.();
-      const base = this.offsets.prefix(location.line) + (cell ? cell.cell.start : 0);
-      const area = cell ? line.text.slice(cell.cell.start, cell.cell.end) : line.text;
+      // A cell's `start` is its first letter, past the marks before it.
+      const {segmentStart = 0, segmentEnd} = cell?.cell || {};
+      const base = this.offsets.prefix(location.line) + segmentStart;
+      const area = line.text.slice(segmentStart, segmentEnd);
       const typed = pending.raw || pending.active.has('codespan') ? text : escapeMarkdown(text);
       const group = inputType === 'insertText' ? 'type' : null;
       const describe = (source) =>
@@ -401,7 +419,11 @@
       );
       if (!result) {
         this.pendingFormats = null;
-        this.replaceRange(pending.offset, pending.offset, typed, {inputType, group});
+        let {offset} = pending;
+        for (let span; (span = this.markEndingAt(offset));) offset = span.end;
+        // A backtick right after code would open it again.
+        const plain = pending.active.has('codespan') ? typed.replace(/`/g, '\\`') : typed;
+        this.replaceRange(offset, offset, plain, {inputType, group});
         this.refuseFormat('Formatting ended here. The typed text was kept.');
         return true;
       }
@@ -424,6 +446,22 @@
           pending.offset - 1 - this.offsets.prefix(location.line),
         );
       return true;
+    }
+
+    // Writes the first text of an empty cell, in the marks turned on there. `write` gets
+    // its source.
+    fillCell(text, write) {
+      const {active, caret} = this.pendingFormats || {};
+      const marked = active?.size && /\S/.test(text) && caret === this.selection().start;
+      const describe = () => ({...helpers.doc.describe('', {kind: 'none'}), type: 'paragraph'});
+      const typed = !marked || active.has('codespan') ? text : escapeMarkdown(text);
+      const result = marked && this.pendingSource({text: '', describe}, 0, typed, active);
+      write(result?.source ?? text);
+      if (!result) return;
+      const {line, cell, visible} = this.currentCell();
+      const offset =
+        this.offsets.prefix(line.index) + helpers.inline.charAt(cell.state, visible - 1).end;
+      this.pendingFormats = {caret: this.selection().start, offset, active, raw: false};
     }
 
     // The line source with `typed` inserted at `offset` carrying exactly the

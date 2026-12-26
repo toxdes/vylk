@@ -579,25 +579,28 @@
       const base = this.offsets.prefix(line.index);
       const moveTo = (visible) => this.cellCaret(line.index, column, visible, cellInfo.onBreak);
       if (this.tableRangeSelection) this.clearTableRange();
-      if (cell.virtual) {
-        const cells = line.block.table.cells.map((entry) => entry.raw);
-        while (cells.length < column) cells.push('');
-        cells[column] = model.escapeCell(text);
-        this.replaceRange(base, this.lineEnd(line.index), model.canonicalRow(cells), {inputType});
-        return moveTo(text.replace(/\n/g, '').length);
-      }
       if (!cell.state.visible) {
-        const escaped = ` ${model.escapeCell(text)} `;
-        this.replaceRange(base + cell.segmentStart, base + cell.segmentEnd, escaped, {inputType});
-        return moveTo(text.replace(/\n/g, '').length);
+        if (/^[^\S\n]+$/.test(text)) return true;
+        this.fillCell(text, (source) => {
+          const escaped = model.escapeCell(source);
+          const cells = line.block.table.cells.map((entry) => entry.raw);
+          while (cells.length < column) cells.push('');
+          cells[column] = escaped;
+          const [from, to, inserted] = cell.virtual
+            ? [0, line.text.length, model.canonicalRow(cells)]
+            : [cell.segmentStart, cell.segmentEnd, ` ${escaped} `];
+          this.replaceRange(base + from, base + to, inserted, {inputType});
+          moveTo(text.replace(/\n/g, '').length);
+        });
+        return true;
       }
       const selection = this.selectionInCell(cellInfo);
       const collapsed = selection.start === selection.end;
       let at = cellInfo.visible;
       // GFM trims a cell's edge padding, so a space typed at the end is held
-      // and prepended to the next word. A space before the end is a no-op.
-      if (collapsed && /^\s+$/.test(text)) {
-        if (at < cell.state.visible) return true;
+      // and prepended to the next word. One at the start is a no-op.
+      if (collapsed && /^\s+$/.test(text) && !at) return true;
+      if (collapsed && /^\s+$/.test(text) && at >= cell.state.visible) {
         const count = (this.pendingSpaceIn(cellInfo)?.count || 0) + text.length;
         this.tablePendingSpace = {line: line.index, column, count};
         return true;
@@ -605,7 +608,7 @@
       const pending = this.pendingSpaceIn(cellInfo);
       const inserted = pending ? ' '.repeat(pending.count) + text : text;
       this.tablePendingSpace = null;
-      const escaped = model.escapeCell(inserted);
+      let escaped = model.escapeCell(inserted);
       const caret = base + this.cellSource(line.index, cell, at, cellInfo.onBreak);
       const place = collapsed ? this.placeTyping({start: caret, end: caret}) : this.selection();
       if (this.insertWithPendingFormats(place, escaped, inputType, inserted.length)) return true;
@@ -613,8 +616,12 @@
       let to = collapsed ? from : selection.end;
       if (!collapsed) {
         const source = (left, right) => this.textBetween(base + left, base + right);
-        ({start: from, end: to} = inline.visibleEdit(source, from, to, escaped, cell.state.spans));
         at = this.visibleOffsetInCell(cell, from);
+        ({
+          start: from,
+          end: to,
+          inserted: escaped,
+        } = inline.visibleEdit(source, from, to, escaped, cell.state.spans));
       }
       const typing = inputType === 'insertText';
       const run = this.typingRun();
@@ -624,7 +631,9 @@
         group: typing ? 'type' : null,
       });
       if (typing && collapsed) this.checkTyped(run, line.index, old, from + escaped.length - 1);
-      return moveTo(at + inserted.replace(/\n/g, '').length);
+      moveTo(at + inserted.replace(/\n/g, '').length);
+      if (collapsed) this.keepPlace(base + from + escaped.length);
+      return true;
     }
 
     deleteInCell(cellInfo, byWord, forward) {
@@ -633,21 +642,12 @@
       const inputType = `delete${byWord ? 'Word' : 'Content'}${forward ? 'Forward' : 'Backward'}`;
       const total = cell.visibleEnd - cell.visibleStart;
       const selection = this.selectionInCell(cellInfo);
-      if (selection.start !== selection.end) {
-        const source = (left, right) => this.textBetween(base + left, base + right);
-        const change = inline.visibleEdit(
-          source,
-          selection.start,
-          selection.end,
-          '',
-          cell.state.spans,
+      if (selection.start !== selection.end)
+        return this.removeInCell(
+          cellInfo,
+          selection,
+          `deleteContent${forward ? 'For' : 'Back'}ward`,
         );
-        const at = this.visibleOffsetInCell(cell, change.start);
-        this.replaceRange(base + change.start, base + change.end, '', {
-          inputType: forward ? 'deleteContentForward' : 'deleteContentBackward',
-        });
-        return this.cellCaret(line.index, column, at);
-      }
       const local = Math.min(total, cellInfo.visible);
       if (!forward && local >= total && this.pendingSpaceIn(cellInfo)) {
         this.tablePendingSpace = null;
@@ -680,9 +680,33 @@
         inline.charAt(cell.state, from)?.start ?? inline.boundary(cell.state, from) ?? cell.start;
       const end =
         inline.charAt(cell.state, to - 1)?.end ?? inline.boundary(cell.state, to) ?? cell.end;
-      this.replaceRange(base + start, base + end, '', {inputType});
-      this.cellCaret(line.index, column, from, cellInfo.onBreak);
-      this.keepPlace(base + start);
+      return this.removeInCell(cellInfo, {start, end}, inputType);
+    }
+
+    removeInCell({cell, line, column, onBreak}, range, inputType) {
+      const base = this.offsets.prefix(line.index);
+      const read = (from, to) => this.textBetween(base + from, base + to);
+      const visible = this.visibleOffsetInCell(cell, range.start);
+      const {active, ...change} = inline.visibleEdit(
+        read,
+        range.start,
+        range.end,
+        '',
+        cell.state.spans,
+      );
+      let {start, inserted} = change;
+      // A space left at the cell's end is held, like one typed there.
+      const held =
+        change.end >= cell.end ? /\s*$/.exec(read(cell.start, start) + inserted)[0].length : 0;
+      const own = Math.min(held, inserted.length);
+      inserted = inserted.slice(0, inserted.length - own);
+      start -= held - own;
+      this.replaceRange(base + start, base + change.end, inserted, {inputType});
+      this.cellCaret(line.index, column, visible, onBreak);
+      if (held) this.tablePendingSpace = {line: line.index, column, count: held};
+      const offset = base + change.caret - held;
+      if (active) this.pendingFormats = {caret: this.selection().start, offset, active, raw: true};
+      else this.keepPlace(offset);
       return true;
     }
 

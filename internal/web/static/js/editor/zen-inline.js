@@ -118,8 +118,10 @@
   const charsOf = (state) =>
     Array.from({length: state.visible}, (_, index) => charAt(state, index));
 
-  // The last visible boundary at or before a source offset outside hidden syntax.
+  // The visible boundary at a source offset. Hidden syntax has the one that owns it.
   function visibleAt(state, offset) {
+    const hidden = state.syntax.find((run) => offset >= run.from && offset < run.to);
+    if (hidden) return hidden.visible;
     if (state.cells?.length) {
       const cell = state.cells.findLast((entry) => entry.start <= offset);
       return cell ? cell.visibleStart + visibleAt(cell.state, offset) : 0;
@@ -1003,8 +1005,6 @@
   function visibleFromSource(element, offset) {
     const entry = state(element);
     if (!entry) return 0;
-    const run = entry.syntax.find((item) => offset >= item.from && offset < item.to);
-    if (run) return run.visible;
     return Math.min(visibleAt(entry, offset), entry.visible);
   }
 
@@ -1399,6 +1399,39 @@
     }
   }
 
+  // Emphasis cannot begin or end with a space: `**bold **` shows its asterisks. A space
+  // that a deletion leaves at an edge moves outside, and typing goes on in the marks.
+  function looseEdge(read, start, end, entries) {
+    const around = entries.filter((span) => span.contentStart <= start && end <= span.contentEnd);
+    const inner = Math.max(0, ...around.map((span) => span.contentStart));
+    const outer = Math.min(...around.map((span) => span.contentEnd));
+    const emphasis = around.filter(({kind}) => ['strong', 'em', 'del'].includes(kind)).reverse();
+    const active = new Set(around.map((span) => span.kind));
+    let edge = start;
+    for (const span of emphasis) if (span.contentStart === edge) edge = span.start;
+    const after = edge < start && /^\s*/.exec(read(end, outer))[0];
+    if (after)
+      return {
+        start: edge,
+        end: end + after.length,
+        inserted: after + read(edge, start),
+        caret: edge,
+        active,
+      };
+    edge = end;
+    for (const span of emphasis) if (span.contentEnd === edge) edge = span.end;
+    const before = edge > end && /\s*$/.exec(read(inner, start))[0];
+    if (!before) return null;
+    const inserted = read(end, edge) + before;
+    return {
+      start: start - before.length,
+      end: edge,
+      inserted,
+      caret: start - before.length + inserted.length,
+      active,
+    };
+  }
+
   function visibleEdit(read, start, end, inserted, entries) {
     let from = start;
     let to = end;
@@ -1420,6 +1453,8 @@
       if (span.contentStart <= to && to < span.end && (from < span.contentStart || multiline))
         to = span.end;
     }
+    const loose = !inserted && from === start && to === end && looseEdge(read, start, end, entries);
+    if (loose) return loose;
     const prefix = fragment(read, entries, from, start);
     const suffix = fragment(read, entries, end, to);
     return {

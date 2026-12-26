@@ -104,8 +104,7 @@ test('clicking a link selects its label', () => {
 
 test('formatting several lines wraps each line', () => {
   const {editor} = createZen('Hello\nworld', 0, 11);
-  const change = editor.inlineFormatChange(0, 11, 'strong');
-  editor.replaceRange(change.start, change.end, change.inserted);
+  editor.applyFormat('strong');
   expect(editor.value).toBe('**Hello**\n**world**');
   expect(editor.length).toBe(editor.value.length);
 });

@@ -430,3 +430,12 @@ test('a typed domain or address links, and typing goes on after the link', () =>
     expect(editor.value).toBe(`Read [docs](${href}) now today`);
   }
 });
+
+test('formatting is off for a selection of code only', async () => {
+  const buttons = async (value, start, end) => {
+    const bar = await shown(withToolbar(value, start, end).window);
+    return ['Bold', 'Inline code', 'Link'].map((name) => get(bar, 'button', name).disabled);
+  };
+  expect(await buttons('```\nlet x\n```', 4, 9)).toEqual([true, true, true]);
+  expect(await buttons('```\nlet x\n```\n\ntext', 4, 19)).toEqual([false, false, true]);
+});

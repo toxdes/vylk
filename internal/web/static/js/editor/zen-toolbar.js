@@ -215,7 +215,10 @@
         const action = byID.get(button.dataset.zenFormat);
         const kind = action?.kind;
         if (action?.block) button.disabled = !blocks;
-        if (kind) button.setAttribute('aria-pressed', String(states[kind] ?? false));
+        if (kind) {
+          button.disabled = !editor.canFormat(offsets.start, offsets.end);
+          button.setAttribute('aria-pressed', String(states[kind] ?? false));
+        }
         if (button.dataset.zenFormat === 'link') {
           button.disabled = !editor.canLinkSelection(offsets.start, offsets.end);
           button.setAttribute('aria-label', link ? 'Edit link' : 'Link');

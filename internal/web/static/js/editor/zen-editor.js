@@ -1143,7 +1143,9 @@
       if (sections) this.replaceAcrossSections(change, sections, options);
       else this.replaceRange(change.start, change.end, change.inserted + fence, options);
       this.setSelection(change.caret);
-      this.keepPlace(change.caret);
+      const {active, caret: offset} = change;
+      if (active) this.pendingFormats = {caret: this.selection().start, offset, active, raw: true};
+      else this.keepPlace(offset);
       return change;
     }
 
