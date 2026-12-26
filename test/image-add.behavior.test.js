@@ -243,7 +243,7 @@ test('the crop area resizes from its corners and from anywhere along its edges',
   expect(dimensions()).toBe('200 × 200 pixels');
 });
 
-test('several images share a quality that each can override, and other files go straight in', async () => {
+test('several images share a quality that each can override, and other files keep their place', async () => {
   const writer = await openApp();
   const {document} = writer;
   const assets = writer.app.hooks.assets;
@@ -257,10 +257,8 @@ test('several images share a quality that each can override, and other files go 
     png('b.png'),
     png('c.png'),
   ]);
-  await until(() =>
-    expect(source.value).toMatch(/^Trip:\n\[plan\.pdf\]\(\/assets\/[a-z2-7]{26}\)$/),
-  );
   await editor.opened();
+  expect(source.value).toBe('Trip:');
   expect(editor.state()).toMatchObject({
     title: 'Add 3 images',
     insert: 'Insert 3 images',
@@ -296,12 +294,27 @@ test('several images share a quality that each can override, and other files go 
 
   await click(document.querySelector('#image-edit-save'));
   await until(() => expect(ids(source.value)).toHaveLength(3));
-  const [, a, c] = ids(source.value);
+  const [a, , c] = ids(source.value);
   expect(source.value).toMatch(
-    /^Trip:\n\[plan\.pdf\]\(.*\)\n!\[a\.webp\]\(.*\)\n!\[c\.png\]\(.*\)$/,
+    /^Trip:\n!\[a\.webp\]\(.*\)\n\[plan\.pdf\]\(.*\)\n!\[c\.png\]\(.*\)$/,
   );
   expect(assets.info(a).meta).toMatchObject({compressed: true});
   expect(assets.info(c).meta).toMatchObject({compressed: false});
+});
+
+test('closing the image dialog still adds the other files picked', async () => {
+  const writer = await openApp();
+  const {document} = writer;
+  const editor = dialog(document);
+  const source = await newNote(document, 'Trip:');
+  source.selectionStart = source.selectionEnd = source.value.length;
+  const plan = () => new File(['%PDF-1.7'], 'plan.pdf', {type: 'application/pdf'});
+  paste(document, source, [png('a.png'), plan()]);
+  await editor.opened();
+  await click(document.querySelector('#image-edit-cancel'));
+  await until(() =>
+    expect(source.value).toMatch(/^Trip:\n\[plan\.pdf\]\(\/assets\/[a-z2-7]{26}\)$/),
+  );
 });
 
 test('when an image is too large, the ones before it are inserted and it stays to change', async () => {
@@ -446,4 +459,23 @@ test('in Rich view, an image on its own line drags like its block; a touch still
   await drag(rich.querySelectorAll('.zen-image img')[1]);
   await chooseView(document, 'Markdown');
   expect(source.value).toBe(`${link}\n\nTop\n\nSee ${link}`);
+});
+
+test('a file that is too large is left out, and the images after it stay to add', async () => {
+  const writer = await openApp({imageQuality: 'original'});
+  const {document} = writer;
+  const editor = dialog(document);
+  await writer.app.hooks.assets.refresh();
+  const source = await newNote(document, '');
+  const plan = new File([new Uint8Array((1 << 20) + 1)], 'plan.pdf', {type: 'application/pdf'});
+  paste(document, source, [png('a.png'), plan, png('b.png')]);
+  await editor.opened();
+  await click(document.querySelector('#image-edit-save'));
+  await until(() =>
+    expect(document.querySelector('#toast-region').textContent).toContain('plan.pdf is larger'),
+  );
+  expect(source.value).toMatch(/^!\[a\.png\]\(\S+\)$/);
+  await click(document.querySelector('#image-edit-save'));
+  await until(() => expect(source.value).toMatch(/^!\[a\.png\]\(\S+\)\n!\[b\.png\]\(\S+\)$/));
+  await until(() => expect(editor.modal.classList).toContain('hidden'));
 });

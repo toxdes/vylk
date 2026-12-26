@@ -287,34 +287,28 @@
       );
     }
 
-    // Adds files to the note: images open here to be edited first, and other files, GIFs
-    // and images the browser cannot draw are added as they are. `insert` gets the links.
+    // Adds files to the note, in the order given: images open here to be edited first, and
+    // other files, GIFs and images the browser cannot draw are added as they are. `insert`
+    // gets the links.
     async function add(files, {compress, insert}) {
-      const items = [];
-      const direct = [];
+      const queue = [];
       for (const file of files) {
         try {
           if (!editable.has(String(file.type).toLowerCase())) throw new Error('not editable');
-          items.push(await load(file, file.name || 'image', ''));
+          queue.push({item: await load(file, file.name || 'image', '')});
         } catch (_) {
-          direct.push({file, compress});
+          queue.push({file, compress});
         }
       }
+      const items = queue.flatMap(({item}) => item || []);
       // Refusing adds nothing, the files that are not large included.
-      if (!(await allowed(direct))) return items.forEach(release);
-      if (direct.length) {
-        const {added, error} = await store(direct);
-        if (added.length) insert(added);
-        if (error) {
-          items.forEach(release);
-          return failed(error);
-        }
-      }
-      if (!items.length) return;
+      if (!(await allowed(queue.filter(({file}) => file)))) return items.forEach(release);
+      if (!items.length) return addPlain(queue, insert);
       session = {
         from: null,
         quality: compress ? 'compressed' : 'original',
         items,
+        queue,
         index: 0,
         insert,
       };
@@ -322,10 +316,20 @@
       openModal(modal);
     }
 
+    async function addPlain(entries, insert) {
+      const {added, error} = await store(entries);
+      if (added.length) insert(added);
+      if (error) failed(error);
+    }
+
+    // Closing without the images still adds the files picked with them.
     function close() {
-      session?.items.forEach(release);
+      const {items = [], queue = [], insert} = session || {};
+      items.forEach(release);
       session = null;
       closeModal(modal);
+      const rest = queue.filter(({file}) => file);
+      if (rest.length) void addPlain(rest, insert);
     }
 
     async function save() {
@@ -356,12 +360,18 @@
       }
     }
 
-    // Inserts every image. When one fails, those before it are inserted and the rest stay.
+    // Inserts everything. When one fails, those before it are inserted and the images after
+    // it stay.
     async function insertAll() {
       session.saving = true;
       renderState();
+      const {items, queue} = session;
       const entries = [];
-      for (const item of session.items) {
+      for (const {item, ...plain} of queue) {
+        if (!item) {
+          entries.push(plain);
+          continue;
+        }
         const ready = prepared(item);
         entries.push({
           file: ready ? item.blob : await edited(item),
@@ -372,12 +382,15 @@
       }
       const {added, error} = await store(entries);
       if (added.length) session.insert(added);
+      for (const {item} of queue.splice(0, added.length))
+        if (item) release(items.splice(items.indexOf(item), 1)[0]);
       if (!error) return close();
-      session.items.splice(0, added.length).forEach(release);
+      failed(error);
+      if (queue[0].file) queue.shift();
+      if (!items.length) return close();
       session.index = 0;
       session.saving = false;
       show();
-      failed(error);
     }
 
     // Removing a stored image takes it out of the note; a new one is left out.
@@ -387,7 +400,9 @@
         removeAsset({id: from.id, element: from.element});
         return close();
       }
-      release(session.items.splice(session.index, 1)[0]);
+      const [removed] = session.items.splice(session.index, 1);
+      session.queue = session.queue.filter(({item}) => item !== removed);
+      release(removed);
       if (!session.items.length) return close();
       session.index = Math.min(session.index, session.items.length - 1);
       show();
