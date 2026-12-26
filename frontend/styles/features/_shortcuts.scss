@@ -70,7 +70,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: var(--space-1) var(--space-2);
+  min-width: var(--settings-control-width);
+  min-height: var(--control-height);
+  padding: 0 var(--space-2-5);
   border: var(--hairline) solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--field-bg);
@@ -146,12 +148,6 @@
     justify-content: space-between;
     width: 100%;
   }
-}
-
-.shortcut-binding {
-  min-width: var(--settings-control-width);
-  min-height: var(--control-height);
-  padding: 0 var(--space-2-5);
 }
 
 @media (max-width: 40em) {

@@ -327,14 +327,14 @@
       }
       const before = sequence;
       sequence = Number(page.sequence) || 0;
-      if (fresh || changed.length || sequence !== before)
-        await saveIndex(page, fresh).catch(() => {});
       maxSize = Number(page.max_size) || 0;
       if (JSON.stringify(page.archived || null) !== JSON.stringify(archived)) {
         archived = page.archived || null;
         notify([]);
       }
       if (changed.length) notify(changed);
+      if (fresh || changed.length || sequence !== before)
+        await saveIndex(page, fresh).catch(() => {});
     }
 
     // An object URL for the file's thumbnail, or null when it has none or cannot load it.
@@ -719,8 +719,6 @@
   root.VylkAssets = Object.freeze({
     AssetError,
     create,
-    DATABASE,
-    UPLOADS,
     LARGE_ADD_BYTES,
     LARGE_BYTES,
     formatBytes,

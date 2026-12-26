@@ -157,5 +157,5 @@
     return [...commands, ...formatting];
   }
 
-  global.VylkDefaultCommands = {create, directShortcut, sequenceShortcut};
+  global.VylkDefaultCommands = {create};
 })(typeof window !== 'undefined' ? window : globalThis);

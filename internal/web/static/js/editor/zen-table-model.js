@@ -265,17 +265,6 @@
     return copy;
   }
 
-  const moved = (list, from, to) => spliced(spliced(list, from, 1), to, 0, list[from]);
-
-  function insertRow(rows, index, cells = []) {
-    return spliced(
-      rows.map((row) => row.slice()),
-      index,
-      0,
-      cells.slice(),
-    );
-  }
-
   // A new column takes an even share; the others shrink in proportion.
   function insertColumn(rows, aligns, index, widths = null) {
     const share = widths && widths.reduce((sum, value) => sum + value, 0) / widths.length;
@@ -292,28 +281,6 @@
       aligns: spliced(aligns, index, 1),
       ...(widths && {widths: spliced(widths, index, 1)}),
     };
-  }
-
-  function moveColumn(rows, aligns, from, to) {
-    return {rows: rows.map((row) => moved(row, from, to)), aligns: moved(aligns, from, to)};
-  }
-
-  function moveRow(rows, from, to) {
-    return moved(
-      rows.map((row) => row.slice()),
-      from,
-      to,
-    );
-  }
-
-  function markdownTable(rows, aligns = [], body) {
-    return rows
-      ? canonicalTable(rows, aligns)
-      : canonicalTable([
-          [body || '', ''],
-          ['', ''],
-          ['', ''],
-        ]);
   }
 
   function trimBlankLines(lines) {
@@ -375,28 +342,20 @@
   }
 
   root.VylkZenTableModel = Object.freeze({
-    ALIGNMENTS,
-    blockStarts,
     splitRow,
-    alignOf,
     marker,
     delimiter,
     header,
     state,
     canonicalRow,
     canonicalTable,
-    columnWidths,
     widthsLine,
     escapeCell,
     plainCell,
     tsv,
     padAll,
-    insertRow,
     insertColumn,
     removeColumn,
-    moveColumn,
-    moveRow,
-    markdownTable,
     parseMarkdownTable,
     parseTSV,
     parseHTMLTable,

@@ -132,28 +132,12 @@ test('parses Markdown tables, TSV and HTML tables without dropping cells', () =>
   expect(model.parseHTMLTable(dom.window.document, '<p>none</p>')).toBeNull();
 });
 
-test('row and column operations keep the header and every cell', () => {
+test('column operations keep the header and every cell', () => {
   const rows = [
     ['a', 'b'],
     ['c', 'd'],
     ['e', 'f'],
   ];
-  expect(model.insertRow(rows, 1, ['x', 'y'])).toEqual([
-    ['a', 'b'],
-    ['x', 'y'],
-    ['c', 'd'],
-    ['e', 'f'],
-  ]);
-  expect(model.moveRow(rows, 1, 2)).toEqual([
-    ['a', 'b'],
-    ['e', 'f'],
-    ['c', 'd'],
-  ]);
-  expect(model.moveRow(rows, 2, 1)).toEqual([
-    ['a', 'b'],
-    ['e', 'f'],
-    ['c', 'd'],
-  ]);
   expect(model.insertColumn(rows, ['left', null], 1)).toEqual({
     rows: [
       ['a', '', 'b'],
@@ -165,14 +149,6 @@ test('row and column operations keep the header and every cell', () => {
   expect(model.removeColumn(rows, [null, 'right'], 0)).toEqual({
     rows: [['b'], ['d'], ['f']],
     aligns: ['right'],
-  });
-  expect(model.moveColumn(rows, ['left', 'right'], 0, 1)).toEqual({
-    rows: [
-      ['b', 'a'],
-      ['d', 'c'],
-      ['f', 'e'],
-    ],
-    aligns: ['right', 'left'],
   });
 });
 

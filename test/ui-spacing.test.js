@@ -52,7 +52,7 @@ describe('interface spacing policy', () => {
       if (file.endsWith('/_icons.scss')) continue;
       const source = readFileSync(file, 'utf8');
       for (const block of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-        if (!/\.icon\b(?!-)|\.back-chevron\b|\.vault-status-icon\b/.test(block[1])) continue;
+        if (!/\.icon\b(?!-)|\.vault-status-icon\b/.test(block[1])) continue;
         if (/\b(?:width|height|stroke-width):/.test(block[2]))
           failures.push(`${file.slice(root.length)}: ${block[1].trim()}`);
       }

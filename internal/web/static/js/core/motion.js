@@ -8,35 +8,6 @@
     return Boolean(browser.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   }
 
-  function createPopups(document, browser) {
-    const exits = new WeakMap();
-
-    function show(element) {
-      exits.get(element)?.();
-      element.classList.remove('hidden');
-    }
-
-    function hide(element) {
-      if (element.classList.contains('hidden')) return;
-      element.classList.add('hidden');
-      if (reduced(document, browser)) return;
-      element.classList.add('popup-leaving');
-      element.setAttribute('inert', '');
-      element.setAttribute('aria-hidden', 'true');
-      const finish = () => {
-        cancelWait();
-        element.classList.remove('popup-leaving');
-        element.removeAttribute('inert');
-        element.removeAttribute('aria-hidden');
-        exits.delete(element);
-      };
-      const cancelWait = afterExit(element, browser, finish);
-      exits.set(element, finish);
-    }
-
-    return {hide, show};
-  }
-
   function afterExit(element, browser, finish) {
     // Read the CSS effects once; no per-frame geometry reads or timer/CSS coupling.
     // Ignore perpetual activity indicators nested inside an otherwise closing dialog.
@@ -71,5 +42,5 @@
     return cancel;
   }
 
-  root.VylkMotion = {afterExit, createPopups, reduced};
+  root.VylkMotion = {afterExit, reduced};
 })(typeof window !== 'undefined' ? window : globalThis);

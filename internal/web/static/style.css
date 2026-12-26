@@ -132,8 +132,6 @@
   --shadow-raised: 0 0.0625rem 0.125rem rgb(16 24 40 / 0.08);
   --shadow-bar: var(--shadow-xs), 0 0.25rem 1rem -0.375rem rgb(16 24 40 / 0.08);
   --shadow-menu: 0 0.75rem 2rem -0.5rem rgb(16 24 40 / 0.18), 0 0 0 0.0625rem rgb(16 24 40 / 0.06);
-  --shadow-selection:
-    0 0.1875rem 0.375rem -0.125rem rgb(16 24 40 / 0.02), 0 0.0625rem 0.0625rem rgb(16 24 40 / 0.04);
   /* Tag palette hues; chips mix them with each theme's surface and ink. */
   --tag-red: #e5484d;
   --tag-orange: #f76b15;
@@ -311,7 +309,6 @@
   --doc-space-2-5: 0.625em;
   --doc-space-3: 0.75em;
   --doc-space-4: 1em;
-  --doc-space-5: 1.25em;
   --doc-space-6: 1.5em;
   /* Rhythm: between blocks, before a heading, between list items. */
   --doc-gap-block: 1em;
@@ -329,10 +326,9 @@
   --doc-quote-tone: color-mix(in srgb, var(--fg) 24%, transparent);
   --doc-link-underline: color-mix(in srgb, var(--accent) 45%, transparent);
   --doc-table-cell-min: 4em;
-  /* Margins: Rich's block-handle gutter, the side gutter, and room below the last line so it
+  /* Margins: Rich's block-handle gutter, and room below the last line so it
      can scroll clear of floating controls. */
   --doc-block-gutter: 1.5em;
-  --doc-gutter: 2em;
   --doc-end-space: 4.95em;
 }
 
@@ -2178,15 +2174,12 @@ button.tag:hover {
 }
 
 #login-form h1 {
+  margin: 0 0 var(--space-5);
   text-align: center;
   font-size: var(--text-xl);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-display);
   line-height: var(--leading-tight);
-}
-
-#login-form h1 {
-  margin: 0 0 var(--space-5);
 }
 
 #login-form .app-brand {
@@ -5526,10 +5519,6 @@ header .prefs-btn {
   display: flex;
   align-items: center;
   gap: var(--space-2-5);
-}
-
-.vault-check {
-  justify-content: flex-start;
   font-size: var(--text-sm);
 }
 
@@ -8483,7 +8472,9 @@ html.is-zen {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: var(--space-1) var(--space-2);
+  min-width: var(--settings-control-width);
+  min-height: var(--control-height);
+  padding: 0 var(--space-2-5);
   border: var(--hairline) solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--field-bg);
@@ -8556,12 +8547,6 @@ html.is-zen {
     width: 100%;
   }
 }
-.shortcut-binding {
-  min-width: var(--settings-control-width);
-  min-height: var(--control-height);
-  padding: 0 var(--space-2-5);
-}
-
 @media (max-width: 40em) {
   .shortcut-binding {
     width: 100%;

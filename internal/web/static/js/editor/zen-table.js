@@ -1436,7 +1436,6 @@
     renderRow,
     patchRow,
     group,
-    applyWidths,
     cellAtVisible,
     cellPoint,
   };

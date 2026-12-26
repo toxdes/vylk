@@ -83,13 +83,6 @@ SOFTWARE.
         <path d="M9 15l3 -3l3 3" />
         <path d="M12 12l0 9" />
       </symbol>
-      <symbol id="icon-settings" viewBox="0 0 256 256">
-        <path
-          fill="currentColor"
-          stroke="none"
-          d="M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A112.1,112.1,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.62a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.08,8.08,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8.08,8.08,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z"
-        />
-      </symbol>
       <symbol id="icon-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
       <symbol id="icon-grip-vertical" viewBox="0 0 24 24">
         <path d="M8 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
@@ -425,15 +418,6 @@ SOFTWARE.
         <path d="M3 10h18" />
         <path d="M10 3v18" />
       </symbol>
-      <symbol id="icon-sun" viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="4" />
-        <path
-          d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
-        />
-      </symbol>
-      <symbol id="icon-moon" viewBox="0 0 24 24">
-        <path d="M20.5 15.2A8.5 8.5 0 0 1 8.8 3.5 8.5 8.5 0 1 0 20.5 15.2Z" />
-      </symbol>
       <symbol id="icon-search" viewBox="0 0 24 24">
         <path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" />
         <path d="M21 21l-6 -6" />
@@ -540,7 +524,7 @@ SOFTWARE.
               <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
             </button>
           </div>
-          <div id="login-recovery-choices" class="vault-master-methods">
+          <div class="vault-master-methods">
             <button id="login-have-recovery" class="vault-option" type="button">
               <span><strong>I have my recovery key</strong></span>
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -648,7 +632,7 @@ SOFTWARE.
               <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
             </button>
           </div>
-          <div id="login-recovery-lost" class="login-recovery-lost">
+          <div id="login-recovery-lost">
             <p class="modal-copy">
               Without your password or recovery key, your existing notes cannot be recovered.
             </p>
@@ -905,7 +889,7 @@ SOFTWARE.
                 </button>
               </div>
               <div class="prefs-tabs-scroll">
-                <nav class="prefs-tabs" role="tablist" aria-label="Preference sections">
+                <nav role="tablist" aria-label="Preference sections">
                   <button
                     id="prefs-tab-appearance"
                     class="prefs-nav active"
@@ -1161,7 +1145,7 @@ SOFTWARE.
                     ><svg class="icon select-chevron" aria-hidden="true">
                       <use href="#icon-chevron-down"></use></svg></span
                 ></label>
-                <div class="pref-control accent-control">
+                <div class="pref-control">
                   <span
                     ><label for="pref-accent-mode"><strong>Accent color</strong></label></span
                   >
@@ -1772,14 +1756,12 @@ SOFTWARE.
                   </div>
                 </details>
                 <p class="vault-secure-context-note" hidden>
-                  <span id="vault-secure-context-copy"
-                    >Open Vylk over HTTPS to set up end-to-end encryption.</span
-                  >
+                  <span>Open Vylk over HTTPS to set up end-to-end encryption.</span>
                   <a href="__VYLK_DOCS_URL__" target="_blank" rel="noopener noreferrer"
                     >Learn more</a
                   >
                 </p>
-                <div id="vault-encryption-home">
+                <div>
                   <div id="vault-inactive">
                     <button id="vault-open-setup" class="vault-option" type="button">
                       <span
@@ -2119,7 +2101,7 @@ SOFTWARE.
         >
           <div class="modal-heading">
             <h3 id="vault-master-modal-title">Change password</h3>
-            <button id="vault-master-close" class="modal-close" type="button" aria-label="Close">
+            <button class="modal-close" type="button" aria-label="Close">
               <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
             </button>
           </div>
@@ -2579,7 +2561,7 @@ SOFTWARE.
       <div id="files-modal" class="modal hidden" aria-hidden="true">
         <div class="modal-backdrop"></div>
         <div
-          class="modal-body modal-body--wide files-dialog"
+          class="modal-body modal-body--wide"
           role="dialog"
           aria-modal="true"
           aria-labelledby="files-title"
@@ -2665,7 +2647,7 @@ SOFTWARE.
       <div id="image-edit-modal" class="modal hidden" aria-hidden="true">
         <div class="modal-backdrop"></div>
         <div
-          class="modal-body modal-body--wide image-edit"
+          class="modal-body modal-body--wide"
           role="dialog"
           aria-modal="true"
           aria-labelledby="image-edit-title"
@@ -2829,7 +2811,6 @@ SOFTWARE.
                   <input
                     type="text"
                     id="note-tags-entry"
-                    class="tag-input-entry"
                     placeholder="Add tags"
                     autocomplete="off"
                     spellcheck="false"
@@ -3187,7 +3168,7 @@ SOFTWARE.
         tabindex="-1"
       >
         <div class="modal-backdrop"></div>
-        <div class="modal-body modal-body--wide conflict-modal-body">
+        <div class="modal-body modal-body--wide">
           <div class="modal-heading">
             <h3 id="conflict-title">Resolve conflicting edits</h3>
             <button
@@ -3295,7 +3276,7 @@ SOFTWARE.
                   title="Back to notes"
                   aria-label="Back to notes"
                 >
-                  <svg class="icon back-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="m15 6-6 6 6 6" /></svg
                   ><span class="editor-crumb-root-label">Notes</span>
                 </button>

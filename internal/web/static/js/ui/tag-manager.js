@@ -528,5 +528,5 @@
     return {close, open};
   }
 
-  root.VylkTagManager = {create, listTags};
+  root.VylkTagManager = {create};
 })(typeof window !== 'undefined' ? window : globalThis);
