@@ -3123,6 +3123,9 @@
     encrypted: () => vaultSession.encrypted(),
     storage: navigator.storage,
     permissions: navigator.permissions,
+    // Chromium decides alone; it is also the only engine with this event.
+    asksForStorage: !('onbeforeinstallprompt' in window),
+    openEncryption: () => openPreferences({section: 'encryption'}),
     noteTitles: async () =>
       new Map((await getNoteSummaries()).map((note) => [note.id, note.title])),
     openNote: (id) => {

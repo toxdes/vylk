@@ -41,6 +41,9 @@
     encrypted,
     storage,
     permissions,
+    // Whether this browser asks the reader about persistent storage.
+    asksForStorage = true,
+    openEncryption,
     noteTitles,
     openNote,
     openModal,
@@ -204,17 +207,19 @@
       state.textContent = on ? 'On' : 'Off';
       state.className = `pill ${on ? 'pill--success' : 'pill--warning'}`;
       $('#files-encryption-status').textContent = on
-        ? 'Files are encrypted on your device before they are uploaded. The server cannot read their contents or names.'
-        : 'Files are not encrypted, so the server can read them. You can set up encryption under Encryption.';
+        ? 'The server cannot read file names or contents.'
+        : 'The server can read your files.';
+      $('#files-encryption-setup').hidden = on;
     }
 
-    // Whether the browser may clear this device's unsynced changes and waiting uploads. Chrome
-    // and Safari decide without asking, so a refusal is explained rather than silent.
-    async function renderPersistence({refused = false} = {}) {
+    // Whether the browser may clear this device's unsynced changes and waiting uploads. Only
+    // some browsers ask the reader; the others decide alone, so there is nothing to allow.
+    async function renderPersistence({refused = !asksForStorage} = {}) {
       const row = $('#storage-persist-row');
       row.hidden = !storage?.persisted;
       if (row.hidden) return;
-      const kept = await storage.persisted().catch(() => false);
+      let kept = await storage.persisted().catch(() => false);
+      if (!kept && !asksForStorage) kept = await storage.persist().catch(() => false);
       const blocked =
         !kept &&
         (await permissions
@@ -222,19 +227,17 @@
           .then((status) => status.state === 'denied')
           .catch(() => false));
       const state = $('#storage-persist-state');
-      state.textContent = kept ? 'Allowed' : blocked ? 'Blocked' : 'Not allowed';
+      state.textContent = kept ? 'On' : 'Off';
       state.className = `pill ${kept ? 'pill--success' : 'pill--warning'}`;
-      // The browser grants this per site on each device, so the copy says so.
-      const risk =
-        'For this device only. The browser may delete unsynced changes and files waiting to upload when space runs low.';
+      const risk = 'This browser may delete unsynced changes on this device when storage is low.';
       $('#storage-persist-status').textContent = kept
-        ? 'For this device only. The browser keeps unsynced changes and files waiting to upload, even when space runs low.'
+        ? 'Unsynced changes stay on this device when storage is low.'
         : blocked
-          ? `Blocked in this browser's site settings. ${risk}`
+          ? `${risk} Allow storage in the site settings.`
           : refused
-            ? 'The browser declined. Browsers usually allow it for sites you install as an app or use often.'
+            ? `${risk} Installing Vylk as an app usually prevents this.`
             : risk;
-      $('#storage-persist').hidden = kept || blocked;
+      $('#storage-persist').hidden = kept || blocked || refused;
     }
 
     function renderDeleteButton(files) {
@@ -409,6 +412,7 @@
       renderEncryption();
       void renderPersistence();
     });
+    $('#files-encryption-setup').addEventListener('click', openEncryption);
     $('#storage-archived-delete').addEventListener('click', () => confirmArchived(true));
     $('#storage-archived-cancel').addEventListener('click', () => confirmArchived(false));
     $('#storage-archived-confirm-delete').addEventListener('click', async () => {

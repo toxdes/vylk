@@ -264,71 +264,100 @@ async function storageScenario(target) {
   });
 }
 
-test('a device asks once to keep its data, and Preferences says whether the browser agreed', async () => {
-  let granted = false;
-  let permission = 'prompt';
-  const persist = vi.fn(async () => granted);
-  const setupWindow = (window) => {
+// A browser's storage permission: what it grants, and whether it can ask the reader.
+function deviceStorage({asks}) {
+  const browser = {
+    granted: false,
+    permission: 'prompt',
+    persist: vi.fn(async () => browser.granted),
+  };
+  browser.setup = (window) => {
     relayXHR(window);
-    const storage = {persisted: async () => granted, persist};
-    const permissions = {query: async ({name}) => ({name, state: permission})};
+    if (!asks) window.onbeforeinstallprompt = null;
+    const storage = {persisted: async () => browser.granted, persist: browser.persist};
+    const permissions = {query: async ({name}) => ({name, state: browser.permission})};
     Object.defineProperty(window.navigator, 'storage', {configurable: true, value: storage});
     Object.defineProperty(window.navigator, 'permissions', {
       configurable: true,
       value: permissions,
     });
   };
-  let writer = await openApp({}, server, setupWindow);
+  return browser;
+}
+
+const persistence = ({document}) => ({
+  allow: document.querySelector('#storage-persist'),
+  read: () =>
+    ['state', 'status'].map(
+      (part) => document.querySelector(`#storage-persist-${part}`).textContent,
+    ),
+  async open() {
+    await click(document.querySelector('#prefs-btn'));
+    await click(document.querySelector('#prefs-tab-files'));
+  },
+});
+
+const RISK = 'This browser may delete unsynced changes on this device when storage is low.';
+const INSTALL = `${RISK} Installing Vylk as an app usually prevents this.`;
+const KEPT = 'Unsynced changes stay on this device when storage is low.';
+
+test('a device asks once to keep its data, and Allow asks again where the browser can', async () => {
+  const browser = deviceStorage({asks: true});
+  const {persist} = browser;
+  let writer = await openApp({}, server, browser.setup);
   await until(() => expect(persist).toHaveBeenCalledTimes(1));
   writer = await writer.reload();
   // The reloaded page has synced; give a second request the time it would take to arrive.
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(persist).toHaveBeenCalledTimes(1);
 
-  const {document} = writer;
-  const status = () => document.querySelector('#storage-persist-status').textContent;
-  const state = () => document.querySelector('#storage-persist-state');
-  const allow = document.querySelector('#storage-persist');
-  const openStorage = async () => {
-    await click(document.querySelector('#prefs-btn'));
-    await click(document.querySelector('#prefs-tab-files'));
-  };
-  await openStorage();
-  const risk =
-    'For this device only. The browser may delete unsynced changes and files waiting to upload when space runs low.';
-  await until(() => expect(status()).toBe(risk));
-  // The status sits in the setting's name; the row's only control is Allow.
-  expect(state().closest('strong').textContent.replace(/\s+/g, ' ')).toBe(
-    'Persistent storage Not allowed',
-  );
-  expect(state().classList).toContain('pill--warning');
+  const {open, read, allow} = persistence(writer);
+  await open();
+  await until(() => expect(read()).toEqual(['Off', RISK]));
+  expect(visible(allow)).toBe(true);
 
-  // Chrome declines without asking; the refusal is explained, not silent.
+  // A refusal is explained, and leaves no button that does nothing.
   await click(allow);
-  await until(() =>
-    expect(status()).toBe(
-      'The browser declined. Browsers usually allow it for sites you install as an app or use often.',
-    ),
-  );
+  await until(() => expect(read()).toEqual(['Off', INSTALL]));
+  expect(visible(allow)).toBe(false);
   expect(persist).toHaveBeenCalledTimes(2);
 
-  persist.mockImplementation(async () => (granted = true));
+  await click(writer.document.querySelector('#prefs-close'));
+  await open();
+  await until(() => expect(visible(allow)).toBe(true));
+  persist.mockImplementation(async () => (browser.granted = true));
   await click(allow);
-  await until(() =>
-    expect(status()).toBe(
-      'For this device only. The browser keeps unsynced changes and files waiting to upload, even when space runs low.',
-    ),
-  );
-  expect(state().textContent).toBe('Allowed');
-  expect(state().classList).toContain('pill--success');
+  await until(() => expect(read()).toEqual(['On', KEPT]));
   expect(visible(allow)).toBe(false);
 
   // Blocked in the site's settings, asking again cannot help.
-  granted = false;
-  permission = 'denied';
-  await click(document.querySelector('#prefs-close'));
-  await openStorage();
-  await until(() => expect(state().textContent).toBe('Blocked'));
-  expect(status()).toBe(`Blocked in this browser's site settings. ${risk}`);
+  browser.granted = false;
+  browser.permission = 'denied';
+  await click(writer.document.querySelector('#prefs-close'));
+  await open();
+  await until(() => expect(read()).toEqual(['Off', `${RISK} Allow storage in the site settings.`]));
   expect(visible(allow)).toBe(false);
+});
+
+test('a browser that decides alone is asked on opening, with no Allow button', async () => {
+  const browser = deviceStorage({asks: false});
+  const writer = await openApp({}, server, browser.setup);
+  await until(() => expect(browser.persist).toHaveBeenCalledTimes(1));
+  const {open, read, allow} = persistence(writer);
+  await open();
+  await until(() => expect(read()).toEqual(['Off', INSTALL]));
+  expect(visible(allow)).toBe(false);
+  // The browser may agree later, once the app is installed.
+  browser.persist.mockImplementation(async () => (browser.granted = true));
+  await click(writer.document.querySelector('#prefs-close'));
+  await open();
+  await until(() => expect(read()).toEqual(['On', KEPT]));
+  expect(visible(allow)).toBe(false);
+});
+
+test('Files leads to the encryption settings while encryption is off', async () => {
+  const writer = await openApp();
+  await persistence(writer).open();
+  await click(writer.document.querySelector('#files-encryption-setup'));
+  expect(visible(writer.document.querySelector('#prefs-panel-encryption'))).toBe(true);
 });

@@ -322,17 +322,18 @@ test('in an encrypted vault the server holds only sealed files, which the worker
       const text = ['state', 'status'].map(
         (part) => document.querySelector(`#files-encryption-${part}`).textContent,
       );
+      text.push(visible(document.querySelector('#files-encryption-setup')));
       await click(document.querySelector('#prefs-close'));
       await until(() => expect(writer.app.window.location.pathname).toBe('/'));
       return text;
     };
-    expect(await shown()).toEqual(['Off', expect.stringContaining('the server can read them')]);
+    expect(await shown()).toEqual(['Off', expect.stringContaining('The server can read'), true]);
     await encryptVault(writer);
     writer = await writer.reload();
     fill(writer.document.querySelector('#login-password'), PASSWORD);
     await click(writer.document.querySelector('#login-form button[type="submit"]'));
     await until(() => expect(visible(writer.document.querySelector('#dashboard'))).toBe(true));
-    expect(await shown()).toEqual(['On', expect.stringContaining('The server cannot read')]);
+    expect(await shown()).toEqual(['On', expect.stringContaining('The server cannot read'), false]);
 
     const source = await newNote(writer.document, 'Report:');
     source.selectionStart = source.selectionEnd = source.value.length;
