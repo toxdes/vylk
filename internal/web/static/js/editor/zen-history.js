@@ -23,6 +23,41 @@
     };
   }
 
+  // What starts a block, at the end of the text typed so far.
+  const blockMark = /(^|[\s>])(-{3}|[-+*>]|#{1,6}|\d{1,9}[.)]|\[[ xX]?\])[ \t]*$/;
+  const wholeMark = /(?:\*{3}|_{3}|`{3})$/;
+
+  // The offsets where backslashes keep the mark that ends `text` as typed, or null.
+  function blockEscapes(text) {
+    const whole = wholeMark.exec(text);
+    if (whole) return [0, 1, 2].map((offset) => whole.index + offset);
+    const match = blockMark.exec(text);
+    if (!match) return null;
+    const [, lead, mark] = match;
+    const start = match.index + lead.length;
+    return [/^\d/.test(mark) ? start + mark.length - 1 : start];
+  }
+
+  // The same for the inline marks around what the character at `typed` completed.
+  function inlineEscapes(spans, typed) {
+    const escapes = new Set();
+    let outer = null;
+    for (const {kind, start, contentStart, contentEnd, end} of spans) {
+      const inMark =
+        (typed >= start && typed < contentStart) || (typed >= contentEnd && typed < end);
+      // The marks of `***both***` are one run.
+      const inRun = outer?.contentStart === start && outer.contentEnd === end;
+      if (!inMark && !inRun) continue;
+      if (['strong', 'em', 'del', 'codespan'].includes(kind)) {
+        for (let offset = start; offset < contentStart; offset++) escapes.add(offset);
+        for (let offset = contentEnd; offset < end; offset++) escapes.add(offset);
+        outer = {contentStart, contentEnd};
+      } else if (kind === 'underline') escapes.add(start).add(contentEnd);
+      else escapes.add(kind === 'image' ? start + 1 : start);
+    }
+    return escapes.size ? [...escapes].sort((left, right) => left - right) : null;
+  }
+
   // Undo steps, and the empty paragraph that is not saved until it has text.
   // `attach` copies these onto the editor prototype.
   class HistoryMethods {
@@ -56,6 +91,87 @@
       this.stepTime = now;
       this.typingGroup = group;
       this.future = [];
+    }
+
+    // The typing that a character at the caret goes on with, as one step, and how many
+    // steps hold it.
+    typingRun() {
+      const last = this.history.at(-1);
+      const {start, end} = this.selection();
+      if (last?.selectionAfter.start !== start || last.selectionAfter.end !== end) return null;
+      const typed = this.history.at(-2);
+      if (last.automatic && typed) {
+        const both = mergeSteps(typed, last, (from, to) => this.textBetween(from, to));
+        return {steps: 2, last, step: {...typed, ...both}};
+      }
+      const running =
+        this.typingGroup === 'type' && global.performance.now() - this.stepTime < pause;
+      return {steps: running ? 1 : 0, last, step: running && {...last}};
+    }
+
+    // A typed character that turned into formatting, such as the space after `-` or the
+    // second `*`, leaves two undo steps: the text as typed, kept by backslashes, and its
+    // change into formatting. `old` is the line before the character, `text` the line with
+    // it, and `change` the step that did both.
+    keepTyped(run, {base, old, text, typed, escapes, change}) {
+      const last = this.history.at(-1);
+      let literal = text;
+      for (const at of [...escapes].reverse())
+        literal = `${literal.slice(0, at)}\\${literal.slice(at)}`;
+      const caret = base + typed + 1 + escapes.filter((at) => at <= typed).length;
+      const step = mergeSteps({start: base, removed: literal, inserted: old}, change, (from, to) =>
+        this.textBetween(from, to),
+      );
+      // The text between two offsets of the note as typed.
+      const read = (from, to) => {
+        const start = Math.min(from, step.start);
+        const end = Math.max(to, step.start + step.removed.length);
+        const around =
+          this.textBetween(start, step.start) +
+          step.removed +
+          this.textBetween(
+            step.start + step.inserted.length,
+            end + step.inserted.length - step.removed.length,
+          );
+        return around.slice(from - start, to - start);
+      };
+      const rewrite = {start: base, removed: old, inserted: literal};
+      const selection = {start: caret, end: caret, direction: 'none'};
+      const plain = {
+        selectionBefore: (run?.step || last).selectionBefore,
+        ...(run?.step ? mergeSteps(run.step, rewrite, read) : rewrite),
+        selectionAfter: selection,
+      };
+      const steps = (run?.steps || 0) + (last === run?.last ? 0 : 1);
+      Object.assign(last, step, {automatic: true, selectionBefore: selection});
+      this.history.splice(-Math.max(steps, 1), Math.max(steps, 1), plain, last);
+      this.openStep = last;
+      this.typingGroup = null;
+    }
+
+    // Looks at the character just typed at `typed` in line `index`, which was `old`.
+    checkTyped(run, index, old, typed) {
+      const {text, block, element} = this.lines[index];
+      const hidden =
+        block.type === 'divider'
+          ? text.length
+          : (block.prefix?.length || 0) + (block.inner?.prefix.length || 0);
+      const spans = global.VylkZenInline.spans(element);
+      const escapes =
+        typed < hidden ? blockEscapes(text.slice(0, typed + 1)) : inlineEscapes(spans, typed);
+      if (!escapes) {
+        // `***` was the start of `***bold***`, not a divider.
+        if (run?.steps === 2 && wholeMark.test(old)) {
+          const last = this.history.at(-1);
+          const step = mergeSteps(run.step, last, (from, to) => this.textBetween(from, to));
+          this.history.splice(-3, 3, Object.assign(last, run.step, step));
+          this.typingGroup = 'type';
+        }
+        return;
+      }
+      const base = this.offsets.prefix(index);
+      const change = {start: base, removed: old, inserted: text};
+      this.keepTyped(run, {base, old, text, typed, escapes, change});
     }
 
     // Runs a command that takes several edits as one undo step.
@@ -102,6 +218,7 @@
         record: false,
       });
       this.restoreSelection(step.selectionBefore);
+      if (this.history.at(-1)?.automatic) this.keepPlace(step.selectionBefore.start);
       this.future.push(step);
     }
 
@@ -116,6 +233,7 @@
         record: false,
       });
       this.restoreSelection(step.selectionAfter);
+      if (step.automatic) this.keepPlace(step.selectionAfter.start);
       this.history.push(step);
     }
 
@@ -174,6 +292,7 @@
   }
 
   global.VylkZenHistory = {
+    blockEscapes,
     attach(prototype) {
       for (const name of Object.getOwnPropertyNames(HistoryMethods.prototype))
         if (name !== 'constructor') prototype[name] = HistoryMethods.prototype[name];

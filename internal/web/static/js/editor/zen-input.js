@@ -217,6 +217,7 @@
       const typed =
         /[-*_]$/.test(last?.inserted) && last.start + last.inserted.length === selection.start;
       if (!typed && this.insertOwnParagraph(selection, data, inputType)) return;
+      const run = this.typingRun();
       selection = this.placeTyping(selection);
       if (this.insertWithPendingFormats(selection, data, inputType)) return;
       this.pendingFormats = null;
@@ -242,6 +243,7 @@
         ) {
           const base = this.offsets.prefix(location.line);
           this.replaceRange(base, base, `\n${data}\n`, {inputType});
+          this.typingGroup = 'type';
           this.setSelection(base + 1 + data.length);
           // The gap keeps two blank lines around the new paragraph; the caret
           // lands in the middle one, so the menu must look again from there.
@@ -256,7 +258,18 @@
         // Whitespace typed right after a block prefix would only widen the
         // hidden prefix, e.g. the space after `[]` that made a checklist.
         if (location.visible === 0 && /^\s+$/.test(data) && /\s$/.test(line.block.prefix)) return;
-        if (data === ' ' && this.changeBlock(location)) return;
+        const base = this.offsets.prefix(location.line);
+        const old = line.text;
+        // A change keeps the line as typed for undo.
+        const keepTyped = () => {
+          const text = old.slice(0, local) + data + old.slice(local);
+          const escapes =
+            global.VylkZenHistory.blockEscapes(text.slice(0, local + data.length)) || [];
+          const typedAt = local + data.length - 1;
+          const change = {...this.history.at(-1)};
+          this.keepTyped(run, {base, old, text, typed: typedAt, escapes, change});
+        };
+        if (data === ' ' && this.changeBlock(location)) return keepTyped();
         const rule = helpers.doc.inputRule(
           line.text.slice(0, local),
           data,
@@ -264,24 +277,24 @@
           line.fence.kind !== 'none',
         );
         if (rule) {
-          const base = this.offsets.prefix(location.line);
           // Right under text, `---` would make that text a heading.
           const apart = rule.table || rule.divider;
           const leading = apart && this.lines[location.line - 1]?.text.trim() ? '\n' : '';
           this.replaceRange(base, base + line.text.length, leading + rule.source, {inputType});
-          // The rule completes on a character that is not in the model yet, so
-          // undo would otherwise lose that keystroke. `undo` is the line as the
-          // person typed it.
-          if (rule.undo && this.history.length) this.history.at(-1).removed = rule.undo;
+          keepTyped();
           this.setSelection(base + leading.length + rule.caret);
           if (rule.fence) this.typedFence = {open: location.line, step: this.history.at(-1)};
           return;
         }
       }
-      this.replaceVisibleRange(selection.start, selection.end, data, {
+      const {line: index} = this.offsets.locate(selection.start);
+      const old = this.lines[index].text;
+      const change = this.replaceVisibleRange(selection.start, selection.end, data, {
         inputType,
         group: inputType === 'insertText' ? 'type' : null,
       });
+      if (selection.start === selection.end && inputType === 'insertText' && !data.includes('\n'))
+        this.checkTyped(run, index, old, change.caret - 1 - this.offsets.prefix(index));
     }
 
     // `1. `, `- `, `# ` and the like at the start of a list item or heading change

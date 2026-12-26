@@ -147,7 +147,7 @@ Shortcuts for moving blocks:
 | Move the block down | `Alt+Shift+Down` |
 | Block menu          | `Alt+F10`        |
 
-Undo restores earlier Markdown, including the syntax used to create formatting. Switch to **Markdown** to see your latest edits and change the syntax directly.
+Undo restores earlier Markdown, including the syntax used to create formatting. If **Rich** view formats something you typed that you want as plain text, such as `1986. ` or `2*3*4`, press Ctrl+Z (Cmd+Z on a Mac) right after it changes: the characters stay as you typed them. Switch to **Markdown** to see your latest edits and change the syntax directly.
 
 ### Change how vylk looks
 

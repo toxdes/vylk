@@ -590,13 +590,13 @@
     }
     if (inserted === '-' && /^ {0,3}\|--$/.test(next)) {
       const table = tableInsertion('', after);
-      return {source: table.source, caret: table.caret, undo: next + after, table: true};
+      return {source: table.source, caret: table.caret, table: true};
     }
     if (inserted === '$' && !after.trim()) {
       const formatted = /^ {0,3}\$\$(.+)\$\$[ \t]*$/.exec(next);
       if (formatted) {
         const block = blockSource('math', formatted[1].trim());
-        return {source: block.source, caret: block.bodyStart, undo: next + after};
+        return {source: block.source, caret: block.bodyStart};
       }
     }
     if (inserted === ']') {

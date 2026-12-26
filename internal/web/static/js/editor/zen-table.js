@@ -614,10 +614,14 @@
         ({start: from, end: to} = inline.visibleEdit(source, from, to, escaped, cell.state.spans));
         at = this.visibleOffsetInCell(cell, from);
       }
+      const typing = inputType === 'insertText';
+      const run = this.typingRun();
+      const old = line.text;
       this.replaceRange(base + from, base + to, escaped, {
         inputType,
-        group: inputType === 'insertText' ? 'type' : null,
+        group: typing ? 'type' : null,
       });
+      if (typing && collapsed) this.checkTyped(run, line.index, old, from + escaped.length - 1);
       return moveTo(at + inserted.replace(/\n/g, '').length);
     }
 

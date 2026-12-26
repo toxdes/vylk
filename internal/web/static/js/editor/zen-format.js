@@ -406,6 +406,8 @@
         return true;
       }
       const change = helpers.changedRange(area, result.source);
+      const run = this.typingRun();
+      const old = line.text;
       this.replaceRange(base + change.start, base + change.end, change.inserted, {
         inputType,
         group,
@@ -414,6 +416,13 @@
       else this.setSelection(base + result.end);
       pending.offset = base + result.end;
       pending.caret = this.selection().start;
+      if (pending.raw && group)
+        this.checkTyped(
+          run,
+          location.line,
+          old,
+          pending.offset - 1 - this.offsets.prefix(location.line),
+        );
       return true;
     }
 
