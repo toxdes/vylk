@@ -15,6 +15,7 @@
     onBeforeInput(event) {
       if (!this.active || this.composing || event.defaultPrevented) return;
       this.selectionGoalX = null;
+      this.touch();
       const type = event.inputType || '';
       // A selected block is removed only by Delete or Backspace; typing goes
       // to the caret and leaves the block alone.
@@ -322,9 +323,17 @@
       return true;
     }
 
+    // The first thing a person does in a note just opened.
+    touch() {
+      if (!this.untouched) return;
+      this.untouched = false;
+      this.syncPicture();
+    }
+
     onKeyDown(event) {
       this.flushPointerReveal();
       if (!this.active || this.composing || event.isComposing || event.keyCode === 229) return;
+      this.touch();
       this.leaveTodoBox();
       const shiftArrowKey =
         event.shiftKey &&
@@ -555,6 +564,7 @@
 
     onClick(event) {
       this.selectionGoalX = null;
+      this.touch();
       if (this.onClickTable?.(event)) {
         this.clearNodeSelection();
         return;
@@ -604,6 +614,7 @@
         return;
       }
       this.clearNodeSelection();
+      this.syncPicture();
       const formula = event.target.closest?.('[data-zen-math-preview]');
       if (formula) {
         const line = this.lineAt(formula);

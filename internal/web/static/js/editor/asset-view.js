@@ -72,9 +72,9 @@
     frame.classList.toggle('is-gone', gone);
     frame.classList.toggle('is-deleted', deleted);
     const name = info?.meta?.name || img.alt || 'Image';
-    // In Rich view the name already shows below the image.
+    // A caption already names the image below it.
     const kind = {video: 'Video', audio: 'Audio'}[kindOf(info, img)] || 'Image';
-    const label = frame.classList.contains('zen-image') ? `${kind} deleted` : `${name} (deleted)`;
+    const label = root.VylkAssetLinks.captionOf(img.alt) ? `${kind} deleted` : `${name} (deleted)`;
     const texts = gone ? [label] : deleted ? [`${name} was deleted`, restorableUntil(info)] : [];
     const key = texts.join('\n');
     const current = frame.querySelector('.asset-notice');
@@ -267,6 +267,17 @@
     layOut(element);
   }
 
+  // Shows the caption of an image from this note's files. The Rich editor draws its own, which
+  // is editable; an image from elsewhere is often a badge within text.
+  function caption(img) {
+    const text = img.dataset.assetId && root.VylkAssetLinks.captionOf(img.alt);
+    if (!text) return;
+    const element = img.ownerDocument.createElement('span');
+    element.className = 'asset-caption';
+    element.textContent = text;
+    img.parentElement.after(element);
+  }
+
   // A file alone on its line shows as a row; within text it stays a chip.
   function layOut(link) {
     const ends = (side) => {
@@ -314,5 +325,14 @@
     document.addEventListener('click', download);
   }
 
-  root.VylkAssetView = Object.freeze({connect, decorate, describe, layOut, open, refresh, status});
+  root.VylkAssetView = Object.freeze({
+    caption,
+    connect,
+    decorate,
+    describe,
+    layOut,
+    open,
+    refresh,
+    status,
+  });
 })(typeof window !== 'undefined' ? window : globalThis);

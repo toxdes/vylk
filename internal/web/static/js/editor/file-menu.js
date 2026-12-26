@@ -13,16 +13,18 @@
     canEdit,
     canEditImage,
     editImage,
+    captionAsset,
     replaceAsset,
     removeAsset,
     showToast,
   }) {
     const menu = root.VylkZenMenu.create({document, window});
+    const captions = root.VylkCaptionPopup.create({document, window});
 
     // A file the server doesn't have yet can't open from anywhere but the note. One whose
     // bytes will never come can be replaced. Open shows a file, so one the browser would only
     // save offers just Download.
-    function items(info, {editable, renames}) {
+    function items(info, {editable, renames, caption = null}) {
       const reachable = Boolean(info?.local || info?.state === 'ready');
       const shows = root.VylkAssetResponsePolicy.opensInline(info?.meta?.mime);
       const lost = !info?.local && ['gone', 'abandoned'].includes(info?.state);
@@ -35,6 +37,13 @@
         editable &&
           reachable &&
           canEditImage(info) && {label: 'Edit image…', action: 'edit', icon: 'edit'},
+        editable &&
+          !lost &&
+          caption !== null && {
+            label: caption ? 'Edit caption' : 'Add caption',
+            action: 'caption',
+            icon: 'caption',
+          },
         renames && {label: 'Rename', action: 'rename', icon: 'edit'},
         !lost && {label: 'Copy link', action: 'copy', icon: 'copy', disabled: !reachable},
         editable && {label: 'Remove from note', action: 'remove', icon: 'trash', danger: true},
@@ -151,7 +160,9 @@
       const editable = editableAt(element);
       const info = assets.info(id);
       const name = info?.meta?.name || element.textContent || imageName(element);
-      const options = items(info, {editable, renames: false});
+      const image = imageOf(element);
+      const caption = image && root.VylkAssetLinks.captionOf(image.getAttribute('alt'));
+      const options = items(info, {editable, renames: false, caption});
       if (!options.length) return;
       menu.open({
         anchor: placeOf(trigger),
@@ -162,14 +173,21 @@
         onChoose: (action) => {
           const image = imageOf(element);
           if (action === 'remove') removeAsset({id, element});
-          else if (action === 'edit') editImage(id, image.getAttribute('alt') || '', image);
+          else if (action === 'edit') editImage(id, caption, image);
+          else if (action === 'caption')
+            captions.open({
+              anchor: element,
+              caption,
+              onSave: (text) => captionAsset({id, element, caption: text}),
+              onClose: () => trigger.focus(),
+            });
           else choose(action, null, {link: element.matches('a') ? element : image}, name);
         },
         trigger,
       });
     }
 
-    const imageOf = (frame) => frame.querySelector('img');
+    const imageOf = (frame) => frame.querySelector('img[data-asset-id]');
     const imageName = (frame) => imageOf(frame)?.alt || 'Image';
 
     // Before the editors see it: they would select the image, follow the link or type.

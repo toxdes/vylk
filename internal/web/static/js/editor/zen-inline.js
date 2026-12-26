@@ -18,6 +18,9 @@
   };
   const inlineSyntax = /[*_~`[\\<]|:\/\/|www\./;
   const listTypes = ['bullet', 'ordered', 'todo'];
+  // Stands for a picture in a line's visible text, so that the caret, selections and
+  // edits treat it as one character.
+  const PICTURE = '\ufffc';
 
   function tokenSpan(token, offset, state) {
     const link = token.type === 'link' ? state.linkStarts.get(offset) : null;
@@ -139,6 +142,15 @@
     state.text += raw;
   }
 
+  // One visible character that stands for `size` characters of source.
+  function character(state, parent, value, start, size) {
+    parent.append(document.createTextNode(value));
+    state.runs.push({visible: state.visible, start, length: 1, size});
+    state.visible++;
+    state.text += value;
+    state.after = start + size;
+  }
+
   // A stray delimiter run immediately before a mark is a half-typed closer,
   // wherever it sits in the line: `**bold*` and `abc **bold*` both lex as
   // text + em. Keep them literal so no italic flash appears mid-paragraph.
@@ -193,14 +205,8 @@
       if (token.type === 'escape') {
         // The backslash belongs to it: no caret between them, and deleting the
         // character takes both.
-        const character = token.raw.slice(1);
-        target.append(document.createTextNode(character));
-        const {visible} = state;
-        state.runs.push({visible, start: offset, length: 1, size: token.raw.length});
-        state.visible++;
-        state.text += character;
+        character(state, target, token.raw.slice(1), offset, token.raw.length);
         offset += token.raw.length;
-        state.after = offset;
         continue;
       }
       if (token.type === 'image' && image(state, target, token, offset)) {
@@ -253,19 +259,23 @@
     return null;
   }
 
-  // An image shows in a non-editable frame before its alt text, which stays editable as
-  // its caption. The frame holds no text, so caret offsets skip it.
+  // An image shows in a non-editable frame, which holds no text of its own; one hidden
+  // character beside it is its place in the text. Its caption, if any, follows and is
+  // edited in place.
   function image(state, target, token, offset) {
     const label = imageLabel(token.raw);
     const url = global.VylkMarkdownLinks?.safeHref?.(token.href) ?? null;
-    // Without alt text the image would hold no caret position, so it stays as source text.
-    if (!label || label.end === label.start || !url || /^(mailto|tel):/i.test(url)) return false;
+    if (!label || !url || /^(mailto|tel):/i.test(url)) return false;
+    const caption = global.VylkAssetLinks.captionOf(token.raw.slice(label.start, label.end));
+    const end = offset + token.raw.length;
     const frame = document.createElement('span');
     frame.className = 'asset-frame zen-image';
     frame.contentEditable = 'false';
     // Where `![alt](src)` sits in the line, so the image can be selected and removed.
     frame.dataset.zenStart = String(offset);
-    frame.dataset.zenEnd = String(offset + token.raw.length);
+    frame.dataset.zenEnd = String(end);
+    // Where text after the picture goes on: in its caption, or past the image.
+    frame.dataset.zenBody = String(caption ? offset + label.start : end);
     const img = document.createElement('img');
     img.alt = token.text || '';
     img.setAttribute('src', url);
@@ -274,24 +284,33 @@
     img.draggable = false;
     frame.append(img);
     global.VylkAssetView?.decorate(img);
-    target.append(frame);
+    const place = document.createElement('span');
+    place.className = 'zen-image-place';
+    place.setAttribute('aria-hidden', 'true');
+    character(state, place, PICTURE, offset, token.raw.length);
+    target.append(frame, place);
     state.spans.push({
       start: offset,
-      end: offset + token.raw.length,
+      end,
       contentStart: offset + label.start,
-      contentEnd: offset + label.end,
+      contentEnd: offset + (caption ? label.end : label.start),
       kind: 'image',
       shown: false,
       link: null,
       className: '',
     });
-    skip(state, offset, offset + label.start);
+    if (!caption) return true;
     const alt = document.createElement('span');
     alt.className = 'zen-md-image-alt';
-    if (/\.\w{1,5}$/.test(token.text)) alt.setAttribute('spellcheck', 'false');
-    text(state, alt, token.raw.slice(label.start, label.end), offset + label.start);
+    for (const part of token.raw
+      .slice(label.start, label.end)
+      .matchAll(/\\[\\[\]]|(?:[^\\]|\\(?![\\[\]]))+/g)) {
+      const start = offset + label.start + part.index;
+      if (/^\\[\\[\]]$/.test(part[0])) character(state, alt, part[0][1], start, 2);
+      else text(state, alt, part[0], start);
+    }
     target.append(alt);
-    skip(state, offset + label.end, offset + token.raw.length);
+    skip(state, offset + label.end, end);
     return true;
   }
 
@@ -1312,7 +1331,9 @@
               : inner;
           } else
             result += read(span.start, span.contentStart) + inner + read(span.contentEnd, span.end);
-        }
+        } else if (span.kind === 'image' && start <= span.start && end >= span.contentStart)
+          // Without its caption a picture stays; only taking the picture removes it.
+          result += read(span.start, span.contentStart) + read(span.contentEnd, span.end);
       }
       cursor = Math.max(cursor, span.end);
     }
@@ -1377,6 +1398,7 @@
   }
 
   global.VylkZenInline = {
+    PICTURE,
     build,
     render,
     groupLines,

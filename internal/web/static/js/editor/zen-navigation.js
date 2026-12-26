@@ -519,19 +519,28 @@
     return true;
   }
 
+  // Moves from a selected image to the text or image right beside it on its line.
+  function stepOffPicture(editor, {start, body, line}, direction) {
+    const offset = direction < 0 ? start : body;
+    const {visible} = editor.visibleLocation(offset);
+    const text = global.VylkZenInline.visibleText(editor.lines[line].element);
+    const beside = editor.imageBeside(offset, direction);
+    if (beside) return editor.selectImage(beside.frame);
+    if (!text[direction < 0 ? visible - 1 : visible]) return false;
+    editor.setSelection(offset);
+    return true;
+  }
+
   // Moves the caret one block up or down, skipping blank source lines and the
   // hidden rows of a closed section. Returns false when native line movement
   // should handle the key.
   function moveVertical(editor, direction, options = {}) {
     if (editor.composing) return false;
-    // A selected image steps down into its caption, or up past its line. The caret
-    // before an image is the start of its caption.
+    // A selected image steps down into the text after it, or up into the text before
+    // it; without any, past its line.
     const selected = editor.nodeSelection?.image;
-    if (selected) {
-      editor.clearNodeSelection();
-      editor.setSelection(selected.start);
-      if (direction > 0 || editor.leadingImage(selected.line)?.frame !== selected.frame)
-        return true;
+    if (selected && !options.force) {
+      if (stepOffPicture(editor, selected, direction)) return true;
       moveVertical(editor, direction, {...options, force: true});
       return true;
     }
@@ -600,8 +609,14 @@
   function moveHorizontal(editor, direction, always = false) {
     const selection = editor.selection();
     if (selection.start !== selection.end || editor.composing) return false;
-    const {line, visible} = editor.visibleLocation(selection.start);
+    const selected = editor.nodeSelection?.image;
+    if (selected && stepOffPicture(editor, selected, direction)) return true;
+    const {line, visible} = editor.visibleLocation(
+      selected && direction < 0 ? selected.start : selection.start,
+    );
     if (editor.lines[line].block.type === 'table') return false;
+    const picture = !selected && editor.imageBeside(selection.start, direction);
+    if (picture) return editor.selectImage(picture.frame);
     if (visible !== (direction < 0 ? 0 : visibleLength(editor, line))) return false;
     let index = line + direction;
     const skipped = (row) =>
@@ -650,6 +665,7 @@
     selectableLabel,
     snapFocus,
     sourceRange,
+    stepOffPicture,
     units,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

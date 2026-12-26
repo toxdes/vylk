@@ -2,7 +2,7 @@
 import {afterAll, beforeAll, expect, test, vi} from 'vitest';
 import {newNote, open, saveNote, startServer} from './app-session.js';
 import {fakeImages, paste} from './asset-helpers.js';
-import {all, chooseItem, chooseView, click, get, menuItems, until} from './user.js';
+import {all, chooseItem, chooseView, click, fill, get, menuItems, until} from './user.js';
 
 vi.setConfig({testTimeout: 45000});
 let server;
@@ -192,6 +192,7 @@ test('in Rich view a player keeps playing through edits and keys stay out of the
   const window = document.defaultView;
   const source = await noteWith(writer, [file('talk.ogg', 'audio/ogg')]);
   await until(() => expect(source.value).toContain('/assets/'));
+  fill(source, source.value.replace('talk.ogg', 'My talk'));
   await chooseView(document, 'Rich');
   const rich = document.querySelector('#zen-source-editor');
   await until(() => expect(player(document, 'audio', '#zen-source-editor')).not.toBeNull());
@@ -224,13 +225,19 @@ test('in Rich view a player keeps playing through edits and keys stay out of the
   const typed = new window.Event('beforeinput', {bubbles: true, cancelable: true});
   Object.defineProperties(typed, {inputType: {value: 'insertText'}, data: {value: 's'}});
   rich.dispatchEvent(typed);
-  expect(rich.querySelector('.zen-md-image-alt').textContent).toBe('talks.ogg');
+  expect(rich.querySelector('.zen-md-image-alt').textContent).toBe('My tsalk');
   expect(player(document, 'audio', '#zen-source-editor')).toBe(audio);
   expect(audio.classList).toContain('is-playing');
 
   // Its menu opens, downloads or removes the file.
   await click(get(audio, 'button', 'File actions'));
-  expect(menuItems(document)).toEqual(['Open', 'Download', 'Copy link', 'Remove from note']);
+  expect(menuItems(document)).toEqual([
+    'Open',
+    'Download',
+    'Edit caption',
+    'Copy link',
+    'Remove from note',
+  ]);
   const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
   const id = audio.parentElement.querySelector('img').dataset.assetId;
   await chooseItem(document, 'Open');
@@ -289,7 +296,13 @@ test('a video can be removed but not edited, and says when it cannot play', asyn
     expect(data(player(document, 'video'), '.media-note')).toBe('Could not play this file.'),
   );
   await click(get(frame, 'button', 'File actions'));
-  expect(menuItems(document)).toEqual(['Open', 'Download', 'Copy link', 'Remove from note']);
+  expect(menuItems(document)).toEqual([
+    'Open',
+    'Download',
+    'Add caption',
+    'Copy link',
+    'Remove from note',
+  ]);
   await chooseItem(document, 'Remove from note');
   expect(source.value).not.toContain('walk.webm');
   expect(source.value).toContain('talk.ogg');
@@ -335,14 +348,13 @@ test('in Rich view a file added right after a player goes on the next line', asy
   await chooseView(document, 'Rich');
   const rich = document.querySelector('#zen-source-editor');
   await until(() => expect(player(document, 'audio', '#zen-source-editor')).not.toBeNull());
-  const caption = rich.querySelector('.zen-md-image-alt');
-  // A file's name is not prose to check the spelling of.
-  expect(caption.getAttribute('spellcheck')).toBe('false');
-  window.getSelection().collapse(caption.firstChild, caption.textContent.length);
+  // The caret at the player; its file name does not show as a caption.
+  expect(rich.querySelector('.zen-md-image-alt')).toBeNull();
+  window.getSelection().collapse(rich.querySelector('.zen-image-place').firstChild, 1);
   paste(document, rich, [file('more.txt', 'text/plain')]);
   await until(() => expect(rich.querySelector('a.asset-file')?.textContent).toBe('more.txt'));
   const lines = [...rich.querySelectorAll('[data-zen-line]')].map((line) => line.textContent);
-  expect(lines.slice(1, 3)).toEqual(['talk.ogg', 'more.txt']);
+  expect(lines.slice(1, 3)).toEqual(['\ufffc', 'more.txt']);
   expect(rich.querySelector('a.asset-file').getAttribute('spellcheck')).toBe('false');
 });
 

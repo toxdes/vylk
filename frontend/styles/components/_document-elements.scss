@@ -208,6 +208,14 @@
   line-height: var(--leading-tight);
 }
 
+/* A picture's caption, on the line below it. */
+.preview .asset-caption {
+  display: block;
+  margin-block-start: var(--doc-space-1);
+  color: var(--muted);
+  font-size: var(--doc-text-sm);
+}
+
 /* A large image from another device loads when its Download label, or the picture, is chosen. */
 .asset-frame.is-held {
   cursor: pointer;

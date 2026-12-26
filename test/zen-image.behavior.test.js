@@ -2,8 +2,10 @@ import {expect, test} from 'vitest';
 import {checkEdits, createZen} from './zen-fixture.js';
 
 const id = 'ab3dkq7mzx2vlp5r6yfh4wncte';
+const selected = (element) => element.querySelector('.zen-image.is-node-selected');
 const note = `![cat](/assets/${id})`;
-const visible = (element) => element.textContent.replace(/\u200b/g, '');
+// A picture counts as one hidden character of its line.
+const visible = (element) => element.textContent.replace(/[\u200b\ufffc]/g, '');
 
 test('an image shows in a non-editable frame and its alt text is the editable caption', () => {
   const {element} = createZen(`Intro\n${note}`);
@@ -19,22 +21,158 @@ test('an image shows in a non-editable frame and its alt text is the editable ca
 test('typing in the caption edits the alt text and keeps the link', () => {
   const {editor, type, press} = createZen(note, '![ca'.length);
   type('s');
-  expect(editor.value).toBe(`![cas t](/assets/${id})`.replace(' ', ''));
+  expect(editor.value).toBe(`![cast](/assets/${id})`);
   press('deleteContentBackward');
   press('deleteContentBackward');
   expect(editor.value).toBe(`![ct](/assets/${id})`);
 });
 
-test('typing after the caption, like after a link, writes after the image', () => {
+test('typing at the end of a caption goes on with it, and text after the image stays apart', () => {
   const {editor, type} = createZen(note, '![cat'.length);
-  type(' and more');
-  expect(editor.value).toBe(`${note} and more`);
+  type(' [and] more');
+  expect(editor.value).toBe(`![cat \\[and\\] more](/assets/${id})`);
+  expect(visible(editor.element)).toBe('cat [and] more');
+
+  const line = `${note} here`;
+  const after = createZen(line, note.length);
+  after.element.ownerDocument
+    .getSelection()
+    .collapse(after.element.querySelector('.zen-md-image-alt').nextSibling, 0);
+  after.type('x');
+  expect(after.editor.value).toBe(`${note}x here`);
 });
 
-test('an image without alt text stays editable as source', () => {
-  const {element} = createZen(`![](/assets/${id})`);
-  expect(element.querySelector('.zen-image')).toBeNull();
-  expect(visible(element)).toBe(`![](/assets/${id})`);
+test('an image without a caption, or named after its file, shows nothing below it', () => {
+  for (const text of ['', 'image.png', 'Screenshot 2026-12-26 at 10.00.webp', 'talk.ogg']) {
+    const {element} = createZen(`![${text}](/assets/${id})`);
+    expect(element.querySelector('.zen-image img').alt).toBe(text);
+    expect(element.querySelector('.zen-md-image-alt')).toBeNull();
+    expect(visible(element)).toBe('');
+  }
+  const {element} = createZen(`![Release v1.25](/assets/${id})`);
+  expect(visible(element)).toBe('Release v1.25');
+});
+
+test('removing the whole caption leaves the picture', () => {
+  const source = `${note}\n\nOutro`;
+  const from = source.indexOf('cat');
+  const cleared = `![](/assets/${id})`;
+  for (const [end, left] of [
+    [from + 3, `${cleared}\n\nOutro`],
+    [source.length - 'tro'.length, `${cleared}tro`],
+  ]) {
+    const zen = createZen(source, from, end);
+    zen.press('deleteContentBackward');
+    expect(zen.editor.value).toBe(left);
+  }
+  const zen = createZen(source, from + 3);
+  for (let count = 0; count < 3; count++) zen.press('deleteContentBackward');
+  expect(zen.editor.value).toBe(`${cleared}\n\nOutro`);
+  // The caret has no caption left to be in, so the picture is selected.
+  expect(selected(zen.element)).not.toBeNull();
+});
+
+test('a caption set in a table keeps its pipe in the cell', () => {
+  const {editor, element} = createZen(`| ${note} | b |\n| --- | --- |`);
+  editor.captionImage(element.querySelector('.zen-image'), 'One | two');
+  expect(editor.value).toBe(`| ![One \\| two](/assets/${id}) | b |\n| --- | --- |`);
+});
+
+const bare = `![image.png](/assets/${id})`;
+
+test('a caret that reaches an image without a caption selects it, from every side', () => {
+  const source = `Intro\n\n${bare}\n\nOutro`;
+  const at = (zen) => zen.editor.visibleLocation(zen.editor.selection().start).line;
+  for (const [caret, step, back, lines] of [
+    ['Intro'.length, 'ArrowRight', 'ArrowLeft', [4, 0]],
+    ['Intro'.length, 'ArrowDown', 'ArrowUp', [4, 0]],
+    [source.length - 5, 'ArrowLeft', 'ArrowRight', [0, 4]],
+    [source.length - 5, 'ArrowUp', 'ArrowDown', [0, 4]],
+  ]) {
+    const zen = createZen(source, caret);
+    zen.key(step);
+    expect(selected(zen.element), step).not.toBeNull();
+    zen.key(step);
+    expect(selected(zen.element), step).toBeNull();
+    expect(at(zen), step).toBe(lines[0]);
+    zen.key(back);
+    expect(selected(zen.element), back).not.toBeNull();
+    zen.key(back);
+    expect(at(zen), back).toBe(lines[1]);
+  }
+});
+
+test('text beside an image without a caption is typed and deleted on its own side', () => {
+  const source = `See ${bare} here`;
+  const edit = (caret, change) => {
+    const zen = createZen(source, caret);
+    change(zen);
+    return zen.editor.value;
+  };
+  const end = 4 + bare.length;
+  expect(edit(4, ({type}) => type('x'))).toBe(`See x${bare} here`);
+  expect(edit(end, ({type}) => type('x'))).toBe(`See ${bare}x here`);
+  expect(edit(4, ({press}) => press('deleteContentBackward'))).toBe(`See${bare} here`);
+  expect(edit(end, ({press}) => press('deleteContentForward'))).toBe(`See ${bare}here`);
+  // A word next to the picture goes without it.
+  const word = createZen(`${bare}cat`, bare.length + 3);
+  word.press('deleteWordBackward');
+  expect(word.editor.value).toBe(bare);
+  for (const [caret, key] of [
+    [4, 'deleteContentForward'],
+    [end, 'deleteContentBackward'],
+  ]) {
+    const zen = createZen(source, caret);
+    zen.press(key);
+    expect(zen.editor.value).toBe(source);
+    expect(selected(zen.element)).not.toBeNull();
+    zen.press(key);
+    expect(zen.editor.value).toBe('See  here');
+  }
+});
+
+test('a selection that covers an image without a caption copies, replaces and formats it', () => {
+  const source = `Intro\n\n${bare}`;
+  const zen = createZen(source, 0, source.length);
+  expect(zen.copy().text).toBe(source);
+  zen.press('deleteContentBackward');
+  expect(zen.editor.value).toBe('');
+  const part = createZen(`See ${bare} here`, 0, 4 + bare.length);
+  expect(part.copy().text).toBe(`See ${bare}`);
+  part.editor.applyFormat('strong');
+  expect(part.editor.value).toBe(`**See ${bare}** here`);
+});
+
+test('a caret the browser puts at an image goes to the text after it, or selects the image', () => {
+  const place = (source, point) => {
+    const zen = createZen(source, source.length);
+    const {document} = zen.window;
+    zen.key('Shift');
+    document.getSelection().collapse(...point(zen.element.querySelector('.zen-image')));
+    document.dispatchEvent(new zen.window.Event('selectionchange'));
+    return zen;
+  };
+  const between = (frame) => [frame.parentNode, [...frame.parentNode.childNodes].indexOf(frame)];
+  const inside = (frame) => [frame.nextElementSibling.firstChild, 0];
+  const framed = (frame) => [frame, 1];
+  for (const point of [between, inside, framed]) {
+    const alone = place(`${bare}\n\nOutro`, point);
+    expect(selected(alone.element)).not.toBeNull();
+    alone.type('Hi');
+    expect(alone.editor.value).toBe(`${bare}\n\nHi\n\nOutro`);
+    const followed = place(`${bare} here`, point);
+    expect(selected(followed.element)).toBeNull();
+    followed.type('x');
+    expect(followed.editor.value).toBe(`${bare}x here`);
+  }
+});
+
+test('a note that opens with an image selects it once a person acts', () => {
+  const zen = createZen(`${bare}\n\nOutro`);
+  zen.window.document.dispatchEvent(new zen.window.Event('selectionchange'));
+  expect(selected(zen.element)).toBeNull();
+  zen.type('Hi');
+  expect(zen.editor.value).toBe(`${bare}\n\nHi\n\nOutro`);
 });
 
 test('only http, https and relative sources render', () => {
@@ -43,14 +181,15 @@ test('only http, https and relative sources render', () => {
 });
 
 test('incremental edits around images render like a fresh document', () => {
-  checkEdits([note, '![a](https://example.com/a.png)', 'text ', '**b**', '![', '](x)', '\n'], {
-    seed: 7,
-    rounds: 12,
-    steps: 10,
-  });
+  checkEdits(
+    [note, bare, '![a](https://example.com/a.png)', 'text ', '**b**', '![', '](x)', '\n'],
+    {
+      seed: 7,
+      rounds: 12,
+      steps: 10,
+    },
+  );
 });
-
-const selected = (element) => element.querySelector('.zen-image.is-node-selected');
 
 test('a clicked image is selected, Backspace removes its line, and undo brings it back', () => {
   const source = `Intro\n\n${note}\n\nOutro`;
@@ -153,9 +292,6 @@ test('an edit that reaches an image keeps it whole or removes it whole', () => {
         type('x');
       }),
     ).toBe(source.replace('\n\n', '\n\nx\n\n'));
-  // Text typed after the picture is not part of its caption.
-  const end = at(')') + 1;
-  expect(edit(end, end, ({type}) => type('x'))).toBe(source.replace(')', ')x'));
 });
 
 test('formatting text around an image keeps the image', () => {

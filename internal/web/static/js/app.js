@@ -741,9 +741,14 @@
     const zenEditor = zenSourceIsActive() ? editorSource.zenEditor() : null;
     if (zenEditor) {
       zenEditor.setSelection(at.start, at.end);
-      const {start, end} = zenEditor.selection();
+      let {start, end} = zenEditor.selection();
+      // A file dropped in a caption goes after its image.
+      const captioned = zenEditor.captionAt(start, end);
+      if (captioned) start = end = captioned.end;
       const [before, after] = window.VylkAssetLinks.breaksAround(zenEditor.source, start, end);
-      zenEditor.replaceSelection(before + inserted.join('\n') + after, 'insertFromPaste');
+      const text = before + inserted.join('\n') + after;
+      if (captioned) zenEditor.replaceRange(start, end, text, {inputType: 'insertFromPaste'});
+      else zenEditor.replaceSelection(text, 'insertFromPaste');
       // Text typed next goes below a file that has a line of its own.
       const line = zenEditor.visibleLocation(zenEditor.selection().start).line;
       if (zenEditor.lines[line].text === inserted.at(-1)) zenEditor.startParagraphBelow(line);
@@ -3089,6 +3094,19 @@
     else replaceSourceText(window.VylkAssetLinks.unlink(editorSourceValue(), id));
   }
 
+  function captionAsset({id, element, caption}) {
+    const frame = element.closest('#zen-source-editor .zen-image');
+    if (frame && zenSourceIsActive()) {
+      const zenEditor = editorSource.zenEditor();
+      zenEditor.captionImage(frame, caption);
+      zenEditor.focus();
+      return;
+    }
+    const images = [...$('#preview').querySelectorAll(`img[data-asset-id="${id}"]`)];
+    const index = images.indexOf(element.querySelector('img[data-asset-id]'));
+    replaceSourceText(window.VylkAssetLinks.captionNth(editorSourceValue(), id, index, caption));
+  }
+
   // Picks a file to take the place of one that is gone, wherever this note links it.
   function replaceAsset(id) {
     const noteID = currentNoteId;
@@ -3112,6 +3130,7 @@
     canEdit: canEditNote,
     canEditImage: (info) => imageEditor.edits(info),
     editImage: (...image) => void imageEditor.open(...image),
+    captionAsset,
     replaceAsset,
     removeAsset,
     showToast,

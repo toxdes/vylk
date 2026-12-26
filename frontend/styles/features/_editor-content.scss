@@ -809,7 +809,7 @@
   }
 }
 
-/* Rich: an image stands on its own row with its alt text below it as an editable caption. */
+/* Rich: an image stands on its own row with its caption, if any, below it. */
 #editor.is-rich .zen-image {
   display: flex;
   width: fit-content;
@@ -822,6 +822,17 @@
   background: none;
   outline: var(--focus-outline);
   outline-offset: var(--focus-offset);
+}
+
+/* The picture's place in the text holds the caret but takes no room. In a table cell the
+   caret also shows there. */
+#editor.is-rich .zen-image-place {
+  position: absolute;
+  color: transparent;
+}
+
+#editor.is-rich .zen-image-place:not(.zen-table-cell *) {
+  font-size: 0;
 }
 
 #editor.is-rich .zen-md-image-alt {

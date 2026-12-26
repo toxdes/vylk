@@ -652,7 +652,7 @@ test('an image is cropped, turned and compressed into a new file only this note 
     expect(document.querySelector('#image-edit-modal').classList).toContain('hidden'),
   );
 
-  // Only the description changed: the same file, new text.
+  // Only the caption changed: the same file, new text.
   await editImage(document);
   fill(document.querySelector('#image-edit-alt'), 'The pier');
   expect(editState(document).canSave).toBe(true);
@@ -749,5 +749,11 @@ test('GIFs can be removed but not edited, which would lose their animation', asy
   const {document} = writer;
   await noteWithFiles(writer, 'Gif', [new File(['gif'], 'loop.gif', {type: 'image/gif'})]);
   await click(() => document.querySelector('#preview .asset-more'));
-  expect(menuItems(document)).toEqual(['Open', 'Download', 'Copy link', 'Remove from note']);
+  expect(menuItems(document)).toEqual([
+    'Open',
+    'Download',
+    'Add caption',
+    'Copy link',
+    'Remove from note',
+  ]);
 });

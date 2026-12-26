@@ -135,6 +135,7 @@
         () => {
           this.leaveTodoBox();
           this.updateActiveLine();
+          this.syncPicture();
           this.leaveDraft();
           this.syncRangeSelection?.();
         },
@@ -343,6 +344,7 @@
 
     setValue(value, selectionStart = 0, selectionEnd = selectionStart) {
       this.clearEditingState();
+      this.untouched = true;
       this.slash?.close();
       this.documentRevision++;
       this.composing = false;
@@ -628,16 +630,19 @@
       // bracket. The visible boundary alone cannot tell it from the caret after
       // the link, so the selection names the label end while the DOM caret is
       // there; typing still goes outside the link (`typingPlace`).
-      const anchor = inline.closest(node, '.zen-md-link');
-      const link = anchor
+      // The same goes for a caption, which typing continues.
+      const kind = inline.closest(node, '.zen-md-link')
+        ? 'link'
+        : inline.closest(node, '.zen-md-image-alt') && 'image';
+      const label = kind
         ? line.state.spans.find(
             (entry) =>
-              entry.kind === 'link' &&
+              entry.kind === kind &&
               mapped === entry.end &&
               visible === inline.visibleFromSource(element, entry.contentEnd),
           )
         : null;
-      if (link) return Math.min(this.length, base + link.contentEnd);
+      if (label) return Math.min(this.length, base + label.contentEnd);
       return Math.min(this.length, base + mapped);
     }
 
@@ -743,10 +748,15 @@
         acceptNode: (node) => (own(node) ? FILTER_ACCEPT : FILTER_SKIP),
       });
       let node;
+      let place = null;
       while ((node = walker.nextNode())) {
-        if (remaining <= node.data.length) return {node, offset: remaining};
+        // No caret shows right after a picture, so text that follows it takes the caret.
+        if (remaining === node.data.length && node.data === inline.PICTURE)
+          place = {node, offset: remaining};
+        else if (remaining <= node.data.length) return {node, offset: remaining};
         remaining -= node.data.length;
       }
+      if (place) return place;
       const placeholder = [...line.element.querySelectorAll('br')].find(own);
       return placeholder
         ? {
@@ -760,6 +770,7 @@
       this.lastSelection = {start: Math.min(start, end), end: Math.max(start, end), direction};
       this.placeSelection(start, end, direction);
       this.updateActiveLine();
+      this.syncPicture();
       this.syncRangeSelection?.();
     }
 
@@ -1088,6 +1099,19 @@
 
     // Edits are expressed in visible offsets, then converted to source ranges.
     // `visibleEdit` closes and reopens wrappers a line break splits.
+    // The image whose caption holds the range, or null.
+    captionAt(start, end = start) {
+      return (
+        this.inlineSpans(start).find(
+          (span) =>
+            span.kind === 'image' &&
+            span.contentStart < span.contentEnd &&
+            start >= span.contentStart &&
+            end <= span.contentEnd,
+        ) || null
+      );
+    }
+
     replaceVisibleRange(start, end, inserted, options = {}) {
       // Select All covers every visible character. Replacing it starts a new
       // document instead of keeping the first block's hidden prefix.
@@ -1097,6 +1121,9 @@
         return {start: 0, end: this.length, inserted, caret: inserted.length};
       }
       const range = this.joinedRange(this.visibleSourceRange(start, end), end, inserted);
+      // A caption is one line of plain text, where a bracket would end it.
+      if (inserted && this.captionAt(range.start, range.end))
+        inserted = inserted.replace(/\s*\n\s*/g, ' ').replace(/[\\[\]]/g, '\\$&');
       range.start = this.wholeSection(range);
       const sections = start === end ? null : this.cutSections(range);
       const spans = this.inlineSpans(range.start, range.end);
@@ -1203,7 +1230,7 @@
   global.VylkZenBlocks?.attach(ZenEditor.prototype, {doc, inline, graphemeBoundary});
   global.VylkZenDelete?.attach(ZenEditor.prototype, {doc, inline, graphemeBoundary});
   global.VylkZenLists?.attach(ZenEditor.prototype, {doc});
-  global.VylkZenBlockActions?.attach(ZenEditor.prototype, {doc});
+  global.VylkZenBlockActions?.attach(ZenEditor.prototype, {doc, inline});
   global.VylkZenTable?.attach(ZenEditor.prototype);
   global.VylkZenEditor = ZenEditor;
 })(typeof window !== 'undefined' ? window : globalThis);

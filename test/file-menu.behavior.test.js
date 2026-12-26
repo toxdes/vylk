@@ -2,7 +2,18 @@
 import {afterAll, beforeAll, expect, test, vi} from 'vitest';
 import {newNote, open, startServer} from './app-session.js';
 import {paste, relayXHR} from './asset-helpers.js';
-import {chooseItem, chooseView, click, menuItems, openMenu, until} from './user.js';
+import {
+  chooseItem,
+  chooseView,
+  click,
+  fill,
+  get,
+  menuItems,
+  openMenu,
+  press,
+  until,
+  visible,
+} from './user.js';
 
 vi.setConfig({testTimeout: 45000});
 let server;
@@ -234,4 +245,79 @@ test('a file alone on its line is a row with its size and type; within text it i
   );
   await chooseItem(document, 'Remove from note');
   expect(source.value).not.toContain('/assets/');
+});
+
+test('a caption is added, changed and removed from the menu, in Preview and in Rich', async () => {
+  const writer = await open(server, {
+    preferences: {startView: 'split', interactivePreview: false},
+    realMarked: true,
+    setupWindow: relayXHR,
+  });
+  const {document} = writer;
+  const id = 'ab3dkq7mzx2vlp5r6yfh4wncte';
+  const image = (text) => `![${text}](/assets/${id})`;
+  const info = writer.app.hooks.assets.info;
+  vi.spyOn(writer.app.hooks.assets, 'info').mockImplementation((asset) =>
+    asset === id
+      ? {id, state: 'ready', size: 10, meta: {name: 'cat.gif', mime: 'image/gif'}}
+      : info(asset),
+  );
+  const code = `\`${image('cat.gif')}\``;
+  // An image from elsewhere, often a badge within text, shows no caption.
+  const badge = '![Build passing](https://example.com/badge)';
+  const source = await newNote(
+    document,
+    `${code}\n\n${image('cat.gif')}\n\n${badge} ${image('cat.gif')}`,
+  );
+  const frames = (view) =>
+    [...document.querySelectorAll(`${view} .asset-frame`)].filter((frame) =>
+      frame.querySelector('[data-asset-id]'),
+    );
+  const captions = () =>
+    [...document.querySelectorAll('#preview .asset-caption')].map((element) => element.textContent);
+  await until(() => expect(frames('#preview')).toHaveLength(2));
+  expect(captions()).toEqual([]);
+  const dialog = (name) => get(document, 'dialog', name);
+  const field = () => get(document, 'textbox', 'Caption');
+  const show = (view, index) => click(() => frames(view)[index].querySelector('.asset-more'));
+
+  // Only the picture whose menu was used gets it.
+  await show('#preview', 1);
+  await chooseItem(document, 'Add caption');
+  expect(field().value).toBe('');
+  expect(document.activeElement).toBe(field());
+  fill(field(), ' My [old] cat ');
+  await click(get(dialog('Add caption'), 'button', 'Save caption'));
+  const written = image('My \\[old\\] cat');
+  expect(source.value).toBe(`${code}\n\n${image('cat.gif')}\n\n${badge} ${written}`);
+  await until(() => expect(captions()).toEqual(['My [old] cat']));
+
+  await chooseView(document, 'Rich');
+  const rich = '#zen-source-editor';
+  await until(() => expect(frames(rich)).toHaveLength(2));
+  await show(rich, 1);
+  await chooseItem(document, 'Edit caption');
+  expect(field().value).toBe('My [old] cat');
+  fill(field(), 'Never');
+  press(field(), 'Escape');
+  expect(visible(document.querySelector('#caption-text'))).toBe(false);
+  expect(source.value).toContain(written);
+
+  await show(rich, 0);
+  await chooseItem(document, 'Add caption');
+  fill(field(), 'First');
+  await click(get(dialog('Add caption'), 'button', 'Save caption'));
+  const editor = writer.app.hooks.zenEditor();
+  expect(editor.value).toBe(`${code}\n\n${image('First')}\n\n${badge} ${written}`);
+  expect(document.activeElement).toBe(document.querySelector(rich));
+
+  // An empty caption takes it away again.
+  await show(rich, 1);
+  await chooseItem(document, 'Edit caption');
+  fill(field(), '');
+  await click(get(dialog('Edit caption'), 'button', 'Save caption'));
+  expect(editor.value).toBe(`${code}\n\n${image('First')}\n\n${badge} ${image('')}`);
+  expect(
+    [...document.querySelectorAll(`${rich} .zen-md-image-alt`)].map((alt) => alt.textContent),
+  ).toEqual(['First', 'Build passing']);
 });

@@ -33,6 +33,15 @@
       .trim();
   }
 
+  const mediaName =
+    /\.(?:avif|bmp|gif|heic|jpe?g|png|svg|tiff?|webp|aac|flac|m4a|mp3|og[ag]|opus|wav|weba|m4v|mov|mp4|ogv|webm)$/i;
+
+  // The caption an image's text gives it. A file's own name is no caption.
+  function captionOf(label) {
+    const caption = String(label || '').trim();
+    return mediaName.test(caption) ? '' : caption;
+  }
+
   // Points this text's links to `from` at `to`; images of it take `alt` as their text.
   function repoint(markdown, from, to, alt) {
     if (!idPattern.test(from) || !idPattern.test(to)) return markdown;
@@ -40,6 +49,33 @@
     return String(markdown || '')
       .replace(image, () => `![${escapeLabel(alt)}](/assets/${to})`)
       .replace(new RegExp(`/assets/${from}(?![a-z2-7])`, 'g'), `/assets/${to}`);
+  }
+
+  // An image's Markdown with `caption` as its text. A table cell ends at a bare pipe.
+  function withCaption(raw, caption, inTable = false) {
+    const label = escapeLabel(caption);
+    return raw.replace(
+      /^!\[(?:\\.|[^\]\\])*\]/,
+      () => `![${inTable ? label.replace(/\|/g, '\\|') : label}]`,
+    );
+  }
+
+  // Captions the image of `id` that is number `index` in this text, not counting code.
+  function captionNth(markdown, id, index, caption) {
+    if (!idPattern.test(id)) return markdown;
+    const blank = (code) => code.replace(/[^\n]/g, ' ');
+    const prose = markdown
+      .replace(/^( {0,3})(`{3,}|~{3,})[^\n]*\n(?:[\s\S]*?\n)?(?: {0,3}\2|$(?![\s\S]))/gm, blank)
+      .replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, blank);
+    const image = new RegExp(`!\\[(?:\\\\.|[^\\]\\\\])*\\]\\(/assets/${id}[^)]*\\)`, 'g');
+    const match = [...prose.matchAll(image)][index];
+    if (!match) return markdown;
+    const start = match.index;
+    const end = start + match[0].length;
+    const line = markdown.lastIndexOf('\n', start - 1) + 1;
+    const inTable = /^[ \t]*\|/.test(markdown.slice(line, start));
+    const next = withCaption(markdown.slice(start, end), caption, inTable);
+    return markdown.slice(0, start) + next + markdown.slice(end);
   }
 
   // Removes this text's images and links of `id`, keeping a link's text.
@@ -66,7 +102,7 @@
 
   // Images, videos and audio embed; any other file links, which renders as a file chip.
   function markdownFor({id, name, embed}) {
-    const label = escapeLabel(name) || (embed ? 'image' : 'file');
+    const label = escapeLabel(name) || (embed ? '' : 'file');
     return `${embed ? '!' : ''}[${label}](/assets/${id})`;
   }
 
@@ -107,11 +143,15 @@
   root.VylkAssetLinks = Object.freeze({
     assetIDFromURL,
     breaksAround,
+    captionNth,
+    captionOf,
+    escapeLabel,
     newID,
     assetIDsIn,
     markdownFor,
     replaceWith,
     repoint,
     unlink,
+    withCaption,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

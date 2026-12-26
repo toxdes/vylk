@@ -26,6 +26,7 @@
       line: index,
       start: base + Number(frame.dataset.zenStart),
       end: base + Number(frame.dataset.zenEnd),
+      body: base + Number(frame.dataset.zenBody),
     }));
   }
 
@@ -417,8 +418,24 @@
         elements: [frame],
       };
       frame.classList.add('is-node-selected');
+      const place = frame.nextElementSibling;
+      if (!place.closest('.zen-table-cell')) {
+        this.lastSelection = {start: image.body, end: image.body, direction: 'forward'};
+        global.getSelection?.()?.collapse(place.firstChild, 1);
+      }
       this.announce('Image selected');
       return true;
+    }
+
+    captionImage(frame, caption) {
+      const line = this.lineAt(frame);
+      const image = line && lineImages(this, line.index).find((entry) => entry.frame === frame);
+      if (!image) return;
+      const raw = this.textBetween(image.start, image.end);
+      const inTable = line.block.type === 'table';
+      const next = global.VylkAssetLinks.withCaption(raw, caption, inTable);
+      this.replaceRange(image.start, image.end, next, {inputType: 'insertReplacementText'});
+      this.setSelection(image.start);
     }
 
     // Where the block of a whole-line image starts, so dragging the image moves it. An image
@@ -432,10 +449,32 @@
         : null;
     }
 
-    // The image just before the caret, whose caption starts there.
-    imageBefore(offset) {
+    // The image right beside the caret.
+    imageBeside(offset, direction) {
       const {line} = this.visibleLocation(offset);
-      return lineImages(this, line).find((image) => image.start + 2 === offset) || null;
+      const edge = direction < 0 ? 'body' : 'start';
+      return lineImages(this, line).find((image) => image[edge] === offset) || null;
+    }
+
+    // No caret can show at a picture, so a caret there goes to the text after it, or
+    // else selects the picture. Opening a note selects nothing until the person does
+    // something.
+    syncPicture() {
+      const selection = global.getSelection?.();
+      if (!this.element.contains(selection?.focusNode)) return;
+      const {closest} = helpers.inline;
+      // Firefox puts a click beside a picture into its frame, or between the line's elements.
+      const node = selection.focusNode.childNodes[selection.focusOffset] || selection.focusNode;
+      const frame =
+        selection.isCollapsed &&
+        !closest(node, '.zen-table-cell') &&
+        (closest(node, '.zen-image') || closest(node, '.zen-image-place')?.previousElementSibling);
+      const selected = this.nodeSelection?.image;
+      if (selected?.frame === frame || (!selected && !frame)) return;
+      if (!frame) return this.clearNodeSelection();
+      if (this.untouched) return;
+      const image = lineImages(this, this.lineAt(frame).index).find((it) => it.frame === frame);
+      if (!navigation().stepOffPicture(this, image, 1)) this.selectImage(frame);
     }
 
     // The image that is the whole of the nearest non-blank line on one side.

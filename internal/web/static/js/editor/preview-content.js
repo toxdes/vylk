@@ -459,6 +459,7 @@
           element.setAttribute('loading', 'lazy');
           element.setAttribute('decoding', 'async');
           root.VylkAssetView?.decorate(element);
+          root.VylkAssetView?.caption(element);
         }
         if (tag === 'INPUT' && element.getAttribute('type') !== 'checkbox') element.remove();
       });

@@ -28,7 +28,7 @@ vylk opens the note with that title. Upper and lower case do not matter. If no n
 
 1. Open a note in a view where you can type.
 2. Paste files, or drop them onto the note. In **Rich** view, you can also type `/` and select **Attach files…** to pick files.
-3. If you added images, the image editor opens. For each image, you can crop it (drag a corner or an edge of the crop area), turn it, choose its **Quality**, and enter a **Description**. To leave an image out, select **Remove image**.
+3. If you added images, the image editor opens. For each image, you can crop it (drag a corner or an edge of the crop area), turn it, choose its **Quality**, and enter a **Caption**, which shows below the image. To leave an image out, select **Remove image**.
 4. Select **Insert**. vylk adds a link to each file at the cursor.
 
 Other files are added straight away: GIFs, videos and audio show in the note. Any other file shows as a row with its name, size and type when it is alone on its line, and as a link within text. If such a file is larger than 5 MB, vylk asks before it adds and uploads it; **Cancel** adds none of the files you picked with it. **Compressed** stores an image as WebP; **Original** keeps it as it is. **Preferences** > **Files** > **Image quality** sets which one the editor starts with.
@@ -40,6 +40,7 @@ Every file has a menu (⋯) with its size, type and date. To open it, point to a
 - **Open** the file in a new tab, if the browser can show it. To open a file that shows as a row or a link without the menu, Ctrl-click it (Cmd-click on a Mac).
 - **Download** the file.
 - **Edit image…**, and then select **Save**. An image that was compressed cannot go back to its original quality, and a GIF cannot be edited.
+- **Add caption** or **Edit caption** for an image. In **Rich** view, you can also click a caption and type in it.
 - **Rename** the link text of a file that shows as a row or a link, in **Rich** view.
 - **Copy link**.
 - **Remove from note**.

@@ -151,8 +151,10 @@ test('a link to a file that no longer exists can be replaced or removed', async 
   );
   const preview = document.querySelector('#preview');
   await until(() =>
-    expect(texts(preview.querySelector('.asset-frame.is-gone'))).toEqual(['Main hall (deleted)']),
+    expect(texts(preview.querySelector('.asset-frame.is-gone'))).toEqual(['Image deleted']),
   );
+  // Its caption names it.
+  expect(preview.querySelector('.asset-caption').textContent).toBe('Main hall');
   expect(preview.querySelector('a.asset-file').classList).toContain('is-gone');
 
   // An image takes the picked image and keeps its text; the file takes the new name.

@@ -1,7 +1,7 @@
 import {describe, expect, test} from 'vitest';
 import '../internal/web/static/js/core/asset-links.js';
 
-const {assetIDFromURL, assetIDsIn, breaksAround, markdownFor, repoint, unlink} =
+const {assetIDFromURL, assetIDsIn, breaksAround, captionNth, markdownFor, repoint, unlink} =
   globalThis.VylkAssetLinks;
 const a = 'ab3dkq7mzx2vlp5r6yfh4wncte';
 const b = 'cd3dkq7mzx2vlp5r6yfh4wncte';
@@ -87,5 +87,19 @@ describe('asset links', () => {
     expect(around('See ', ` and ${file}`)).toEqual([false, false]);
     expect(around('[site](https://example.com)')).toEqual([false, false]);
     expect(around(`| ${file}`, ' | x |')).toEqual([false, false]);
+  });
+
+  test('a caption goes on one image, past code, and keeps a table row whole', () => {
+    const image = (text) => `![${text}](/assets/${a})`;
+    const text = ['```', image('x'), '```', `\`${image('x')}\``, `| ${image('x')} | b |`].join(
+      '\n',
+    );
+    expect(captionNth(text, a, 0, 'one | [two]')).toBe(
+      text.replace(`| ${image('x')}`, `| ${image('one \\| \\[two\\]')}`),
+    );
+    expect(captionNth(text, a, 1, 'none')).toBe(text);
+    expect(captionNth(`${image('a \\] b')} ${image('b')}`, a, 1, '')).toBe(
+      `${image('a \\] b')} ${image('')}`,
+    );
   });
 });

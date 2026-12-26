@@ -297,7 +297,7 @@
     }
 
     // Where text typed at a caret goes. It continues the marks of the character
-    // before it, as in a word processor. Links, images and inline code end where their
+    // before it, as in a word processor. Links and inline code end where their
     // text ends, so text beside them is plain, and so is text at a line's start.
     typingPlace(offset) {
       const {line: index, visible: at} = this.visibleLocation(offset);
@@ -318,6 +318,8 @@
       // Innermost first: the ends of nested marks follow each other.
       for (const span of [...state.spans].reverse())
         if (span.contentEnd === end && span.contentStart < end) {
+          // Text at the end of a caption goes on with it.
+          if (span.kind === 'image' && offset <= base + end) break;
           end = span.end;
           if (['link', 'image', 'codespan'].includes(span.kind)) place = end;
         }

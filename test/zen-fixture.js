@@ -7,6 +7,7 @@ const staticRoot = new URL('../internal/web/static/', import.meta.url);
 const files = [
   'vendor/marked.min.js',
   'vendor/temml.min.js',
+  'js/core/asset-links.js',
   'js/core/motion.js',
   'js/ui/feedback.js',
   'js/editor/markdown-links.js',

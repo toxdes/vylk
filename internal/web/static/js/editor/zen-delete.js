@@ -29,7 +29,7 @@
       if (selection.start !== selection.end)
         return this.replaceVisibleRange(selection.start, selection.end, '', {inputType});
       // An image before the caret is selected first, then removed by the next press.
-      const inText = this.imageBefore(selection.start);
+      const inText = this.imageBeside(selection.start, -1);
       if (inText) return this.selectImage(inText.frame);
       const location = this.visibleLocation(selection.start);
       const index = location.line;
@@ -37,7 +37,7 @@
       const base = this.offsets.prefix(index);
       if (location.visible > 0) {
         const text = helpers.inline.visibleText(line.element);
-        const word = text.slice(0, location.visible).match(/\S+\s*$/);
+        const word = text.slice(0, location.visible).match(/[^\s\ufffc]*\s*$/);
         const from = byWord
           ? location.visible - (word?.[0].length ?? location.visible)
           : helpers.graphemeBoundary(text, location.visible, true);
@@ -90,6 +90,8 @@
       if (this.nodeSelection) return this.deleteNodeSelection();
       if (selection.start !== selection.end)
         return this.replaceVisibleRange(selection.start, selection.end, '', {inputType});
+      const inText = this.imageBeside(selection.start, 1);
+      if (inText) return this.selectImage(inText.frame);
       const location = this.visibleLocation(selection.start);
       const index = location.line;
       const line = this.lines[index];
@@ -98,7 +100,8 @@
       if (location.visible < total) {
         const text = helpers.inline.visibleText(line.element);
         const to = byWord
-          ? location.visible + (text.slice(location.visible).match(/^\s*\S+/)?.[0].length || 1)
+          ? location.visible +
+            (text.slice(location.visible).match(/^\s*[^\s\ufffc]*/)?.[0].length || 1)
           : helpers.graphemeBoundary(text, location.visible, false);
         this.replaceVisibleRange(
           this.sourceForVisible(index, location.visible),
