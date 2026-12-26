@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"vylk/internal/httpx"
 	notepkg "vylk/internal/note"
@@ -71,12 +72,31 @@ func validVaultEnvelope(raw json.RawMessage) bool {
 	if err := json.Unmarshal(raw, &envelope); err != nil || envelope.Version != 1 {
 		return false
 	}
-	nonce, err := base64.RawURLEncoding.Strict().DecodeString(envelope.Nonce)
-	if err != nil || len(nonce) != 12 {
-		return false
+	nonce, validNonce := base64URLLength(envelope.Nonce)
+	ciphertext, validCiphertext := base64URLLength(envelope.Ciphertext)
+	return validNonce && nonce == 12 && validCiphertext && ciphertext >= 16
+}
+
+// base64URLLength checks a value and reports its decoded length. The bytes are ciphertext the
+// server has no use for, so it decodes them in pieces into one small buffer.
+func base64URLLength(value string) (int, bool) {
+	// The decoder would skip line breaks.
+	if strings.ContainsAny(value, "\r\n") {
+		return 0, false
 	}
-	ciphertext, err := base64.RawURLEncoding.Strict().DecodeString(envelope.Ciphertext)
-	return err == nil && len(ciphertext) >= 16
+	var piece [4096]byte
+	var decoded [3072]byte
+	length := 0
+	for len(value) > 0 {
+		n := copy(piece[:], value)
+		value = value[n:]
+		n, err := base64.RawURLEncoding.Strict().Decode(decoded[:], piece[:n])
+		if err != nil {
+			return 0, false
+		}
+		length += n
+	}
+	return length, true
 }
 
 func validVaultSummary(raw json.RawMessage) bool {

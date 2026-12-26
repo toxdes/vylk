@@ -66,6 +66,11 @@ func (a *app) handleVaultMigrationStart(w http.ResponseWriter, r *http.Request) 
 			httpx.WriteAPIError(w, http.StatusServiceUnavailable, "note_recovery_failed", "finish note file recovery before encrypting")
 			return
 		}
+		// Staged text must not stay behind in the clear.
+		if err := a.removeOrphanedStageFiles(); err != nil {
+			httpx.WriteAPIError(w, http.StatusServiceUnavailable, "note_recovery_failed", "finish note file recovery before encrypting")
+			return
+		}
 		var pending int
 		if err := a.db.QueryRow("SELECT COUNT(*) FROM file_operations").Scan(&pending); err != nil || pending != 0 {
 			httpx.WriteAPIError(w, http.StatusServiceUnavailable, "note_recovery_pending", "finish note file recovery before encrypting")
@@ -369,7 +374,7 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 		"DROP TABLE IF EXISTS note_metadata_fts",
 		"DELETE FROM notes",
 		"DELETE FROM sync_operations",
-		"UPDATE sync_operation_stats SET operation_count = 0, payload_bytes = 0 WHERE id = 1",
+		"UPDATE sync_operation_stats SET operation_count = 0 WHERE id = 1",
 		"UPDATE vault_config SET mode = 'cleaning' WHERE id = 1",
 	}
 	for _, statement := range statements {

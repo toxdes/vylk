@@ -106,16 +106,16 @@ To open every note in Zen, open **Preferences**, select **Editor**, and turn on 
 
 The **Rich** view shows formatted text while the note stays Markdown. Type a prefix at the start of a line and press Space to change the line into a block. The prefix is not shown in the formatted text.
 
-| Type                | Block                 |
-| ------------------- | --------------------- |
-| `# `, `## `, `### ` | Heading 1, 2, or 3    |
-| `- ` or `* `        | Bulleted list         |
-| `1. `               | Numbered list         |
-| `[] ` or `- [ ] `   | Checklist item        |
-| `> `                | Quote                 |
-| `---`               | Divider               |
-| `\|--`              | Table                 |
-| Three backticks     | Code block            |
+| Type                | Block              |
+| ------------------- | ------------------ |
+| `# `, `## `, `### ` | Heading 1, 2, or 3 |
+| `- ` or `* `        | Bulleted list      |
+| `1. `               | Numbered list      |
+| `[] ` or `- [ ] `   | Checklist item     |
+| `> `                | Quote              |
+| `---`               | Divider            |
+| `\|--`              | Table              |
+| Three backticks     | Code block         |
 
 - Press Enter to start a new paragraph, or to continue a list, quote, or code block. On an empty list item or quote line, Enter leaves the block. On the last, empty line of a code block, Enter leaves the code block.
 - Press `Shift+Enter` to add a line break in the same paragraph, list item, or quote.

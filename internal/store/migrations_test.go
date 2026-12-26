@@ -128,6 +128,34 @@ func TestMigrationRetiresPurpleTagColor(t *testing.T) {
 	}
 }
 
+func TestMigrationDropsSyncOperationPayloads(t *testing.T) {
+	db, err := OpenDB(filepath.Join(t.TempDir(), "vylk.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := InitDB(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`ALTER TABLE sync_operations ADD COLUMN operation TEXT NOT NULL DEFAULT '{}';
+		ALTER TABLE sync_operation_stats ADD COLUMN payload_bytes INTEGER NOT NULL DEFAULT 0;
+		INSERT INTO sync_operations (device_id, client_sequence, op_id, op_type, result, operation, applied_at)
+		VALUES ('device', 1, 'op', 'note.save', '{"status":"applied"}', 'the note text', '2026-01-01');
+		DELETE FROM schema_migrations WHERE version = 32`); err != nil {
+		t.Fatal(err)
+	}
+	if err := InitDB(db); err != nil {
+		t.Fatal(err)
+	}
+	var result string
+	if err := db.QueryRow("SELECT result FROM sync_operations WHERE op_id = 'op'").Scan(&result); err != nil || result != `{"status":"applied"}` {
+		t.Fatalf("acknowledgement = %q, %v", result, err)
+	}
+	if _, err := db.Exec("SELECT operation FROM sync_operations"); err == nil {
+		t.Fatal("payload column kept")
+	}
+}
+
 func TestMigrationRenamesNoteView(t *testing.T) {
 	db, err := OpenDB(filepath.Join(t.TempDir(), "vylk.db"))
 	if err != nil {

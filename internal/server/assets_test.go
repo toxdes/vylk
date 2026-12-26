@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -837,6 +838,29 @@ func TestAssetRangesLetPlayersSeek(t *testing.T) {
 		response := c.do(http.MethodGet, path+testAssetID, "", map[string]string{"Range": "bytes=10-"})
 		if response.Code != http.StatusRequestedRangeNotSatisfiable || response.Header().Get("Content-Range") != "bytes */10" {
 			t.Errorf("%s past the end = %d %v", path, response.Code, response.Header())
+		}
+	}
+}
+
+func TestAFileLongerThanOneWindowArrivesWhole(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	content := strings.Repeat("0123456789abcde\n", 40_000)
+	c.push(createAsset(testAssetID, len(content)))
+	c.upload(0, content)
+	server := httptest.NewServer(c.handler)
+	defer server.Close()
+	for span, want := range map[string]string{"": content, "bytes=5-600004": content[5:600_005]} {
+		request, _ := http.NewRequest(http.MethodGet, server.URL+"/api/assets/"+testAssetID, nil)
+		request.AddCookie(&http.Cookie{Name: "session", Value: c.token})
+		request.Header.Set("Range", span)
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(response.Body)
+		response.Body.Close()
+		if err != nil || string(got) != want {
+			t.Errorf("%q sent %d bytes, %v; want %d", span, len(got), err, len(want))
 		}
 	}
 }

@@ -57,13 +57,40 @@ func (a *app) recoverFileOperations() error {
 		return err
 	}
 	for _, operation := range operations {
-		if err := a.completeFileOperation(operation); err != nil {
+		if err := a.resumeFileOperation(operation); err != nil {
 			if recordErr := a.recordFileOperationFailure(operation, err); recordErr != nil {
 				return recordErr
 			}
 		}
 	}
-	return a.removeOrphanedStageFiles()
+	return nil
+}
+
+// resumeFileOperation finishes an operation an earlier run left, whose staged file may have
+// been damaged since. A save that just wrote and synced its file completes it directly.
+func (a *app) resumeFileOperation(operation fileOperation) error {
+	if operation.Action == fileOperationReplace && operation.ExpectedHash != "" {
+		if err := a.checkStagedFile(operation.StageName, operation.ExpectedHash); err != nil {
+			return err
+		}
+	}
+	return a.completeFileOperation(operation)
+}
+
+// checkStagedFile accepts a missing file: it may already have been moved to its target.
+func (a *app) checkStagedFile(name, expectedHash string) error {
+	stage, err := notepkg.SanitizePath(a.notesDir, name)
+	if err != nil {
+		return err
+	}
+	matches, err := notepkg.MatchesHash(stage, expectedHash)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err == nil && !matches {
+		return errors.New("staged replacement hash does not match")
+	}
+	return nil
 }
 
 func (a *app) recordFileOperationFailure(operation fileOperation, recoveryErr error) error {
@@ -101,15 +128,6 @@ func (a *app) completeFileOperation(operation fileOperation) error {
 		stage, err := notepkg.SanitizePath(a.notesDir, operation.StageName)
 		if err != nil {
 			return err
-		}
-		if operation.ExpectedHash != "" {
-			matches, hashErr := notepkg.MatchesHash(stage, operation.ExpectedHash)
-			if hashErr != nil && !errors.Is(hashErr, os.ErrNotExist) {
-				return hashErr
-			}
-			if hashErr == nil && !matches {
-				return errors.New("staged replacement hash does not match")
-			}
 		}
 		replaced := false
 		if err := os.Rename(stage, target); err != nil {
@@ -155,6 +173,8 @@ func (a *app) completeFileOperation(operation fileOperation) error {
 	return err
 }
 
+// removeOrphanedStageFiles deletes files staged by a run that stopped before recording them.
+// It reads the whole notes directory, so it runs at startup and before encryption only.
 func (a *app) removeOrphanedStageFiles() error {
 	rows, err := a.db.Query("SELECT stage_name FROM file_operations WHERE stage_name != ''")
 	if err != nil {

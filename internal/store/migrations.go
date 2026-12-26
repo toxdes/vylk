@@ -70,6 +70,7 @@ var Migrations = []Migration{
 	{Version: 29, Up: migrateRenameNoteView},
 	{Version: 30, Up: migrateNoteIndexes},
 	{Version: 31, Up: migrateAssets},
+	{Version: 32, Up: migrateDropSyncOperationPayloads},
 }
 
 // asset_changes keeps one row per asset ID, so a client can catch up from a sequence and
@@ -637,5 +638,13 @@ func MigrateRepairSyncOperationStats(tx *sql.Tx) error {
 		SET operation_count = (SELECT COUNT(*) FROM sync_operations),
 		    payload_bytes = (SELECT COALESCE(SUM(length(operation)), 0) FROM sync_operations)
 		WHERE id = 1`)
+	return err
+}
+
+// Every save kept a copy of the note's text here that nothing read.
+func migrateDropSyncOperationPayloads(tx *sql.Tx) error {
+	_, err := tx.Exec(`
+		ALTER TABLE sync_operations DROP COLUMN operation;
+		ALTER TABLE sync_operation_stats DROP COLUMN payload_bytes;`)
 	return err
 }

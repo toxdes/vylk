@@ -72,7 +72,7 @@ func TestLocalStoreGetRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer body.Close()
-	if got, _ := io.ReadAll(body); string(got) != "3456" {
+	if got, _ := io.ReadAll(io.LimitReader(body, 4)); string(got) != "3456" {
 		t.Fatalf("range = %q", got)
 	}
 	if _, err := store.GetRange(ctx, "missing", Range{0, 1}); !errors.Is(err, ErrNotFound) {

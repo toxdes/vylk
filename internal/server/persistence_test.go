@@ -72,6 +72,64 @@ func TestRecoverFileOperationsRejectsOldTargetWhenStageIsMissing(t *testing.T) {
 	}
 }
 
+func TestRecoveryRejectsADamagedStagedFile(t *testing.T) {
+	notesDir := t.TempDir()
+	db := testDatabase(t)
+	a := &app{db: db, notesDir: notesDir, noteCache: notepkg.NewCache()}
+	vaultDir := filepath.Join(".vylk-vault", "epoch-1")
+	if err := os.MkdirAll(filepath.Join(notesDir, vaultDir), 0700); err != nil {
+		t.Fatal(err)
+	}
+	plain, err := notepkg.StageFile(notesDir, []byte("damaged"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := notepkg.StageFile(filepath.Join(notesDir, vaultDir), []byte("damaged"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := notepkg.ContentHash([]byte("new body"))
+	if err := a.resumeFileOperation(fileOperation{ID: "plain", Action: fileOperationReplace, NoteID: "note-a", StageName: plain, ExpectedHash: hash}); err == nil {
+		t.Error("damaged note file accepted")
+	}
+	if err := a.resumeVaultFileOperation(vaultFileOperation{ID: "sealed", Action: fileOperationReplace, NoteID: "note-a", StageName: filepath.Join(vaultDir, sealed), TargetName: filepath.Join(vaultDir, "note-a.md.enc"), ExpectedHash: hash}); err == nil {
+		t.Error("damaged encrypted file accepted")
+	}
+	for _, target := range []string{"note-a.md", filepath.Join(vaultDir, "note-a.md.enc")} {
+		if _, err := os.Stat(filepath.Join(notesDir, target)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s was replaced: %v", target, err)
+		}
+	}
+}
+
+func TestOnlyStagedFilesNoOperationNamesAreRemoved(t *testing.T) {
+	notesDir := t.TempDir()
+	db := testDatabase(t)
+	a := &app{db: db, notesDir: notesDir, noteCache: notepkg.NewCache()}
+	orphan, err := notepkg.StageFile(notesDir, []byte("orphan"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	named, err := notepkg.StageFile(notesDir, []byte("named"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(notesDir, "note-a.md"), []byte("body"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO file_operations (id, action, note_id, stage_name, created_at, quarantined) VALUES ('op', ?, 'note-b', ?, '2026-01-01T00:00:00Z', 1)", fileOperationReplace, named); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.removeOrphanedStageFiles(); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{orphan: false, named: true, "note-a.md": true} {
+		if _, err := os.Stat(filepath.Join(notesDir, name)); (err == nil) != want {
+			t.Errorf("%s kept = %t, want %t", name, err == nil, want)
+		}
+	}
+}
+
 func TestRecoverFileOperationsIsolatesFailedNote(t *testing.T) {
 	notesDir := t.TempDir()
 	db := testDatabase(t)

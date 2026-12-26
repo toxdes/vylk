@@ -404,19 +404,16 @@ func (a *app) serveAsset(w http.ResponseWriter, r *http.Request, row store.Asset
 	if r.Method == http.MethodHead {
 		return
 	}
-	if _, err := io.Copy(deadlineWriter{w, extend}, body); err != nil {
-		log.Printf("send asset %s: %v", row.ID, err)
+	// Go straight to the response in windows: the kernel then sends a local file itself. Every
+	// window gets its own deadline, so its size sets the slowest client that is still served.
+	const window = 256 << 10
+	for left := size; left > 0; left -= window {
+		extend()
+		if _, err := io.CopyN(w, body, min(left, window)); err != nil {
+			log.Printf("send asset %s: %v", row.ID, err)
+			return
+		}
 	}
-}
-
-type deadlineWriter struct {
-	w      io.Writer
-	extend func()
-}
-
-func (d deadlineWriter) Write(b []byte) (int, error) {
-	d.extend()
-	return d.w.Write(b)
 }
 
 // handleAssetPage serves a plaintext file inline by the response policy.

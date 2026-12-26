@@ -125,7 +125,7 @@ func (a *app) handleVaultReset(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := tx.Exec("UPDATE sync_operation_stats SET operation_count = 0, payload_bytes = 0 WHERE id = 1"); err != nil {
+	if _, err := tx.Exec("UPDATE sync_operation_stats SET operation_count = 0 WHERE id = 1"); err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_reset_failed", "could not create the new vault")
 		return
 	}

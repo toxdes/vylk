@@ -125,6 +125,9 @@ func Main() {
 	if err := app.recoverFileOperations(); err != nil {
 		log.Fatalf("recover pending file operations: %v", err)
 	}
+	if err := app.removeOrphanedStageFiles(); err != nil {
+		log.Fatalf("remove orphaned stage files: %v", err)
+	}
 	if err := app.resumeVaultCleanup(); err != nil {
 		log.Fatalf("resume encrypted vault cleanup: %v", err)
 	}

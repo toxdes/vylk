@@ -25,7 +25,8 @@ type Store interface {
 	Put(ctx context.Context, key, stagedPath string) error
 	// Get opens the object and reports its size.
 	Get(ctx context.Context, key string) (io.ReadCloser, int64, error)
-	// GetRange opens the span of an object; the span must lie inside it.
+	// GetRange opens an object at the start of a span, which must lie inside it. The caller
+	// reads the span's length and no more.
 	GetRange(ctx context.Context, key string, span Range) (io.ReadCloser, error)
 	// Delete removes the object. Deleting a missing key succeeds.
 	Delete(ctx context.Context, key string) error
@@ -99,10 +100,7 @@ func (s *LocalStore) GetRange(ctx context.Context, key string, span Range) (io.R
 		_ = file.Close()
 		return nil, err
 	}
-	return struct {
-		io.Reader
-		io.Closer
-	}{io.LimitReader(file, span.Length()), file}, nil
+	return file, nil
 }
 
 func (s *LocalStore) Delete(_ context.Context, key string) error {

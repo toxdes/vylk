@@ -239,19 +239,7 @@ func (a *app) applyVaultSyncOperation(deviceID string, operation vaultSyncOperat
 	if err != nil {
 		return result, err
 	}
-	const operationMarker = `{"encrypted":true}`
-	if _, err := tx.Exec(`INSERT INTO sync_operations
-		(device_id, client_sequence, op_id, op_type, result, operation, applied_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, deviceID, operation.ClientSequence, operation.OpID,
-		operation.Type, string(encoded), operationMarker, now); err != nil {
-		return result, err
-	}
-	if _, err := tx.Exec(`UPDATE sync_operation_stats
-		SET operation_count = operation_count + 1, payload_bytes = payload_bytes + ? WHERE id = 1`,
-		len(operationMarker)); err != nil {
-		return result, err
-	}
-	if err := compactSyncOperationAcknowledgements(tx); err != nil {
+	if err := acknowledgeSyncOperation(tx, deviceID, operation.ClientSequence, operation.OpID, operation.Type, string(encoded), now); err != nil {
 		return result, err
 	}
 	if _, err := tx.Exec("UPDATE sync_device_state SET last_sequence = ? WHERE device_id = ?", operation.ClientSequence, deviceID); err != nil {
