@@ -24,10 +24,8 @@
 .editor-current-line {
   position: absolute;
   z-index: 0;
-  top: var(--editor-caret-top, 1rem);
   right: var(--editor-content-gutter, var(--panel-padding));
   left: var(--editor-content-gutter, var(--panel-padding));
-  height: var(--editor-caret-height, 1.65rem);
   background: color-mix(in srgb, var(--fg) 4%, transparent);
   opacity: 0;
   pointer-events: none;

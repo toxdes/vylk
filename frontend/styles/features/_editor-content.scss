@@ -28,6 +28,13 @@
   scrollbar-gutter: stable both-edges;
 }
 
+/* The copies laid over or under the note's text. A pixel value copied from the text would
+   round differently on every line. */
+.editor-caret-measure,
+.source-highlight {
+  line-height: var(--doc-leading);
+}
+
 .preview {
   outline: none;
   overflow-wrap: anywhere;

@@ -106,8 +106,9 @@
         mirror.style.border = computed.border;
         mirror.style.padding = computed.padding;
         mirror.style.font = computed.font;
+        // The shorthand brings a pixel value, which rounds differently from the stylesheet's.
+        mirror.style.lineHeight = '';
         mirror.style.letterSpacing = computed.letterSpacing;
-        mirror.style.lineHeight = computed.lineHeight;
         mirror.style.tabSize = computed.tabSize;
         mirror.style.whiteSpace = computed.whiteSpace;
         mirror.style.overflowWrap = computed.overflowWrap;
@@ -216,11 +217,9 @@
       const caret = measure();
       if (!caret) return;
       const textareaRect = textarea.getBoundingClientRect();
-      wrap.style.setProperty(
-        '--editor-caret-top',
-        `${Math.max(0, caret.top - textareaRect.top)}px`,
-      );
-      wrap.style.setProperty('--editor-caret-height', `${Math.max(1, caret.height)}px`);
+      // On the line itself: a property on the wrapper restyles every coloured line inside it.
+      line.style.top = `${Math.max(0, caret.top - textareaRect.top)}px`;
+      line.style.height = `${Math.max(1, caret.height)}px`;
     }
 
     function cancelDelay() {
