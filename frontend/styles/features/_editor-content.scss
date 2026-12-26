@@ -290,18 +290,14 @@
 
 /* Interactive Markdown preview: controls never displace rendered content. */
 .interactive-preview-active {
-  // Icon-button geometry (DESIGN.md): glyph-sized boxes, spaced so their --icon-button-size
-  // hit areas meet without overlapping, with half that spacing at the edges.
+  // The controls sit in the text inset, the handle before the block as in Rich and the edit
+  // button after it, so the text is as wide as in the other views.
   --preview-action-size: var(--icon-size-sm);
-  --preview-action-gap: calc(var(--icon-button-size) - var(--icon-size-sm));
-  --preview-action-edge: calc(var(--preview-action-gap) / 2);
-  --preview-action-lane: calc(
-    2 * var(--preview-action-edge) + 2 * var(--preview-action-size) + var(--preview-action-gap)
-  );
+  --preview-action-edge: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2);
 
   // The frame is a positioned overlay (::before), so no layout box moves to make room for it.
-  // It sits the control edge inset left of the content and reaches past the card vertically.
-  --preview-frame-x: var(--preview-action-edge);
+  // It holds both controls and reaches past the card vertically.
+  --preview-frame-x: var(--icon-button-size);
   --preview-frame-y: var(--space-1);
 }
 
@@ -318,7 +314,7 @@
   max-width: 100%;
   min-width: 0;
   margin: 0;
-  padding: 0 var(--preview-action-lane) 0 0;
+  padding: 0;
   isolation: isolate;
 }
 
@@ -326,8 +322,7 @@
 .interactive-preview-card::before {
   position: absolute;
   z-index: -1;
-  inset: calc(-1 * var(--preview-frame-y)) 0 calc(-1 * var(--preview-frame-y))
-    calc(-1 * var(--preview-frame-x));
+  inset: calc(-1 * var(--preview-frame-y)) calc(-1 * var(--preview-frame-x));
   border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   content: '';
@@ -344,7 +339,7 @@
   position: absolute;
   z-index: 1;
   top: var(--preview-action-top);
-  right: var(--preview-action-edge);
+  right: calc(100% + var(--preview-action-edge));
   display: grid;
   width: var(--preview-action-size);
   height: var(--preview-action-size);
@@ -365,8 +360,7 @@
     opacity var(--control-duration) var(--control-ease);
 }
 
-.interactive-preview-card:is(:hover, :focus-within) > .preview-drag-handle,
-.preview-drag-ghost .preview-drag-handle {
+.interactive-preview-card:is(:hover, :focus-within) > .preview-drag-handle {
   opacity: 1;
 }
 
@@ -384,7 +378,7 @@
   position: absolute;
   z-index: 1;
   top: var(--preview-action-top);
-  right: calc(var(--preview-action-edge) + var(--preview-action-size) + var(--preview-action-gap));
+  left: calc(100% + var(--preview-action-edge));
   display: grid;
   width: var(--preview-action-size);
   height: var(--preview-action-size);
@@ -410,7 +404,7 @@
   transform: translateY(-50%);
 }
 
-.preview-drag-ghost .preview-edit-button {
+.preview-drag-ghost :is(.preview-drag-handle, .preview-edit-button) {
   display: none;
 }
 
@@ -730,11 +724,11 @@
     --preview-action-size: var(--control-touch-size);
     --preview-action-tray-left: 0rem;
     --preview-action-tray-top: 0rem;
+    --preview-frame-x: var(--space-2);
   }
 
   .interactive-preview-card {
     width: fit-content;
-    padding-right: 0;
   }
 
   .interactive-preview-list-item {
@@ -747,13 +741,9 @@
     background: color-mix(in srgb, var(--accent) 5%, transparent);
   }
 
-  .interactive-preview-card > .preview-drag-handle,
-  .interactive-preview-card > .preview-edit-button {
-    width: var(--preview-action-size);
-    height: var(--preview-action-size);
-    opacity: 0;
-    pointer-events: none;
-    visibility: hidden;
+  // The controls show in a tray, and only for the selected block.
+  .interactive-preview-card:not(.is-selected) > :is(.preview-drag-handle, .preview-edit-button) {
+    display: none;
   }
 
   .interactive-preview-card.is-selected > .preview-drag-handle,
@@ -761,14 +751,12 @@
     position: fixed;
     z-index: 8;
     top: var(--preview-action-tray-top);
-    height: var(--preview-action-size);
     padding: 0;
     color: var(--fg);
     opacity: 1;
     border: 0;
     background: transparent;
     pointer-events: auto;
-    visibility: visible;
     transform: none;
   }
 
@@ -796,16 +784,6 @@
 
   .interactive-preview-card.is-selected > :is(.preview-drag-handle, .preview-edit-button):active {
     color: var(--fg);
-  }
-
-  .preview-drag-ghost :is(.preview-drag-handle, .preview-edit-button) {
-    visibility: hidden;
-  }
-
-  .interactive-preview-card:not(.is-selected):is(:hover, :focus-within) > .preview-drag-handle,
-  .interactive-preview-card:not(.is-selected):is(:hover, :focus-within) > .preview-edit-button {
-    opacity: 0;
-    pointer-events: none;
   }
 }
 
