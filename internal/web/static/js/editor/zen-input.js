@@ -280,7 +280,15 @@
           const change = {...this.history.at(-1)};
           this.keepTyped(run, {base, old, text, typed: typedAt, escapes, change});
         };
-        if (data === ' ' && this.changeBlock(location)) return keepTyped();
+        if (this.changeBlock(location, data)) return keepTyped();
+        // `- --` is a divider in Markdown, so two dashes on an empty item are escaped.
+        if (data === '-' && /^[ \t]*- -$/.test(old)) {
+          this.replaceRange(base + old.length - 1, base + old.length, '\\--', {
+            inputType,
+            group: 'type',
+          });
+          return;
+        }
         const {fence} = line;
         if (fence.kind === 'inside' && (old + data).trim() === fence.next.marker)
           return this.closeCode(location.line, inputType);
@@ -311,50 +319,43 @@
         this.checkTyped(run, index, old, change.caret - 1 - this.offsets.prefix(index));
     }
 
-    // `1. `, `- `, `# ` and the like at the start of a list item or heading change
-    // it into that block. In a paragraph the Markdown itself does so. An item's own
-    // marker adds nothing, and one typed after two spaces nests the item.
-    changeBlock({line: index, visible}) {
+    // A marker typed at the start of a block makes it that kind of block. In plain text
+    // the Markdown itself does so, except for a box. The mark a block already has adds
+    // nothing, and an item's marker typed after two spaces nests the item.
+    changeBlock({line: index, visible}, key) {
       const line = this.lines[index];
-      const type = line.block.inner?.type || line.block.type;
-      const quoted = Boolean(line.block.inner);
-      if (line.fence.kind !== 'none' || !(helpers.doc.isList(type) || type === 'heading'))
-        return false;
-      const typed = helpers.inline.visibleText(line.element).slice(0, visible);
-      const kind = /^#{1,6}$/.test(typed)
-        ? 'heading'
-        : {'-': 'bullet', '*': 'bullet', '+': 'bullet', '>': 'quote'}[typed] ||
-          (/^\d{1,9}[.)]$/.test(typed) && 'ordered');
-      // A quoted item changes only its place.
-      if (!kind || (quoted && kind !== type)) return false;
-      if (kind === type && kind === 'heading') return this.setLevel(index, typed);
+      if (line.fence.kind !== 'none') return false;
+      const quoted = line.block.type === 'quote';
+      const own = quoted ? line.block.inner : line.block;
+      const shown = helpers.inline.visibleText(line.element);
+      const typed = shown.slice(0, visible);
+      const kind = helpers.doc.typedKind(typed + (key === ' ' ? '' : key), key);
+      const item = helpers.doc.isList(own?.type);
+      const plain = quoted ? !own : ['paragraph', 'blank'].includes(own.type);
+      if (item && !quoted && shown === typed) {
+        // On an empty item these do what the block menu does.
+        const block = {'```': 'code', '---': 'divider', '|--': 'table'}[typed + key];
+        if (block) this.setBlock(block, {line: index, body: '', caret: 0});
+        if (block) return true;
+      }
+      if (!kind || !(item || own?.type === 'heading' || (plain && kind === 'todo'))) return false;
       this.inOneStep(() => {
         const start = this.sourceForVisible(index, 0);
         const nests = this.typedIndent?.at === start && this.typedIndent.spaces.length > 1;
         this.replaceRange(start, start + typed.length, '', {inputType: 'insertReplacementText'});
         this.setSelection(start);
         if (nests && helpers.doc.isList(kind)) this.indent(this.selection(), 1);
-        if (kind === type) return;
-        if (kind === 'heading' || kind === 'quote') {
-          const {text, block} = this.lines[index];
-          const prefix = `${typed} `;
-          const body = text.slice(block.prefix.length);
-          this.replaceParagraph(index, prefix + body, prefix.length, 'insertReplacementText');
-        } else {
-          if (type === 'heading')
-            this.replaceParagraph(index, line.text.slice(line.block.prefix.length), 0);
-          this.setBlock(kind);
-        }
+        const same = kind === own?.type;
+        if (same && kind !== 'heading') return;
+        const mark = {
+          heading: `${typed} `,
+          quote: '> ',
+          bullet: '- ',
+          ordered: `${typed} `,
+          todo: `- [${/x/i.test(typed) ? 'x' : ' '}] `,
+        }[kind];
+        this.remark(index, mark, 'insertReplacementText');
       });
-      return true;
-    }
-
-    setLevel(index, marks) {
-      const {text, block} = this.lines[index];
-      const base = this.offsets.prefix(index);
-      const next = `${marks} ${text.slice(block.prefix.length + marks.length)}`;
-      this.replaceRange(base, this.lineEnd(index), next, {inputType: 'insertReplacementText'});
-      this.setSelection(base + marks.length + 1);
       return true;
     }
 

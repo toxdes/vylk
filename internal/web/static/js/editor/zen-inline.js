@@ -382,7 +382,8 @@
   function render(element, source, {block}) {
     element.className = `zen-editor-line zen-block-${block.type}`;
     element.setAttribute('data-zen-line', '');
-    if (block.type === 'heading') element.classList.add(`zen-md-h${block.level}`);
+    const {level} = block.inner || block;
+    if (level) element.classList.add('zen-block-heading', `zen-md-h${level}`);
     if (block.type === 'code') {
       element.classList.add('zen-code-line');
       if (block.opener) {
@@ -582,10 +583,10 @@
       ? 'span'
       : block.type === 'code'
         ? 'div'
-        : block.inner
+        : listTypes.includes(block.inner?.type)
           ? 'li'
           : block.type === 'quote'
-            ? 'p'
+            ? block.inner?.tag || 'p'
             : block.tag;
     const element = document.createElement(tag);
     const state = render(element, source, {block});
@@ -728,7 +729,7 @@
     // The list block of a line: its own block, or a quoted item's inner one.
     const itemOf = (line, quoted) =>
       quoted
-        ? line.block.type === 'quote' && !continues(line) && line.block.inner
+        ? listTypes.includes(line.block.inner?.type) && line.block.inner
         : listTypes.includes(line.block.type) && line.block;
     // As in Markdown, bullets and to-dos share a list and numbered items start
     // their own; a deeper item of either family nests in the item before it.
@@ -864,7 +865,7 @@
             cursor = run.cursor;
             continue;
           }
-          if (candidate.block.inner && !continues(candidate)) {
+          if (itemOf(candidate, true)) {
             const run = list(cursor, true);
             children.get(group).push(run.root);
             cursor = run.cursor;

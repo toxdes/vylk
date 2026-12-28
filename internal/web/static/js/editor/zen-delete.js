@@ -34,7 +34,6 @@
       const location = this.visibleLocation(selection.start);
       const index = location.line;
       const line = this.lines[index];
-      const base = this.offsets.prefix(index);
       if (location.visible > 0) {
         const text = helpers.inline.visibleText(line.element);
         const word = text.slice(0, location.visible).match(/[^\s\ufffc]*\s*$/);
@@ -63,11 +62,8 @@
       const structural = this.structuralUnit(-1);
       if (structural) return this.selectNodeUnit(structural.unit);
       if (this.listItemAt(index)?.indent) return this.indent(selection, -1);
-      if (helpers.doc.isList(block.inner?.type)) {
-        this.replaceRange(base + block.prefix.length, base + bodyStart(block), '', {inputType});
-        this.setSelection(base + block.prefix.length);
-        return;
-      }
+      if (block.inner && block.inner.type !== 'continuation')
+        return this.remark(index, '', inputType);
       if (block.type === 'quote' && !this.sameQuote(index, index - 1))
         return this.unwrapQuote(index, inputType);
       if (

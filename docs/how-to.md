@@ -121,7 +121,7 @@ To open every note in Zen, open **Preferences**, select **Editor**, and turn on 
 
 ### Write in the Rich view
 
-The **Rich** view shows formatted text while the note stays Markdown. Type a prefix at the start of a line and press Space to change the line into a block. The prefix is not shown in the formatted text.
+The **Rich** view shows formatted text while the note stays Markdown. Type a prefix at the start of a line and press Space to change the line into a block. The prefix is not shown in the formatted text. The prefixes also work at the start of a heading, a list item, or a line in a quote or callout. On an empty list item, `---`, `|--` and three backticks replace the item.
 
 | Type                | Block              |
 | ------------------- | ------------------ |

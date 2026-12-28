@@ -118,6 +118,28 @@
       return -1;
     }
 
+    // Gives a line another mark, or none, behind any quote prefix. What is nested in it
+    // moves along: to the text of the item it is now, or out to the margin.
+    remark(index, mark, inputType) {
+      const line = this.lines[index];
+      const quote = quoteOf(line);
+      const own = contentOf(line);
+      const body = line.text.slice(quote.length + (own?.prefix.length || 0));
+      const item = this.listItemAt(index);
+      const list = /^(?:[-+*]|\d+[.)]) /.test(mark);
+      const level = own?.type === 'heading' && mark.startsWith('#');
+      if (!list && !quote && !level)
+        return this.replaceParagraph(index, mark + body, mark.length, inputType);
+      const last = item ? this.itemEnd(index) : index;
+      const indent = item && list ? item.items.at(-1).indent : 0;
+      const delta = item ? (list ? indent + markerWidth(mark) : 0) - item.items.at(-1).content : 0;
+      const start = quote + ' '.repeat(indent) + mark;
+      const rows = this.lines.slice(index + 1, last + 1).map((row) => shift(row, delta));
+      const base = this.offsets.prefix(index);
+      this.replaceRange(base, this.lineEnd(last), [start + body, ...rows].join('\n'), {inputType});
+      this.setSelection(base + start.length);
+    }
+
     // The line of the item that holds the item at `index`.
     parentLine(index) {
       const {indent} = this.listItemAt(index);

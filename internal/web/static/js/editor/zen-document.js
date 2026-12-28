@@ -378,7 +378,7 @@
       const before = context?.type === 'quote' ? context : null;
       const inside = {...before?.inner, items: before?.innerItems};
       const inner = describe(body, {kind: 'none'}, inside);
-      const quoted = isList(inner.type) || inner.type === 'continuation';
+      const quoted = isList(inner.type) || ['continuation', 'heading'].includes(inner.type);
       const block = {type: 'quote', tag: 'blockquote', prefix: bar[0], body};
       block.inner = quoted ? inner : null;
       if (inner.items) block.innerItems = inner.items;
@@ -599,14 +599,17 @@
         return {source: block.source, caret: block.bodyStart};
       }
     }
-    if (inserted === ']') {
-      const check = next.match(/^([ \t]*)(?:[-+*][ \t]+)?\[([ xX]?)\]$/);
-      if (check) {
-        const source = `${check[1]}- [${/[xX]/.test(check[2]) ? 'x' : ' '}] `;
-        return {source: source + after.replace(/^[ \t]+/, ''), caret: source.length};
-      }
-    }
     return null;
+  }
+
+  // The kind of block a marker typed at the start of one asks for, with the key that ends
+  // it: `]` for a box and a space for the rest.
+  function typedKind(typed, key) {
+    if (key === ']') return /^\[[ xX]?\]$/.test(typed) ? 'todo' : null;
+    if (key !== ' ') return null;
+    if (/^#{1,6}$/.test(typed)) return 'heading';
+    if (/^\d{1,9}[.)]$/.test(typed)) return 'ordered';
+    return {'-': 'bullet', '*': 'bullet', '+': 'bullet', '>': 'quote'}[typed] || null;
   }
 
   // A table is a block, so text around the insertion becomes a paragraph on
@@ -910,6 +913,7 @@
     indentation,
     itemsKey,
     inputRule,
+    typedKind,
     blockSource,
     expandCollapsibleFences,
     expandMathFences,
