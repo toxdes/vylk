@@ -998,6 +998,7 @@
     itemsKey,
     inputRule,
     typedKind,
+    calloutMarkerMatch,
     blockSource,
     expandCollapsibleFences,
     expandMathFences,

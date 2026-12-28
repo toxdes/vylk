@@ -112,6 +112,16 @@ test('a list asked for on an item changes the item, as its typed marker does', (
   expect(made('- a¦', 'heading-2')).toBe('- a\n\n## ¦');
 });
 
+test('a space after the name of a callout opens it', () => {
+  expect(afterKeys('¦', '> ', '[!TIP]', ' ', 'a')).toBe('> [!TIP]\n> a¦');
+  expect(afterKeys('> [!tip]¦ b', ' ')).toBe('> [!tip]\n> ¦b');
+  expect(afterKeys('> [!TIP]¦', ' ', 'Ctrl+z', 'a')).toBe('> [!TIP] a¦');
+  // Only at the start of a quote, and only the five names.
+  expect(afterKeys('> a\n> [!TIP]¦', ' ')).toBe('> a\n> [!TIP] ¦');
+  expect(afterKeys('> > [!TIP]¦', ' ')).toBe('> > [!TIP] ¦');
+  expect(afterKeys('> [!FOO]¦', ' ')).toBe('> [!FOO] ¦');
+});
+
 test('three backticks take a language and the text after them', () => {
   expect(afterKeys('> a\n> ¦b', '`', '`', '`')).toBe('> a\n> ```\n> ¦b\n> ```');
   expect(afterKeys('1. a\n2. ¦', '`', '`', '`', 'sh', 'Enter')).toBe('1. a\n\n```sh\n¦\n```');

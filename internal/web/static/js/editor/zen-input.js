@@ -357,6 +357,18 @@
         if (block === 'code') this.typeFence();
         return true;
       }
+      // A space after `[!TIP]` at the start of a quote opens the callout.
+      const start = this.sourceForVisible(index, visible);
+      const text = line.text.slice(0, start - this.offsets.prefix(index));
+      const first = quoted && !this.sameQuote(index, index - 1);
+      if (key === ' ' && first && helpers.doc.calloutMarkerMatch(text)) {
+        const rest = line.text.slice(text.length).trimStart();
+        this.replaceRange(start, this.lineEnd(index), `\n> ${rest}`, {
+          inputType: 'insertReplacementText',
+        });
+        this.setSelection(start + 3);
+        return true;
+      }
       if (!kind || !(around || own?.type === 'heading' || (plain && kind === 'todo'))) return false;
       this.inOneStep(() => {
         const start = this.sourceForVisible(index, 0);
