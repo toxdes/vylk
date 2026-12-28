@@ -178,7 +178,7 @@
     select('#conflict-close').addEventListener('click', close);
     select('#conflict-modal .modal-backdrop').addEventListener('click', close);
 
-    return {close, showDeleted, showEdit, showFor};
+    return {close, showEdit, showFor};
   }
 
   root.VylkConflictResolver = {create};

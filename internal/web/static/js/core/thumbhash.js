@@ -255,7 +255,6 @@
   }
 
   root.VylkThumbHash = Object.freeze({
-    aspectRatio,
     decode,
     encode,
     fromBase64,

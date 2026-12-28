@@ -30,12 +30,17 @@ durations, layers, and opacities elsewhere (`vylk/design-tokens`, plus inline st
 Use the nearest token. If the scale lacks a value that recurs or names a real role, add a token. A true
 one-off needs `/* stylelint-disable-next-line vylk/design-tokens -- reason */`.
 
-Interface chrome also keeps four rules, outside note and preview text:
+Interface chrome also keeps these rules, outside note and preview text:
 
 - No left-edge border on its own (`vylk/no-edge-border`); quote bars belong to document text.
 - Icon-only buttons stay bare glyphs in every state, with no fill, frame or padding; only their
   colour changes (`vylk/bare-icon-buttons`).
 - Single-line controls take a `--control-*` height token, so neighbours line up (`vylk/control-height`).
+- Font size, weight, line height, tracking and focus offsets come from the type scale
+  (`vylk/type-tokens`), and colours from colour tokens (`vylk/color-tokens`).
+- Icon size and stroke are set only in `_icons.scss`, and button type only in `_controls.scss`
+  (`vylk/one-owner`).
+- Every modal stacks by `--modal-depth` and dims what it covers (`vylk/modal-stack`).
 - Dialog actions sit in `.modal-actions`, on the right with the primary one last; an action set apart,
   such as a removal, takes `.modal-action-start`.
 

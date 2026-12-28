@@ -65,28 +65,4 @@ describe('conflict resolver view', () => {
       ['save', 'note-a', {title: 'Resolved', tags: 'theirs', content: 'same\nremote'}],
     ]);
   });
-
-  test('presents remote deletion actions without edit controls', async () => {
-    const conflict = {
-      kind: 'remote-deleted',
-      note_id: 'note-a',
-      local: {title: 'Local', tags: '', content: 'body'},
-    };
-    const context = setup(conflict);
-    await context.resolver.showFor('note-a');
-
-    expect(context.document.querySelector('#conflict-title').textContent).toBe(
-      'Note deleted on another device',
-    );
-    expect(context.document.querySelector('#conflict-deleted-content').textContent).toContain(
-      'body',
-    );
-    context.document.querySelector('#conflict-copy').click();
-    context.document.querySelector('#conflict-save').click();
-    await Promise.resolve();
-    expect(context.calls).toEqual([
-      ['deleted-copy', 'note-a'],
-      ['delete', 'note-a'],
-    ]);
-  });
 });

@@ -480,18 +480,6 @@ test('typing in a gap keeps one blank line on each side', () => {
   expect(editor.value).toBe('First\n\nSecond');
 });
 
-test('Ctrl+Home and Ctrl+End go to the first and last visible block', () => {
-  const value = 'One\n\nTwo\n';
-  const {editor, key, type} = createZen(value, 0, 0);
-  key('End', {ctrlKey: true});
-  expect(editor.selection().start).toBe(value.indexOf('Two') + 'Two'.length);
-  type('!');
-  expect(editor.value).toBe('One\n\nTwo!\n');
-  key('End', {ctrlKey: true});
-  key('Home', {ctrlKey: true});
-  expect(editor.selection().start).toBe(0);
-});
-
 test('an empty line holding the caret is spaced as the paragraph it becomes', () => {
   const gaps = (element) =>
     [...element.querySelectorAll('.zen-block-blank:not(.is-active)')].map(

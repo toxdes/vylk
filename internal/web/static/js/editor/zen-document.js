@@ -144,10 +144,8 @@
     }
     const combined = detailsCombined.exec(text);
     const opener = combined ? null : detailsOpen.exec(text);
-    // Only the line right below an opener can hold its title.
-    const read = section?.expectSummary ? [...trailing, {...section, expectSummary: false}] : stack;
     if (opener && !(typeof nextText === 'string' && detailsSummary.test(nextText)))
-      return plain('none', read);
+      return plain('none', stack);
     if (combined || opener) {
       const match = combined || opener;
       const open = Boolean(match[3]);
@@ -190,7 +188,7 @@
         combined: false,
       };
     }
-    return plain('none', read);
+    return plain('none', stack);
   }
 
   // A callout is a quote block whose first line is an alert marker and whose next
@@ -574,19 +572,15 @@
     blankGap,
     bodyStart,
     calloutMarker,
-    calloutState,
     codePrefix,
     contentOf,
     continuable,
     describe,
-    detailsState,
     fenceMarker,
     fenceState,
     lineShift,
-    mathState,
     placesKey,
     readState,
-    tableState,
     textLine,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

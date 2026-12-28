@@ -190,14 +190,10 @@
     }
 
     return Object.freeze({
-      current,
-      dashboardState,
       initialize,
       isNote,
       isPreferences,
       noteID,
-      noteState,
-      preferencesState,
       setDashboard,
       setNote,
       setPreferences,

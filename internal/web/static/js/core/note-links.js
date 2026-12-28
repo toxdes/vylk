@@ -25,10 +25,6 @@
       .replace(/\s+/g, ' ')
       .toLocaleLowerCase();
 
-  function markdownFor(text, id) {
-    return `[${root.VylkAssetLinks.escapeLabel(text)}](/${id})`;
-  }
-
   // Each title's note, or null for a title that several notes share.
   function byTitle(notes) {
     const titles = new Map();
@@ -83,7 +79,6 @@
 
   root.VylkNoteLinks = Object.freeze({
     adopt,
-    markdownFor,
     normalizeTitle,
     noteIDFromURL,
     repoint,

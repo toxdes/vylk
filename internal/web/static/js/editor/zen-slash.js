@@ -235,5 +235,5 @@
     };
   }
 
-  global.VylkZenSlash = {create, items: slashItems};
+  global.VylkZenSlash = {create};
 })(typeof window !== 'undefined' ? window : globalThis);

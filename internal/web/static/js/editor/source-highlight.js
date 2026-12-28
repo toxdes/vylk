@@ -405,5 +405,5 @@
     return {caretBox, refresh: place, setEnabled};
   }
 
-  root.VylkSourceHighlight = {create, line};
+  root.VylkSourceHighlight = {create};
 })(typeof window !== 'undefined' ? window : globalThis);

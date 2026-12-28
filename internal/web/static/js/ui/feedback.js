@@ -29,7 +29,8 @@
     icon: 'cloud-check',
   };
 
-  function waitForRevisionController(serviceWorker, revision, timeoutMs = 15000) {
+  const WORKER_WAIT_MS = 15_000;
+  function waitForRevisionController(window, serviceWorker, revision) {
     const matches = () => {
       if (!serviceWorker.controller) return false;
       return new URL(serviceWorker.controller.scriptURL).searchParams.get('revision') === revision;
@@ -37,7 +38,7 @@
     if (matches()) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const finish = (error) => {
-        clearTimeout(timer);
+        window.clearTimeout(timer);
         serviceWorker.removeEventListener('controllerchange', changed);
         if (error) reject(error);
         else resolve();
@@ -45,9 +46,9 @@
       const changed = () => {
         if (matches()) finish();
       };
-      const timer = setTimeout(
+      const timer = window.setTimeout(
         () => finish(new Error('The update is not ready. Try again.')),
-        timeoutMs,
+        WORKER_WAIT_MS,
       );
       serviceWorker.addEventListener('controllerchange', changed);
       changed();
@@ -203,7 +204,7 @@
       const registration = await registerServiceWorker(revision);
       if (!registration) throw new Error('Could not download the update. Check your connection.');
       await registration.update();
-      await waitForRevisionController(navigator.serviceWorker, revision);
+      await waitForRevisionController(window, navigator.serviceWorker, revision);
     }
 
     function setDiagnostic(detail, responseStatus = 0) {
@@ -333,5 +334,5 @@
     };
   }
 
-  root.VylkFeedback = {create, waitForRevisionController};
+  root.VylkFeedback = {create};
 })(typeof window !== 'undefined' ? window : globalThis);

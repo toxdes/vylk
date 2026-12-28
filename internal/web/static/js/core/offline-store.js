@@ -637,12 +637,6 @@
       });
     }
 
-    function getAllLocalNotes() {
-      return withOfflineStore(['notes'], 'readonly', (stores) =>
-        requestValue(stores.notes.getAll()),
-      );
-    }
-
     function getOfflineState(key) {
       return withOfflineStore(['state'], 'readonly', async (stores) => {
         const value = await requestValue(stores.state.get(key));
@@ -1129,7 +1123,6 @@
       discardVaultLocalData,
       closeOfflineDatabaseConnection,
       commitNoteAcknowledgement,
-      getAllLocalNotes,
       getLocalNote,
       getNoteSummaries,
       getNoteSummary,

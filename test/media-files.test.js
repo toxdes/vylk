@@ -1,11 +1,11 @@
-import {expect, test, vi} from 'vitest';
+import {afterEach, beforeEach, expect, test, vi} from 'vitest';
 
 await import('../internal/web/static/js/core/asset-response-policy.js');
 await import('../internal/web/static/js/core/thumbhash.js');
 await import('../internal/web/static/js/editor/media-files.js');
 
 // Media elements that load, seek and draw at once; `file` describes what they find.
-function pipeline(file, options = {}) {
+function pipeline(file) {
   const seeks = [];
   const sources = [];
   const drawn = [];
@@ -56,9 +56,12 @@ function pipeline(file, options = {}) {
       decodeAudioData = decodeAudioData;
     },
   };
-  const media = globalThis.VylkMediaFiles.create({window, random: () => 0.5, ...options});
+  const media = globalThis.VylkMediaFiles.create({window});
   return {...media, decodeAudioData, drawn, seeks, sources, window};
 }
+
+beforeEach(() => vi.spyOn(Math, 'random').mockReturnValue(0.5));
+afterEach(() => vi.restoreAllMocks());
 
 const file = (name, type) => new File(['bytes'], name, {type});
 
@@ -81,7 +84,8 @@ test('the frame is picked at random, away from both ends', async () => {
     [0, 10],
     [0.999, 89.92],
   ]) {
-    const {prepare} = pipeline({duration: 100, width: 10, height: 10}, {random: () => value});
+    vi.spyOn(Math, 'random').mockReturnValue(value);
+    const {prepare} = pipeline({duration: 100, width: 10, height: 10});
     expect((await prepare(file('a.mp4', 'video/mp4'))).media.frame).toBe(frame);
   }
 });

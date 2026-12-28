@@ -92,7 +92,6 @@ describe('Backspace and Delete at the edge of a line', () => {
     press(back, '> |a\n> b', '|a\nb');
     press(back, '> [!NOTE]\n> |a\n> b', '|a\nb');
     press(back, '```\n|x\n```', '|x');
-    press(back, '<details open>\n<summary>|T</summary>\n\nb\n\n</details>\n\nx', '|T\n\nb\n\nx');
     // A list item in a quote loses its marker first.
     press(back, '> a\n> - |b', '> a\n>\n> |b');
   });

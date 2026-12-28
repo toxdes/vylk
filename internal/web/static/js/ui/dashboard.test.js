@@ -372,15 +372,6 @@ describe('layouts', () => {
 });
 
 describe('row text', () => {
-  test('previews the body as plain text without repeating the title', () => {
-    expect(
-      globalThis.VylkDashboard.snippet(
-        '# Plan\n\nGoals for **Q3**.\n\n- [ ] Ship [sync](https://x)\n| a | b |\n| --- | --- |',
-        'Plan',
-      ),
-    ).toBe('Goals for Q3. · Ship sync');
-  });
-
   test('describes recent edits relatively and older ones by date', () => {
     const now = new Date(2026, 10, 27, 12, 0);
     const at = (...parts) => new Date(...parts).toISOString();

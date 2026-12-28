@@ -410,7 +410,6 @@
     describe,
     annotate,
     optionsFor,
-    tokenTag,
     // marked only reads extensions in the normalised shape `use()` builds.
     extensions() {
       extensions ??= Object.freeze({

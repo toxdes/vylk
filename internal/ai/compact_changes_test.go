@@ -2,7 +2,6 @@ package ai
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 )
 
@@ -69,14 +68,4 @@ func TestCompactWireRejectsFormerWholeBlockShape(t *testing.T) {
 			t.Fatal("accepted another response shape", raw)
 		}
 	}
-}
-
-func TestCompactProofreadingPayloadAvoidsReprintingParagraphs(t *testing.T) {
-	original := strings.Repeat("This clear sentence needs no changes. ", 80) + "He go home."
-	legacy, _ := json.Marshal(map[string]any{"answer": ReviewChangesAnswer, "changes": []any{map[string]string{"id": "b0_0", "text": strings.Replace(original, "He go", "He goes", 1)}}})
-	compact, _ := json.Marshal(map[string]any{"answer": ReviewChangesAnswer, "changes": []BlockChange{{ID: "b0_0", Before: "He go", After: "He goes"}}})
-	if len(compact)*10 >= len(legacy) {
-		t.Fatal("compact edit did not materially reduce output", len(compact), len(legacy))
-	}
-	t.Logf("reply bytes: whole paragraph=%d compact=%d", len(legacy), len(compact))
 }

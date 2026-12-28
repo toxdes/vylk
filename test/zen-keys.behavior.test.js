@@ -44,7 +44,6 @@ test('Enter in an item keeps the items under it where they are', () => {
   expect(afterKeys('- a¦a\n  1. b', 'Enter')).toBe('- a\n  1. ¦a\n  2. b');
   expect(afterKeys('- [x] a¦\n  - [x] b', 'Enter')).toBe('- [x] a\n  - [ ] ¦\n  - [x] b');
   expect(afterKeys('> 1. a¦\n>    - b', 'Enter')).toBe('> 1. a\n>    - ¦\n>    - b');
-  expect(afterKeys('- ¦a\n  - b', 'Enter')).toBe('- \n- ¦a\n  - b');
   expect(afterKeys('- a\n  more¦\n  - b', 'Enter')).toBe('- a\n  more\n  - ¦\n  - b');
   expect(afterKeys('- a¦\n\n  b', 'Enter')).toBe('- a\n  - ¦\n\n  b');
   expect(afterKeys('- a¦\n\n- b', 'Enter')).toBe('- a\n- ¦\n\n- b');

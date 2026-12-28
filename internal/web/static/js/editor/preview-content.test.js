@@ -225,11 +225,18 @@ describe('preview content policy', () => {
   });
 
   test('allows only web URLs and optional mail links', () => {
-    const {policy} = setup();
-    expect(policy.safeURL('/image.png')).toBe(true);
-    expect(policy.safeURL('data:text/html,unsafe')).toBe(false);
-    expect(policy.safeURL('mailto:person@example.com')).toBe(false);
-    expect(policy.safeURL('mailto:person@example.com', true)).toBe(true);
+    const {document, policy} = setup();
+    const kept = (html) => {
+      const template = document.createElement('template');
+      template.innerHTML = html;
+      policy.sanitize(template.content);
+      return Boolean(template.content.querySelector('[href], [src]'));
+    };
+    expect(kept('<img src="/image.png">')).toBe(true);
+    expect(kept('<img src="data:text/html,unsafe">')).toBe(false);
+    expect(kept('<img src="mailto:person@example.com">')).toBe(false);
+    expect(kept('<a href="mailto:person@example.com">a</a>')).toBe(true);
+    expect(kept('<a href="javascript:alert(1)">a</a>')).toBe(false);
   });
 });
 

@@ -112,4 +112,83 @@ const blockRhythm = stylelint.createPlugin('vylk/block-rhythm', (enabled) => (ro
   });
 });
 
-export default [noEdgeBorder, bareIconButtons, controlHeight, blockRhythm];
+// Interface type comes from the scale. Note text follows the user's document sizes, and an
+// @font-face weight range describes the font file.
+const TYPE = {
+  'font-size': /^var\(--text-[\w-]+\)$/,
+  'font-weight': /^var\(--weight-[\w-]+\)$/,
+  'line-height': /^(?:var\(--(?:leading-[\w-]+|control-height)\)|normal)$/,
+  'letter-spacing': /^(?:var\(--tracking-[\w-]+\)|0|normal)$/,
+  'outline-offset': /^var\(--focus-offset(?:-inset)?\)$/,
+  'text-underline-offset': /^var\(--underline-offset\)$/,
+};
+const documentText = (decl, selector) =>
+  /_editor-content\.scss$/.test(decl.source.input.file || '') ||
+  /(?:^|,\s*)(?:html|body)$|\.editor-current-line/.test(selector);
+const typeTokens = plugin(
+  'type-tokens',
+  (prop, value) => `Use the type scale for "${prop}" instead of "${value}"`,
+  (decl, selector) =>
+    Object.hasOwn(TYPE, decl.prop) &&
+    decl.value !== 'inherit' &&
+    !TYPE[decl.prop].test(decl.value) &&
+    !documentText(decl, selector),
+);
+
+const colorTokens = plugin(
+  'color-tokens',
+  (prop, value) => `Use a colour token for "${prop}" instead of "${value}"`,
+  (decl, selector) =>
+    /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\((?!from)/i.test(decl.value) &&
+    !documentText(decl, selector),
+);
+
+// Icon size and stroke are set in _icons.scss through --icon-size, and button type in
+// _controls.scss, so every icon and button changes in one place.
+const oneOwner = plugin(
+  'one-owner',
+  (prop) => `Set "${prop}" where every icon or button gets it, not here`,
+  (decl) => {
+    const file = decl.source.input.file || '';
+    const selector = decl.parent.selector?.replace(/:not\([^)]*\)/g, '') || '';
+    return (
+      (/^(?:width|height|stroke-width)$/.test(decl.prop) &&
+        /\.icon\b(?!-)|\.vault-status-icon\b/.test(selector) &&
+        !file.endsWith('/_icons.scss')) ||
+      (/^font(?:-size|-weight)?$/.test(decl.prop) &&
+        /\.btn-(?:primary|secondary|text)\b(?!-)/.test(selector) &&
+        !file.endsWith('/_controls.scss'))
+    );
+  },
+);
+
+// A modal opened from another sits above it and dims it, whatever kind of modal it is.
+const modalStack = plugin(
+  'modal-stack',
+  (prop, value) => `Modals stack by --modal-depth and dim what they cover ("${prop}: ${value}")`,
+  (decl) => {
+    const selector = decl.parent.selector || '';
+    if (/\.modal-backdrop\b/.test(selector))
+      return (
+        (decl.prop === 'opacity' && Number(decl.value) === 0) ||
+        (decl.prop === 'display' && decl.value === 'none') ||
+        (decl.prop === 'background' && /^(?:none|transparent)$/.test(decl.value))
+      );
+    return (
+      decl.prop === 'z-index' &&
+      /^\.modal\b|-modal\b/.test(selector) &&
+      !decl.value.includes('--modal-depth')
+    );
+  },
+);
+
+export default [
+  noEdgeBorder,
+  bareIconButtons,
+  controlHeight,
+  blockRhythm,
+  typeTokens,
+  colorTokens,
+  oneOwner,
+  modalStack,
+];

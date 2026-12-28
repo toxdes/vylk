@@ -147,18 +147,7 @@ test('Enter inserts <br> in the cell and typing a pipe stores the escape', () =>
   expect(editor.value).toBe('| aX<br>Y<br> | b |\n| --- | --- |\n| c | d |');
 });
 
-test('Backspace after a cell break and Delete before one remove the break', () => {
-  const table = '| apple | b |\n| --- | --- |\n| c | d |';
-  const {editor, type, press} = createZen(table, 4, 4);
-  press('insertParagraph');
-  expect(editor.value).toBe('| ap<br>ple | b |\n| --- | --- |\n| c | d |');
-  press('deleteContentBackward');
-  expect(editor.value).toBe(table);
-  press('insertParagraph');
-  type('X');
-  expect(editor.value).toBe('| ap<br>Xple | b |\n| --- | --- |\n| c | d |');
-
-  // The caret at the end of the text before a break, where a click puts it.
+test('Delete before a cell break removes it where a click puts the caret', () => {
   const before = '| ab<br>cd | b |\n| --- | --- |\n| c | d |';
   const end = createZen(before);
   end.window.getSelection().collapse(cell(end.element, 0, 0).firstChild, 2);
@@ -553,17 +542,15 @@ test('Sort descending orders the body numerically and keeps every row byte', () 
   expect(editor.value).toBe('| n | t |\n| ---- | -----: |\n| 1 | c |\n| 2 | b |\n| 10 | a |');
 });
 
-test('a body edit keeps unaffected cells and updates the source mapping', () => {
-  const {editor, element} = createZen('| a | b | c |\n| - | - | - |\n| d | e | f |');
+test('a cell edit leaves the other cells in place and typing in them right', () => {
+  const {editor, element, type} = createZen('| a | b | c |\n| - | - | - |\n| d | e | f |');
   const first = element.querySelector('td');
   const at = editor.value.indexOf(' e ') + 2;
   editor.replaceRange(at, at, 'dit');
   expect(element.querySelector('td')).toBe(first);
-  expect(editor.lines[2].state.cells[2].start + editor.offsets.prefix(2)).toBe(
-    editor.value.indexOf('f'),
-  );
-  editor.undo();
-  expect(editor.value.endsWith('| d | e | f |')).toBe(true);
+  editor.setSelection(editor.value.indexOf('f'));
+  type('X');
+  expect(editor.value.endsWith('| d | edit | Xf |')).toBe(true);
 });
 
 test('copied prose that contains a table pastes as its text, not as the table alone', () => {

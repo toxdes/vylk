@@ -137,5 +137,5 @@
     return {title, tags, content};
   }
 
-  return {mergeText, mergeNoteVersions};
+  return {mergeNoteVersions};
 });

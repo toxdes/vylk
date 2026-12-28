@@ -67,7 +67,7 @@
    * cache: {read(), write(state)} for the offline copy; both may be async.
    * onChange: called after a load or refresh changes what is shown.
    */
-  function create({random = Math.random, remote = null, cache = null, onChange = () => {}} = {}) {
+  function create({remote = null, cache = null, onChange = () => {}} = {}) {
     // Confirmed rows by id: {id, name, color, bar, revision}. `bar` is the tag's place in the
     // tag bar: undefined until the bar is arranged, 0 when hidden, ascending from 1 when shown.
     let rows = new Map();
@@ -170,7 +170,7 @@
           if (uses.has(row.color)) uses.set(row.color, uses.get(row.color) + 1);
         const least = Math.min(...uses.values());
         const pool = AUTO.filter((id) => uses.get(id) === least);
-        set(tag, pool[Math.floor(random() * pool.length)]);
+        set(tag, pool[Math.floor(Math.random() * pool.length)]);
       }
       return true;
     }
@@ -304,23 +304,13 @@
       return flushing;
     }
 
-    // Queues every tag for upload again, e.g. after the vault switched to encryption and
-    // the server dropped its plaintext copies.
-    function reupload() {
-      for (const row of view().values())
-        pending.set(row.id, {type: 'put', name: row.name, color: row.color, bar: row.bar});
-      rows = new Map();
-      save();
-      return flush();
-    }
-
     // Seeds tags from the pre-server browser storage once.
     function adopt(legacy) {
       for (const [tag, color] of Object.entries(parse(legacy))) if (!byName(tag)) set(tag, color);
     }
 
-    return {adopt, arrange, assign, bar, flush, get, load, names, refresh, rename, reupload, set};
+    return {adopt, arrange, assign, bar, flush, get, load, names, refresh, rename, set};
   }
 
-  root.VylkTagColors = {PALETTE, create, parse};
+  root.VylkTagColors = {PALETTE, create};
 })(typeof window !== 'undefined' ? window : globalThis);

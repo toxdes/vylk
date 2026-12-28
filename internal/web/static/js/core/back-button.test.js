@@ -68,8 +68,3 @@ test('Back is asked again while a dialog stays open', () => {
   expect(back()).toBe(true);
   expect(asked).toBe(2);
 });
-
-test('a browser without CloseWatcher goes on as before', () => {
-  const {window} = new JSDOM('');
-  expect(() => globalThis.VylkBackButton.watch(window, window.document.body)()).not.toThrow();
-});

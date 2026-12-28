@@ -309,7 +309,7 @@
       selectDetail('recovery', {push: true}),
     );
 
-    return {open, selectDetail, selectSection, updateManualSaveControl};
+    return {open, updateManualSaveControl};
   }
 
   global.VylkPreferencesDialog = {create};

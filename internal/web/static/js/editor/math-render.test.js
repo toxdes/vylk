@@ -22,8 +22,6 @@ test('a formula renders block MathML', () => {
   expect(result.error).toBeUndefined();
   expect(result.html).toStartWith('<math display="block"');
   expect(result.html).toContain('<msup>');
-  expect(math.ready()).toBe(true);
-  expect(math.load()).resolves.toBe(true);
 });
 
 test('a formula within text renders inline MathML', () => {

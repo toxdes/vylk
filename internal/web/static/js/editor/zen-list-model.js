@@ -78,7 +78,6 @@
     itemsAt,
     joinList,
     levelOf,
-    markerOf,
     markerWidth,
     quoteOf,
     shift,

@@ -718,5 +718,5 @@
     };
   }
 
-  root.VylkDashboard = {create, relativeTime, snippet};
+  root.VylkDashboard = {create, relativeTime};
 })(typeof window !== 'undefined' ? window : globalThis);

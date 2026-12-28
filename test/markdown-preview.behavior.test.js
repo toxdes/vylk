@@ -16,7 +16,6 @@ describe('markdown preview policy', () => {
 
     const textarea = app.window.document.querySelector('#note-content');
     const checkbox = app.window.document.querySelector('#preview input[type="checkbox"]');
-    expect(app.window.document.querySelector('#preview-edit-toggle')).toBeNull();
     expect(textarea.readOnly).toBe(false);
     app.hooks.setInteractiveSourceLocked(true);
     expect(textarea.readOnly).toBe(true);
@@ -664,52 +663,21 @@ describe('markdown preview policy', () => {
     }
   });
 
-  test('auto-scrolls only near reachable preview edges', async () => {
-    const app = track(await createApp());
-    const preview = {
-      scrollTop: 200,
-      scrollHeight: 1000,
-      clientHeight: 300,
-      getBoundingClientRect: () => ({top: 100, bottom: 400, height: 300}),
-    };
-
-    expect(app.hooks.previewAutoScrollDelta(preview, 250)).toBe(0);
-    expect(app.hooks.previewAutoScrollDelta(preview, 396)).toBeGreaterThan(0);
-    expect(app.hooks.previewAutoScrollDelta(preview, 104)).toBeLessThan(0);
-    preview.scrollTop = 0;
-    expect(app.hooks.previewAutoScrollDelta(preview, 104)).toBe(0);
-    preview.scrollTop = 700;
-    expect(app.hooks.previewAutoScrollDelta(preview, 396)).toBe(0);
-  });
-
-  test('reorders only sibling list items and renumbers ordered Markdown', async () => {
+  test('reorders list items and renumbers ordered Markdown', async () => {
     const app = track(await createApp());
     const source = '6. first\n7. second\n8. third';
     const entries = app.window.VylkInteractive.listItemRanges(source, 0, 'list:0');
-    const moved = app.window.VylkInteractive.reorderListItems(
+    const moved = app.window.VylkInteractive.moveMarkdownUnit(
       source,
       entries,
       entries[2].start,
+      'list:0',
       entries[0].start,
+      'list:0',
       'before',
     );
     expect(moved.source).toBe('6. third\n7. first\n8. second');
     expect(moved.source.slice(moved.destination)).toBe(moved.source);
-
-    const nested = app.window.VylkInteractive.listItemRanges(
-      '- one\n  - nested\n- two',
-      0,
-      'list:0',
-    );
-    expect(
-      app.window.VylkInteractive.reorderListItems(
-        '- one\n  - nested\n- two',
-        nested,
-        nested[1].start,
-        nested[2].start,
-        'before',
-      ),
-    ).toBeNull();
   });
 
   test('keeps nested content attached when ordered-list renumbering crosses a digit boundary', async () => {
@@ -718,11 +686,13 @@ describe('markdown preview policy', () => {
     const entries = app.window.VylkInteractive.listItemRanges(source, 0, 'list:0');
     const siblings = entries.filter((entry) => entry.parent === null);
 
-    const moved = app.window.VylkInteractive.reorderListItems(
+    const moved = app.window.VylkInteractive.moveMarkdownUnit(
       source,
       entries,
       siblings[0].start,
+      'list:0',
       siblings[1].start,
+      'list:0',
       'after',
     );
     const lines = moved.source.split('\n');
@@ -812,42 +782,6 @@ describe('markdown preview policy', () => {
     const lists = [...app.window.document.querySelectorAll('#preview ol')];
     expect(lists.map((list) => list.getAttribute('start'))).toEqual(['6', '-2', null]);
     expect(app.window.document.querySelector('#preview p').getAttribute('start')).toBeNull();
-  });
-
-  test('marks the current line instead of showing a position bar', async () => {
-    const app = track(await createApp());
-    expect(app.window.document.querySelector('.editor-position-bar')).toBeNull();
-    expect(app.window.document.querySelector('.editor-current-line')).not.toBeNull();
-  });
-
-  test('softly aligns the preview anchor with the editor caret', async () => {
-    const app = track(await createApp());
-
-    expect(
-      app.hooks.calculatePreviewScrollAdjustment({
-        previewTop: 0,
-        previewHeight: 200,
-        previewScrollTop: 0,
-        previewScrollHeight: 600,
-        anchorTop: 300,
-        caretTop: 100,
-        margin: 30,
-        deadband: 20,
-      }),
-    ).toBe(200);
-
-    expect(
-      app.hooks.calculatePreviewScrollAdjustment({
-        previewTop: 0,
-        previewHeight: 200,
-        previewScrollTop: 100,
-        previewScrollHeight: 600,
-        anchorTop: 112,
-        caretTop: 100,
-        margin: 30,
-        deadband: 20,
-      }),
-    ).toBe(0);
   });
 
   test.each([

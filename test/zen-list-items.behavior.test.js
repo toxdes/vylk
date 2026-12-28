@@ -66,9 +66,11 @@ test('a dropped item joins the list it lands in and leaves its own list whole', 
 test('an empty item keeps its marker when it moves', () => {
   const zen = createZen('- a\n- b\n- ');
   expect(drop(zen, '- a', '- b', 'after')).toBe('- b\n- a\n- ');
-  expect(
-    zen.window.VylkInteractive.reorderListItems(zen.editor.value, zen.editor.blockEntries(), 8, 0),
-  ).toMatchObject({source: '- \n- a\n- b'});
+  const last = createZen('- a\n- b\n- ');
+  last.editor.setSelection(last.editor.length);
+  last.editor.moveBlock(-1);
+  last.editor.moveBlock(-1);
+  expect(last.editor.value).toBe('- \n- a\n- b');
 });
 
 test('block actions on an item move, copy and delete that item only', () => {

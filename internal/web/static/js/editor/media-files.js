@@ -11,7 +11,7 @@
   const DECODE_BYTES = 100 * 1024 * 1024;
   const PEAKS = 64;
 
-  function create({window, random = Math.random}) {
+  function create({window}) {
     const {document} = window;
 
     // Resolves on `name`; rejects when the file fails or nothing happens for a while.
@@ -78,7 +78,7 @@
       return using('video', source, async (video) => {
         if (!video.videoWidth) throw new Error('no picture');
         const duration = await length(video);
-        const frame = Math.round(duration * (0.1 + 0.8 * random()) * 100) / 100;
+        const frame = Math.round(duration * (0.1 + 0.8 * Math.random()) * 100) / 100;
         const canvas = await draw(video, frame, HASH_SIDE);
         const {width, height} = canvas;
         const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;

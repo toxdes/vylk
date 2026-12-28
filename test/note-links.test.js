@@ -5,7 +5,7 @@ import '../internal/web/static/js/editor/markdown-links.js';
 import '../internal/web/static/js/core/note-links.js';
 
 globalThis.marked = marked;
-const {adopt, markdownFor, noteIDFromURL} = globalThis.VylkNoteLinks;
+const {adopt, noteIDFromURL} = globalThis.VylkNoteLinks;
 const notes = [
   {id: 'n1', title: 'Shopping list'},
   {id: 'n2', title: 'Diary'},
@@ -54,9 +54,5 @@ describe('note links', () => {
       'mailto:a@b.example',
     ])
       expect(noteIDFromURL(other, base)).toBeNull();
-  });
-
-  test('a link keeps brackets in its text', () => {
-    expect(markdownFor('List [old]', 'n1')).toBe('[List \\[old\\]](/n1)');
   });
 });

@@ -2,7 +2,10 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const {mergeNoteVersions, mergeText} = require('./merge.js');
+const {mergeNoteVersions} = require('./merge.js');
+
+const mergeText = (base, local, remote) =>
+  mergeNoteVersions({content: base}, {content: local}, {content: remote})?.content ?? null;
 
 test('merges independent line edits', () => {
   const result = mergeNoteVersions(

@@ -137,9 +137,7 @@
 
   root.VylkMath = Object.freeze({
     isFence,
-    load,
     mount,
-    ready: () => Boolean(engine()),
     render,
     startInline,
     tokenizeInline,

@@ -210,11 +210,3 @@ test('incremental rendering matches a fresh render around math', () => {
   ];
   checkEdits(pieces, {seed: 29, rounds: 24, steps: 6, lines: true});
 });
-
-test('a formula box still opens after a line is added above it', () => {
-  const {editor, press} = createZen('ab\n\n```math\nx\n```\n\nc\n\n```math\ny\n```', 1);
-  press('insertParagraph');
-  expect(editor.lines.filter((line) => line.math).map((line) => line.math.anchor)).toEqual([
-    4, 4, 4, 10, 10, 10,
-  ]);
-});

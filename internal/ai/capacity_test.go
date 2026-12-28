@@ -21,6 +21,7 @@ func TestCompatibleCapacitySelectsModelAndConservativeEndpointLimits(t *testing.
 		{`{"data":{"id":"selected","context_length":4096,"max_completion_tokens":null}}`, 4096, 0},
 		{`{"data":{"id":"other","context_length":4096,"max_output_tokens":2048}}`, 0, 0},
 		{`{"data":{"id":"selected","context_length":-1,"max_output_tokens":2147483647}}`, 0, 0},
+		{`{"data":[{"id":"other","context_length":1000000},{"id":"selected","max_model_len":8192}]}`, 8192, 0},
 	} {
 		got := advertisedCapacity([]byte(tc.body), "selected")
 		if got.Tokens != tc.context || got.OutputTokens != tc.output {

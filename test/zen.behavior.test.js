@@ -447,6 +447,7 @@ test('editing a large note keeps untouched line elements', () => {
   const untouched = element.querySelectorAll('[data-zen-line]')[4000];
   editor.setSelection(3);
   for (let index = 0; index < 30; index++) editor.replaceSelection('x');
+  expect(editor.value.startsWith(`[li${'x'.repeat(30)}nk](`)).toBe(true);
   expect(element.querySelectorAll('[data-zen-line]')[4000]).toBe(untouched);
   expect(element.querySelectorAll('[data-zen-line]')).toHaveLength(10001);
   editor.setSelection(editor.length);

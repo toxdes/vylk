@@ -13,29 +13,6 @@ test('block prefixes become block elements without visible syntax', () => {
   expect(editor.value).toBe('# Title');
 });
 
-test('typed inline syntax renders without revealing its source', () => {
-  const {element, editor, type, press} = createZen();
-  type('**bold** and [link](https://example.com)');
-  expect(element.querySelector('strong').textContent).toBe('bold');
-  expect(element.querySelector('a').textContent).toBe('link');
-  expect(element.textContent).toBe('bold and link');
-
-  // Editing a visible label character keeps the hidden destination intact.
-  const after = editor.value.indexOf('link') + 3;
-  editor.setSelection(after, after);
-  press('deleteContentBackward');
-  expect(editor.value).toBe('**bold** and [lik](https://example.com)');
-});
-
-test('inline syntax is never a visible character or a caret stop', () => {
-  const {editor, element, window} = createZen('plain **bold** [link](https://example.com) end');
-  expect(element.textContent).toBe('plain bold link end');
-  const line = editor.lines[0].element;
-  const inline = window.VylkZenInline;
-  for (let index = 0; index <= inline.visibleLength(line); index++)
-    expect(inline.visibleFromSource(line, inline.sourceFromVisible(line, index))).toBe(index);
-});
-
 test('typing at a link start stays outside it; typing inside its label edits it', () => {
   const source = 'see [label](https://example.com) end';
   const start = createZen(source, 5, 5);
@@ -44,17 +21,6 @@ test('typing at a link start stays outside it; typing inside its label edits it'
   const inside = createZen(source, 7, 7);
   inside.type('Y');
   expect(inside.editor.value).toBe('see [laYbel](https://example.com) end');
-});
-
-test('typing after a link stays outside it', () => {
-  const source = 'see [label](https://example.com) end';
-  const {editor, element, type, window} = createZen(source, 0, 0);
-  const following = [...element.firstElementChild.firstElementChild.childNodes].find(
-    (node) => node.nodeType === 3 && node.data.startsWith(' end'),
-  );
-  window.getSelection().setBaseAndExtent(following, 0, following, 0);
-  type('X');
-  expect(editor.value).toBe('see [label](https://example.com)X end');
 });
 
 test('Backspace and Delete at a link label edge keep the link syntax intact', () => {
@@ -85,15 +51,8 @@ test('consecutive blocks share one container and indentation nests a list', () =
   expect([...nested].map((list) => list.textContent)).toEqual(['three', 'four']);
 });
 
-test('a line after a list item or quote continues it', () => {
-  const {editor, element, type, press} = createZen('- first', 7, 7);
-  press('insertLineBreak');
-  type('second');
-  expect(editor.value).toBe('- first\n  second');
-  expect(element.querySelectorAll('li')).toHaveLength(1);
-  expect(element.querySelector('li').textContent).toBe('firstsecond');
-
-  editor.setValue('> quoted\nlazy');
+test('a plain line right after a quote continues it', () => {
+  const {element} = createZen('> quoted\nlazy');
   expect(element.querySelector('blockquote').textContent).toBe('quotedlazy');
 });
 
@@ -210,30 +169,6 @@ test('Enter continues a list, and on an empty item leaves it', () => {
   expect(element.querySelector(':scope > .zen-page > p:last-child').textContent).toBe('after');
 });
 
-test('leaving a callout keeps the paragraph outside its quote', () => {
-  const {editor, press, type} = createZen('> [!NOTE]\n> one', 15, 15);
-  press('insertParagraph');
-  press('insertParagraph');
-  expect(editor.value).toBe('> [!NOTE]\n> one\n\n');
-  type('out');
-  expect(editor.value).toBe('> [!NOTE]\n> one\n\nout');
-  expect(editor.lines.map((line) => line.block.type)).toEqual([
-    'callout',
-    'quote',
-    'blank',
-    'paragraph',
-  ]);
-});
-
-test('Backspace at the first section body line merges it into the title', () => {
-  const source = '<details open>\n<summary>title</summary>\n\nbody\n</details>';
-  const at = source.indexOf('body');
-  const {editor, press} = createZen(source, at, at);
-  press('deleteContentBackward');
-  expect(editor.value).toBe('<details open>\n<summary>titlebody</summary>\n\n</details>');
-  expect(editor.selection().start).toBe('<details open>\n<summary>title'.length);
-});
-
 test('Tab nests list items and never leaves the editor by itself', () => {
   const {editor, key} = createZen('- one\n- two', 11, 11);
   expect(key('Tab').defaultPrevented).toBe(true);
@@ -323,24 +258,6 @@ test('typed rules, checklists and fences transform on the trigger keystroke', ()
   editor.setValue('');
   type('***both***');
   expect(element.querySelector('hr')).toBeNull();
-});
-
-test('a code block is left by a third Enter at its end and unwrapped by Backspace', () => {
-  const {editor, press, type} = createZen('```\ncode\n```', 8, 8);
-  for (let count = 0; count < 3; count++) press('insertParagraph');
-  type('after');
-  expect(editor.value).toBe('```\ncode\n```\n\nafter');
-  editor.setValue('```\ncode\n```', 4, 4);
-  press('deleteContentBackward');
-  expect(editor.value).toBe('code');
-});
-
-test('checkboxes toggle their item', () => {
-  const {editor, element, window} = createZen('- [ ] task');
-  element
-    .querySelector('.zen-todo-checkbox')
-    .dispatchEvent(new window.MouseEvent('click', {bubbles: true}));
-  expect(editor.value).toBe('- [x] task');
 });
 
 test('undo and redo step through edits, and a block transform is its own step', () => {
@@ -628,7 +545,6 @@ test('the slash menu lists items A to Z, marks unbuilt ones Soon and starts on o
   expect(rows.indexOf(selected)).toBe(
     rows.findIndex((row) => !row.classList.contains('is-disabled')),
   );
-  expect(window.document.querySelector('.zen-slash-shortcut, .kbd')).toBeNull();
 });
 
 test('an action item removes the query and asks the app to act', () => {

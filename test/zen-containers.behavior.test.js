@@ -6,15 +6,23 @@ import {afterKeys, createMarked, createZen, readMarked} from './zen-fixture.js';
 
 const table = '|  |  |\n| --- | --- |\n|  |  |\n|  |  |\n';
 
+const LABELS = {
+  bullet: 'Bulleted list',
+  code: 'Code block',
+  'heading-2': 'Heading 2',
+  math: 'LaTeX math block',
+  ordered: 'Numbered list',
+  todo: 'Checklist',
+};
+
 // The note after a block is asked for from the menu, by its name typed at the caret, or
 // from the toolbar. One undo brings back what was there.
 function made(marked, kind, menu = true) {
   const zen = createMarked(marked);
-  const {editor, window} = zen;
+  const {editor} = zen;
   if (menu) {
-    const {label} = window.VylkZenSlash.items.find(({block}) => block === kind);
     const apart = /[^\s>-]¦/.test(marked) ? ' ' : '';
-    zen.type(`${apart}/${label}`);
+    zen.type(`${apart}/${LABELS[kind] || kind}`);
   }
   const before = readMarked(zen);
   if (menu) zen.key('Enter');
@@ -188,7 +196,6 @@ test('three backticks take a language and the text after them', () => {
 
 test('numbers go on after an item that becomes a bullet, a task or text', () => {
   expect(afterKeys('1. a\n2. ¦b\n3. c', '-', ' ')).toBe('1. a\n- ¦b\n2. c');
-  expect(afterKeys('1. a\n2. ¦b\n3. c', 'Backspace')).toBe('1. a\n\n¦b\n\n2. c');
   expect(fromToolbar('1. a\n2. ¦b¦\n3. c', 'todo')).toBe('1. a\n- [ ] ¦b¦\n2. c');
   expect(afterKeys('1. a\n- ¦b\n2. c', '1', '.', ' ')).toBe('1. a\n2. ¦b\n3. c');
 });

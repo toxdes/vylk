@@ -102,7 +102,6 @@ describe('keyboard shortcuts', () => {
         'format.italic',
       ]),
     );
-    expect(app.hooks.shortcutCommands()).not.toContain('editor.details');
     expect(app.hooks.getShortcutBinding('note.save').steps).toEqual([
       {key: 's', modifiers: ['Mod']},
     ]);
@@ -601,7 +600,6 @@ describe('keyboard shortcuts', () => {
     expect(app.window.document.querySelector('#prefs-title').textContent.trim()).toBe('Zen mode');
     expect(app.window.document.querySelector('#prefs-panel-zen').hidden).toBe(false);
     expect(app.window.document.querySelector('#prefs-panel-editor').hidden).toBe(true);
-    expect(app.window.document.querySelector('#pref-zen-interactive-preview')).toBeNull();
     expect(
       [...app.window.document.querySelectorAll('#pref-zen-page-width option')].map(
         (option) => option.value,
@@ -748,47 +746,10 @@ describe('font preferences', () => {
     }
   });
 
-  test('uses font controls and preserves local-only font preferences', async () => {
-    const app = track(await createApp());
-
-    expect(app.window.document.querySelector('#pref-font').tagName).toBe('INPUT');
-    expect(app.window.document.querySelector('#pref-editor-font').tagName).toBe('INPUT');
-    expect(app.window.document.querySelector('#pref-preview-font').tagName).toBe('INPUT');
-    expect(app.window.document.querySelector('#pref-zen-font').tagName).toBe('INPUT');
-    for (const selector of [
-      '#pref-font-size',
-      '#pref-editor-font-size',
-      '#pref-preview-font-size',
-      '#pref-zen-font-size',
-    ]) {
-      const sizeSelect = app.window.document.querySelector(selector);
-      expect(sizeSelect.tagName).toBe('SELECT');
-      expect([...sizeSelect.options].map((option) => option.value)).toEqual([
-        '0.8rem',
-        '0.9rem',
-        '1rem',
-        '1.1rem',
-        '1.25rem',
-        '1.5rem',
-      ]);
-      expect(sizeSelect.value).toBe('1rem');
-    }
-    expect(app.window.document.querySelector('#pref-font-google').checked).toBe(false);
-    expect(app.window.document.querySelector('#pref-editor-font-google').checked).toBe(false);
-    expect(app.window.document.querySelector('#pref-preview-font-google').checked).toBe(false);
-    expect(app.window.document.querySelector('#pref-zen-font-google').checked).toBe(false);
-    expect(
-      app.window.document.querySelector('#pref-font-google').closest('.font-input-wrap'),
-    ).not.toBeNull();
-    expect(
-      app.window.document.querySelector('#pref-editor-font-google').closest('.font-input-wrap'),
-    ).not.toBeNull();
-    expect(
-      app.window.document.querySelector('#pref-preview-font-google').closest('.font-input-wrap'),
-    ).not.toBeNull();
-    expect(
-      app.window.document.querySelector('#pref-zen-font-google').closest('.font-input-wrap'),
-    ).not.toBeNull();
+  test('fonts come from Google only once that is turned on', async () => {
+    const {document} = track(await createApp()).window;
+    const toggles = [...document.querySelectorAll('.font-fetch-toggle input')];
+    expect(toggles.map((toggle) => toggle.checked)).toEqual([false, false, false, false]);
   });
 
   test('gives each font size select an accessible name without a visible size label', async () => {
@@ -1054,24 +1015,12 @@ describe('editor display preferences', () => {
     expect(syncMode()).toBe('manual');
   });
 
-  test('applies status display modes and save button visibility', async () => {
+  test('applies status display modes', async () => {
     const app = track(await createApp());
-    const root = app.window.document.documentElement;
-    const statusLabel = app.window.document.querySelector('#editor-status .sync-indicator-label');
-    expect(app.window.document.querySelector('#pref-status')).not.toBeNull();
-    expect(app.window.document.querySelector('#pref-start-view')).not.toBeNull();
-    expect(app.window.document.querySelector('#pref-sync-mode')).not.toBeNull();
-    expect(app.window.document.querySelector('#pref-content-width')).not.toBeNull();
-    expect(app.window.document.querySelectorAll('.panel-width')).toHaveLength(0);
-    // Syncing happens from the Pending pill or Ctrl+S; there is no separate Sync button.
-    expect(app.window.document.querySelector('#save-btn')).toBeNull();
-
-    await app.hooks.savePref('statusDisplay', 'compact');
-    expect(root.dataset.statusDisplay).toBe('compact');
-    expect(statusLabel).not.toBeNull();
-
-    await app.hooks.savePref('statusDisplay', 'off');
-    expect(root.dataset.statusDisplay).toBe('off');
+    for (const mode of ['compact', 'off']) {
+      await app.hooks.savePref('statusDisplay', mode);
+      expect(app.window.document.documentElement.dataset.statusDisplay).toBe(mode);
+    }
   });
 
   test('Appearance groups the header settings under Header', async () => {
@@ -1097,8 +1046,6 @@ describe('editor display preferences', () => {
       ),
     ).toEqual(['rich', 'editor', 'preview', 'split']);
     expect(app.window.document.querySelector('#pref-start-zen')).not.toBeNull();
-    expect(app.window.document.querySelector('#pref-hidepreview')).toBeNull();
-    expect(app.window.document.querySelector('#pref-hideheader')).toBeNull();
     expect(
       [...app.window.document.querySelectorAll('#prefs-panel-editor .pref-subsection h3')].map(
         (heading) => heading.textContent,

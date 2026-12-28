@@ -266,7 +266,6 @@
     listItemRanges,
     listSiblings,
     renumberOrderedChunk,
-    reorderListItems,
     moveMarkdownUnit,
     toggleTask,
   };

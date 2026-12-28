@@ -474,7 +474,7 @@
     const markdownRenderOptions = () =>
       root.VylkPreviewMarkdown.optionsFor(getMarked(), escapeHTML);
 
-    return {linkifyWikiLinks, markdownRenderOptions, parseHTML, safeURL, sanitize};
+    return {linkifyWikiLinks, markdownRenderOptions, parseHTML, sanitize};
   }
 
   root.VylkPreviewContent = {create};

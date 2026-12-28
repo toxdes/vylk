@@ -97,13 +97,13 @@ test('Delete at the title end moves the first body text into the title', () => {
 });
 
 test('Backspace at the first body line merges it into the title', () => {
-  const at = '<details open>\n<summary>Title</summary>\n'.length;
-  const {editor, press} = createZen(
-    '<details open>\n<summary>Title</summary>\nBody\n</details>',
-    at,
-  );
-  press('deleteContentBackward');
-  expect(editor.value).toBe('<details open>\n<summary>TitleBody</summary>\n\n</details>');
+  for (const gap of ['\n', '\n\n']) {
+    const start = `<details open>\n<summary>Title</summary>${gap}`;
+    const {editor, press} = createZen(`${start}Body\n</details>`, start.length);
+    press('deleteContentBackward');
+    expect(editor.value).toBe('<details open>\n<summary>TitleBody</summary>\n\n</details>');
+    expect(editor.selection().start).toBe('<details open>\n<summary>Title'.length);
+  }
 });
 
 test('Enter on the trailing empty body line leaves the section', () => {
@@ -304,16 +304,22 @@ test('leaving or moving a section without a closer writes the closer', () => {
 test('sections, tables and formulas still work after a line is added or removed above them', () => {
   const section = '<details open>\n<summary>T</summary>\n\nBody\n</details>';
   const table = '| a | b |\n| --- | --- |\n| c | d |';
-  const {editor, element, key, press} = createZen(`One two\n\n${section}\n\n${table}\n\nEnd`, 3);
+  const math = '```math\nx^2\n```';
+  const {editor, element, key, press} = createZen(
+    `One two\n\n${section}\n\n${table}\n\n${math}\n\nEnd`,
+    3,
+  );
   const toggle = () => element.querySelector('[data-zen-details-toggle]');
   press('insertParagraph');
   toggle().click();
   expect(editor.value).toContain('<details>\n<summary>T</summary>');
+  element.querySelector('[data-zen-math-preview]').click();
+  expect(editor.selection().start).toBe(editor.value.indexOf('x^2'));
   editor.setSelection(editor.value.indexOf(' two'));
   press('deleteContentBackward');
   toggle().click();
   expect(editor.value).toContain('One two\n\n<details open>\n<summary>T</summary>');
-  editor.setSelection(editor.value.indexOf(' |\n\nEnd'));
+  editor.setSelection(editor.value.indexOf(' |\n\n```'));
   key('Tab');
   expect(editor.value).toContain('| c | d |\n|  |  |');
 });

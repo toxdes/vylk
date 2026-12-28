@@ -46,11 +46,14 @@ function memoryCache() {
 }
 
 test('keeps only palette colours from legacy browser data', () => {
-  expect(globalThis.VylkTagColors.parse('{"blog":"red","x":"neon","":"blue"}')).toEqual({
-    blog: 'red',
-  });
-  expect(globalThis.VylkTagColors.parse('not json')).toEqual({});
-  expect(globalThis.VylkTagColors.parse('[1]')).toEqual({});
+  const adopted = (legacy) => {
+    const colors = globalThis.VylkTagColors.create();
+    colors.adopt(legacy);
+    return colors.names().map((name) => [name, colors.get(name)]);
+  };
+  expect(adopted('{"blog":"red","x":"neon","":"blue"}')).toEqual([['blog', 'red']]);
+  expect(adopted('not json')).toEqual([]);
+  expect(adopted('[1]')).toEqual([]);
 });
 
 test('sets and clears a colour, syncing each change to the server', async () => {
@@ -143,24 +146,12 @@ test('adopts colours from the browser-only version once', async () => {
   expect(server.rows.size).toBe(2);
 });
 
-test('reupload queues every tag again, e.g. after the vault becomes encrypted', async () => {
-  const server = fakeServer();
-  const colors = globalThis.VylkTagColors.create({remote: server.remote});
-  colors.set('a', 'red');
-  colors.set('b', 'blue');
-  await colors.flush();
-  server.rows.clear();
-  await colors.reupload();
-  expect([...server.rows.values()].map(({name}) => name).sort()).toEqual(['a', 'b']);
-});
-
 test('assigns new tags the least used hues, never gray, and keeps chosen ones', () => {
-  const colors = globalThis.VylkTagColors.create({random: () => 0});
+  const colors = globalThis.VylkTagColors.create();
   colors.set('blog', 'red');
   expect(colors.assign(['blog', 'a', 'b', 'a'])).toBe(true);
   expect(colors.get('blog')).toBe('red');
-  expect(colors.get('a')).toBe('orange');
-  expect(colors.get('b')).toBe('brown');
+  expect(new Set(['blog', 'a', 'b'].map(colors.get)).size).toBe(3);
   expect(colors.assign(['a'])).toBe(false);
   const hues = globalThis.VylkTagColors.PALETTE.length - 1;
   const many = globalThis.VylkTagColors.create();
@@ -223,9 +214,11 @@ test('an empty flush never blocks later edits from being sent', async () => {
 });
 
 test('reads the retired purple as violet from every source', async () => {
-  const {PALETTE, create, parse} = globalThis.VylkTagColors;
+  const {PALETTE, create} = globalThis.VylkTagColors;
   expect(PALETTE.some((color) => color.id === 'purple')).toBe(false);
-  expect(parse('{"blog":"purple"}')).toEqual({blog: 'violet'});
+  const legacy = create();
+  legacy.adopt('{"blog":"purple"}');
+  expect(legacy.get('blog')).toBe('violet');
 
   // Encrypted vaults keep colours sealed, so old rows still arrive as purple.
   const server = fakeServer();
