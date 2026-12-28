@@ -91,6 +91,20 @@ test('Enter continues the body and leaves from an empty trailing line', () => {
   expect(exit.editor.selection().start).toBe('> [!NOTE]\n> Body\n\n'.length);
 });
 
+test('Enter on the last empty line leaves the callout for one empty paragraph', () => {
+  for (const [below, after] of [
+    ['', ''],
+    ['\n\nNext', '\n\nNext'],
+    ['\n# Next', '\n\n# Next'],
+  ]) {
+    const source = `> [!NOTE]\n> Body\n> ${below}`;
+    const {editor, press, type} = createZen(source, source.length - below.length);
+    press('insertParagraph');
+    type('x');
+    expect(editor.value).toBe(`> [!NOTE]\n> Body\n\nx${after}`);
+  }
+});
+
 test('Enter on an empty callout removes it', () => {
   const empty = createZen('> [!NOTE]\n> ', bodyStart);
   empty.press('insertParagraph');

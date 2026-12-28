@@ -255,7 +255,8 @@
       // A line after a quote line would continue that quote, so the paragraph
       // gets a blank line above it and, when the callout is followed by text,
       // another below it. The caret sits on the empty line between them.
-      const gap = content ? (range.last === this.lines.length - 1 ? '\n' : '\n\n') : '';
+      const apart = this.lines[range.last + 1]?.text.trim() ? '\n\n' : '\n';
+      const gap = content ? apart : '';
       this.replaceRange(start, end, gap, {inputType});
       this.setSelection(start + (content ? 1 : 0));
     }
