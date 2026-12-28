@@ -426,6 +426,14 @@
         text = text.replace(/^> ?/gm, '');
       if (this.pasteOver(selection, text)) return;
       const {before, after} = this.pastedGaps(selection, text);
+      // The empty next line of an item is not left behind above a block.
+      const {block} = this.lines[line];
+      const own = block.type === 'quote' ? block.inner : block;
+      if (before && own?.type === 'continuation' && !own.body)
+        return this.inOneStep(() => {
+          this.replaceRange(this.lineEnd(line - 1), selection.end, '', {inputType});
+          this.pasteMarkdown(this.selection(), text);
+        });
       const inserted = this.held(selection, before + text + after);
       if (this.insertOwnParagraph(selection, inserted, inputType)) return;
       if (this.pasteItems(selection, text)) return;

@@ -127,4 +127,10 @@ test('a block pasted on an empty item or heading takes its place', () => {
   expect(pasted('- a\n- ¦', 'b\n\nc')).toBe('- a\n- b\n- c¦');
   expect(pasted('- a\n- b¦', '# c')).toBe('- a\n- b\n\n# c¦');
   expect(pasted('- ¦\n  - b', '# c')).toBe('- # c¦\n  - b');
+  // So does one pasted on the empty next line of an item.
+  expect(pasted('- a\n  ¦', '- b\n- c')).toBe('- a\n- b\n- c¦');
+  expect(pasted('> - a\n>   ¦', '- b\n- c')).toBe('> - a\n> - b\n> - c¦');
+  expect(pasted('- a\n  ¦', '# b')).toBe('- a\n\n# b¦');
+  expect(pasted('- a\n  ¦', 'b')).toBe('- a\n  b¦');
+  expect(pasted('- a\n  b¦', '# c')).toBe('- a\n  b\n\n# c¦');
 });
