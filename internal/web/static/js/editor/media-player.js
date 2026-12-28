@@ -11,7 +11,9 @@
   // The player used last, paused when another starts.
   let active = null;
   const DEFAULT_VOLUME = 0.5;
-  const sound = {volume: DEFAULT_VOLUME, muted: false};
+  // The sound of each file whose volume was changed, by its id, until the page closes.
+  const sounds = new Map();
+  const soundOf = (id) => sounds.get(id) || {volume: DEFAULT_VOLUME, muted: false};
 
   function clock(seconds) {
     const total = Math.max(0, Math.floor(seconds || 0));
@@ -124,6 +126,7 @@
     }
 
     function drawSound() {
+      const sound = soundOf(id);
       media.volume = sound.volume;
       media.muted = sound.muted;
       const silent = sound.muted || !sound.volume;
@@ -135,11 +138,13 @@
       mute.querySelector('use').setAttribute('href', `#icon-volume${silent ? '-off' : ''}`);
     }
 
-    // The players share one volume, so all of them show a change.
+    // A file can show more than once, such as in both panes of Split.
     function setSound(next) {
-      Object.assign(sound, next);
-      for (const other of element.ownerDocument.querySelectorAll('.media-player'))
-        players.get(other)?.drawSound();
+      sounds.set(id, next);
+      for (const other of element.ownerDocument.querySelectorAll('.media-player')) {
+        const player = players.get(other);
+        if (player?.id === id) player.drawSound();
+      }
     }
 
     function load() {
@@ -207,6 +212,7 @@
       setSound({volume: Number(volume.value), muted: false});
     });
     mute.addEventListener('click', () => {
+      const sound = soundOf(id);
       const silent = sound.muted || !sound.volume;
       setSound({muted: !silent, volume: sound.volume || DEFAULT_VOLUME});
     });

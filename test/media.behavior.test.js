@@ -154,36 +154,44 @@ test('a video and a sound show in place, and load only when they are played', as
   expect(audio.style.getPropertyValue('--progress')).toBe('0.375');
   expect(seek.getAttribute('aria-valuetext')).toBe('0:15 of 0:40');
 
-  // One plays at a time, and they share one volume, which starts at half.
-  expect(audio.querySelector('.media-volume').value).toBe('0.5');
+  // One plays at a time. Each file has its own volume, which starts at half.
+  const setVolume = (element, value) => {
+    const slider = element.querySelector('.media-volume');
+    slider.value = value;
+    slider.dispatchEvent(new window.Event('input', {bubbles: true}));
+  };
+  const shown = (element) => element.querySelector('.media-volume').value;
+  const sound = audio.querySelector('audio');
+  expect(shown(audio)).toBe('0.5');
   await click(get(audio, 'button', 'Play'));
-  expect(audio.querySelector('audio').volume).toBe(0.5);
+  expect(sound.volume).toBe(0.5);
   await until(() => expect(audio.classList).toContain('is-playing'));
   await until(() => expect(video.classList).not.toContain('is-playing'));
   await click(get(audio, 'button', 'Mute'));
-  expect(audio.querySelector('audio').muted).toBe(true);
-  // The other player shows it at once, without being played.
-  expect(get(video.querySelector('.media-controls'), 'button', 'Unmute')).toBeTruthy();
-  expect(video.querySelector('.media-volume').value).toBe('0');
-  await click(get(video, 'button', 'Play'));
-  expect(media.muted).toBe(true);
-  await click(get(video, 'button', 'Unmute'));
-  expect(media.muted).toBe(false);
+  expect([sound.muted, shown(audio)]).toEqual([true, '0']);
+  expect([media.muted, shown(video)]).toEqual([false, '0.5']);
+  await click(get(audio, 'button', 'Unmute'));
+  expect([sound.muted, shown(audio)]).toEqual([false, '0.5']);
   // Turned down to nothing, Unmute brings the first volume back.
-  const volume = video.querySelector('.media-volume');
-  volume.value = '0';
-  volume.dispatchEvent(new window.Event('input', {bubbles: true}));
+  setVolume(video, '0');
   await click(get(video, 'button', 'Unmute'));
   expect(media.volume).toBe(0.5);
-  volume.value = '0.2';
-  volume.dispatchEvent(new window.Event('input', {bubbles: true}));
-  expect(audio.querySelector('.media-volume').value).toBe('0.2');
-  expect(audio.querySelector('audio').volume).toBe(0.2);
+  setVolume(video, '0.2');
+  setVolume(audio, '0.8');
+  expect([media.volume, sound.volume]).toEqual([0.2, 0.8]);
 
   // Locking lets go of what was playing.
   window.VylkMediaPlayer.release();
   await until(() => expect(video.classList).not.toContain('is-playing'));
   expect(media.hasAttribute('src')).toBe(false);
+
+  // The same file has one volume wherever it shows.
+  fill(source, `${source.value}\n\n![Again](/assets/${talk})`);
+  const copies = () => [...document.querySelectorAll('#preview .media-player.is-audio')];
+  await until(() => expect(copies().map(shown)).toEqual(['0.8', '0.8']));
+  setVolume(copies()[1], '0.3');
+  expect(copies().map(shown)).toEqual(['0.3', '0.3']);
+  expect(shown(player(document, 'video'))).toBe('0.2');
 });
 
 test('in Rich view a player keeps playing through edits and keys stay out of the note', async () => {

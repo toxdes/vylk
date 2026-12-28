@@ -63,7 +63,7 @@ Every file has a menu (⋯) with its size, type and date. To open it, point to a
 
 In **Rich** view, you can also remove an image: select it and press Backspace or Delete. To select an image, click it, or press Backspace just after it or at the start of the line below it. Typing while an image is selected starts a new paragraph after it. To move an image that is on its own line, drag it; on a touch screen, drag its block handle instead.
 
-To play a video or audio file, select **Play**. Drag the position (for audio, the waveform), or use the arrow keys to move 5 seconds. The file loads only when you play it; until then, a video shows its length and size and, with **Thumbnails** on, one of its frames. Which formats play depends on the browser: one that the browser adding the file cannot play becomes a link, and audio longer than 20 minutes shows no waveform.
+To play a video or audio file, select **Play**. Drag the position (for audio, the waveform), or use the arrow keys to move 5 seconds. Each file keeps its own volume until you close or reload vylk. The file loads only when you play it; until then, a video shows its length and size and, with **Thumbnails** on, one of its frames. Which formats play depends on the browser: one that the browser adding the file cannot play becomes a link, and audio longer than 20 minutes shows no waveform.
 
 If a note links a deleted file that can still be restored, the note says so and until when. Select **Restore**, or save the note: a saved link brings the file back. Once the file is gone, the note shows its name and **(deleted)**. Select it, and then choose **Replace with a file…** or **Remove from note**.
 
