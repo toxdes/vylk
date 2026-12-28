@@ -457,8 +457,7 @@
       } else if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a') {
         // The browser's own Select all stops short when a table ends the note.
         event.preventDefault();
-        const bounds = this.visibleBounds();
-        this.setSelection(bounds.start, bounds.end);
+        this.selectNote();
       } else if (mod && !event.altKey && !event.shiftKey && event.key === 'Enter') {
         if (this.toggleTodos()) event.preventDefault();
       } else if (event.key === 'Tab' && !mod && !event.altKey) {

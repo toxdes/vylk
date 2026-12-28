@@ -463,8 +463,7 @@
     // The Markdown of a selection. One that goes on past its first line takes that
     // line whole, with the marker that makes it an item, a heading or a quote.
     copySource({start, end}) {
-      const bounds = this.visibleBounds();
-      if (start <= bounds.start && end >= bounds.end) return this.source;
+      if (this.coversNote({start, end})) return this.source;
       const range = this.visibleSourceRange(start, end);
       const first = this.visibleLocation(start);
       const {block} = this.lines[first.line];

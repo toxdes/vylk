@@ -144,6 +144,7 @@
           this.updateActiveLine();
           this.syncPicture();
           this.syncFormula();
+          if (this.noteSelected && !this.coversNote(this.selection())) this.noteSelected = null;
           this.leaveDraft();
           this.syncRangeSelection?.();
         },
@@ -272,6 +273,7 @@
       this.dragSource = null;
       this.internalDrop = null;
       this.typingGroup = null;
+      this.noteSelected = null;
       this.tablePendingSpace = null;
       this.selectionGoalX = null;
       this.clearNodeSelection();
@@ -856,6 +858,24 @@
       };
     }
 
+    // Select all takes the note with the syntax and dividers its visible text leaves out.
+    selectNote() {
+      const {start, end} = this.visibleBounds();
+      this.setSelection(start, end);
+      this.noteSelected = this.selection();
+    }
+
+    // Whether a range takes the whole note, hidden syntax included. The text of the only
+    // block is just that text, unless Select all took it: replacing it keeps the block.
+    coversNote({start, end}) {
+      if (start === end) return false;
+      const all = this.noteSelected;
+      if (all?.start === start && all.end === end) return true;
+      if (this.offsets.locate(start).line === this.offsets.locate(end).line) return false;
+      const bounds = this.visibleBounds();
+      return start <= bounds.start && end >= bounds.end;
+    }
+
     // The source range covered by a visible selection. Collapsed caret
     // positions use boundary offsets; ranges use exact visible characters.
     visibleSourceRange(start, end) {
@@ -1135,10 +1155,9 @@
     }
 
     replaceVisibleRange(start, end, inserted, options = {}) {
-      // Select All covers every visible character. Replacing it starts a new
-      // document instead of keeping the first block's hidden prefix.
-      const bounds = this.visibleBounds();
-      if (start !== end && start <= bounds.start && end >= bounds.end) {
+      // Replacing the whole note starts a new document instead of keeping the
+      // first block's hidden prefix.
+      if (this.coversNote({start, end})) {
         this.replaceRange(0, this.length, inserted, options);
         return {start: 0, end: this.length, inserted, caret: inserted.length};
       }

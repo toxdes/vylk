@@ -171,6 +171,66 @@ export function createZen(
   };
 }
 
+const inputTypes = {
+  Enter: 'insertParagraph',
+  'Shift+Enter': 'insertLineBreak',
+  Backspace: 'deleteContentBackward',
+  Delete: 'deleteContentForward',
+};
+
+const keyName =
+  /^(?:(?:Ctrl|Shift|Alt)\+(?=.))*(?:Enter|Backspace|Delete|Tab|Escape|Home|End|Arrow\w+|(?<=\+).)$/;
+
+// Presses keys the way a browser does: each key first, then the edit it asks for. Anything
+// that is not a key name is typed.
+export function pressKeys(zen, keys) {
+  for (const key of keys) {
+    const named = keyName.test(key);
+    if (!named) {
+      zen.type(key);
+      continue;
+    }
+    const parts = key.split('+');
+    const event = zen.key(parts.at(-1), {
+      ctrlKey: parts.includes('Ctrl'),
+      shiftKey: parts.includes('Shift'),
+      altKey: parts.includes('Alt'),
+    });
+    if (!event.defaultPrevented && inputTypes[key]) zen.press(inputTypes[key]);
+  }
+}
+
+// A note with the caret written as `¦`; two of them mark a selection.
+export function createMarked(marked, options) {
+  const [before, selected, after] = marked.split('¦');
+  const start = before.length;
+  const end = after === undefined ? start : start + selected.length;
+  return createZen(marked.replaceAll('¦', ''), start, end, options);
+}
+
+export function readMarked({editor}) {
+  const {start, end} = editor.selection();
+  const text = editor.source;
+  const selected = start === end ? '' : `${text.slice(start, end)}¦`;
+  return `${text.slice(0, start)}¦${selected}${text.slice(end)}`;
+}
+
+// The note after some keys. One undo must bring back the note and the caret from before the
+// last key, and what is drawn must be what the same note draws when opened.
+export function afterKeys(marked, ...keys) {
+  const zen = createMarked(marked);
+  pressKeys(zen, keys.slice(0, -1));
+  const before = readMarked(zen);
+  pressKeys(zen, keys.slice(-1));
+  const after = readMarked(zen);
+  expect(zen.html(), 'drawn like the note opened again').toBe(createZen(zen.editor.source).html());
+  if (inputTypes[keys.at(-1)] && zen.editor.source !== before.replaceAll('¦', '')) {
+    zen.editor.undo();
+    expect(readMarked(zen), 'undone').toBe(before);
+  }
+  return after;
+}
+
 // What later lines and commands read from a line, beside what it renders. An `owner`
 // is only read for its type.
 const lineState = ({index, details, callout, table, math, block}) => {

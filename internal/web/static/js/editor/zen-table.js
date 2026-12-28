@@ -790,8 +790,7 @@
       if (!cell) return false;
       if (this.tableRangeSelection) {
         this.clearTableRange();
-        const bounds = this.visibleBounds();
-        this.setSelection(bounds.start, bounds.end);
+        this.selectNote();
         return true;
       }
       const {anchor} = cell.line.block.table;
@@ -1300,8 +1299,7 @@
       const range = this.tableRangeSelection || this.rangeFromNative();
       if (!cell && !range) return false;
       // Ctrl+A cycles to the whole document; that edit takes the generic path.
-      const bounds = this.visibleBounds();
-      if (selection.start <= bounds.start && selection.end >= bounds.end) return false;
+      if (this.coversNote(selection)) return false;
       // A selection crossing the table edge has no cell edit; the generic
       // visible edit replaces the whole range.
       if (!range) return selection.start === selection.end;
