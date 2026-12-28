@@ -74,6 +74,11 @@ test('plain quotes, unknown alerts and body-less markers stay visible text', () 
   expect(parse('> plain\n> [!NOTE]\n> body')).not.toContain('preview-callout');
 });
 
+test('the body of a callout keeps its nested items and the indentation of code', () => {
+  expect(parse('> [!TIP]\n> - a\n>   - b')).toMatch(/<li>a\s*<ul>\s*<li>b/);
+  expect(parse('> [!TIP]\n> ```\n>   x\n> ```')).toContain('  x');
+});
+
 test('a callout is one renderable block with nested quotes and code', () => {
   const source = '# Heading\n\n> [!WARNING]\n> > nested\n>\n> ```\n> code\n> ```\n\nAfter';
   const lexed = tokens(source);

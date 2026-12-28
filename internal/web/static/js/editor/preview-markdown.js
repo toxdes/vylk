@@ -16,7 +16,7 @@
   // A callout is the same GitHub alert shape the Rich editor writes: a quote
   // block whose first line is a keyword marker and whose next line is quoted.
   // The quote prefix follows the editor's rule: `>` or `>` plus whitespace.
-  const quoteLine = /^ {0,3}>(?:[ \t]+|$)/;
+  const quoteLine = /^ {0,3}>(?:[ \t]|$)/;
   const alertMarker = /^( {0,3})>[ \t]?\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$/i;
   // A one-line HTML comment directly above an alert belongs to the callout.
   const alertComment = /^ {0,3}<!--[^\n]*-->[ \t]*$/;
