@@ -630,3 +630,10 @@ test('text typed between two paragraphs of a quote is a paragraph of its own', (
 test('a pipe typed on an item right below text does not make a table', () => {
   expect(afterKeys('b\n- ¦', '| x')).toBe('b\n- | x¦');
 });
+
+test('text typed in an empty cell is one step', () => {
+  const zen = createMarked('| a | b |\n| --- | --- |\n| ¦ | d |');
+  zen.type('ok');
+  zen.editor.undo();
+  expect(readMarked(zen)).toBe('| a | b |\n| --- | --- |\n| ¦ | d |');
+});

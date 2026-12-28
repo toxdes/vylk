@@ -550,6 +550,7 @@
             : [cell.segmentStart, cell.segmentEnd, ` ${escaped} `];
           this.replaceRange(base + from, base + to, inserted, {inputType});
           moveTo(text.length);
+          if (inputType === 'insertText') this.typingGroup = 'type';
         });
         return true;
       }
