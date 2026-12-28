@@ -17,6 +17,12 @@
     },
     window,
   });
+  const historyButtons = window.VylkHistoryButtons.create({
+    document,
+    editing: () => panelController?.view() !== 'preview',
+    source: editorSource,
+    window,
+  });
   const activateZenSourceEditor = editorSource.activateZen;
   const deactivateZenSourceEditor = editorSource.deactivateZen;
   const editorSourceSelection = editorSource.selection;
@@ -25,6 +31,7 @@
   const setEditorSourceValue = (...args) => {
     zenToolbar?.hide();
     editorSource.setValue(...args);
+    historyButtons.schedule();
   };
   const zenSourceIsActive = editorSource.zenActive;
 
@@ -982,6 +989,7 @@
   const modalController = window.VylkModal.create({
     document,
     window,
+    routed: (modal) => modal.id === 'prefs-modal',
     onEscape: (modal) => {
       if (modal.id === 'conflict-modal') conflictResolver.close();
       else if (modal.id === 'prefs-modal') closePreferences();
@@ -2104,6 +2112,7 @@
       aiController?.close();
       updateAIButton();
       zenToolbar.hide();
+      historyButtons.schedule();
       if (panelController.view() === 'rich') editorSource.resumeZenWriting();
       return syncInteractivePreviewMode();
     },
@@ -2364,6 +2373,7 @@
   });
   function handleEditorSourceInput({length}) {
     editorDocumentLength = length;
+    historyButtons.schedule();
     cancelScheduledZenCaretCenter();
     if (!interactivePreviewSession.mutating()) interactivePreviewSession.clearHistory();
     if (previewDrag?.active()) cancelPreviewDrag({animateReturn: false});
@@ -2899,8 +2909,8 @@
   }
   applyPrefs();
 
-  function openPreferences({route = 'push', section, detail} = {}) {
-    preferencesDialog.open({route, section, detail});
+  function openPreferences(options) {
+    preferencesDialog.open(options);
   }
 
   let preferencesDialog = null;
@@ -3108,6 +3118,12 @@
     document,
     getPreferences: () => prefs,
     isManualSync: manualSync,
+    // Back to the list of sections, when the section was opened from it.
+    leaveSection: () => {
+      if ((history.state?.preferencesDepth || 1) < 2) return false;
+      history.back();
+      return true;
+    },
     setManualSync,
     openModal,
     openEncryptionDetail: vaultSetup.openDetail,

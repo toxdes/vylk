@@ -40,6 +40,7 @@
 
     let state = null;
     let press = null;
+    let release = null;
     // The stylesheet's cap (about seven rows); the list may shrink to fit the
     // free space but never grows past this.
     const cap =
@@ -143,6 +144,7 @@
       state = next;
       if (backdrop) backdrop.hidden = false;
       panel.hidden = false;
+      release ??= global.VylkBackButton.watch(window, getEditor().element);
       render();
       position();
     }
@@ -150,6 +152,8 @@
     function close() {
       state = null;
       press = null;
+      release?.();
+      release = null;
       if (backdrop) backdrop.hidden = true;
       panel.hidden = true;
       panel.style.maxHeight = '';

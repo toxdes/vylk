@@ -103,6 +103,14 @@ SOFTWARE.
       <symbol id="icon-rotate" viewBox="0 0 24 24">
         <path d="M4.05 11a8 8 0 1 1 .5 4m-.5 5v-5h5" />
       </symbol>
+      <symbol id="icon-undo" viewBox="0 0 24 24">
+        <path d="M9 14l-4 -4l4 -4" />
+        <path d="M5 10h11a4 4 0 1 1 0 8h-1" />
+      </symbol>
+      <symbol id="icon-redo" viewBox="0 0 24 24">
+        <path d="M15 14l4 -4l-4 -4" />
+        <path d="M19 10h-11a4 4 0 1 0 0 8h1" />
+      </symbol>
       <symbol id="icon-edit" viewBox="0 0 24 24">
         <path d="M4 20h4l10.5-10.5a2.83 2.83 0 0 0-4-4L4 16v4Z" />
         <path d="m13.5 6.5 4 4" />
@@ -3360,6 +3368,28 @@ SOFTWARE.
               </button>
             </div>
             <div class="editor-toolbar">
+              <div class="history-actions" role="group" aria-label="History">
+                <button
+                  type="button"
+                  class="view-control"
+                  title="Undo"
+                  aria-label="Undo"
+                  data-history="undo"
+                  disabled
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-undo"></use></svg>
+                </button>
+                <button
+                  type="button"
+                  class="view-control"
+                  title="Redo"
+                  aria-label="Redo"
+                  data-history="redo"
+                  disabled
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-redo"></use></svg>
+                </button>
+              </div>
               <div class="editor-toolbar-actions">
                 <span
                   id="view-controls"
@@ -3460,6 +3490,7 @@ SOFTWARE.
     <script src="/vendor/marked.min.js"></script>
     <script src="/js/editor/merge.js"></script>
     <script src="/js/core/motion.js"></script>
+    <script src="/js/core/back-button.js"></script>
     <script src="/js/core/http.js"></script>
     <script src="/js/core/api-client.js"></script>
     <script src="/js/core/routes.js"></script>
@@ -3548,6 +3579,7 @@ SOFTWARE.
     <script src="/js/editor/zen-link-box.js"></script>
     <script src="/js/editor/zen-toolbar.js"></script>
     <script src="/js/editor/source-adapter.js"></script>
+    <script src="/js/editor/history-buttons.js"></script>
     <script src="/js/editor/zen-overlays.js"></script>
     <script src="/js/editor/caret-controller.js"></script>
     <script src="/js/editor/source-highlight.js"></script>

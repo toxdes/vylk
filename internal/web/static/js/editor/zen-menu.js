@@ -10,6 +10,7 @@
     let listeners = null;
     let signal = null;
     let state = null;
+    let release = null;
 
     function ensure() {
       if (menu) return;
@@ -117,6 +118,8 @@
 
     function conceal() {
       if (menu) menu.hidden = backdrop.hidden = true;
+      release?.();
+      release = null;
     }
 
     function close({refocus = false} = {}) {
@@ -236,6 +239,7 @@
       };
       menu.hidden = false;
       backdrop.hidden = !sheet;
+      release = global.VylkBackButton.watch(window, menu);
       menu.setAttribute('aria-label', label);
       render();
       place(state.anchor);

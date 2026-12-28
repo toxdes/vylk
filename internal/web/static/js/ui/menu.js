@@ -34,6 +34,7 @@ export function createMenu({document, label, items}) {
     list.append(option);
   }
   anchor.append(trigger, list);
+  let release = null;
   const options = () => [...list.querySelectorAll('[role="menuitem"]:not(:disabled)')];
 
   function onPointerDown(event) {
@@ -46,6 +47,7 @@ export function createMenu({document, label, items}) {
     list.hidden = false;
     trigger.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', onPointerDown, true);
+    release = globalThis.VylkBackButton.watch(document.defaultView, list);
     options()[0]?.focus();
   }
 
@@ -54,6 +56,7 @@ export function createMenu({document, label, items}) {
     list.hidden = true;
     trigger.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', onPointerDown, true);
+    release();
     if (openMenu?.close === close) openMenu = null;
     if (focus) trigger.focus();
   }

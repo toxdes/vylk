@@ -137,6 +137,18 @@
       frame = null;
     }
 
+    // By touch, text is selected with the phone's own handles and menu around it. The toolbar
+    // stays clear of them: it takes the place of the view bar, above the keyboard.
+    function dock() {
+      const docked = window.matchMedia('(pointer: coarse)').matches;
+      toolbar.classList.toggle('is-docked', docked);
+      if (!docked) return false;
+      const {offsetTop = 0, height = window.innerHeight} = window.visualViewport || {};
+      toolbar.removeAttribute('style');
+      toolbar.style.bottom = `${Math.max(0, window.innerHeight - offsetTop - height)}px`;
+      return true;
+    }
+
     function selectedLink(editor, selection) {
       return editor.linkAt?.(selection.start, selection.end) || null;
     }
@@ -191,14 +203,10 @@
       const near = offsets.direction === 'backward' ? rects[0] : rects.at(-1);
       // Clear of every selected line: above the first or below the last.
       anchor = near ? rectOf(rects, near) : editor.caretRect();
+      if (!anchor || document.activeElement !== editor.element) return hide();
+      const docked = dock();
       const bounds = editor.element.getBoundingClientRect();
-      if (
-        !anchor ||
-        document.activeElement !== editor.element ||
-        anchor.bottom < bounds.top ||
-        anchor.top > bounds.bottom
-      )
-        return hide();
+      if (!docked && (anchor.bottom < bounds.top || anchor.top > bounds.bottom)) return hide();
       toolbar.hidden = false;
       const states = editor.inlineFormatStates(offsets.start, offsets.end);
       const blocks = editor.canSetBlock();
@@ -223,7 +231,7 @@
               : 'Link';
         }
       }
-      placeNearSelection(window, toolbar, anchor);
+      if (!docked) placeNearSelection(window, toolbar, anchor);
       if (!linkElement || editor.touched) onLink(null);
       else onLink(linkElement, rectOf([anchor, toolbar.getBoundingClientRect()], anchor));
     }

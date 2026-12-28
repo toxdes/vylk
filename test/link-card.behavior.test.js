@@ -4,6 +4,7 @@ import {JSDOM} from 'jsdom';
 import '../internal/web/static/js/core/asset-links.js';
 import '../internal/web/static/js/core/note-links.js';
 import '../internal/web/static/js/core/web-previews.js';
+import '../internal/web/static/js/core/back-button.js';
 import '../internal/web/static/js/editor/zen-menu.js';
 import '../internal/web/static/js/ui/hover-card.js';
 import '../internal/web/static/js/editor/link-card.js';

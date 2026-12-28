@@ -238,8 +238,21 @@ test('reduced motion skips the screen exit and releases the outgoing screen', as
   }
 });
 
+test('Back leaves Preferences on a wide screen, however many sections were opened', async () => {
+  const {app, document} = await openApp();
+  await click(document.querySelector('#prefs-btn'));
+  for (const section of ['editor', 'files']) {
+    await click(document.querySelector(`#prefs-tab-${section}`));
+    await until(() =>
+      expect(document.querySelector(`#prefs-tab-${section}`).classList).toContain('active'),
+    );
+  }
+  app.window.history.back();
+  await until(() => expect(visible(prefsModal(document))).toBe(false));
+});
+
 test('mobile Preferences returns from a section to its list', async () => {
-  const {document} = await openApp({media: (query) => query.includes('max-width: 640px')});
+  const {app, document} = await openApp({media: (query) => query.includes('max-width: 640px')});
   const body = document.querySelector('.prefs-page-body');
   await click(document.querySelector('#prefs-btn'));
   expect(body.dataset.view).toBe('list');
@@ -251,6 +264,20 @@ test('mobile Preferences returns from a section to its list', async () => {
   await until(() =>
     expect(document.activeElement).toBe(document.querySelector('#prefs-tab-editor')),
   );
+
+  // The Back button of the phone takes the same steps.
+  for (const section of ['appearance', 'files']) {
+    await click(document.querySelector(`#prefs-tab-${section}`));
+    await until(() => expect(body.dataset.view).toBe('section'));
+    app.window.history.back();
+    await until(() => expect(body.dataset.view).toBe('list'));
+    expect(visible(prefsModal(document))).toBe(true);
+  }
+  await click(document.querySelector('#prefs-tab-editor'));
   await click(document.querySelector('#prefs-close'));
+  await until(() => expect(visible(prefsModal(document))).toBe(false));
+  await click(document.querySelector('#prefs-btn'));
+  expect(body.dataset.view).toBe('list');
+  app.window.history.back();
   await until(() => expect(visible(prefsModal(document))).toBe(false));
 });

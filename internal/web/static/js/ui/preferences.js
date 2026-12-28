@@ -51,12 +51,12 @@
   const contentWidths = ['compact', 'medium', 'standard', 'wide', 'extra-wide', 'full'];
   const homeLayouts = ['list', 'grid', 'split'];
   const fontSizeOptions = [
-    {value: '0.8rem', label: 'Small (80%)'},
-    {value: '0.9rem', label: 'Smaller (90%)'},
-    {value: '1rem', label: 'Default (100%)'},
-    {value: '1.1rem', label: 'Large (110%)'},
-    {value: '1.25rem', label: 'Larger (125%)'},
-    {value: '1.5rem', label: 'Extra large (150%)'},
+    {value: '0.8rem', label: '80%'},
+    {value: '0.9rem', label: '90%'},
+    {value: '1rem', label: '100%'},
+    {value: '1.1rem', label: '110%'},
+    {value: '1.25rem', label: '125%'},
+    {value: '1.5rem', label: '150%'},
   ];
   const fontSizes = fontSizeOptions.map((option) => option.value);
 

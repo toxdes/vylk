@@ -480,3 +480,57 @@ test('the docked block button opens the actions for the caret block', async () =
     [...menu.querySelectorAll('.zen-menu-item')].map((item) => item.textContent.trim()),
   ).toEqual(['Move up', 'Move down', 'Duplicate', 'Delete']);
 });
+
+test('Undo and Redo in the docked bar follow Rich, Markdown and Preview', async () => {
+  const session = await open(server);
+  const {document} = session;
+  const window = document.defaultView;
+  await newNote(document, 'One');
+  await chooseView(document, 'Rich');
+  const group = document.querySelector('.history-actions');
+  const [undo, redo] = ['undo', 'redo'].map((name) =>
+    group.querySelector(`[data-history=${name}]`),
+  );
+  const zen = document.querySelector('#zen-source-editor');
+  const line = () => zen.querySelector('[data-zen-line]').textContent;
+  const enabled = (...expected) =>
+    until(() => expect([!undo.disabled, !redo.disabled]).toEqual(expected));
+  await enabled(false, false);
+  typeInto(zen, 'x');
+  await enabled(true, false);
+  const typed = line();
+  await click(undo);
+  expect(line()).toBe('One');
+  await enabled(false, true);
+  await click(redo);
+  expect(line()).toBe(typed);
+  await enabled(true, false);
+  // The press leaves the focus, and with it the keyboard, in the note.
+  const press = new window.Event('pointerdown', {bubbles: true, cancelable: true});
+  undo.dispatchEvent(press);
+  expect(press.defaultPrevented).toBe(true);
+
+  await chooseView(document, 'Markdown');
+  document.queryCommandEnabled = (command) => command === 'undo';
+  document.execCommand = vi.fn();
+  document.querySelector('#note-content').focus();
+  await enabled(true, false);
+  await click(undo);
+  expect(document.execCommand).toHaveBeenCalledWith('undo');
+  document.querySelector('#note-content').blur();
+  document.dispatchEvent(new window.Event('selectionchange'));
+  await enabled(false, false);
+
+  await chooseView(document, 'Preview');
+  await until(() => expect(group.hidden).toBe(true));
+});
+
+test('a selection is marked on the editor while it lasts', () => {
+  const {editor, element, window} = createZen('One\n\nTwo', 0, 0);
+  const marked = (start, end) => {
+    editor.setSelection(start, end);
+    window.document.dispatchEvent(new window.Event('selectionchange'));
+    return element.hasAttribute('data-zen-range');
+  };
+  expect([marked(0, 0), marked(0, 7), marked(2, 2)]).toEqual([false, true, false]);
+});

@@ -48,6 +48,7 @@
     const error = popup.querySelector('#zen-link-error');
     const list = popup.querySelector('#zen-link-targets');
     let saved = null;
+    let release = null;
     let items = [];
     let index = -1;
 
@@ -72,6 +73,8 @@
     }
 
     function hide() {
+      release?.();
+      release = null;
       popup.hidden = true;
       saved = null;
       showItems([], -1);
@@ -170,6 +173,7 @@
         value: editor.source,
       };
       popup.hidden = false;
+      release ??= global.VylkBackButton.watch(window, popup);
       setError('');
       textInput.value = text;
       input.value = saved.name;

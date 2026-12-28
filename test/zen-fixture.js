@@ -10,6 +10,7 @@ const files = [
   'js/core/asset-links.js',
   'js/core/note-links.js',
   'js/core/motion.js',
+  'js/core/back-button.js',
   'js/ui/feedback.js',
   'js/editor/markdown-links.js',
   'js/editor/link-targets.js',

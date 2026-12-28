@@ -291,16 +291,12 @@
 }
 
 .vault-recovery-words {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(6.75 * var(--font-size)), 1fr));
   gap: var(--space-1-5);
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.vault-recovery-words li {
-  min-width: calc(6.75 * var(--font-size));
 }
 
 .vault-recovery-display {

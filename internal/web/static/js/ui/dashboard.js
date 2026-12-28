@@ -136,6 +136,7 @@
     menu.hidden = true;
     menu.innerHTML =
       '<input class="tag-menu-search" type="search" placeholder="Filter tags" aria-label="Filter tags" autocomplete="off" /><ul class="tag-menu-list"></ul><button type="button" class="tag-menu-manage"><svg class="icon" aria-hidden="true"><use href="#icon-settings-2"></use></svg>Manage tags</button>';
+    let releaseMenu = null;
     const menuSearch = menu.querySelector('.tag-menu-search');
     const menuList = menu.querySelector('.tag-menu-list');
     const manage = menu.querySelector('.tag-menu-manage');
@@ -502,6 +503,8 @@
 
     function setMenuOpen(open) {
       menu.hidden = !open;
+      releaseMenu?.();
+      releaseMenu = open ? root.VylkBackButton.watch(document.defaultView, menu) : null;
       more.setAttribute('aria-expanded', String(open));
       if (!open) return;
       menuSearch.value = '';
@@ -646,6 +649,7 @@
     });
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || menu.hidden) return;
+      event.preventDefault();
       event.stopPropagation();
       setMenuOpen(false);
       more.focus();

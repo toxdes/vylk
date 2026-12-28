@@ -240,10 +240,15 @@
     });
 
     input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        add(input.value);
-      }
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      add(input.value);
+    });
+    // Read from the text: on-screen keyboards do not say that Space was pressed.
+    input.addEventListener('input', () => {
+      if (!/\s$/.test(input.value)) return;
+      input.value = input.value.trim();
+      add(input.value);
     });
     input.addEventListener('paste', (event) => {
       if (confirming) {

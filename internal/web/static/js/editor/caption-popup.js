@@ -21,6 +21,7 @@
     document.body.append(popup);
     const input = popup.querySelector('input');
     let state = null;
+    let release = () => {};
 
     function place() {
       if (!state?.anchor.isConnected) return;
@@ -30,10 +31,15 @@
       root.VylkZenToolbar.placeNearSelection(window, popup, {left, top, bottom, width}, 0, 6, true);
     }
 
-    function close() {
-      const {onClose} = state || {};
+    function hide() {
       state = null;
       popup.hidden = true;
+      release();
+    }
+
+    function close() {
+      const {onClose} = state || {};
+      hide();
       onClose?.();
     }
 
@@ -42,6 +48,8 @@
       state = {anchor, caption, onSave, onClose};
       popup.setAttribute('aria-label', caption ? 'Edit caption' : 'Add caption');
       popup.hidden = false;
+      release();
+      release = root.VylkBackButton.watch(window, popup);
       input.value = caption;
       place();
       input.focus({preventScroll: true});
@@ -57,8 +65,7 @@
     });
     popup.addEventListener('focusout', (event) => {
       if (popup.hidden || popup.contains(event.relatedTarget)) return;
-      state = null;
-      popup.hidden = true;
+      hide();
     });
     // Before the page's own Escape and shortcuts.
     document.addEventListener(

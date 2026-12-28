@@ -398,7 +398,7 @@
 
 @media (max-width: 40em) {
   .font-input-row {
-    grid-template-columns: minmax(0, 1fr) calc(8.5 * var(--font-size));
+    grid-template-columns: minmax(0, 1fr) calc(7 * var(--font-size));
   }
 
   .pref-row > span {

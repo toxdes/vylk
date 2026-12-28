@@ -10,6 +10,7 @@
     document,
     getPreferences,
     isManualSync,
+    leaveSection,
     setManualSync,
     openModal,
     openEncryptionDetail,
@@ -85,17 +86,17 @@
       else closeEncryptionDetail();
     }
 
-    function open({route = 'push', section, detail = null} = {}) {
+    function open({route = 'push', section, detail = null, list = !section} = {}) {
       if (route === 'push') {
         const ready = beforeOpen();
         if (ready?.then) {
           return ready.then((allowed) => {
-            if (allowed) show({route, section, detail});
+            if (allowed) show({route, section, detail, list});
           });
         }
         if (!ready) return;
       }
-      show({route, section, detail});
+      show({route, section, detail, list});
     }
 
     /* Phones show the section list or one section; wider screens show both. */
@@ -103,20 +104,25 @@
       $('.prefs-page-body').dataset.view = view;
     }
 
-    function show({route, section, detail}) {
+    const onPhone = () => global.matchMedia('(max-width: 640px)').matches;
+
+    function show({route, section = 'appearance', detail, list}) {
       render();
       const modal = $('#prefs-modal');
       const opening = modal.classList.contains('hidden') || modal.classList.contains('is-closing');
-      if (opening) setView(section ? 'section' : 'list');
-      section ||= 'appearance';
-      if (route === 'push') setRoute({section, detail});
-      else if (route === 'replace') setRoute({section, detail, replace: true});
+      // The list marks the section it was left for.
+      if (list && !opening) section = $('.prefs-nav.active').dataset.prefSection;
+      rememberSectionScroll();
+      setView(list ? 'list' : 'section');
+      if (route === 'push') setRoute({section, detail, list});
+      else if (route === 'replace') setRoute({section, detail, list, replace: true});
       if (opening) openModal(modal);
       suppressSectionRoute = true;
       selectSection(section);
       suppressSectionRoute = false;
       if (section === 'encryption') selectDetail(detail, {updateRoute: false});
       if (opening && !detail) $('#prefs-title').focus({preventScroll: true});
+      else if (list && !opening) $('.prefs-nav.active').focus();
     }
 
     function closeRestoreDefaults() {
@@ -148,9 +154,7 @@
     $('#editor-prefs-btn').addEventListener('click', open);
     $$('.prefs-close').forEach((button) => button.addEventListener('click', close));
     $('#prefs-back').addEventListener('click', () => {
-      rememberSectionScroll();
-      setView('list');
-      $('.prefs-nav.active').focus();
+      if (!leaveSection()) show({route: 'replace', detail: null, list: true});
     });
     $('#prefs-modal .modal-backdrop').addEventListener('click', close);
     $('#prefs-restore-defaults').addEventListener('click', () =>
@@ -270,11 +274,13 @@
           panel.hidden = !active;
         });
         $('#prefs-title').textContent = button.querySelector('.prefs-nav-label').textContent;
+        // On a phone a section is a step below the list, and Back returns to it.
+        const push = onPhone() && $('.prefs-page-body').dataset.view === 'list';
         if (!suppressSectionRoute) setView('section');
         const current = $('.prefs-section.active');
         content.scrollTop = section === 'encryption' ? 0 : sectionScrollPositions.get(current) || 0;
         if (!suppressSectionRoute) closeEncryptionDetail();
-        if (!suppressSectionRoute) setRoute({section, detail: null, replace: true});
+        if (!suppressSectionRoute) setRoute({section, detail: null, push, replace: !push});
         button.scrollIntoView?.({block: 'nearest', inline: 'center'});
       }),
     );

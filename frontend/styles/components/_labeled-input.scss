@@ -6,6 +6,8 @@
 }
 
 .label-input__control {
+  /* Keeps the label and focus ring in view when a dialog scrolls to the field above an on-screen keyboard. */
+  scroll-margin-block: var(--space-6);
   display: block;
   width: 100%;
   min-height: var(--control-height);

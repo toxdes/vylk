@@ -370,12 +370,11 @@ test('a dragged block moves to the drop line in one undo step', async () => {
     window,
   });
   const handle = window.document.querySelector('.zen-block-drag');
-  handle.dataset.unitStart = String(entries()[1].start);
-  const pointer = (type, x, y) => {
+  const pointer = (pointerType, type, x, y) => {
     const event = new window.Event(type, {bubbles: true, cancelable: true});
     Object.defineProperties(event, {
       pointerId: {value: 1},
-      pointerType: {value: 'mouse'},
+      pointerType: {value: pointerType},
       button: {value: 0},
       isPrimary: {value: true},
       clientX: {value: x},
@@ -383,13 +382,17 @@ test('a dragged block moves to the drop line in one undo step', async () => {
     });
     return event;
   };
-  handle.dispatchEvent(pointer('pointerdown', 20, 50));
-  window.document.dispatchEvent(pointer('pointermove', 20, 5));
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  window.document.dispatchEvent(pointer('pointerup', 20, 5));
-  expect(editor.value).toBe('Two\n\nOne\n\nThree');
-  editor.undo();
-  expect(editor.value).toBe('One\n\nTwo\n\nThree');
+  // A finger drags from the handle at once, like a mouse.
+  for (const type of ['mouse', 'touch']) {
+    handle.dataset.unitStart = String(entries()[1].start);
+    handle.dispatchEvent(pointer(type, 'pointerdown', 20, 50));
+    window.document.dispatchEvent(pointer(type, 'pointermove', 20, 5));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    window.document.dispatchEvent(pointer(type, 'pointerup', 20, 5));
+    expect(editor.value, type).toBe('Two\n\nOne\n\nThree');
+    editor.undo();
+    expect(editor.value).toBe('One\n\nTwo\n\nThree');
+  }
 });
 
 test('the block handle follows the pointer over text and hides while typing', async () => {

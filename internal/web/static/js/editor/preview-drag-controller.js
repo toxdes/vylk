@@ -324,12 +324,6 @@
         const moved = Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 6;
         if (moved) drag.hasMoved = true;
         if (!drag.armed) {
-          // A touch drag starts with a still hold; a finger that travels first is swiping.
-          if (drag.pointerType === 'touch') {
-            if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 10)
-              cancel({animateReturn: false});
-            return;
-          }
           if (!moved) return;
           event.preventDefault();
           if (!arm(drag)) return;

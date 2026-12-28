@@ -5,6 +5,29 @@
   max-width: calc(100vw - 2 * var(--space-2));
 }
 
+/* One row in the place of the view bar, which goes on past the edge of the screen. */
+.zen-selection-toolbar.is-docked {
+  --dock-inset: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2);
+
+  flex-wrap: nowrap;
+  max-width: none;
+  padding: var(--dock-inset);
+  padding-block-end: calc(var(--dock-inset) + env(safe-area-inset-bottom));
+  border-width: var(--hairline) 0 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+  inset-inline: 0;
+}
+
+/* Half a button at the edge shows that there are more. */
+@media (max-width: 40em) {
+  .zen-selection-toolbar.is-docked {
+    gap: calc(100vw / 7.5 - var(--icon-size-sm));
+  }
+}
+
 /* Two stacked fields; the URL field holds the apply action. The top padding
    leaves room for the first field's floating label. */
 .zen-link-popup form {

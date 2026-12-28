@@ -348,6 +348,8 @@ html {
   accent-color: var(--accent);
   background: var(--bg);
   scrollbar-gutter: stable both-edges;
+  /* Controls show a press themselves. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* A shared, quiet scrollbar keeps every scrollable surface predictable. */
@@ -5772,16 +5774,12 @@ zen-formula {
 }
 
 .vault-recovery-words {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(6.75 * var(--font-size)), 1fr));
   gap: var(--space-1-5);
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.vault-recovery-words li {
-  min-width: calc(6.75 * var(--font-size));
 }
 
 .vault-recovery-display {
@@ -6464,7 +6462,7 @@ zen-formula {
 
 @media (max-width: 40em) {
   .font-input-row {
-    grid-template-columns: minmax(0, 1fr) calc(8.5 * var(--font-size));
+    grid-template-columns: minmax(0, 1fr) calc(7 * var(--font-size));
   }
   .pref-row > span {
     min-width: 0;
@@ -6889,6 +6887,15 @@ zen-formula {
 @media (max-width: 40em) {
   .image-edit-body {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* An upright photo leaves room for the fields and buttons below it. */
+  .image-edit-canvas canvas {
+    max-height: 40dvh;
+  }
+}
+@media (any-pointer: coarse) {
+  .image-edit-crop {
+    --handle-reach: var(--control-touch-size);
   }
 }
 /* Connectivity and notifications use the same restrained card language as the editor. */
@@ -7453,7 +7460,7 @@ html.is-zen {
   background: transparent;
 }
 
-/* Markdown in Zen sits on the same page as Rich: the wrap holds the gutters and
+/* Markdown in Zen sits on the same page as Rich: here the wrap holds the gutters, and
    the scroller holds the top and bottom space, so text scrolls to the window edge. */
 #editor.zen-mode #note-content {
   padding: var(--zen-writing-top) 0 max(var(--zen-writing-bottom), 50dvh);
@@ -7501,9 +7508,14 @@ html.is-zen {
   white-space: pre-wrap;
 }
 
-/* In Zen the page wrap holds the gutters, and scrollbars are hidden. */
+/* In Zen the scroller holds the gutters too, so it cuts off nothing that reaches past the
+   text, such as the ring of an image. Scrollbars are hidden. */
+#editor.is-rich.zen-mode .editor-source-wrap {
+  padding: 0;
+}
+
 #editor.is-rich.zen-mode .zen-source-editor {
-  padding: var(--zen-writing-top) 0 max(var(--zen-writing-bottom), 50dvh);
+  padding: var(--zen-writing-top) var(--zen-writing-gutter) max(var(--zen-writing-bottom), 50dvh);
   scrollbar-gutter: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -8571,6 +8583,27 @@ html.is-zen {
   max-width: calc(100vw - 2 * var(--space-2));
 }
 
+/* One row in the place of the view bar, which goes on past the edge of the screen. */
+.zen-selection-toolbar.is-docked {
+  --dock-inset: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2);
+  flex-wrap: nowrap;
+  max-width: none;
+  padding: var(--dock-inset);
+  padding-block-end: calc(var(--dock-inset) + env(safe-area-inset-bottom));
+  border-width: var(--hairline) 0 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+  inset-inline: 0;
+}
+
+/* Half a button at the edge shows that there are more. */
+@media (max-width: 40em) {
+  .zen-selection-toolbar.is-docked {
+    gap: calc(13.3333333333vw - var(--icon-size-sm));
+  }
+}
 /* Two stacked fields; the URL field holds the apply action. The top padding
    leaves room for the first field's floating label. */
 .zen-link-popup form {
@@ -9069,6 +9102,8 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
 }
 
 .label-input__control {
+  /* Keeps the label and focus ring in view when a dialog scrolls to the field above an on-screen keyboard. */
+  scroll-margin-block: var(--space-6);
   display: block;
   width: 100%;
   min-height: var(--control-height);
@@ -10716,6 +10751,10 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
     border-top: var(--hairline) solid var(--border);
     background: var(--card-bg);
   }
+  /* Messages stay clear of it. */
+  .toast-region:has(~ #editor:not(.hidden, .zen-mode)) {
+    bottom: calc(var(--control-touch-size) + var(--space-2-5) + env(safe-area-inset-bottom));
+  }
   /* Side by side has no room on a phone; its shortcut still applies. */
   .view-control[data-panel='both'] {
     display: none;
@@ -10760,6 +10799,11 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
     margin: 0 0 0 var(--zen-inset);
     padding: 0;
   }
+  /* With no gutter here, a line on the table's edge would make it scroll. */
+  #editor.is-rich .zen-table-resize:last-child::after {
+    left: calc(100% - var(--stroke-indicator));
+    transform: none;
+  }
   #editor.is-rich
     .zen-table-cell-menu:is([data-zen-table-menu='column'], [data-zen-table-menu='row']) {
     display: none;
@@ -10795,6 +10839,10 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
     padding-block-start: calc(2 * var(--space-1));
     margin-block-start: calc(-2 * var(--space-1));
   }
+  /* The handles of a selection reach for the text beside a gap, never for the gap. */
+  #editor.is-rich [data-zen-range] .zen-editor-line[data-zen-gap] {
+    pointer-events: none;
+  }
   /* The box stays text-sized; its label's pseudo-element carries the touch target. */
   #editor.is-rich .zen-todo-hit::after {
     position: absolute;
@@ -10805,7 +10853,26 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   #editor.is-rich:not(.zen-mode) .rich-block-menu {
     display: inline-flex;
   }
+  /* So are undo and redo, which a touch keyboard has no keys for. */
+  #editor:not(.zen-mode) .history-actions:not([hidden]) {
+    display: flex;
+    gap: calc(var(--icon-button-size) - var(--icon-size-sm));
+    margin-inline-end: auto;
+    padding-inline-end: calc(var(--icon-button-size) - var(--icon-size-sm));
+  }
 }
-.rich-block-menu {
+/* A phone on its side with the keyboard open: the few lines left are for the text. */
+@media (any-pointer: coarse) and (max-height: 12em) {
+  #editor > header,
+  #editor .note-strip,
+  #editor.zen-mode .zen-overlays {
+    display: none;
+  }
+  #editor:not(.zen-mode) .editor-body {
+    padding-block: 0;
+  }
+}
+.rich-block-menu,
+.history-actions {
   display: none;
 }

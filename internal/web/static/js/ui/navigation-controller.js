@@ -165,6 +165,7 @@
             route: 'none',
             section: window.history.state?.section,
             detail: window.history.state?.detail,
+            list: window.history.state?.list,
           });
           return;
         }
@@ -175,6 +176,7 @@
             route: 'none',
             section: window.history.state?.section,
             detail: window.history.state?.detail,
+            list: window.history.state?.list,
           });
           return;
         }
@@ -187,6 +189,7 @@
             route: 'none',
             section: window.history.state?.section,
             detail: window.history.state?.detail,
+            list: window.history.state?.list,
           });
         return;
       }

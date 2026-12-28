@@ -304,6 +304,11 @@
     background: var(--card-bg);
   }
 
+  /* Messages stay clear of it. */
+  .toast-region:has(~ #editor:not(.hidden, .zen-mode)) {
+    bottom: calc(var(--control-touch-size) + var(--space-2-5) + env(safe-area-inset-bottom));
+  }
+
   /* Side by side has no room on a phone; its shortcut still applies. */
   .view-control[data-panel='both'] {
     display: none;
@@ -356,6 +361,12 @@
     padding: 0;
   }
 
+  /* With no gutter here, a line on the table's edge would make it scroll. */
+  #editor.is-rich .zen-table-resize:last-child::after {
+    left: calc(100% - var(--stroke-indicator));
+    transform: none;
+  }
+
   #editor.is-rich
     .zen-table-cell-menu:is([data-zen-table-menu='column'], [data-zen-table-menu='row']) {
     display: none;
@@ -397,6 +408,11 @@
     margin-block-start: calc(-2 * var(--space-1));
   }
 
+  /* The handles of a selection reach for the text beside a gap, never for the gap. */
+  #editor.is-rich [data-zen-range] .zen-editor-line[data-zen-gap] {
+    pointer-events: none;
+  }
+
   /* The box stays text-sized; its label's pseudo-element carries the touch target. */
   #editor.is-rich .zen-todo-hit::after {
     position: absolute;
@@ -408,8 +424,30 @@
   #editor.is-rich:not(.zen-mode) .rich-block-menu {
     display: inline-flex;
   }
+
+  /* So are undo and redo, which a touch keyboard has no keys for. */
+  #editor:not(.zen-mode) .history-actions:not([hidden]) {
+    display: flex;
+    gap: calc(var(--icon-button-size) - var(--icon-size-sm));
+    margin-inline-end: auto;
+    padding-inline-end: calc(var(--icon-button-size) - var(--icon-size-sm));
+  }
 }
 
-.rich-block-menu {
+/* A phone on its side with the keyboard open: the few lines left are for the text. */
+@media (any-pointer: coarse) and (max-height: 12em) {
+  #editor > header,
+  #editor .note-strip,
+  #editor.zen-mode .zen-overlays {
+    display: none;
+  }
+
+  #editor:not(.zen-mode) .editor-body {
+    padding-block: 0;
+  }
+}
+
+.rich-block-menu,
+.history-actions {
   display: none;
 }

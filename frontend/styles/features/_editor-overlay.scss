@@ -249,7 +249,7 @@ html.is-zen {
   background: transparent;
 }
 
-/* Markdown in Zen sits on the same page as Rich: the wrap holds the gutters and
+/* Markdown in Zen sits on the same page as Rich: here the wrap holds the gutters, and
    the scroller holds the top and bottom space, so text scrolls to the window edge. */
 #editor.zen-mode #note-content {
   padding: var(--zen-writing-top) 0 max(var(--zen-writing-bottom), 50dvh);
@@ -297,9 +297,14 @@ html.is-zen {
   white-space: pre-wrap;
 }
 
-/* In Zen the page wrap holds the gutters, and scrollbars are hidden. */
+/* In Zen the scroller holds the gutters too, so it cuts off nothing that reaches past the
+   text, such as the ring of an image. Scrollbars are hidden. */
+#editor.is-rich.zen-mode .editor-source-wrap {
+  padding: 0;
+}
+
 #editor.is-rich.zen-mode .zen-source-editor {
-  padding: var(--zen-writing-top) 0 max(var(--zen-writing-bottom), 50dvh);
+  padding: var(--zen-writing-top) var(--zen-writing-gutter) max(var(--zen-writing-bottom), 50dvh);
   scrollbar-gutter: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;

@@ -179,4 +179,15 @@
   .image-edit-body {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* An upright photo leaves room for the fields and buttons below it. */
+  .image-edit-canvas canvas {
+    max-height: 40dvh;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .image-edit-crop {
+    --handle-reach: var(--control-touch-size);
+  }
 }

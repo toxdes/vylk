@@ -463,6 +463,26 @@ test('the toolbar honours visual viewport offsets from zoom and the keyboard', (
   expect(style.top).toBe('202px');
 });
 
+test('on a touch screen the toolbar docks above the keyboard, clear of the selection', async () => {
+  const {editor, window} = createZen('Hello world', 0, 0, {toolbar: true, coarse: true});
+  Object.defineProperty(window, 'visualViewport', {
+    configurable: true,
+    value: {offsetLeft: 0, offsetTop: 20, width: 400, height: 300},
+  });
+  editor.setSelection(0, 5);
+  window.document.dispatchEvent(new window.Event('selectionchange'));
+  const docked = await shown(window);
+  expect(docked.classList).toContain('is-docked');
+  expect(docked.style.bottom).toBe(`${window.innerHeight - 320}px`);
+  expect([docked.style.top, docked.style.left]).toEqual(['', '']);
+
+  const mouse = withToolbar('Hello world', 0, 5);
+  mouse.window.document.dispatchEvent(new mouse.window.Event('selectionchange'));
+  const floating = await shown(mouse.window);
+  expect(floating.classList).not.toContain('is-docked');
+  expect(floating.style.bottom).toBe('');
+});
+
 test('a typed domain or address links, and typing goes on after the link', () => {
   for (const [typed, href] of [
     ['example.com/docs', 'https://example.com/docs'],

@@ -150,6 +150,7 @@
         () => {
           this.leaveTodoBox();
           this.updateActiveLine();
+          this.element.toggleAttribute('data-zen-range', !global.getSelection().isCollapsed);
           this.syncPicture();
           this.syncFormula();
           if (this.noteSelected && !this.coversNote(this.selection())) this.noteSelected = null;
