@@ -1,5 +1,5 @@
 import {expect, test} from 'vitest';
-import {createZen} from './zen-fixture.js';
+import {createMarked, createZen, readMarked} from './zen-fixture.js';
 
 const source = '| Name | Status |\n| --- | :---: |\n| API | Done |\n| UI | In progress |';
 
@@ -640,4 +640,31 @@ test('the arrow keys open a submenu of the table menu and go back', () => {
   document.activeElement.click();
   expect(editor.value).toBe('| a |\n| --- |\n|  |\n| b |');
   expect(document.activeElement).toBe(editor.element);
+});
+
+test('text dragged into a cell is moved with its formatting, and undo selects it again', () => {
+  const rows = '| a | b |\n| --- | --- |\n| c |  |\n\n';
+  const drop = (note, column) => {
+    const zen = createMarked(rows + note);
+    const {editor, element, window} = zen;
+    const before = readMarked(zen);
+    const send = (type, data) =>
+      element.dispatchEvent(
+        Object.assign(new window.Event(type, {bubbles: true, cancelable: true}), data),
+      );
+    const dataTransfer = {types: ['text/plain'], getData: () => ''};
+    send('dragstart');
+    send('drop');
+    send('beforeinput', {inputType: 'deleteByDrag'});
+    editor.cellCaret(2, column, column ? 0 : 1);
+    send('beforeinput', {inputType: 'insertFromDrop', dataTransfer});
+    const {source} = editor;
+    editor.undo();
+    expect(readMarked(zen)).toBe(before);
+    return source.slice(rows.indexOf('| c'));
+  };
+  expect(drop('one ¦**two**¦', 0)).toBe('| c**two** |  |\n\none ');
+  expect(drop('x `¦a|b¦`', 0)).toBe('| c`a\\|b` |  |\n\nx ');
+  expect(drop('¦one\ntwo¦ x', 0)).toBe('| cone<br>two |  |\n\n x');
+  expect(drop('¦one¦ x', 1)).toBe('| c | one |\n\n x');
 });

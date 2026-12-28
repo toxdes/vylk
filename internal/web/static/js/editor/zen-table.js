@@ -427,6 +427,13 @@
       return cell ? {line, cell, column, visible: 0, element: cell.element} : null;
     }
 
+    // Where text written at a place in a cell goes. An empty one keeps its padding.
+    cellOffset({line, cell, visible}) {
+      const base = this.offsets.prefix(line.index);
+      if (cell.state.visible) return base + (inline.boundary(cell.state, visible) ?? cell.start);
+      return base + Math.min(cell.segmentStart + 1, cell.segmentEnd);
+    }
+
     currentCell() {
       const selection = global.getSelection?.();
       if (!selection?.rangeCount || !this.element.contains(selection.focusNode)) return null;
@@ -1213,6 +1220,8 @@
     }
 
     beforeInputTable(type, selection, data) {
+      // Text dragged here from the note is moved, not typed.
+      if (type === 'insertFromDrop' && this.internalDrop?.move) return false;
       const cell = this.currentCell();
       const range = this.tableRangeSelection || this.rangeFromNative();
       if (!cell && !range) return false;

@@ -103,7 +103,13 @@
     }
     const inserted = chunks.join('');
     if (source.slice(start, end) === inserted) return null;
-    return {source: source.slice(0, start) + inserted + source.slice(end), start, end, inserted};
+    return {
+      source: source.slice(0, start) + inserted + source.slice(end),
+      start,
+      end,
+      inserted,
+      destination: start + chunks.slice(0, insertionIndex).join('').length,
+    };
   }
 
   function markdownJoin(left, right) {
@@ -153,6 +159,8 @@
       .join('\n');
   }
 
+  // `destination` is where the moved chunk starts in the new source, so the caller can put
+  // the caret back in the block it moved.
   function moveMarkdownUnit(
     source,
     entries,
@@ -203,8 +211,6 @@
     const normalized =
       source.endsWith('\n') && inserted ? `${inserted.replace(/\n+$/, '')}\n` : inserted;
     if (!normalized || normalized === source) return null;
-    // `destination` is where the moved chunk starts in the new source, so the
-    // caller can put the caret back inside the block it moved.
     return {
       source: normalized,
       start: 0,

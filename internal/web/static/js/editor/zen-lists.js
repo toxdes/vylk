@@ -288,7 +288,11 @@
           target = item.items.at(-2).indent;
           like = this.listItemAt(this.parentLine(index));
         }
-        if (target === null) continue;
+        if (target === null) {
+          // Under an item at the margin, the selected ones still move out.
+          if (direction < 0) end = index;
+          continue;
+        }
         const quote = quoteOf(this.lines[index]);
         const text = shift(this.lines[index], target - own).slice(quote.length);
         const joined = like ? joinList(text, item, like) : text.trimStart();

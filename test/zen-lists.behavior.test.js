@@ -95,6 +95,14 @@ test('Tab moves the items of a selection together', () => {
   expect(editor.selection()).toMatchObject({start: 8, end: 15});
   key('Tab', {shiftKey: true});
   expect(editor.value).toBe('- a\n- b\n- c\n- d');
+  // The first cannot move, and does not hold back the others either way.
+  const all = createZen('- a\n- b\n  - c', 2, 13);
+  all.key('Tab');
+  expect(all.editor.value).toBe('- a\n  - b\n    - c');
+  all.key('Tab', {shiftKey: true});
+  expect(all.editor.value).toBe('- a\n- b\n  - c');
+  all.key('Tab', {shiftKey: true});
+  expect(all.editor.value).toBe('- a\n- b\n- c');
 });
 
 test('a nested item after a blank line is set in', () => {

@@ -119,7 +119,11 @@
         }
         event.preventDefault();
         if (type === 'insertFromDrop' && this.internalDrop?.move) {
-          this.moveDrop(this.internalDrop, selection.start);
+          const [point] = event.getTargetRanges?.() || [];
+          const cell = point
+            ? this.cellAtPoint(point.startContainer, point.startOffset)
+            : this.currentCell();
+          this.moveDrop(this.internalDrop, cell ? this.cellOffset(cell) : selection.start, cell);
           this.internalDrop = null;
           return;
         }
@@ -174,8 +178,9 @@
       return true;
     }
 
-    // Moves dragged text to `target`, keeping its formatting, as one edit.
-    moveDrop(selection, target) {
+    // Moves dragged text to `target`, which can be in a cell, as one edit that keeps
+    // its formatting.
+    moveDrop(selection, target, cell = null) {
       // Selection ends at a visible boundary can sit after hidden syntax such
       // as a link's `[`; the move covers exactly the visible characters.
       const source = {
@@ -190,14 +195,14 @@
         '',
         this.inlineSpans(source.start, source.end),
       );
-      if (target > removal.start && target < removal.end) {
+      if (cell?.cell.virtual || (target > removal.start && target < removal.end)) {
         this.element.dispatchEvent(new Event('zendropunsupported', {bubbles: true}));
         return;
       }
-      const moved = this.held(
-        {start: target, end: target},
-        this.copyRange(source.start, source.end),
-      );
+      const dragged = this.copyRange(source.start, source.end);
+      const moved = cell
+        ? dragged.replace(/\\?\|/g, '\\|').replaceAll('\n', '<br>')
+        : this.held({start: target, end: target}, dragged);
       const start = Math.min(target, removal.start);
       const end = Math.max(target, removal.end);
       const between = this.textBetween(start, end);

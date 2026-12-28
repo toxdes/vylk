@@ -694,6 +694,7 @@ describe('markdown preview policy', () => {
       'before',
     );
     expect(moved.source).toBe('6. third\n7. first\n8. second');
+    expect(moved.source.slice(moved.destination)).toBe(moved.source);
 
     const nested = app.window.VylkInteractive.listItemRanges(
       '- one\n  - nested\n- two',
@@ -726,6 +727,7 @@ describe('markdown preview policy', () => {
     );
     const lines = moved.source.split('\n');
     const movedItemIndex = lines.indexOf('10. first');
+    expect(moved.source.slice(moved.destination)).toMatch(/^10\. first/);
     const markerWidth = lines[movedItemIndex].match(/^\s*\d+[.)]\s+/)[0].length;
     const childIndent = lines[movedItemIndex + 1].match(/^\s*/)[0].length;
 
