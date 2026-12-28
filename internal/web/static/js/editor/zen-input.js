@@ -317,6 +317,9 @@
       if (selection.start === selection.end && inputType === 'insertText' && !data.includes('\n'))
         this.checkTyped(run, index, old, change.caret - 1 - this.offsets.prefix(index));
       if (data === ' ') this.noteTypedItem(index, before);
+      // What is typed over a selection is one step with it.
+      if (selection.start !== selection.end && inputType === 'insertText')
+        this.typingGroup = 'type';
     }
 
     // A marker typed at the start of a block makes it that kind of block. In plain text

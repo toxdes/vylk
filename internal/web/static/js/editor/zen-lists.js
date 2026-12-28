@@ -561,6 +561,35 @@
       this.noteListEdit(top, top + rows.length - 1, before);
     }
 
+    // A block pasted on an empty item or heading takes its place, as one from the menu
+    // does. Returns whether it did.
+    pasteOver(selection, text) {
+      const {line: index} = this.visibleLocation(selection.start);
+      const line = this.lines[index];
+      const own = contentOf(line);
+      const item = itemOf(line);
+      if (!(item || own?.type === 'heading') || own.body.trim()) return false;
+      if (item && this.itemEnd(index) > index) return false;
+      const first = global.marked?.lexer?.(text, {gfm: true}).find(({type}) => type !== 'space');
+      const joins = ['paragraph', 'text', item && 'list'];
+      if (!first || joins.includes(first.type)) return false;
+      const quote = quoteOf(line);
+      const beside = (step) => {
+        const row = this.lines[index + step];
+        return row && levelOf(row) === levelOf(line) && row.text.slice(quoteOf(row).length).trim();
+      };
+      const rows = text.trimEnd().split('\n');
+      if (beside(-1)) rows.unshift('');
+      const blank = quote.trimEnd();
+      const source = rows.map((row) => (row ? quote + row : blank)).join('\n');
+      const after = beside(1) ? `\n${blank}` : '';
+      const start = this.offsets.prefix(index);
+      this.replaceRange(start, this.lineEnd(index), source + after, {inputType: 'insertFromPaste'});
+      this.setSelection(start + source.length);
+      this.amendLastStep(selection);
+      return true;
+    }
+
     // Several pasted lines in a list item become items. Returns whether it did;
     // text with other blocks in it is pasted as it is.
     pasteItems(selection, text) {

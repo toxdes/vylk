@@ -648,7 +648,10 @@
       }
       const visible = range.toString().replaceAll('\u200b', '').length;
       const base = this.offsets.prefix(line.index);
-      const mapped = inline.boundary(line.state, visible) ?? line.text.length;
+      const cell = line.block.table && this.cellAtPoint(node, offset);
+      const mapped = cell
+        ? this.cellOffset(cell) - base
+        : (inline.boundary(line.state, visible) ?? line.text.length);
       // A caret at the end of a link label sits before the hidden closing
       // bracket. The visible boundary alone cannot tell it from the caret after
       // the link, so the selection names the label end while the DOM caret is
@@ -729,6 +732,9 @@
         return {node: line.element, offset: 0};
       }
       const visible = inline.visibleFromSource(line.element, location.offset);
+      // The end of a cell and the start of the next are the same place in the row's text.
+      const cell = line.state.cells?.find((entry) => location.offset <= entry.segmentEnd);
+      if (cell) return tableModule.cellPoint(cell, visible);
       return this.domPointForVisible(line, visible);
     }
 

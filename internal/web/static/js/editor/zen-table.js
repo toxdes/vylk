@@ -392,10 +392,9 @@
       const cell = this.lines[lineIndex]?.state.cells?.[column];
       if (!cell) return false;
       const local = Math.max(0, Math.min(cell.visibleEnd - cell.visibleStart, visible));
-      const at = inline.boundary(cell.state, local) ?? cell.start;
       const point = cellPoint(cell, cell.visibleStart + local);
       global.getSelection?.()?.setBaseAndExtent(point.node, point.offset, point.node, point.offset);
-      const source = this.offsets.prefix(lineIndex) + at;
+      const source = this.cellOffset({line: this.lines[lineIndex], cell, visible: local});
       this.lastSelection = {start: source, end: source, direction: 'forward'};
       this.updateActiveLine?.();
       this.syncFormula?.();
@@ -576,6 +575,9 @@
       let to = collapsed ? from : selection.end;
       if (!collapsed) {
         const source = (left, right) => this.textBetween(base + left, base + right);
+        const range = this.visibleSourceRange(base + from, base + to);
+        from = range.start - base;
+        to = range.end - base;
         at = this.visibleOffsetInCell(cell, from);
         ({
           start: from,

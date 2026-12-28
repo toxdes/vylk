@@ -77,7 +77,7 @@ test('a block that a quote cannot hold splits it, and goes below a callout', () 
   expect(made('> - a¦', 'divider')).toBe('> - a\n\n---\n¦');
   expect(made('> [!TIP]\n> x\n> ¦\n> y', 'divider')).toBe('> [!TIP]\n> x\n> y\n\n---\n\n¦');
   expect(made('> [!TIP]\n> x¦\n\nz', 'table')).toBe(
-    `> [!TIP]\n> x\n\n${table.replace('|  ', '|  ¦')}\n\nz`,
+    `> [!TIP]\n> x\n\n${table.replace('|  ', '| ¦ ')}\n\nz`,
   );
   expect(fromToolbar('> [!TIP]\n> ¦a', 'divider')).toBe('> [!TIP]\n> a\n\n---\n\n¦');
   expect(made('> [!TIP]\n> ¦', 'divider')).toBe('> [!TIP]\n> \n\n---\n\n¦');
@@ -107,4 +107,24 @@ test('numbers go on after an item that becomes a bullet, a task or text', () => 
   expect(afterKeys('1. a\n2. ¦b\n3. c', 'Backspace')).toBe('1. a\n\n¦b\n\n2. c');
   expect(fromToolbar('1. a\n2. ¦b¦\n3. c', 'todo')).toBe('1. a\n- [ ] ¦b¦\n2. c');
   expect(afterKeys('1. a\n- ¦b\n2. c', '1', '.', ' ')).toBe('1. a\n2. ¦b\n3. c');
+});
+
+test('a block pasted on an empty item or heading takes its place', () => {
+  const pasted = (marked, text) => {
+    const zen = createMarked(marked);
+    zen.paste(text);
+    const after = readMarked(zen);
+    zen.editor.undo();
+    expect(readMarked(zen), 'undone').toBe(marked);
+    return after;
+  };
+  expect(pasted('- a\n- ¦', '### b\n\nc')).toBe('- a\n\n### b\n\nc¦');
+  expect(pasted('- a\n  - ¦\n- z', '# b')).toBe('- a\n\n# b¦\n\n- z');
+  expect(pasted('# ¦', '- a\n- b')).toBe('- a\n- b¦');
+  expect(pasted('> a\n> - ¦\n> z', '# b\n\nc')).toBe('> a\n>\n> # b\n>\n> c¦\n>\n> z');
+  expect(pasted('> [!TIP]\n> - ¦', '# b')).toBe('> [!TIP]\n> # b¦');
+  // Text and items go into the item.
+  expect(pasted('- a\n- ¦', 'b\n\nc')).toBe('- a\n- b\n- c¦');
+  expect(pasted('- a\n- b¦', '# c')).toBe('- a\n- b\n\n# c¦');
+  expect(pasted('- ¦\n  - b', '# c')).toBe('- # c¦\n  - b');
 });

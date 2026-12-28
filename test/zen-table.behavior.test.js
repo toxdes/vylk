@@ -668,3 +668,21 @@ test('text dragged into a cell is moved with its formatting, and undo selects it
   expect(drop('¦one\ntwo¦ x', 0)).toBe('| cone<br>two |  |\n\n x');
   expect(drop('¦one¦ x', 1)).toBe('| c | one |\n\n x');
 });
+
+test('the selected text of a cell is that cell alone, also right after formatting it', () => {
+  const rows = '| a | b |\n| --- | --- |\n| c | ¦d e¦ |\n|  | f |';
+  const zen = createMarked(rows);
+  zen.editor.applyFormat('strong');
+  const bold = readMarked(zen);
+  expect(bold).toBe(rows.replace('¦d e¦', '**¦d e**¦'));
+  expect(cell(zen.element, 1, 1).classList.contains('is-caret-cell')).toBe(true);
+  zen.type('x');
+  expect(zen.editor.source).toBe(rows.replace('¦d e¦', '**x**'));
+  zen.editor.undo();
+  expect(readMarked(zen)).toBe(bold);
+  // The start of a cell is not the end of the one before.
+  for (const at of ['| c | ¦d', '| ¦ | f |']) {
+    const placed = rows.replaceAll('¦', '').replace(at.replace('¦', ''), at);
+    expect(readMarked(createMarked(placed))).toBe(placed);
+  }
+});

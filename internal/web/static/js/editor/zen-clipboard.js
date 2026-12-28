@@ -424,6 +424,7 @@
         /^(?:[^\n]*)(?:\n>[^\n]*)+\n*$/.test(text)
       )
         text = text.replace(/^> ?/gm, '');
+      if (this.pasteOver(selection, text)) return;
       const {before, after} = this.pastedGaps(selection, text);
       const inserted = this.held(selection, before + text + after);
       if (this.insertOwnParagraph(selection, inserted, inputType)) return;
@@ -444,8 +445,9 @@
       let prefix = this.inQuote(line) || block.type === 'paragraph' ? block.prefix : '';
       if (inCode) prefix = helpers.doc.codePrefix(fence);
       if (!prefix) return text;
-      const blank = prefix.trim() ? '' : '(?!\n)';
-      const rows = text.replace(new RegExp(`\n${blank}`, 'g'), `\n${prefix}`);
+      const rows = text.replace(/\n(?=(\n?))/g, (_, blank) =>
+        blank ? `\n${prefix.trimEnd()}` : `\n${prefix}`,
+      );
       return (inCode ? prefix.slice(block.prefix.length) : '') + rows;
     }
 

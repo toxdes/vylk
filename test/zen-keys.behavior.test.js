@@ -91,9 +91,9 @@ test('Backspace at the start of a quoted heading makes it text', () => {
 const table = (...rows) => ['| a | b |', '| --- | --- |', ...rows].join('\n');
 
 test('Enter after a row typed with its pipes starts a table', () => {
-  expect(afterKeys('| a | b |¦', 'Enter')).toBe(`${table('|  ¦|  |')}\n`);
-  expect(afterKeys('x\n| a | b |¦\ny', 'Enter')).toBe(`x\n\n${table('|  ¦|  |')}\n\ny`);
-  expect(afterKeys('| a | b |¦\n\ny', 'Enter')).toBe(`${table('|  ¦|  |')}\n\ny`);
+  expect(afterKeys('| a | b |¦', 'Enter')).toBe(`${table('| ¦ |  |')}\n`);
+  expect(afterKeys('x\n| a | b |¦\ny', 'Enter')).toBe(`x\n\n${table('| ¦ |  |')}\n\ny`);
+  expect(afterKeys('| a | b |¦\n\ny', 'Enter')).toBe(`${table('| ¦ |  |')}\n\ny`);
   expect(afterKeys('|x|¦', 'Enter')).toBe('|x|\n\n¦');
   expect(afterKeys('||x||¦', 'Enter')).toBe('||x||\n\n¦');
   expect(afterKeys('| a | ¦b |', 'Enter')).toBe('| a | \n\n¦b |');
@@ -108,7 +108,7 @@ test('Enter after a row typed with its pipes starts a table', () => {
 test('rows typed with their pipes fill the table, and an empty last row goes on leaving', () => {
   const rows = ['| --- | ---: |', 'Enter', '| c | *d* |', 'Enter', '| e | f |', 'Enter'];
   const filled = '| a | b |\n| --- | ---: |\n| c | *d* |\n| e | f |';
-  expect(afterKeys('| a | b |¦', 'Enter', ...rows)).toBe(`${filled}\n|  ¦|  |\n`);
+  expect(afterKeys('| a | b |¦', 'Enter', ...rows)).toBe(`${filled}\n| ¦ |  |\n`);
   expect(afterKeys('| a | b |¦', 'Enter', ...rows, 'Enter', 'x')).toBe(`${filled}\n\nx¦`);
   expect(afterKeys(table('| ¦ |  |'), 'Enter')).toBe(`${table('|  |  |')}\n\n¦`);
   expect(afterKeys(table('| \\| x \\| y \\|¦ |  |'), 'Shift+Enter')).toBe(
@@ -166,7 +166,7 @@ test('typing over selected cells puts the text in the first one', () => {
   expect(last.editor.value).toBe(`${table('|  | d |')}\n\ne`);
   const cleared = createMarked(table('| c¦ | d |'));
   pressKeys(cleared, ['Shift+ArrowRight', 'Enter']);
-  expect(readMarked(cleared)).toBe(table('|  ¦|  |'));
+  expect(readMarked(cleared)).toBe(table('| ¦ |  |'));
 });
 
 test('Tab moves the selected lines of code, and only a caret gets spaces', () => {
@@ -274,16 +274,16 @@ test('pasted lines stay in the quote, the item or the code they are put in', () 
     expect(readMarked(zen)).toBe(marked);
     return after;
   };
-  expect(pasted('> a¦', 'x\ny\n\nz')).toBe('> ax\n> y\n> \n> z¦');
+  expect(pasted('> a¦', 'x\ny\n\nz')).toBe('> ax\n> y\n>\n> z¦');
   expect(pasted('> a¦b', 'x\n> y')).toBe('> ax\n> y¦b');
-  expect(pasted('> a¦b', '- x\n- y')).toBe('> a\n> \n> - x\n> - y¦\n> \n> b');
+  expect(pasted('> a¦b', '- x\n- y')).toBe('> a\n>\n> - x\n> - y¦\n>\n> b');
   expect(pasted('> [!NOTE]\n> a¦', 'x\ny')).toBe('> [!NOTE]\n> ax\n> y¦');
   expect(pasted('> a\n> \n> ¦', '# T')).toBe('> a\n> \n> # T¦');
   expect(pasted('- a\n\n  b¦', 'x\ny')).toBe('- a\n\n  bx\n  y¦');
   expect(pasted('- a\n  ```\n¦\n  ```', 'x\n\n  y')).toBe('- a\n  ```\n  x\n\n    y¦\n  ```');
-  expect(pasted('> ```\n> x¦\n> ```', 'p\n\nq')).toBe('> ```\n> xp\n> \n> q¦\n> ```');
+  expect(pasted('> ```\n> x¦\n> ```', 'p\n\nq')).toBe('> ```\n> xp\n>\n> q¦\n> ```');
   // Code between pasted lines makes no items.
-  expect(pasted('> - a¦', 'x\n\n```\ny\n```')).toBe('> - ax\n> \n> ```\n> y¦\n> ```');
+  expect(pasted('> - a¦', 'x\n\n```\ny\n```')).toBe('> - ax\n>\n> ```\n> y¦\n> ```');
   expect(pasted('> ¦a¦', 'x\ny')).toBe('> x\n> y¦');
 });
 
@@ -421,4 +421,9 @@ test('a marker typed right below a list of its kind continues the list', () => {
   expect(afterKeys('- a\n\n\n¦', '- ')).toBe('- a\n\n\n- ¦');
   // Words in an item leave the numbers alone.
   expect(afterKeys('1. a\n1. b¦', ' c')).toBe('1. a\n1. b c¦');
+});
+
+test('typing over a selection is one step with what it replaces', () => {
+  for (const marked of ['a ¦b c¦ d', '¦a\n\nb¦', '- a¦a\n- b¦b', '# ¦a\n\n> b¦'])
+    expect(afterKeys(marked, 'xyz', 'Ctrl+z')).toBe(marked);
 });
