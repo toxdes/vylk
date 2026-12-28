@@ -35,6 +35,9 @@
     return `${marker} ${like.type === 'todo' ? '[ ] ' : ''}`;
   }
 
+  // A list right below text counts from 1: with any other number it would be that text.
+  const fromOne = (text) => text.replace(/^([\s>]*)\d+(?=[.)])/, (_, before) => `${before}1`);
+
   // From the start of a marker to the item's text.
   const markerWidth = (text) => text.match(/^(?:[-+*]|\d+[.)])/)[0].length + 1;
 
@@ -295,7 +298,7 @@
         }
         const quote = quoteOf(this.lines[index]);
         const text = shift(this.lines[index], target - own).slice(quote.length);
-        const joined = like ? joinList(text, item, like) : text.trimStart();
+        const joined = like ? joinList(text, item, like) : fromOne(text.trimStart());
         const moved = quote + ' '.repeat(target) + joined;
         const content = target + markerWidth(joined);
         targets.set(index, {indent: target, content});
@@ -316,8 +319,10 @@
         const sibling = this.listItemAt(line).items.at(-1).indent;
         const last = this.itemEnd(line);
         const delta = targets.get(lifted).content - sibling;
-        for (; line <= last; line++) texts.set(line, shift(this.lines[line], delta));
-        line--;
+        const moved = shift(this.lines[line], delta);
+        texts.set(line, fromOne(moved));
+        const inner = delta + texts.get(line).length - moved.length;
+        while (line < last) texts.set(++line, shift(this.lines[line], inner));
       }
       const from = Math.min(...texts.keys());
       const to = Math.max(...texts.keys());
@@ -378,10 +383,24 @@
       );
     }
 
+    // An item that became the text of the line above, which the last edit put there, is an
+    // item again.
+    keepNumbered() {
+      const line = this.numbered;
+      this.numbered = null;
+      const text = ['paragraph', 'continuation', 'quote'];
+      if (!line || this.lines[line.index] !== line || !text.includes(line.block.type)) return;
+      if (itemOf(line)) return;
+      const {index} = line;
+      this.rewriteInStep(new Map([[index, fromOne(line.text)]]));
+      this.listEdit ||= {first: index, last: index, step: this.history.at(-1)};
+    }
+
     // Numbers the lists around the last edit 1, 2, 3 as they show, as part of
     // that edit's undo step. A list keeps the number it starts with, also when
     // its first item was the one removed.
     settleLists() {
+      this.keepNumbered();
       const edit = this.listEdit;
       this.listEdit = null;
       if (!edit || edit.step !== this.history.at(-1)) return;

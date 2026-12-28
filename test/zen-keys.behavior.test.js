@@ -427,3 +427,45 @@ test('typing over a selection is one step with what it replaces', () => {
   for (const marked of ['a ¦b c¦ d', '¦a\n\nb¦', '- a¦a\n- b¦b', '# ¦a\n\n> b¦'])
     expect(afterKeys(marked, 'xyz', 'Ctrl+z')).toBe(marked);
 });
+
+test('a number in the middle of text starts no list, as in Preview', () => {
+  const items = (marked) => createMarked(marked).element.querySelectorAll('li').length;
+  expect(items('in\n1986. A¦ good year')).toBe(0);
+  expect(items('- in\n  1986. A¦ good year')).toBe(1);
+  expect(items('> in\n> 1986. A¦ good year')).toBe(0);
+  expect(items('> - in\n>   1986. A¦ good year')).toBe(1);
+  expect(items('in\n1. A¦ good year')).toBe(1);
+  expect(items('- in\n5. A¦')).toBe(2);
+  expect(items('> in\n5. A¦')).toBe(1);
+  expect(items('> in\nmore\n5. A¦')).toBe(1);
+  expect(items('# in\n5. A¦')).toBe(1);
+  expect(afterKeys('in\n¦', '5. A')).toBe('in\n5. A¦');
+  const zen = createMarked('in\n\n¦\n5. A');
+  zen.editor.replaceRange(2, 4, '');
+  expect(zen.element.querySelectorAll('li')).toHaveLength(0);
+});
+
+test('a list stays a list when what stood above it goes', () => {
+  expect(afterKeys('- a¦\n  1. b¦\n  2. c\n  3. d', 'Backspace')).toBe('- a¦\n  1. c\n  2. d');
+  expect(afterKeys('in¦\n1. a¦\n2. b\n3. c', 'Backspace')).toBe('in¦\n1. b\n2. c');
+  expect(afterKeys('> in¦\n> 1. a¦\n> 2. b', 'Backspace')).toBe('> in¦\n> 1. b');
+  expect(afterKeys('- a\n  1. b¦\n  2. c\n     - x\n  3. d', 'Shift+Tab')).toBe(
+    '- a\n- b¦\n  1. c\n     - x\n  2. d',
+  );
+  expect(afterKeys('- a\n\n  9. b¦\n  10. c\n      - x', 'Shift+Tab')).toBe(
+    '- a\n\n- b¦\n  1. c\n     - x',
+  );
+  expect(afterKeys('- ¦\n  5. b\n  6. c', 'x')).toBe('- x¦\n  1. b\n  2. c');
+  expect(afterKeys('- a¦\n  9. b\n  10. c\n      - x', 'Delete')).toBe(
+    '- a¦9. b\n  10. c\n      - x',
+  );
+  // Code keeps its own numbers.
+  const code = createZen('- a\n\n5. b\n```');
+  code.editor.replaceRange(4, 4, '```\nx');
+  code.editor.settle();
+  expect(code.editor.value).toBe('- a\n```\nx\n5. b\n```');
+  const zen = createMarked('- a¦\n  1. b¦\n  2. c');
+  pressKeys(zen, ['Backspace']);
+  zen.editor.undo();
+  expect(readMarked(zen)).toBe('- a¦\n  1. b¦\n  2. c');
+});

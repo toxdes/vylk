@@ -318,7 +318,13 @@
         : '';
       const formula = math ? `${math.role}\u0000${math.depth}` : '';
       return `${text}\u0000${fence.kind}\u0000${fence.language || ''}\u0000${next}\u0000${
-        doc.continuable(context) ? 1 : doc.awaitsText(context) ? 2 : 0
+        doc.continuable(context)
+          ? 1
+          : doc.awaitsText(context)
+            ? 2
+            : context?.type === 'paragraph'
+              ? 3
+              : 0
       }${context?.quotes || 0}/${doc.itemsKey(context)}\u0000${section}\u0000${alert}\u0000${cells}\u0000${formula}`;
     }
 
@@ -1073,6 +1079,8 @@
         this.lines[last.line].text.slice(last.offset);
       const nextTexts = combined.split('\n');
       const oldLines = this.lines.slice(first.line, last.line + 1);
+      const below = this.lines[last.line + 1];
+      const numbered = this.listItemAt(last.line + 1)?.type === 'ordered';
       if (this.words !== null) {
         const count = global.VylkZenOverlays.countWords;
         for (const line of oldLines) this.words -= count(line.text);
@@ -1139,6 +1147,7 @@
         });
       if (record && countChanged)
         this.noteListEdit(first.line, first.line + nextTexts.length - 1, oldLines);
+      if (record && numbered) this.numbered = below;
       // A transform is its own undo step, not part of the preceding typing run.
       const newType = this.lines[first.line].block.type;
       const plainTypes = ['paragraph', 'blank'];

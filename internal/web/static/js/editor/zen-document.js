@@ -352,6 +352,15 @@
     return `${key(block?.items)}/${key(block?.innerItems)}`;
   }
 
+  // Whether a line follows text that is still open, in the same item. As in Markdown,
+  // a number other than 1 is part of that text there: "in" / "1986. A good year".
+  function insideText(source, context) {
+    if (context?.type !== 'paragraph' && !continuable(context)) return false;
+    if ((context.owner || context).type === 'quote') return false;
+    const items = context.items || noItems;
+    return openItems(items, indentation(source)) === items;
+  }
+
   // `context` is the previous line's block; it decides lazy continuations and
   // how deep a list item nests.
   function describeBase(source, fence, context = null) {
@@ -399,7 +408,8 @@
     const dash = source.match(bullet);
     if (dash) return listItem('bullet', 'li', source, dash[0], context);
     const number = source.match(ordered);
-    if (number) return listItem('ordered', 'li', source, number[0], context);
+    if (number && (Number(number[2]) === 1 || !insideText(source, context)))
+      return listItem('ordered', 'li', source, number[0], context);
     const prefix = source.match(quotePrefix)?.[0];
     if (prefix) {
       const depth = quoteDepth(prefix);
@@ -408,7 +418,13 @@
       const above = context?.type === 'continuation' ? context.owner : context;
       const before = above?.type === 'quote' ? above : null;
       const inside = (level) =>
-        before?.quotes === level ? {...before.inner, items: before.innerItems} : null;
+        before?.quotes === level
+          ? {
+              type: before.body.trim() ? 'paragraph' : 'blank',
+              ...before.inner,
+              items: before.innerItems,
+            }
+          : null;
       let level = depth;
       let inner = describe(body, {kind: 'none'}, inside(level));
       // Plain text right below the text of a deeper quote continues it.
