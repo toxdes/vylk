@@ -55,6 +55,24 @@ test('the toolbar offers formatting and blocks, and no AI action', () => {
   expect(labels.join(' ')).not.toMatch(/\bAI\b/i);
 });
 
+test('the toolbar marks the quote and the list that the selection is in', async () => {
+  const pressed = async (source, text = source) => {
+    const start = source.indexOf(text);
+    const {window} = withToolbar(source, start, start + text.length);
+    const bar = await shown(window);
+    return [...bar.querySelectorAll('[aria-pressed="true"]')].map((button) => button.title);
+  };
+  expect(await pressed('text')).toEqual([]);
+  expect(await pressed('> text', 'text')).toEqual(['Quote']);
+  expect(await pressed('> - text', 'text')).toEqual(['Quote', 'Bulleted list']);
+  expect(await pressed('1. text', 'text')).toEqual(['Numbered list']);
+  expect(await pressed('- [ ] text', 'text')).toEqual(['Checklist']);
+  expect(await pressed('- a\n- b', 'a\n- b')).toEqual(['Bulleted list']);
+  expect(await pressed('- a\n\nb', 'a\n\nb')).toEqual([]);
+  // In a callout the button makes a quote.
+  expect(await pressed('> [!TIP]\n> text', 'text')).toEqual([]);
+});
+
 test('bold toggles a selection on and off, one undo step each', () => {
   const {editor, toolbar} = withToolbar('Hello world', 0, 5);
   toolbar.format('bold');

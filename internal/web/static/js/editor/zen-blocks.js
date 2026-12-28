@@ -642,6 +642,23 @@
       return lines.every((line) => isBlock(contentOf(line), style)) ? style : null;
     }
 
+    // Which block buttons of the toolbar would take the selected lines out of that block.
+    blockStates() {
+      const lines = this.selectedLines().lines.filter((line) => line.text.trim());
+      if (!lines.length) return {};
+      const {callout, quotes} = lines[0].block;
+      const quoted = Boolean(this.quoteAround(lines)) && !(callout && quotes === 1);
+      const items = lines.filter((line) => contentOf(line).type !== 'continuation');
+      const all = (kind) =>
+        items.length > 0 && items.every((line) => contentOf(line).type === kind);
+      return {quote: quoted, bullet: all('bullet'), ordered: all('ordered'), todo: all('todo')};
+    }
+
+    // Converts the selected lines into `kind` in place, keeping their inline
+    // text. Applying a line's own kind turns it back into a paragraph. The
+    // slash menu passes the line it edits and that line's text, and gets the caret
+    // before that text.
+    // In a quote or callout the block is made in it, if it can hold one.
     setBlock(kind, options = {}) {
       const selection = this.selection();
       const selected = this.selectedLines(options.line);

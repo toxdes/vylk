@@ -18,6 +18,7 @@
     {id: 'divider', label: 'Divider', icon: 'minus', block: 'divider'},
   ];
   const byID = new Map(actions.map((action) => [action.id, action]));
+  const toggles = new Set(['quote', 'bullet', 'ordered', 'todo']);
   const styles = [
     {action: 'paragraph', label: 'Text', icon: 'letter-t'},
     {action: 'heading-1', label: 'Heading 1', icon: 'h1'},
@@ -201,10 +202,13 @@
       toolbar.hidden = false;
       const states = editor.inlineFormatStates(offsets.start, offsets.end);
       const blocks = editor.canSetBlock();
+      const inBlocks = blocks ? editor.blockStates() : {};
       for (const button of toolbar.querySelectorAll('button')) {
         const action = byID.get(button.dataset.zenFormat);
         const kind = action?.kind;
         if (action?.block) button.disabled = !blocks;
+        if (toggles.has(action?.block))
+          button.setAttribute('aria-pressed', String(inBlocks[action.block] ?? false));
         if (kind) {
           button.disabled = !editor.canFormat(offsets.start, offsets.end);
           button.setAttribute('aria-pressed', String(states[kind] ?? false));
