@@ -109,15 +109,32 @@ test('numbers go on after an item that becomes a bullet, a task or text', () => 
   expect(afterKeys('1. a\n- ¦b\n2. c', '1', '.', ' ')).toBe('1. a\n2. ¦b\n3. c');
 });
 
+function pasted(marked, text) {
+  const zen = createMarked(marked);
+  zen.paste(text);
+  const after = readMarked(zen);
+  zen.editor.undo();
+  expect(readMarked(zen), 'undone').toBe(marked);
+  return after;
+}
+
+test('blank lines around pasted text are left out where they mean nothing', () => {
+  expect(pasted('a\n\n¦\n\nb', '\n\nx\n\ny\n\n')).toBe('a\n\nx\n\ny¦\n\nb');
+  expect(pasted('a¦', '\n\n1. b\n2. c')).toBe('a\n\n1. b\n2. c¦');
+  expect(pasted('- a¦\n- c', '\n- b\n')).toBe('- a\n- b¦\n- c');
+  expect(pasted('a ¦b', '\n- x\n\n')).toBe('a \n\n- x¦\n\nb');
+  expect(pasted('> a¦', '\nb\n')).toBe('> a\n> b¦');
+  expect(pasted('| a¦ | b |\n| --- | --- |', 'x\n')).toBe('| ax¦ | b |\n| --- | --- |');
+  // Between two texts a line break is one, as in code, and alone it is what was copied.
+  expect(pasted('a¦', '\nb')).toBe('a\nb¦');
+  expect(pasted('a ¦b', 'x\n')).toBe('a x\n¦b');
+  expect(pasted('a¦', ' x ')).toBe('a x ¦');
+  expect(pasted('```\na¦\n```', '\nx\n')).toBe('```\na\nx\n¦\n```');
+  expect(pasted('a¦', '\n')).toBe('a\n¦');
+  expect(pasted('- a¦', '\n')).toBe('- a\n¦');
+});
+
 test('a block pasted on an empty item or heading takes its place', () => {
-  const pasted = (marked, text) => {
-    const zen = createMarked(marked);
-    zen.paste(text);
-    const after = readMarked(zen);
-    zen.editor.undo();
-    expect(readMarked(zen), 'undone').toBe(marked);
-    return after;
-  };
   expect(pasted('- a\n- ¦', '### b\n\nc')).toBe('- a\n\n### b\n\nc¦');
   expect(pasted('- a\n  - ¦\n- z', '# b')).toBe('- a\n\n# b¦\n\n- z');
   expect(pasted('# ¦', '- a\n- b')).toBe('- a\n- b¦');
@@ -127,9 +144,13 @@ test('a block pasted on an empty item or heading takes its place', () => {
   expect(pasted('- a\n- ¦', 'b\n\nc')).toBe('- a\n- b\n- c¦');
   expect(pasted('- a\n- b¦', '# c')).toBe('- a\n- b\n\n# c¦');
   expect(pasted('- ¦\n  - b', '# c')).toBe('- # c¦\n  - b');
+  expect(pasted('- a\n- ¦', '- [x] b')).toBe('- a\n- [x] b¦');
+  expect(pasted('> 1. ¦', '- b')).toBe('> - b¦');
+  expect(pasted('- a\n  b¦', 'c\n\nd')).toBe('- a\n  bc\n\n  d¦');
   // So does one pasted on the empty next line of an item.
   expect(pasted('- a\n  ¦', '- b\n- c')).toBe('- a\n- b\n- c¦');
   expect(pasted('> - a\n>   ¦', '- b\n- c')).toBe('> - a\n> - b\n> - c¦');
+  expect(pasted('- a\n  ¦', '- b\n')).toBe('- a\n- b¦');
   expect(pasted('- a\n  ¦', '# b')).toBe('- a\n\n# b¦');
   expect(pasted('- a\n  ¦', 'b')).toBe('- a\n  b¦');
   expect(pasted('- a\n  b¦', '# c')).toBe('- a\n  b\n\n# c¦');

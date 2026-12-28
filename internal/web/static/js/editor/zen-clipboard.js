@@ -386,7 +386,7 @@
       const html = this.pastePlain ? '' : clipboardData?.getData('text/html');
       this.pastePlain = false;
       const converted = toMarkdown(this.element.ownerDocument, html);
-      return converted && !converted.includes('\n') ? converted : text;
+      return converted && !converted.includes('\n') ? converted : text.replace(/\n+$/, '');
     }
 
     // An address pasted over text links that text.
@@ -434,13 +434,18 @@
           this.replaceRange(this.lineEnd(line - 1), selection.end, '', {inputType});
           this.pasteMarkdown(this.selection(), text);
         });
-      const inserted = this.held(selection, before + text + after);
+      const items = text.includes('\n') || !helpers.inline.visibleText(this.lines[line].element);
+      text = this.withoutOuterBlanks(selection, text, before, after);
+      // A block goes below an item's text, not into it.
+      const below = before && block.type === 'continuation';
+      const hold = (value) => (below ? value : this.held(selection, value));
+      const inserted = hold(before + text + after);
       if (this.insertOwnParagraph(selection, inserted, inputType)) return;
-      if (this.pasteItems(selection, text)) return;
+      if (items && this.pasteItems(selection, text)) return;
       const change = this.replaceVisibleRange(selection.start, selection.end, inserted, {
         inputType,
       });
-      if (after) this.setSelection(change.caret - this.held(selection, after).length);
+      if (after) this.setSelection(change.caret - hold(after).length);
     }
 
     // Text as the block it goes into writes it: its lines keep the `> ` or the
@@ -450,13 +455,27 @@
       const {block, fence} = this.lines[line];
       const inCode = this.inCode(line);
       if (this.coversNote(selection) || (!inCode && !text.includes('\n'))) return text;
-      let prefix = this.inQuote(line) || block.type === 'paragraph' ? block.prefix : '';
+      const held = this.inQuote(line) || ['paragraph', 'continuation'].includes(block.type);
+      let prefix = held ? block.prefix : '';
       if (inCode) prefix = helpers.doc.codePrefix(fence);
       if (!prefix) return text;
       const rows = text.replace(/\n(?=(\n?))/g, (_, blank) =>
         blank ? `\n${prefix.trimEnd()}` : `\n${prefix}`,
       );
       return (inCode ? prefix.slice(block.prefix.length) : '') + rows;
+    }
+
+    // The blank lines a copy starts or ends with, such as the rest of the line it began on,
+    // mean nothing on an empty line or around a block.
+    withoutOuterBlanks(selection, text, before, after) {
+      const from = this.visibleLocation(selection.start);
+      const to = this.visibleLocation(selection.end);
+      if (!text.trim() || this.inCode(from.line)) return text;
+      const visible = ({line}) => helpers.inline.visibleText(this.lines[line].element);
+      if (before || !visible(from).slice(0, from.visible).trim())
+        text = text.replace(/^(?:[ \t]*\n)+/, '');
+      if (after || !visible(to).slice(to.visible).trim()) text = text.replace(/(?:\n[ \t]*)+$/, '');
+      return text;
     }
 
     inCode(index) {

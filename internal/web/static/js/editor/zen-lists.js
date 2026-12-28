@@ -616,7 +616,7 @@
       const end = this.visibleLocation(selection.end);
       const line = this.lines[start.line];
       const item = itemOf(line);
-      if (!item || start.line !== end.line || !text.trim().includes('\n')) return false;
+      if (!item || start.line !== end.line) return false;
       if (/^\s*(?:`{3}|~{3}|\$\$)/m.test(text)) return false;
       const pasted = [];
       let context = null;
@@ -625,7 +625,7 @@
         if (context.type !== 'blank') pasted.push({...context, row});
       }
       const simple = ['paragraph', 'continuation', ...listKinds];
-      if (!pasted.every((block) => simple.includes(block.type))) return false;
+      if (!pasted.length || !pasted.every((block) => simple.includes(block.type))) return false;
       const quote = quoteOf(line);
       const skip = quote.length + item.prefix.length;
       const base = this.offsets.prefix(start.line);
