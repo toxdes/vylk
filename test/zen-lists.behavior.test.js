@@ -114,7 +114,7 @@ test('a nested item after a blank line is set in', () => {
 });
 
 test('what was nested in an item stays a list when the item becomes text', () => {
-  becomes('- |a\n    - kid\n- z', backspace, '|a\n\n- kid\n- z'.replace('- kid', '  - kid'));
+  becomes('- |a\n    - kid\n- z', backspace, '|a\n\n- kid\n- z');
   becomes('- a\n  - |b\n    - kid', backspace, '- a\n- |b\n  - kid');
   becomes('10. |a\n    - kid', backspace, '|a\n\n- kid');
 });

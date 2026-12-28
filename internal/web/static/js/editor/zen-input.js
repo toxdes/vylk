@@ -335,17 +335,27 @@
       const kind = helpers.doc.typedKind(typed + (key === ' ' ? '' : key), key);
       const item = helpers.doc.isList(own?.type);
       const plain = !own || ['paragraph', 'blank', 'continuation'].includes(own.type);
-      // On an empty item, and in a quote or callout, these do what the block menu does.
+      // In an item, a quote or a callout these do what the block menu does. Backticks also
+      // take the text after them.
       const block = {'```': 'code', '---': 'divider', '|--': 'table'}[typed + key];
       const alone = shown === typed;
-      if (block && (item ? alone : quoted && plain && (alone || block === 'code'))) {
-        const body = item ? '' : line.block.body.slice(typed.length);
-        this.setBlock(block, {line: index, body, caret: 0});
+      const inItem = this.textInItem(line);
+      const around = item || inItem || (quoted && plain);
+      if (block === 'code' ? around : block && alone && around) {
+        const rest = line.text.slice(
+          this.sourceForVisible(index, visible) - this.offsets.prefix(index),
+        );
+        this.inOneStep(() => {
+          this.setBlock(block, {line: index, body: '', caret: 0});
+          const {start} = this.selection();
+          this.replaceRange(start, start, rest, {inputType: 'insertReplacementText'});
+          this.setSelection(start);
+        });
         if (block === 'divider') this.newLine = this.history.at(-1);
         if (block === 'code') this.typeFence();
         return true;
       }
-      if (!kind || !(item || own?.type === 'heading' || (plain && kind === 'todo'))) return false;
+      if (!kind || !(around || own?.type === 'heading' || (plain && kind === 'todo'))) return false;
       this.inOneStep(() => {
         const start = this.sourceForVisible(index, 0);
         const nests = this.typedIndent?.at === start && this.typedIndent.spaces.length > 1;
@@ -602,8 +612,12 @@
       const last = this.offsets.locate(selection.end).line;
       const rows = this.lines.slice(first, last + 1);
       const {isList} = helpers.doc;
-      if (rows.some(({block}) => isList(block.type) || isList(block.inner?.type)))
-        return this.indent(selection, direction);
+      const listed = (line) =>
+        isList(line.block.type) ||
+        line.block.inner?.type === 'continuation' ||
+        isList(line.block.inner?.type) ||
+        this.textInItem(line);
+      if (rows.some(listed)) return this.indent(selection, direction);
       const code = ({block, fence}) => block.type === 'code' || fence.kind !== 'none';
       if (!rows.some(code) || rows.some(({block}) => block.type === 'math')) return null;
       if (direction > 0 && selection.start === selection.end) {

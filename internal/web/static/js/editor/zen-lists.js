@@ -28,9 +28,10 @@
   // follows. A box is content: only an empty item gains or loses one.
   function joinList(text, item, like) {
     const box = item.type === 'todo';
-    if (box && item.body.trim() && like.type === 'ordered') return text;
+    const own = text.trimStart();
+    if (box && item.body.trim() && like.type === 'ordered') return own;
     const marker = markerOf(like);
-    const rest = text.trimStart().replace(/^(?:[-+*]|\d+[.)])[ \t]*/, '');
+    const rest = own.replace(/^(?:[-+*]|\d+[.)])[ \t]*/, '');
     if (item.body.trim()) return `${marker} ${rest}`;
     return `${marker} ${like.type === 'todo' ? '[ ] ' : ''}`;
   }
@@ -84,6 +85,20 @@
       return this.listItemAt(index) ? index : -1;
     }
 
+    // Whether a line is text of an item below its first line: a further line of it or a
+    // paragraph of its own.
+    textInItem({block}) {
+      return ['paragraph', 'continuation'].includes(block.type) && block.items?.length > 0;
+    }
+
+    // The line of the innermost item around line `index`.
+    itemAround(index) {
+      const depth = itemsOf(this.lines[index])?.length;
+      if (!depth) return -1;
+      while (this.listItemAt(index)?.indent !== depth - 1) index--;
+      return index;
+    }
+
     // The last line of the item at `index`, with everything nested in it.
     itemEnd(index) {
       const {indent} = this.listItemAt(index);
@@ -95,19 +110,6 @@
         last = next;
       }
       return last;
-    }
-
-    // What is nested in the item at `index`, moved up to the margin. Left where
-    // it was once the item is gone, it would be read as code.
-    liftedItems(index) {
-      return listKinds.has(this.lines[index].block.type) ? this.nestedIn(index) : [];
-    }
-
-    // What is nested in the item at `index`, moved into the item at `owner`.
-    nestedIn(index, owner = -1) {
-      const content = (item) => (item ? item.items.at(-1).content : 0);
-      const delta = content(this.listItemAt(owner)) - content(this.listItemAt(index));
-      return this.lines.slice(index + 1, this.itemEnd(index) + 1).map((line) => shift(line, delta));
     }
 
     // The item before `index` in the same list, or its parent.
@@ -122,21 +124,22 @@
       return -1;
     }
 
-    // Gives a line another mark, or none, behind any quote prefix. What is nested in it
-    // moves along: to the text of the item it is now, or out to the margin.
+    // Gives a line another mark, or none, behind any quote prefix. What is nested in an
+    // item moves along to the text of the item it is now.
     remark(index, mark, inputType) {
       const line = this.lines[index];
       const quote = quoteOf(line);
       const own = contentOf(line);
-      const body = line.text.slice(quote.length + (own?.prefix.length || 0));
+      const body = line.text.slice(quote.length + (own?.prefix.length || 0)).trimStart();
       const item = this.listItemAt(index);
       const list = /^(?:[-+*]|\d+[.)]) /.test(mark);
       const level = own?.type === 'heading' && mark.startsWith('#');
       if (!list && !quote && !level)
         return this.replaceParagraph(index, mark + body, mark.length, inputType);
-      const last = item ? this.itemEnd(index) : index;
+      const moves = item && list;
+      const last = moves ? this.itemEnd(index) : index;
       const indent = list ? helpers.doc.indentation(own?.prefix || '') : 0;
-      const delta = item ? (list ? indent + markerWidth(mark) : 0) - item.items.at(-1).content : 0;
+      const delta = moves ? indent + markerWidth(mark) - item.items.at(-1).content : 0;
       const start = quote + ' '.repeat(indent) + mark;
       const rows = this.lines.slice(index + 1, last + 1).map((row) => shift(row, delta));
       const base = this.offsets.prefix(index);
@@ -273,7 +276,7 @@
       const texts = new Map();
       const targets = new Map();
       let end = -1;
-      for (let index = Math.max(0, this.itemLine(first.line)); index <= last.line; index++) {
+      for (let index = Math.max(0, this.itemAround(first.line)); index <= last.line; index++) {
         const item = this.listItemAt(index);
         if (!item || index <= end) continue;
         end = this.itemEnd(index);
@@ -383,24 +386,65 @@
       );
     }
 
-    // An item that became the text of the line above, which the last edit put there, is an
-    // item again.
-    keepNumbered() {
-      const line = this.numbered;
-      this.numbered = null;
+    // The next row with text below line `index`: how many items it is in, and whether it
+    // is a numbered one.
+    rowBelow(index) {
+      const empty = (line) => line && !line.text.slice(quoteOf(line).length).trim();
+      do index++;
+      while (empty(this.lines[index]));
+      const line = this.lines[index];
+      return (
+        line && {line, depth: itemsOf(line)?.length || 0, ordered: itemOf(line)?.type === 'ordered'}
+      );
+    }
+
+    // Of several edits in one step, the first knows how deep the row was.
+    noteBelow(below) {
+      const {line, depth} = this.below || {};
+      if (!depth || this.lines[line.index] !== line) this.below = below;
+    }
+
+    // What the row below an edit was before it, it stays: nested as far as its items are
+    // still there, and an item of its own.
+    keepBelow() {
+      const {line, depth, ordered, emptied} = this.below || {};
+      this.below = null;
+      if (!line || this.lines[line.index] !== line) return;
+      if (emptied || (itemsOf(line)?.length || 0) < depth) this.moveOut(line, emptied);
       const text = ['paragraph', 'continuation', 'quote'];
-      if (!line || this.lines[line.index] !== line || !text.includes(line.block.type)) return;
-      if (itemOf(line)) return;
+      if (!ordered || itemOf(line) || !text.includes(line.block.type)) return;
       const {index} = line;
       this.rewriteInStep(new Map([[index, fromOne(line.text)]]));
       this.listEdit ||= {first: index, last: index, step: this.history.at(-1)};
+    }
+
+    // Moves the rows from `line` on out of an item that is gone. Set in that far, they
+    // would be read as code, or, where an empty line took its place, as part of the item
+    // above it.
+    moveOut(line, emptied) {
+      if (['inside', 'close'].includes(line.fence.kind)) return;
+      const level = levelOf(line);
+      const column = (row) => helpers.doc.indentation(row.text.slice(quoteOf(row).length));
+      const above = this.lines[line.index - 1];
+      const open = (!emptied && above && levelOf(above) === level && itemsOf(above)) || [];
+      let margin = column(line);
+      const limit = open.findLast(({content}) => content <= margin)?.content ?? 0;
+      const texts = new Map();
+      for (let {index} = line, row; (row = this.lines[index]); index++) {
+        if (levelOf(row) !== level) break;
+        if (!row.text.slice(quoteOf(row).length).trim()) continue;
+        if (column(row) < limit + 2) break;
+        margin = Math.min(margin, column(row));
+        texts.set(row.index, shift(row, limit - margin));
+      }
+      if (texts.size) this.rewriteInStep(texts);
     }
 
     // Numbers the lists around the last edit 1, 2, 3 as they show, as part of
     // that edit's undo step. A list keeps the number it starts with, also when
     // its first item was the one removed.
     settleLists() {
-      this.keepNumbered();
+      this.keepBelow();
       const edit = this.listEdit;
       this.listEdit = null;
       if (!edit || edit.step !== this.history.at(-1)) return;
@@ -512,7 +556,8 @@
       const own = (line) =>
         quote ? contentOf(line) || {type: 'paragraph', prefix: ''} : line.block;
       const textOf = (line) => line.text.slice(quote ? quoteOf(line).length : 0);
-      const items = chosen.filter((line) => own(line).type !== 'continuation');
+      let items = chosen.filter((line) => own(line).type !== 'continuation');
+      if (!items.length) items = chosen;
       const undo = items.length && items.every((line) => own(line).type === kind);
       const top = chosen[0].index;
       let bottom = chosen.at(-1).index;
@@ -535,29 +580,28 @@
         }
         if (gap(bottom + 1)) rows.push('');
       } else {
-        const outer = (own(chosen[0]).items || []).slice(0, own(chosen[0]).indent || 0);
+        // In the text of an item, the list is made in it.
+        const depth = ({indent, items}) => indent ?? (items?.length || 0);
+        const outer = (own(chosen[0]).items || []).slice(0, depth(own(chosen[0])));
         const written = writeItems(
           items.map((line) => {
-            const {prefix, inner, indent, checked} = own(line);
+            const {prefix, inner, checked} = own(line);
             return {
               kind,
-              depth: indent || 0,
+              depth: depth(own(line)),
               body: textOf(line).slice(prefix.length + (inner?.prefix.length || 0)),
               checked: checked || inner?.checked,
             };
           }),
           outer.map((item) => item.content),
         );
-        let item = -1;
+        let item = null;
         for (const line of chosen) {
-          const first = own(line).type !== 'continuation' || item < 0;
-          if (first) item++;
+          const first = items.includes(line);
+          if (first) item = written[items.indexOf(line)];
           at.set(line, rows.length);
-          rows.push(
-            first && written[item]
-              ? written[item].text
-              : ' '.repeat(written[Math.max(0, item)]?.content || 0) + own(line).body,
-          );
+          if (first) rows.push(item.text);
+          else rows.push(item ? ' '.repeat(item.content) + own(line).body : textOf(line));
         }
         // What is nested in the last item follows its text.
         const tail = items.at(-1);

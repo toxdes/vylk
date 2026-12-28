@@ -620,6 +620,9 @@
 
   const leading = (prefix) => prefix.match(/^[ \t]*/)[0];
 
+  // The marks of the quotes a line is in, set in as they are there.
+  const quoteMarks = ({quotes, prefix}) => (quotes ? leading(prefix) + '> '.repeat(quotes) : '');
+
   // The syntax of an item like `block` with nothing in it: same place, same
   // marker, and an open box.
   function emptyItem(block) {
@@ -634,7 +637,7 @@
     if (block.type === 'continuation') return continuation(block.owner);
     if (block.type === 'code') return '';
     if (block.type === 'quote')
-      return '> '.repeat(block.quotes) + (block.inner ? continuation(block.inner) : '');
+      return quoteMarks(block) + (block.inner ? continuation(block.inner) : '');
     if (!isList(block.type)) return '';
     const prefix = emptyItem(block);
     return block.type === 'ordered'
@@ -650,8 +653,7 @@
     const items = quoted ? block.inner && block.innerItems : block.items;
     const inItem = quoted || isList((block.owner || block).type);
     const indent = inItem && items?.length ? ' '.repeat(items.at(-1).content) : '';
-    const {quotes = 0} = block.owner || block;
-    return `\n${'> '.repeat(quotes)}${indent}`;
+    return `\n${quoteMarks(block.owner || block)}${indent}`;
   }
 
   // Prefix transforms are handled by the renderer. Only rules, fences and

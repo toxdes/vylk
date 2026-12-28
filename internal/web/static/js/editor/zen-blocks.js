@@ -271,11 +271,9 @@
       const joins = own.includes(above?.type) || helpers.doc.continuable(above);
       const gap = joins ? '\n' : '';
       const after = helpers.doc.isList(this.lines[index + 1]?.block.type) ? '\n' : '';
-      const nested = this.liftedItems(index);
-      const rest = nested.length ? `\n${nested.join('\n')}` : '';
-      this.replaceRange(base, this.lineEnd(index + nested.length), gap + text + after + rest, {
-        inputType,
-      });
+      const emptied = !text && helpers.doc.isList(this.lines[index].block.type);
+      this.replaceRange(base, this.lineEnd(index), gap + text + after, {inputType});
+      if (this.below) this.below.emptied = emptied;
       this.setSelection(base + gap.length + caret);
     }
 
@@ -711,8 +709,9 @@
       if (kind === 'code' || kind === 'math') {
         const block = helpers.doc.blockSource(kind, bodies.join('\n'));
         const at = options.caret ?? bodies.join('\n').length;
-        source = block.source.replace(/^/gm, quote);
-        caret = quotedAt({...block, bodyStart: block.bodyStart + at}, quote);
+        const around = lines.every((line) => this.textInItem(line)) ? lines[0].block.prefix : quote;
+        source = block.source.replace(/^/gm, around);
+        caret = quotedAt({...block, bodyStart: block.bodyStart + at}, around);
       } else {
         // The empty line between two paragraphs does not become an empty heading.
         const converted = bodies.map((body) => {

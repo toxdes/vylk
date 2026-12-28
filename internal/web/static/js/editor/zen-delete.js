@@ -225,10 +225,7 @@
       let end = this.lineEnd(right);
       const list = this.itemLine(left) >= 0;
       if (this.listItemAt(right) && !last.block.inner) {
-        const to = this.itemEnd(right);
-        const nested = this.nestedIn(right, list ? this.itemLine(left) : -1);
-        if (nested.length) text += (list ? '\n' : '\n\n') + nested.join('\n');
-        end = this.lineEnd(to);
+        if (!list && this.itemEnd(right) > right) text += '\n';
       } else if (list && this.spacingRow(right + 1) && this.listItemAt(right + 2)) {
         // Back in the list, the blank line before the items below goes too.
         end = this.lineEnd(right + 1);

@@ -1079,8 +1079,7 @@
         this.lines[last.line].text.slice(last.offset);
       const nextTexts = combined.split('\n');
       const oldLines = this.lines.slice(first.line, last.line + 1);
-      const below = this.lines[last.line + 1];
-      const numbered = this.listItemAt(last.line + 1)?.type === 'ordered';
+      const below = record ? this.rowBelow(last.line) : null;
       if (this.words !== null) {
         const count = global.VylkZenOverlays.countWords;
         for (const line of oldLines) this.words -= count(line.text);
@@ -1147,7 +1146,7 @@
         });
       if (record && countChanged)
         this.noteListEdit(first.line, first.line + nextTexts.length - 1, oldLines);
-      if (record && numbered) this.numbered = below;
+      if (below) this.noteBelow(below);
       // A transform is its own undo step, not part of the preceding typing run.
       const newType = this.lines[first.line].block.type;
       const plainTypes = ['paragraph', 'blank'];

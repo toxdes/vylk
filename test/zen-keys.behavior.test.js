@@ -78,7 +78,7 @@ test('a block marker on an empty item takes its place', () => {
   expect(afterKeys('- a\n- ¦', '```')).toBe('- a\n\n```\n¦\n```');
   expect(afterKeys('- a\n- ¦', '---')).toBe('- a\n\n---\n¦');
   expect(afterKeys('1. ¦', '|--')).toMatch(/^\| {1,2}¦/);
-  expect(afterKeys('- ¦b', '```')).toBe('- ```¦b');
+  expect(afterKeys('- a\n- ¦b\n  - k', '```')).toBe('- a\n\n```\n¦b\n```\n- k');
   // Two dashes on an item are not a divider yet, here or in Markdown.
   expect(afterKeys('- ¦', '-- x')).toBe('- \\-- x¦');
 });
@@ -506,6 +506,10 @@ test('a list stays a list when what stood above it goes', () => {
   code.editor.replaceRange(4, 4, '```\nx');
   code.editor.settle();
   expect(code.editor.value).toBe('- a\n```\nx\n5. b\n```');
+  const nested = createZen('- a\n  - b\n    - c');
+  nested.editor.replaceRange(4, 9, '```\nx');
+  nested.editor.settle();
+  expect(nested.editor.value).toBe('- a\n```\nx\n    - c');
   const zen = createMarked('- a¦\n  1. b¦\n  2. c');
   pressKeys(zen, ['Backspace']);
   zen.editor.undo();
@@ -529,4 +533,53 @@ test('the caret stays where a title and the text below it are joined', () => {
   expect(afterKeys('<details open>\n<summary>a</summary>\n\n¦b\n\n</details>', 'Backspace')).toBe(
     joined,
   );
+});
+
+test('rows set in an item that goes move out with it', () => {
+  const deep = (item, after = '') => `- a\n  1. b\n     - ${item}\n       - k${after}`;
+  const after = '\n     - [x] e\n  2. f\n- g';
+  const out = '\n- k\n- [x] e\n2. f\n- g';
+  expect(afterKeys(deep('¦', after), '# ')).toBe(`- a\n  1. b\n\n# ¦\n${out}`);
+  expect(afterKeys(deep('¦c', after), '```')).toBe(`- a\n  1. b\n\n\`\`\`\n¦c\n\`\`\`${out}`);
+  expect(afterKeys(deep('¦', after), '---')).toBe(`- a\n  1. b\n\n---\n¦${out}`);
+  const quoted = '> - a\n>   1. b\n>      - ¦\n>      - e\n>   2. f\n> - g';
+  expect(afterKeys(quoted, '# ')).toBe('> - a\n>   1. b\n> # ¦\n> - e\n> 2. f\n> - g');
+  // Under an empty line they would be part of the item above.
+  for (const key of ['Enter', 'Backspace'])
+    expect(afterKeys('- a\n- ¦\n  - k\n    - m\n- c', key)).toBe('- a\n\n¦\n\n- k\n  - m\n- c');
+  expect(afterKeys('1. ¦a\n   ```\n   x\n   ```\n   - k', 'Backspace')).toBe(
+    '¦a\n```\nx\n```\n- k',
+  );
+  // A deletion over items leaves the rest at the depth that is left.
+  expect(afterKeys('x¦\n\n- a\n    - b\n        - c\n- d¦', 'z')).toBe('xz¦');
+  expect(afterKeys('x¦\n\n- a¦\n    - b\n        - c\n- d', 'z')).toBe('xz¦\n- b\n    - c\n- d');
+  expect(afterKeys('- a\n- b¦\n  - c\n    1. d\n  - e', 'Delete')).toBe(
+    '- a\n- b¦c\n  1. d\n  - e',
+  );
+});
+
+test('a to-do lifted out of a numbered list keeps its box and what is in it', () => {
+  expect(
+    afterKeys('- a\n  1. b\n     - [ ] c¦\n       - d\n     - [x] e\n  2. f', 'Shift+Tab'),
+  ).toBe('- a\n  1. b\n  - [ ] c¦\n    - d\n    - [x] e\n  1. f');
+});
+
+test('the text below the first line of an item follows the rules of the item', () => {
+  for (const gap of ['\n', '\n\n']) {
+    const item = (text, inset = '  ') => `- a\n${inset}- b${gap}${inset}  ${text}\n- c`;
+    expect(afterKeys(item('m¦', ''), 'Tab')).toBe(item('m¦'));
+    expect(afterKeys(item('m¦'), 'Shift+Tab', 'Shift+Tab')).toBe(item('m¦', ''));
+    const text = (rest) => `1. a${gap}   ${rest}\n2. c`;
+    expect(afterKeys(text('¦m'), '```')).toBe(text('```\n   ¦m\n   ```'));
+    expect(afterKeys(text('¦m'), '- ')).toBe(text('- ¦m'));
+    expect(afterKeys(text('¦m'), '# ')).toBe('1. a\n\n# ¦m\n\n2. c');
+    expect(afterKeys(text('¦m'), '> ')).toBe('1. a\n\n> ¦m\n\n2. c');
+  }
+  expect(afterKeys('- z\n- a\n  - b\n\n  p¦', 'Tab')).toBe('- z\n  - a\n    - b\n\n    p¦');
+  expect(afterKeys('> - a\n> - b\n>   m¦', 'Tab')).toBe('> - a\n>   - b\n>     m¦');
+  const {editor} = createMarked('1. a\n   m¦\n2. c');
+  editor.setBlock('bullet');
+  expect(editor.value).toBe('1. a\n   - m\n2. c');
+  expect(afterKeys('1. a\n\n   ¦\n2. c', '# ')).toBe('1. a\n\n# ¦\n\n2. c');
+  expect(afterKeys('1. a\n\n   > x¦\n2. c', 'Enter', 'y')).toBe('1. a\n\n   > x\n   > y¦\n2. c');
 });
