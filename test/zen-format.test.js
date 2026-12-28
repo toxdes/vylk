@@ -95,11 +95,15 @@ test('a URL pasted over text links whole format tokens, but never code', () => {
   expect(editor.value).toBe('`https://example.com` x');
 });
 
-test('clicking a link selects its label', () => {
-  const {editor, element, window} = createZen('[one](/a) [two](/b)');
-  element.querySelectorAll('a')[1].dispatchEvent(new window.MouseEvent('click', {bubbles: true}));
-  expect(window.getSelection().toString()).toBe('two');
-  expect(editor.linkAt(editor.selection().start)).not.toBeNull();
+test('a click in a link keeps the caret where it is and does not follow the link', () => {
+  const {editor, element, window} = createZen('[one](/a) [two](/b)', 12, 12);
+  const click = new window.MouseEvent('click', {bubbles: true, cancelable: true});
+  let actions = 0;
+  element.addEventListener('zen-link-tap', () => actions++);
+  element.querySelectorAll('a')[1].dispatchEvent(click);
+  expect(actions).toBe(0);
+  expect(click.defaultPrevented).toBe(true);
+  expect(editor.selection()).toMatchObject({start: 12, end: 12});
 });
 
 test('formatting several lines wraps each line', () => {

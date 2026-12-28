@@ -37,10 +37,14 @@ function placeToolbar(
   return element.style;
 }
 
-const clickLink = (window) =>
-  window.document
-    .querySelector('.zen-md-link')
-    .dispatchEvent(new window.MouseEvent('click', {bubbles: true}));
+// The browser puts the caret in the link before the click arrives, some frames after the
+// last edit.
+async function clickLink(window) {
+  await new Promise((resolve) => window.setTimeout(resolve, 50));
+  const link = window.document.querySelector('.zen-md-link');
+  window.getSelection().collapse(link.firstChild, 1);
+  link.dispatchEvent(new window.MouseEvent('click', {bubbles: true, cancelable: true}));
+}
 
 test('the toolbar offers formatting and blocks, and no AI action', () => {
   const {window} = withToolbar();
@@ -210,14 +214,14 @@ test('the selection toolbar formats, undoes, and edits or removes a link', async
   expect(window.document.querySelector('.zen-md-link').textContent).toBe('Hello');
   expect(window.document.querySelector('#editor').textContent).toBe('Hello world');
 
-  clickLink(window);
+  await clickLink(window);
   await click(get(await shown(window), 'button', 'Edit link'));
   expect(get(window.document, 'combobox', LINK).value).toBe('https://example.com/a(b)');
   fill(get(window.document, 'combobox', LINK), '/updated');
   await click(get(window.document, 'button', 'Apply link'));
   expect(editor.value).toBe('[Hello](/updated) world');
 
-  clickLink(window);
+  await clickLink(window);
   await click(get(await shown(window), 'button', 'Edit link'));
   fill(get(window.document, 'combobox', LINK), '');
   await click(get(window.document, 'button', 'Apply link'));
@@ -226,7 +230,7 @@ test('the selection toolbar formats, undoes, and edits or removes a link', async
 
 test('the link editor takes multi-word text and keeps it on save', async () => {
   const {editor, window} = withToolbar('[Hello](https://example.com) world');
-  clickLink(window);
+  await clickLink(window);
   const bar = await shown(window);
   await click(get(bar, 'button', 'Edit link'));
   const text = get(window.document, 'textbox', 'Link text');
@@ -287,7 +291,7 @@ test('closing the link editor puts the caret back where it was', async () => {
 
 test('editing only a link URL keeps its formatted label', async () => {
   const {editor, window} = withToolbar('[D**oc**s](/docs) world');
-  clickLink(window);
+  await clickLink(window);
   const bar = await shown(window);
   await click(get(bar, 'button', 'Edit link'));
   expect(get(window.document, 'textbox', 'Link text').value).toBe('Docs');
@@ -298,7 +302,7 @@ test('editing only a link URL keeps its formatted label', async () => {
 
 test('the link editor refuses empty text and unlinks to the typed text', async () => {
   const {editor, window} = withToolbar('[Hello](https://example.com) world');
-  clickLink(window);
+  await clickLink(window);
   const bar = await shown(window);
   await click(get(bar, 'button', 'Edit link'));
   const text = get(window.document, 'textbox', 'Link text');
@@ -345,7 +349,7 @@ test('the touch toolbar bolds part of a link label and opens its URL editor', as
 
 test('clicking away cancels a URL draft without changing the link', async () => {
   const {editor, window} = withToolbar('[Hello](https://example.com) world');
-  clickLink(window);
+  await clickLink(window);
   const bar = await shown(window);
   await click(get(bar, 'button', 'Edit link'));
   const input = get(window.document, 'combobox', LINK);

@@ -692,13 +692,14 @@
         if (line) this.toggleTodo(line);
         return;
       }
-      // A first click on a link selects its label; the Link action opens the dialog. A file
-      // asks the app for its menu instead, or to open it with Ctrl or Cmd, and a tapped link
-      // for its actions: a finger can't point at it, and its label leaves no room to select.
+      // A click in a link puts the caret there, as in other text. A file asks the app for its
+      // menu instead, or to open it with Ctrl or Cmd, and a tapped link for its actions: a
+      // finger can't point at it.
       const link = event.target.closest?.('.zen-md-link');
       const file = link?.classList.contains('asset-file');
       if (link && (file || !(event.ctrlKey || event.metaKey))) {
         event.preventDefault();
+        if (!file && !this.touched) return;
         const line = this.lineAt(link);
         if (!line) return;
         const anchors = [...line.element.querySelectorAll('.zen-md-link')];
@@ -706,10 +707,6 @@
         const entry = entries[Math.max(0, anchors.indexOf(link))];
         if (!entry) return;
         const base = this.offsets.prefix(line.index);
-        if (!file && !this.touched) {
-          this.setSelection(base + entry.labelStart, base + entry.labelEnd);
-          return;
-        }
         const detail = {
           link,
           href: entry.href,
