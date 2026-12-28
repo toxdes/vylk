@@ -390,3 +390,35 @@ test('Ctrl+Home and Ctrl+End go to the first and last line there is to write on'
   expect(at('\n\nHi', 'Ctrl+Home')).toBe('¦\n\nHi');
   expect(at('- \n- b', 'Ctrl+Home')).toBe('- ¦\n- b');
 });
+
+test('text on an empty line right below a block does not go into the block', () => {
+  for (const block of [
+    '- a',
+    '> a',
+    '> [!TIP]\n> a',
+    '| a |\n| --- |\n| b |',
+    '<details open>\n<summary>t</summary>\n\nb\n\n</details>',
+  ]) {
+    expect(afterKeys(`${block}\n¦`, 'xy')).toBe(`${block}\n\nxy¦`);
+    expect(afterKeys(`${block}\n¦`, 'xy', 'Ctrl+z')).toBe(`${block}\n¦`);
+    expect(afterKeys(`${block}\n¦\nz`, 'x')).toBe(`${block}\n\nx¦\n\nz`);
+  }
+  expect(afterKeys('a\n\n¦\nz', 'x')).toBe('a\n\nx¦\n\nz');
+  expect(afterKeys('a\n¦', 'x')).toBe('a\nx¦');
+  // A line break stays in the paragraph.
+  expect(afterKeys('a¦\nz', 'Shift+Enter', 'x')).toBe('a\nx¦\nz');
+});
+
+test('a marker typed right below a list of its kind continues the list', () => {
+  expect(afterKeys('- a\n¦', '- ', 'b')).toBe('- a\n- b¦');
+  expect(afterKeys('- a¦', 'Enter', 'Enter', '- ', 'b')).toBe('- a\n- b¦');
+  expect(afterKeys('1. a\n2. b\n\n¦', '1. ')).toBe('1. a\n2. b\n3. ¦');
+  expect(afterKeys('> 1. a\n>\n> ¦', '1. ')).toBe('> 1. a\n> 2. ¦');
+  expect(afterKeys('- a\n  - b\n\n¦', '- ')).toBe('- a\n  - b\n- ¦');
+  expect(afterKeys('- a\n\n¦', '- ', 'Ctrl+z', 'Ctrl+z')).toBe('- a\n\n¦');
+  // Another marker starts another list, and more empty lines were meant.
+  expect(afterKeys('- a\n\n¦', '* ')).toBe('- a\n\n* ¦');
+  expect(afterKeys('- a\n\n\n¦', '- ')).toBe('- a\n\n\n- ¦');
+  // Words in an item leave the numbers alone.
+  expect(afterKeys('1. a\n1. b¦', ' c')).toBe('1. a\n1. b c¦');
+});

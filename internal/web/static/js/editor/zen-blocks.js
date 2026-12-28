@@ -444,6 +444,7 @@
       if (soft) {
         const lineBreak = helpers.doc.lineBreak(block);
         this.replaceVisibleRange(selection.start, selection.start, lineBreak, {inputType});
+        this.lineBreak = this.history.at(-1);
         return;
       }
       const atEnd = location.visible === helpers.inline.visibleLength(line.element);

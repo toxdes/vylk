@@ -150,12 +150,21 @@
     // Where text put at `offset` goes when it would otherwise join a block's
     // hidden syntax, with the line breaks that keep it apart: before a table's
     // pipe, a callout's marker or a section's tag, after a divider, and between
-    // the fences of a code block without lines. Null for ordinary text.
+    // the fences of a code block without lines. An empty line is a paragraph of its
+    // own too, unless a line break just made it. Null for ordinary text.
     ownParagraph(offset) {
       const {line: index, offset: local} = this.offsets.locate(offset);
-      const {block, fence} = this.lines[index];
+      const {block, fence, text} = this.lines[index];
       const {type, opener} = block;
       const beside = (step) => (this.lines[index + step]?.text.trim() ? '\n' : '');
+      if (type === 'blank' && !text) {
+        const above = this.lines[index - 1]?.block;
+        const after = beside(1);
+        const takes = ['table', 'callout', 'details-close'].includes(above?.type);
+        const before = after || takes || helpers.doc.continuable(above) ? beside(-1) : '';
+        const broken = this.lineBreak && this.lineBreak === this.history.at(-1);
+        return (before || after) && !broken ? {at: offset, before, after} : null;
+      }
       if (opener && this.lines[index + 1]?.fence.kind === 'close')
         return {
           at: this.lineEnd(index),
@@ -173,8 +182,11 @@
       if (!own) return false;
       this.pendingFormats = null;
       this.replaceRange(own.at, own.at, own.before + text + own.after, {inputType});
-      this.typingGroup = null;
+      this.typingGroup = inputType === 'insertText' ? 'type' : null;
       this.setSelection(own.at + own.before.length + text.length);
+      // The caret's line moved, so the menus must look again from there.
+      this.slash?.sync();
+      this.mention?.sync();
       return true;
     }
 
@@ -238,37 +250,6 @@
       selection = this.placeTyping(selection);
       if (this.insertWithPendingFormats(selection, data, inputType)) return;
       this.pendingFormats = null;
-      // Typing in a gap keeps the paragraph its own source block: the old blank
-      // line stays above and a new one is added below.
-      if (
-        selection.start === selection.end &&
-        data.length === 1 &&
-        !/\s/.test(data) &&
-        !data.includes('\n')
-      ) {
-        const location = this.visibleLocation(selection.start);
-        const line = this.lines[location.line];
-        const previous = this.lines[location.line - 1];
-        const next = this.lines[location.line + 1];
-        if (
-          line?.block.type === 'blank' &&
-          !line.text &&
-          location.visible === 0 &&
-          previous?.text.trim() &&
-          next?.text.trim() &&
-          !this.hiddenLine(location.line - 1)
-        ) {
-          const base = this.offsets.prefix(location.line);
-          this.replaceRange(base, base, `\n${data}\n`, {inputType});
-          this.typingGroup = 'type';
-          this.setSelection(base + 1 + data.length);
-          // The gap keeps two blank lines around the new paragraph; the caret
-          // lands in the middle one, so the menu must look again from there.
-          this.slash?.sync();
-          this.mention?.sync();
-          return;
-        }
-      }
       if (selection.start === selection.end && !data.includes('\n')) {
         const location = this.visibleLocation(selection.start);
         const line = this.lines[location.line];
@@ -326,7 +307,8 @@
         }
       }
       const {line: index} = this.offsets.locate(selection.start);
-      const old = this.lines[index].text;
+      const before = {...this.lines[index]};
+      const old = before.text;
       const text = this.held(selection, data);
       const change = this.replaceVisibleRange(selection.start, selection.end, text, {
         inputType,
@@ -334,6 +316,7 @@
       });
       if (selection.start === selection.end && inputType === 'insertText' && !data.includes('\n'))
         this.checkTyped(run, index, old, change.caret - 1 - this.offsets.prefix(index));
+      if (data === ' ') this.noteTypedItem(index, before);
     }
 
     // A marker typed at the start of a block makes it that kind of block. In plain text

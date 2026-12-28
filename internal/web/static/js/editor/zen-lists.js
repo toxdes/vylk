@@ -351,7 +351,31 @@
         starts,
         head: kept ? last : last + 1,
         step: this.history.at(-1),
+        made: removed.length === 1 && !itemOf(removed[0]),
       };
+    }
+
+    // A marker typed in plain text, which was the line `before`, starts or continues a list.
+    noteTypedItem(index, before) {
+      if (!itemOf(before) && itemOf(this.lines[index])) this.noteListEdit(index, index, [before]);
+    }
+
+    // A list started right below another of its kind is more of that list in Markdown, so
+    // the empty line between them goes.
+    joinAbove(index) {
+      const item = this.listItemAt(index);
+      const above = item ? this.itemBefore(index, item.indent) : -1;
+      const own = (row) => this.lines[row].text.slice(quoteOf(this.lines[row]).length).trim();
+      if (above < 0 || own(index - 1) || !own(index - 2)) return;
+      const mark = ({prefix}) => prefix.match(/[-+*.)]/)?.[0];
+      if (mark(item) !== mark(this.listItemAt(above))) return;
+      const {text} = this.lines[index];
+      this.rewriteInStep(
+        new Map([
+          [index - 1, null],
+          [index, text],
+        ]),
+      );
     }
 
     // Numbers the lists around the last edit 1, 2, 3 as they show, as part of
@@ -361,6 +385,7 @@
       const edit = this.listEdit;
       this.listEdit = null;
       if (!edit || edit.step !== this.history.at(-1)) return;
+      if (edit.made) this.joinAbove(edit.first);
       const texts = new Map();
       const seen = new Set();
       for (let index = Math.max(0, edit.first - 1); index <= edit.last + 1; index++) {
@@ -415,8 +440,8 @@
       }
     }
 
-    // Replaces whole lines as part of the last undo step. The caret stays the
-    // same distance from the end of its line.
+    // Replaces whole lines, or takes out those that are null, as part of the last undo
+    // step. The caret stays the same distance from the end of its line.
     rewriteInStep(texts) {
       const step = this.history.at(-1);
       const now = this.source;
@@ -425,17 +450,19 @@
       const selection = this.selection();
       const place = (offset) => {
         const {line} = this.offsets.locate(offset);
-        return {line, back: this.lineEnd(line) - offset};
+        const gone = [...texts].filter(([row, text]) => text === null && row < line).length;
+        return {line: line - gone, back: this.lineEnd(line) - offset};
       };
       const [start, end] = [place(selection.start), place(selection.end)];
-      const lines = [...texts.keys()].sort((a, b) => a - b);
-      const rows = [];
-      for (let index = lines[0]; index <= lines.at(-1); index++)
-        rows.push(texts.get(index) ?? this.lines[index].text);
+      const first = Math.min(...texts.keys());
+      const last = Math.max(...texts.keys());
+      const rows = this.lines
+        .slice(first, last + 1)
+        .map(({text}, at) => (texts.has(first + at) ? texts.get(first + at) : text));
       this.replaceRange(
-        this.offsets.prefix(lines[0]),
-        this.lineEnd(lines.at(-1)),
-        rows.join('\n'),
+        this.offsets.prefix(first),
+        this.lineEnd(last),
+        rows.filter((text) => text !== null).join('\n'),
         {
           inputType: 'insertReplacementText',
           record: false,
