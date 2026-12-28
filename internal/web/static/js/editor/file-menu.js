@@ -14,6 +14,7 @@
     canEditImage,
     editImage,
     captionAsset,
+    renameAsset,
     replaceAsset,
     removeAsset,
     showToast,
@@ -24,7 +25,7 @@
     // A file the server doesn't have yet can't open from anywhere but the note. One whose
     // bytes will never come can be replaced. Open shows a file, so one the browser would only
     // save offers just Download.
-    function items(info, {editable, renames, caption = null}) {
+    function items(info, {editable, caption = null}) {
       const reachable = Boolean(info?.local || info?.state === 'ready');
       const shows = root.VylkAssetResponsePolicy.opensInline(info?.meta?.mime);
       const lost = !info?.local && ['gone', 'abandoned'].includes(info?.state);
@@ -44,7 +45,7 @@
             action: 'caption',
             icon: 'caption',
           },
-        renames && {label: 'Rename', action: 'rename', icon: 'edit'},
+        editable && !lost && info?.meta?.name && {label: 'Rename', action: 'rename', icon: 'edit'},
         !lost && {label: 'Copy link', action: 'copy', icon: 'copy', disabled: !reachable},
         editable && {label: 'Remove from note', action: 'remove', icon: 'trash', danger: true},
       ].filter(Boolean);
@@ -108,11 +109,18 @@
       else if (action === 'replace') replaceAsset(file.link.dataset.assetId);
       else if (action === 'open') root.VylkAssetView.open(file.link.dataset.assetId, window);
       else if (action === 'download') void download(file.link.dataset.assetId, name);
-      else if (action === 'rename') editor.setSelection(file.labelStart, file.labelEnd);
-      else if (action === 'copy') void copy(file.link.dataset.assetId);
+      else if (action === 'rename') {
+        // The dialog gives the focus back to what had it.
+        (editor || file.trigger).focus();
+        renameAsset(file.link.dataset.assetId);
+      } else if (action === 'copy') void copy(file.link.dataset.assetId);
       else if (action === 'remove') {
-        editor.replaceRange(file.start, file.end, '', {inputType: 'deleteContent'});
-        editor.setSelection(file.start);
+        if (file.link.closest('.zen-file'))
+          return removeAsset({id: file.link.dataset.assetId, element: file.link});
+        // Words that link to a deleted file stay, without the link.
+        const words = editor.source.slice(file.labelStart, file.labelEnd);
+        editor.replaceRange(file.start, file.end, words, {inputType: 'insertReplacementText'});
+        editor.setSelection(file.start + words.length);
         editor.settle();
         editor.announce('File removed from the note');
       }
@@ -138,13 +146,13 @@
         root.VylkAssetView.open(file.link.dataset.assetId, window);
         return;
       }
-      const name = info?.meta?.name || file.link.textContent;
+      const name = root.VylkAssetView.nameOf(file.link);
       menu.open({
         anchor: placeOf(file.link),
         editor,
         focusOnClose: 'editor',
         header: {title: name, lines: details(info, name)},
-        items: items(info, {editable: true, renames: true}),
+        items: items(info, {editable: true}),
         label: `${name} actions`,
         onChoose: (action) => choose(action, editor, file, name),
         revision: editor.documentRevision,
@@ -160,10 +168,12 @@
     function openFor(element, id, trigger = element) {
       const editable = editableAt(element);
       const info = assets.info(id);
-      const name = info?.meta?.name || element.textContent || imageName(element);
+      const name = element.matches('a')
+        ? root.VylkAssetView.nameOf(element)
+        : info?.meta?.name || imageName(element);
       const image = imageOf(element);
       const caption = image && root.VylkAssetLinks.captionOf(image.getAttribute('alt'));
-      const options = items(info, {editable, renames: false, caption});
+      const options = items(info, {editable, caption});
       if (!options.length) return;
       menu.open({
         anchor: placeOf(trigger),
@@ -182,7 +192,7 @@
               onSave: (text) => captionAsset({id, element, caption: text}),
               onClose: () => trigger.focus(),
             });
-          else choose(action, null, {link: element.matches('a') ? element : image}, name);
+          else choose(action, null, {link: element.matches('a') ? element : image, trigger}, name);
         },
         trigger,
       });
@@ -198,7 +208,7 @@
       if (button && event.type === 'keydown') return void event.stopPropagation();
       if (button && !button.matches('[data-asset-menu], [data-asset-action]')) return;
       const frame = event.target.closest?.('.asset-frame.is-gone');
-      const link = event.target.closest?.('a.asset-file:not(#zen-source-editor *)');
+      const link = event.target.closest?.('a.asset-file:not(.is-words, #zen-source-editor *)');
       if (!button && !frame && !link) return;
       const missing = link?.matches('.is-gone, .is-deleted');
       if (link && !missing && (event.ctrlKey || event.metaKey)) return;

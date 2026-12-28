@@ -107,6 +107,7 @@ test('Thumbnails make a preview of every image, shown in Files and Edit note', a
 
   // A new image's preview comes from the copy this device uploaded, not a download.
   await click(() => document.querySelector(`.note-item[data-id="${noteID}"]`));
+  await until(() => expect(openNoteID(writer)).toBe(noteID));
   const newer = await pasteImage(writer, document.querySelector('#note-content'), 'newer.png');
   await until(async () => expect((await assetRow(writer, newer))?.thumb).toBe(true));
   expect(writer.requests).not.toContain(`/api/assets/${newer}`);
@@ -202,6 +203,7 @@ test('in an encrypted vault thumbnails are sealed like the files they preview', 
     const noteID = openNoteID(writer);
     await turnOnThumbnails(writer);
     await click(() => document.querySelector(`.note-item[data-id="${noteID}"]`));
+    await until(() => expect(openNoteID(writer)).toBe(noteID));
     const newer = await pasteImage(writer, document.querySelector('#note-content'), 'newer.png');
     for (const id of [older, newer]) {
       await until(async () => expect((await assetRow(writer, id, vaultHeaders))?.thumb).toBe(true));

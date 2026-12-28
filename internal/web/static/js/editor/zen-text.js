@@ -19,6 +19,15 @@
     return {start, end, inserted: next.slice(start, nextEnd)};
   }
 
+  // Where an offset in `previous` is in `next`. One within the changed text goes after it.
+  function movedOffset(previous, next) {
+    const {start, end, inserted} = changedRange(previous, next);
+    return (offset) => {
+      if (offset <= start) return offset;
+      return start + inserted.length + Math.max(0, offset - end);
+    };
+  }
+
   // Visible offsets are UTF-16 units. Grapheme clusters move as one character.
   function graphemeBoundary(text, offset, backward) {
     graphemes ??= global.Intl?.Segmenter
@@ -74,5 +83,5 @@
     }
   }
 
-  global.VylkZenText = {FenwickTree, changedRange, graphemeBoundary};
+  global.VylkZenText = {FenwickTree, changedRange, movedOffset, graphemeBoundary};
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -301,8 +301,8 @@
   color: var(--accent);
 }
 
-.preview a.asset-file,
-.zen-source-editor a.asset-file {
+.preview a.asset-file:not(.is-words),
+.zen-source-editor a.asset-file:not(.is-words) {
   display: inline-flex;
   align-items: center;
   padding: 0 var(--doc-space-1-5);
@@ -312,8 +312,12 @@
   text-decoration: none;
 }
 
-.preview a.asset-file.is-waiting,
-.zen-source-editor a.asset-file.is-waiting {
+.asset-file-name::before {
+  content: attr(data-text);
+}
+
+.preview a.asset-file.is-waiting:not(.is-words),
+.zen-source-editor a.asset-file.is-waiting:not(.is-words) {
   background: var(--surface-hover);
   color: var(--muted);
 }
@@ -391,6 +395,7 @@
 
 .preview a.asset-file.is-gone::after,
 .zen-source-editor a.asset-file.is-gone::after {
+  flex: none;
   content: '(deleted)';
   margin-inline-start: var(--doc-space-1);
 }
@@ -402,10 +407,10 @@
 }
 
 /* A file's row: its icon, its name over its size and type or its status, and the menu's dots.
-   One mask draws both icons, so the link holds nothing but its text. In a list the file stays
+   One mask draws both icons, so the link holds nothing but its name. In a list the file stays
    a chip beside its marker. */
-.preview a.asset-file.is-row:not(li *),
-.zen-source-editor a.asset-file.is-row:not(li *) {
+.preview a.asset-file.is-row,
+.zen-source-editor a.asset-file.is-row {
   --icon-size: var(--icon-size-md);
   --row-inset: var(--space-4);
   --row-tone: var(--muted);
@@ -428,8 +433,8 @@
   vertical-align: top;
 }
 
-.preview a.asset-file.is-row:not(li *)::before,
-.zen-source-editor a.asset-file.is-row:not(li *)::before {
+.preview a.asset-file.is-row::before,
+.zen-source-editor a.asset-file.is-row::before {
   content: '';
   position: absolute;
   inset: 0 var(--row-inset);
@@ -442,8 +447,8 @@
   pointer-events: none;
 }
 
-.preview a.asset-file.is-row:not(li *)::after,
-.zen-source-editor a.asset-file.is-row:not(li *)::after {
+.preview a.asset-file.is-row::after,
+.zen-source-editor a.asset-file.is-row::after {
   content: attr(data-detail);
   display: block;
   margin: 0;
@@ -452,14 +457,14 @@
   font-weight: var(--weight-regular);
 }
 
-.preview a.asset-file.is-row:not(li *):is(:hover, [aria-expanded='true']),
-.zen-source-editor a.asset-file.is-row:not(li *):is(:hover, [aria-expanded='true']) {
+.preview a.asset-file.is-row:is(:hover, [aria-expanded='true']),
+.zen-source-editor a.asset-file.is-row:is(:hover, [aria-expanded='true']) {
   --row-tone: var(--fg);
 
   border-color: var(--border-strong);
 }
 
-.preview a.asset-file.is-row:not(li *):is(.is-gone, .is-deleted),
-.zen-source-editor a.asset-file.is-row:not(li *):is(.is-gone, .is-deleted) {
+.preview a.asset-file.is-row:is(.is-gone, .is-deleted),
+.zen-source-editor a.asset-file.is-row:is(.is-gone, .is-deleted) {
   --row-tone: var(--danger);
 }

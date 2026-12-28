@@ -318,6 +318,9 @@
           ]);
           return {blob: sealed, meta: envelope};
         },
+        sealMeta(id, meta) {
+          return cryptography.sealAssetMeta(meta, metaKey, {vaultID, id, epoch});
+        },
         openMeta(id, envelope, rowEpoch) {
           if (rowEpoch !== epoch) throw new Error('file uses an unavailable vault key epoch');
           return cryptography.openAssetMeta(envelope, metaKey, {vaultID, id, epoch});
@@ -380,7 +383,7 @@
             );
             return {...routing, ...envelopes, epoch: config.epoch};
           }
-          if (['note.delete', 'note.pin', 'asset.create'].includes(operation.type))
+          if (['note.delete', 'note.pin', 'asset.create', 'asset.rename'].includes(operation.type))
             return {...routing, epoch: config.epoch};
           return routing;
         }),

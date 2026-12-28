@@ -131,6 +131,51 @@ describe('asset service', () => {
     expect(assets.info(id)).toMatchObject({local: true, state: 'ready'});
   });
 
+  test('renames a file at once, on the server and in what this device keeps', async () => {
+    const id = 'a'.repeat(26);
+    const meta = {name: 'q4.pdf', mime: 'application/pdf', size: 1};
+    const page = {sequence: 3, assets: [{id, state: 'ready', size: 1, meta, notes: []}]};
+    const offline = async () => {
+      throw new Error('offline');
+    };
+    const assets = service({request: async () => page});
+    await assets.refresh();
+    const changed = [];
+    assets.subscribe((ids) => changed.push(...ids));
+    await assets.rename(id, 'Annual.pdf');
+    expect(assets.info(id).meta).toEqual({...meta, name: 'Annual.pdf'});
+    expect(changed).toEqual([id]);
+    expect(queued).toEqual([
+      {type: 'asset.rename', note_id: '__assets__', asset: {id, meta: {name: 'Annual.pdf'}}},
+    ]);
+    // The next start without a connection still knows the name.
+    const later = service({request: offline});
+    await later.init();
+    expect(later.info(id).meta.name).toBe('Annual.pdf');
+  });
+
+  test('renames a file that is still waiting to upload', async () => {
+    const assets = service();
+    const [markdown] = await assets.addFiles([new File(['hello'], 'notes.txt')]);
+    const [, id] = markdown.match(/\/assets\/([a-z2-7]{26})/);
+    await assets.rename(id, 'Plan.txt');
+    expect(queued.map(({type}) => type)).toEqual(['asset.create', 'asset.rename']);
+    expect(assets.info(id).meta).toMatchObject({name: 'Plan.txt', size: 5});
+    const later = service();
+    await later.init();
+    expect(later.info(id).meta.name).toBe('Plan.txt');
+  });
+
+  test('never changes the extension of a file', async () => {
+    const assets = service();
+    const [markdown] = await assets.addFiles([new File(['hello'], 'notes.txt')]);
+    const [, id] = markdown.match(/\/assets\/([a-z2-7]{26})/);
+    for (const name of ['notes.html', 'notes', 'notes.txt.exe', 'notes.TXT'])
+      await expect(assets.rename(id, name)).rejects.toThrow('extension');
+    expect(queued).toHaveLength(1);
+    expect(assets.info(id).meta.name).toBe('notes.txt');
+  });
+
   test('reads a file still waiting to upload from its local copy', async () => {
     const cipher = () => ({
       epoch: 1,

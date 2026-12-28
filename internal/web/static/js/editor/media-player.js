@@ -44,11 +44,14 @@
     element.setAttribute('role', 'group');
     const wave =
       '<svg class="media-wave" aria-hidden="true" preserveAspectRatio="none"><path></path></svg>';
+    const name = '<span class="media-name"></span>';
+    const status = '<span class="media-note" role="status" hidden></span>';
     element.innerHTML = [
       `<${kind} preload="none" playsinline></${kind}>`,
       kind === 'video'
-        ? `<button type="button" class="media-start">${icon('player-play')}</button>`
-        : '<span class="media-name"></span>',
+        ? `<button type="button" class="media-start">${icon('player-play')}</button>` +
+          `<span class="media-label">${name}${status}</span>`
+        : name,
       '<span class="media-controls">',
       `<button type="button" class="btn-text icon-btn media-toggle">${icon('player-play')}</button>`,
       `<span class="media-track">${kind === 'audio' ? wave + wave : ''}`,
@@ -59,7 +62,7 @@
       kind === 'audio' &&
         `<button type="button" class="btn-text icon-btn media-more" data-asset-menu aria-label="File actions" title="File actions" aria-haspopup="menu">${icon('dots')}</button>`,
       '</span>',
-      '<span class="media-note" role="status" hidden></span>',
+      kind === 'audio' && status,
     ]
       .filter(Boolean)
       .join('');
@@ -237,9 +240,9 @@
       view = next;
       element.setAttribute('aria-label', `${kind === 'video' ? 'Video' : 'Audio'}, ${view.name}`);
       start?.setAttribute('aria-label', `Play ${view.name}`);
+      $('.media-name').dataset.text = view.name;
       const {w, h} = view.meta;
       if (kind === 'audio') {
-        $('.media-name').dataset.text = view.name;
         const {path, box} = wavePath(view.meta.peaks);
         for (const svg of element.querySelectorAll('.media-wave')) {
           svg.setAttribute('viewBox', box);

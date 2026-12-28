@@ -261,10 +261,35 @@
     return true;
   }
 
+  // Moves the caret, or with `extend` the end of a selection, past a file within text. The
+  // browser would stop within the characters that hold the file's place.
+  function passFile(editor, direction, extend) {
+    const cell = editor.currentCell();
+    const selection = editor.selection();
+    const location = editor.visibleLocation(selectionEdges(selection).focus);
+    const {visible} = cell || location;
+    if (!extend && selection.start !== selection.end) return false;
+    const {text} = cell ? cell.cell.state : editor.lines[location.line].state;
+    if (text?.[direction < 0 ? visible - 1 : visible] !== global.VylkZenInline.CHIP) return false;
+    const next = visible + direction;
+    if (!cell) {
+      const offset = editor.sourceForVisible(location.line, next);
+      if (extend) applyFocus(editor, selection, offset);
+      else editor.setSelection(offset);
+    } else if (!extend) editor.cellCaret(cell.line.index, cell.column, next);
+    else {
+      const native = global.getSelection();
+      const point = global.VylkZenTable.cellPoint(cell.cell, cell.cell.visibleStart + next);
+      native.extend(point.node, point.offset);
+    }
+    return true;
+  }
+
   // Shift+ArrowLeft/Right extends the focus edge across spacing, hidden rows,
   // math and dividers. Adjacent text lines stay native so lists, quotes and
   // code move one line per press.
   function extendHorizontal(editor, direction) {
+    if (passFile(editor, direction, true)) return true;
     const selection = editor.selection();
     const {focus} = selectionEdges(selection);
     const location = editor.visibleLocation(focus);
@@ -417,8 +442,13 @@
   }
 
   // Moves from a selected image to the text or image right beside it on its line.
-  function stepOffPicture(editor, {start, body, line}, direction) {
+  function stepOffPicture(editor, {start, body, line, chip}, direction) {
     const offset = direction < 0 ? start : body;
+    if (chip) {
+      editor.clearNodeSelection();
+      editor.setSelection(offset);
+      return true;
+    }
     const {visible} = editor.visibleLocation(offset);
     const text = global.VylkZenInline.visibleText(editor.lines[line].element);
     const beside = editor.imageBeside(offset, direction);
@@ -436,7 +466,8 @@
     // A selected image steps down into the text after it, or up into the text before
     // it; without any, past its line.
     const selected = editor.nodeSelection?.image;
-    if (selected && !options.force) {
+    if (selected?.chip) editor.clearNodeSelection();
+    else if (selected && !options.force) {
       if (stepOffPicture(editor, selected, direction)) return true;
       moveVertical(editor, direction, {...options, force: true});
       return true;
@@ -518,7 +549,7 @@
     // A selected divider or table is left on its other side.
     const node = !selected && editor.nodeSelection;
     if (!node) {
-      if (editor.lines[line].block.type === 'table') return false;
+      if (editor.lines[line].block.type === 'table') return passFile(editor, direction, false);
       const picture = !selected && editor.imageBeside(selection.start, direction);
       if (picture) return editor.selectImage(picture.frame);
       if (visible !== (direction < 0 ? 0 : visibleLength(editor, line))) return false;
@@ -568,6 +599,7 @@
     leaveGaps,
     moveHorizontal,
     moveVertical,
+    passFile,
     placeInCell,
     revealFocus,
     snapFocus,

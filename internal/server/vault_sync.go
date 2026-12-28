@@ -55,6 +55,9 @@ func validateVaultOperation(operation vaultSyncOperation) bool {
 	case "asset.create":
 		return operation.NoteID == notesync.AssetsNoteID && operation.Epoch > 0 &&
 			notesync.ValidAssetCreate(operation.Asset) && validVaultEnvelope(operation.Asset.Meta)
+	case "asset.rename":
+		return operation.NoteID == notesync.AssetsNoteID && operation.Epoch > 0 &&
+			notesync.ValidAssetRename(operation.Asset) && validVaultEnvelope(operation.Asset.Meta)
 	case "prefs.save":
 		return operation.Prefs != nil && preference.Validate(operation.Prefs) == nil &&
 			preference.ValidatePatch(operation.Prefs.SyncPatch) == nil
@@ -224,6 +227,10 @@ func (a *app) applyVaultSyncOperation(deviceID string, operation vaultSyncOperat
 		}
 	case "asset.create":
 		if err := applyAssetCreate(tx, operation.Asset, operation.OpID, epoch, uploader, now, &result); err != nil {
+			return result, err
+		}
+	case "asset.rename":
+		if err := applyAssetRename(tx, operation.Asset, epoch); err != nil {
 			return result, err
 		}
 	case "prefs.save":

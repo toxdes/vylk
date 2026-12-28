@@ -832,6 +832,24 @@
   margin-block: var(--doc-space-3) var(--doc-space-1);
 }
 
+/* A file's row keeps its space outside its outline, and a file within text stays in its line. */
+#editor.is-rich .zen-file {
+  width: var(--asset-row-width);
+  max-width: 100%;
+  margin-block: var(--doc-space-1);
+}
+
+#editor.is-rich .zen-file > .is-row {
+  width: 100%;
+  margin-block: 0;
+}
+
+#editor.is-rich .zen-file.is-chip {
+  display: inline-flex;
+  width: auto;
+  margin-block: 0;
+}
+
 /* A selected image is outlined; the block tint would sit behind the picture. */
 #editor.is-rich .zen-image:is(.is-node-selected, .is-range-selected) {
   border-radius: var(--radius-card);

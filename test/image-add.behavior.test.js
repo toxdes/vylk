@@ -367,6 +367,7 @@ test('an image in a note is edited and removed from its menu', async () => {
     'Download',
     'Edit image…',
     'Add caption',
+    'Rename',
     'Copy link',
     'Remove from note',
   ]);

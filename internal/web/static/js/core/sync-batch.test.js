@@ -48,9 +48,13 @@ describe('sync batch protocol', () => {
       globalThis.VylkSyncBatch.serialize({type: 'asset.create', note_id: '__assets__', asset})
         .asset,
     ).toBe(asset);
-  });
-
-  test('measures encoded UTF-8 bytes rather than JavaScript characters', () => {
-    expect(globalThis.VylkSyncBatch.encodedByteLength('🔥')).toBe(6);
+    const renamed = {id, meta: {name: 'b.png'}};
+    expect(
+      globalThis.VylkSyncBatch.serialize({
+        type: 'asset.rename',
+        note_id: '__assets__',
+        asset: renamed,
+      }).asset,
+    ).toBe(renamed);
   });
 });

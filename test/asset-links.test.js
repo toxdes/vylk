@@ -1,8 +1,17 @@
 import {describe, expect, test} from 'vitest';
 import '../internal/web/static/js/core/asset-links.js';
 
-const {assetIDFromURL, assetIDsIn, breaksAround, captionNth, markdownFor, repoint, unlink} =
-  globalThis.VylkAssetLinks;
+const {
+  assetIDFromURL,
+  assetIDsIn,
+  breaksAround,
+  captionNth,
+  isFileName,
+  markdownFor,
+  repoint,
+  splitName,
+  unlink,
+} = globalThis.VylkAssetLinks;
 const a = 'ab3dkq7mzx2vlp5r6yfh4wncte';
 const b = 'cd3dkq7mzx2vlp5r6yfh4wncte';
 
@@ -17,6 +26,26 @@ describe('asset links', () => {
       `[ref]: https://other.example/assets/${b}`,
     ].join('\n');
     expect(assetIDsIn(markdown)).toEqual([a, b]);
+  });
+
+  // The server splits names in the same way (TestAnAssetRenameKeepsTheExtension).
+  test.each([
+    ['report.pdf', 'report', '.pdf'],
+    [' a.tar.gz ', 'a.tar', '.gz'],
+    ['disk.001', 'disk', '.001'],
+    ['.env', '.env', ''],
+    ['README', 'README', ''],
+    ['Dr. Smith', 'Dr. Smith', ''],
+    ['odd.', 'odd.', ''],
+    ['', '', ''],
+  ])('splits %j into its name and extension', (name, stem, extension) => {
+    expect(splitName(name)).toEqual({stem, extension});
+  });
+
+  test('takes a link text for a file name by its extension', () => {
+    for (const name of ['report.pdf', 'my notes.TXT', 'a.7z']) expect(isFileName(name)).toBe(true);
+    for (const words of ['Q4 numbers', 'version 2.0', 'README', '.env', 'See here.', ''])
+      expect(isFileName(words)).toBe(false);
   });
 
   test('ignores paths that only look like asset links', () => {

@@ -4731,6 +4731,24 @@ header .prefs-btn {
   margin-block: var(--doc-space-3) var(--doc-space-1);
 }
 
+/* A file's row keeps its space outside its outline, and a file within text stays in its line. */
+#editor.is-rich .zen-file {
+  width: var(--asset-row-width);
+  max-width: 100%;
+  margin-block: var(--doc-space-1);
+}
+
+#editor.is-rich .zen-file > .is-row {
+  width: 100%;
+  margin-block: 0;
+}
+
+#editor.is-rich .zen-file.is-chip {
+  display: inline-flex;
+  width: auto;
+  margin-block: 0;
+}
+
 /* A selected image is outlined; the block tint would sit behind the picture. */
 #editor.is-rich .zen-image:is(.is-node-selected, .is-range-selected) {
   border-radius: var(--radius-card);
@@ -5102,8 +5120,8 @@ zen-formula {
   color: var(--accent);
 }
 
-.preview a.asset-file,
-.zen-source-editor a.asset-file {
+.preview a.asset-file:not(.is-words),
+.zen-source-editor a.asset-file:not(.is-words) {
   display: inline-flex;
   align-items: center;
   padding: 0 var(--doc-space-1-5);
@@ -5113,8 +5131,12 @@ zen-formula {
   text-decoration: none;
 }
 
-.preview a.asset-file.is-waiting,
-.zen-source-editor a.asset-file.is-waiting {
+.asset-file-name::before {
+  content: attr(data-text);
+}
+
+.preview a.asset-file.is-waiting:not(.is-words),
+.zen-source-editor a.asset-file.is-waiting:not(.is-words) {
   background: var(--surface-hover);
   color: var(--muted);
 }
@@ -5192,6 +5214,7 @@ zen-formula {
 
 .preview a.asset-file.is-gone::after,
 .zen-source-editor a.asset-file.is-gone::after {
+  flex: none;
   content: '(deleted)';
   margin-inline-start: var(--doc-space-1);
 }
@@ -5203,10 +5226,10 @@ zen-formula {
 }
 
 /* A file's row: its icon, its name over its size and type or its status, and the menu's dots.
-   One mask draws both icons, so the link holds nothing but its text. In a list the file stays
+   One mask draws both icons, so the link holds nothing but its name. In a list the file stays
    a chip beside its marker. */
-.preview a.asset-file.is-row:not(li *),
-.zen-source-editor a.asset-file.is-row:not(li *) {
+.preview a.asset-file.is-row,
+.zen-source-editor a.asset-file.is-row {
   --icon-size: var(--icon-size-md);
   --row-inset: var(--space-4);
   --row-tone: var(--muted);
@@ -5228,8 +5251,8 @@ zen-formula {
   vertical-align: top;
 }
 
-.preview a.asset-file.is-row:not(li *)::before,
-.zen-source-editor a.asset-file.is-row:not(li *)::before {
+.preview a.asset-file.is-row::before,
+.zen-source-editor a.asset-file.is-row::before {
   content: '';
   position: absolute;
   inset: 0 var(--row-inset);
@@ -5242,8 +5265,8 @@ zen-formula {
   pointer-events: none;
 }
 
-.preview a.asset-file.is-row:not(li *)::after,
-.zen-source-editor a.asset-file.is-row:not(li *)::after {
+.preview a.asset-file.is-row::after,
+.zen-source-editor a.asset-file.is-row::after {
   content: attr(data-detail);
   display: block;
   margin: 0;
@@ -5252,14 +5275,14 @@ zen-formula {
   font-weight: var(--weight-regular);
 }
 
-.preview a.asset-file.is-row:not(li *):is(:hover, [aria-expanded='true']),
-.zen-source-editor a.asset-file.is-row:not(li *):is(:hover, [aria-expanded='true']) {
+.preview a.asset-file.is-row:is(:hover, [aria-expanded='true']),
+.zen-source-editor a.asset-file.is-row:is(:hover, [aria-expanded='true']) {
   --row-tone: var(--fg);
   border-color: var(--border-strong);
 }
 
-.preview a.asset-file.is-row:not(li *):is(.is-gone, .is-deleted),
-.zen-source-editor a.asset-file.is-row:not(li *):is(.is-gone, .is-deleted) {
+.preview a.asset-file.is-row:is(.is-gone, .is-deleted),
+.zen-source-editor a.asset-file.is-row:is(.is-gone, .is-deleted) {
   --row-tone: var(--danger);
 }
 
@@ -5359,7 +5382,8 @@ zen-formula {
 }
 
 @media (hover: hover) {
-  .media-player.is-playing:not(:hover, :focus-within) .media-controls {
+  .media-player.is-video.is-playing:not(:hover, :has(:focus-visible))
+    :is(.media-controls, .media-label) {
     opacity: 0;
   }
 }
@@ -5390,14 +5414,20 @@ zen-formula {
   display: none;
 }
 
-.media-player.is-video .media-note {
+/* The name, with the length and size or a problem below it. Clicks go to the video, and the
+   menu button keeps its corner. */
+.media-label {
   position: absolute;
   inset-block-start: var(--space-2);
   inset-inline-start: var(--space-2);
+  display: grid;
+  gap: var(--space-0-5);
+  max-width: calc(100% - var(--control-touch-size) - var(--space-4));
   padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--card-bg) 92%, transparent);
-  color: var(--fg);
+  pointer-events: none;
+  transition: opacity var(--control-duration) var(--control-ease);
 }
 
 /* Audio: a row as wide as a file's, whose track is the waveform; the played part takes the
@@ -5417,7 +5447,6 @@ zen-formula {
 .media-name {
   display: block;
   overflow: hidden;
-  margin-block-end: var(--space-1);
   color: var(--fg);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
@@ -5425,9 +5454,8 @@ zen-formula {
   white-space: nowrap;
 }
 
-/* In Rich the caption below the player is the name. */
-.zen-image .media-name {
-  display: none;
+.is-audio .media-name {
+  margin-block-end: var(--space-1);
 }
 
 .is-audio .media-track {
@@ -5473,7 +5501,7 @@ zen-formula {
   opacity: 0;
 }
 
-.is-audio .media-note {
+.media-note {
   display: block;
   color: var(--muted);
 }
@@ -6712,6 +6740,15 @@ zen-formula {
 .note-attachments a:hover {
   color: var(--accent);
   text-decoration: underline;
+}
+
+#rename-file-form > .modal-copy,
+#rename-file-form > .modal-actions {
+  margin: var(--space-4) 0 0;
+}
+
+#rename-file-notes {
+  font-size: inherit;
 }
 
 /* The image dialog. */
@@ -9236,6 +9273,26 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
 
 .label-input:has(.label-input__toggle, .label-input__action) .label-input__control {
   padding-right: var(--icon-button-size);
+}
+
+/* Fixed text after what is typed, such as a file's extension; `--suffix-length` counts its
+   characters. */
+.label-input__suffix {
+  position: absolute;
+  top: 50%;
+  right: var(--control-padding-inline);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.label-input:has(.label-input__suffix:not(:empty)) .label-input__control {
+  /* stylelint-disable vylk/design-tokens -- the suffix is as wide as its characters */
+  padding-right: calc(
+    var(--control-padding-inline) + var(--suffix-length, 0) * 1ch + var(--space-1)
+  );
+  /* stylelint-enable vylk/design-tokens */
 }
 
 #login-form .label-input {

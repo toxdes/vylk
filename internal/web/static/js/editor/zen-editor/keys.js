@@ -139,6 +139,12 @@
     // Arrow keys move between blocks once the caret reaches the block's edge;
     // before that the browser's own line movement is right.
     blockArrow(event) {
+      const step = {ArrowLeft: -1, ArrowRight: 1}[event.key];
+      const byWord = event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
+      if (step && byWord && navigation.passFile(this, step, false)) {
+        event.preventDefault();
+        return true;
+      }
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         const direction = event.key === 'ArrowLeft' ? -1 : 1;

@@ -11,7 +11,7 @@ import {
   syncSettled,
 } from './app-session.js';
 import {noteWithFiles, relayXHR} from './asset-helpers.js';
-import {click, fill, until, visible} from './user.js';
+import {chooseItem, click, fill, until, visible} from './user.js';
 
 vi.setConfig({testTimeout: 45000});
 let server;
@@ -38,6 +38,93 @@ const tabCounts = (document) =>
   [...document.querySelectorAll('#files-modal [data-filter]')].map((tab) =>
     tab.textContent.replace(/\s+/g, ' ').trim(),
   );
+
+test('a file is renamed for every note, without changing its extension', async () => {
+  const writer = await openApp();
+  const {document} = writer;
+  const window = document.defaultView;
+  const assets = writer.app.hooks.assets;
+  const first = await noteWithFiles(writer, 'First', [
+    new File(['numbers'], 'q4.txt', {type: 'text/plain'}),
+    new File(['read me'], 'README', {type: 'text/plain'}),
+  ]);
+  const [file, plain] = first.assets;
+  await click(document.querySelector('#back-btn'));
+  await newNote(document, `Read [q4.txt](/assets/${file}) or [the numbers](/assets/${file}).`);
+  await saveNote(writer);
+  await until(() => expect(assets.info(file).notes).toHaveLength(2));
+  const preview = document.querySelector('#preview');
+  const links = () => [...preview.querySelectorAll('a.asset-file')].map((link) => link.textContent);
+  await until(() => expect(links()).toEqual(['q4.txt', 'the numbers']));
+
+  const at = (id) => document.querySelector(`#rename-file-${id}`);
+  const open = async (link) => {
+    await click(link);
+    await chooseItem(document, 'Rename');
+    await until(() => expect(visible(at('modal'))).toBe(true));
+  };
+  const closed = (modal) => until(() => expect(modal.classList).toContain('hidden'));
+  await open(preview.querySelector('a.asset-file'));
+  expect(document.activeElement).toBe(at('name'));
+  expect([at('name').value, at('extension').textContent]).toEqual(['q4', '.txt']);
+  expect(at('copy').textContent.replace(/\s+/g, ' ').trim()).toBe(
+    'This file is currently being used in 2 notes. The new name will show up in all of them.',
+  );
+  // The count lists the notes, over the dialog.
+  await click(at('notes'));
+  const notes = document.querySelector('#file-notes-modal');
+  await until(() => expect(visible(notes)).toBe(true));
+  expect(at('modal').hasAttribute('inert')).toBe(true);
+  expect(document.querySelectorAll('#file-notes-list li')).toHaveLength(2);
+  expect(visible(document.querySelector('#file-notes-rename'))).toBe(false);
+  await click(document.querySelector('#file-notes-close'));
+  await closed(notes);
+
+  fill(at('name'), '  ');
+  expect(at('confirm').disabled).toBe(true);
+  // Typing the extension does not repeat it.
+  fill(at('name'), 'Annual report.TXT');
+  await click(at('confirm'));
+  await closed(at('modal'));
+  await until(() => expect(links()).toEqual(['Annual report.txt', 'the numbers']));
+  expect(document.querySelector('#toast-region').textContent).toContain(
+    'Renamed to Annual report.txt.',
+  );
+  // The notes keep their text, and another device gets the name.
+  expect(document.querySelector('#note-content').value).toContain('[q4.txt]');
+  await syncSettled(writer.app);
+  const other = await openApp();
+  await until(() => expect(other.app.hooks.assets.info(file)?.meta.name).toBe('Annual report.txt'));
+
+  // A file without an extension can't be given one.
+  await click(document.querySelector('#back-btn'));
+  await click(document.querySelector('#prefs-btn'));
+  await click(document.querySelector('#prefs-tab-files'));
+  await click(document.querySelector('#storage-manage-files'));
+  const row = (name) =>
+    [...document.querySelectorAll('#files-table tbody tr')].find(
+      (entry) => entry.cells[1].textContent.trim() === name,
+    );
+  await until(() => expect(row('README')).toBeTruthy());
+  await click(row('README').querySelector('button.tag'));
+  await until(() => expect(visible(notes)).toBe(true));
+  await click(document.querySelector('#file-notes-rename'));
+  await until(() => expect(visible(at('modal'))).toBe(true));
+  expect(visible(at('copy'))).toBe(false);
+  fill(at('name'), 'page.html');
+  expect(visible(at('error'))).toBe(true);
+  expect(at('confirm').disabled).toBe(true);
+  at('form').dispatchEvent(new window.Event('submit', {cancelable: true}));
+  expect(visible(at('modal'))).toBe(true);
+  fill(at('name'), 'Read first');
+  expect(visible(at('error'))).toBe(false);
+  await click(at('confirm'));
+  await until(() =>
+    expect(document.querySelector('#file-notes-title').textContent).toBe('Read first'),
+  );
+  expect(assets.info(plain).meta.name).toBe('Read first');
+  await until(() => expect(row('Read first')).toBeTruthy());
+});
 
 test('Preferences shows what files use and deletes only unused ones', async () => {
   const storageServer = await startServer({VYLK_ASSET_MAX_SIZE: '1M'});

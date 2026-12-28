@@ -111,23 +111,24 @@ test('a file chip opens a menu to open, download, rename, copy or remove the fil
   );
   reading.mockRestore();
 
-  // Rename selects the link text, so typing replaces it.
+  // Rename is for the file itself; the note stays as it is.
   show();
   await choose('Rename');
-  expect(window.getSelection().toString()).toBe('q4.txt');
-  const typed = new window.Event('beforeinput', {bubbles: true, cancelable: true});
-  Object.defineProperties(typed, {inputType: {value: 'insertText'}, data: {value: 'Numbers'}});
-  rich.dispatchEvent(typed);
-  expect(chip().textContent).toBe('Numbers');
+  const name = document.querySelector('#rename-file-name');
+  expect(document.activeElement).toBe(name);
+  expect(name.value).toBe('q4');
+  fill(name, 'Numbers');
+  await click(document.querySelector('#rename-file-confirm'));
+  await until(() => expect(chip().getAttribute('aria-label')).toBe('Numbers.txt'));
 
   show();
   await choose('Remove from note');
   expect(chip()).toBeNull();
   await chooseView(document, 'Markdown');
-  expect(source.value).toBe('Report:\n');
+  expect(source.value).toBe('Report:');
 });
 
-test('a file that never finished uploading can be replaced, renamed or removed, but not opened', async () => {
+test('a file that never finished uploading can be replaced or removed, but not opened', async () => {
   const writer = await open(server, {
     preferences: {startView: 'split', interactivePreview: false},
     realMarked: true,
@@ -158,7 +159,7 @@ test('a file that never finished uploading can be replaced, renamed or removed, 
     [...menu.querySelectorAll('.menu-item')]
       .filter((item) => !item.disabled)
       .map((item) => item.textContent),
-  ).toEqual(['Replace with a file…', 'Rename', 'Remove from note']);
+  ).toEqual(['Replace with a file…', 'Remove from note']);
 });
 
 test('Open is offered only for a file the browser can show', async () => {
@@ -183,6 +184,27 @@ test('Open is offered only for a file the browser can show', async () => {
   };
   expect(offered('report.pdf', 'application/pdf')).toEqual(['Open', 'Download']);
   expect(offered('photos.zip', 'application/zip')).toEqual(['Download', 'Rename']);
+});
+
+test('a note that can’t be edited offers nothing that changes its files', async () => {
+  const writer = await open(server, {
+    preferences: {startView: 'split', interactivePreview: false},
+    realMarked: true,
+  });
+  const {document} = writer;
+  const id = 'ab3dkq7mzx2vlp5r6yfh4wncte';
+  vi.spyOn(writer.app.hooks.assets, 'info').mockReturnValue({
+    id,
+    state: 'ready',
+    local: false,
+    size: 4,
+    meta: {name: 'report.pdf', mime: 'application/pdf'},
+  });
+  await newNote(document, `[report.pdf](/assets/${id})`);
+  await until(() => expect(document.querySelector('#preview a.asset-file')).not.toBeNull());
+  document.querySelector('#note-title').readOnly = true;
+  await click(document.querySelector('#preview a.asset-file'));
+  expect(menuItems(document)).toEqual(['Open', 'Download', 'Copy link']);
 });
 
 test('a file alone on its line is a row with its size and type; within text it is a chip', async () => {
@@ -224,7 +246,7 @@ test('a file alone on its line is a row with its size and type; within text it i
   // Under the dots, not under the middle of the row.
   expect(openMenu(document).style.left).toBe('470px');
   expect(openMenu(document).querySelector('small').textContent).toBe('2.9 MB, ZIP');
-  expect(menuItems(document)).toEqual(['Download', 'Copy link', 'Remove from note']);
+  expect(menuItems(document)).toEqual(['Download', 'Rename', 'Copy link', 'Remove from note']);
 
   // The status takes the place of the details while there is one.
   info.mockReturnValue({...ready, state: 'pending', uploaderName: 'Phone'});

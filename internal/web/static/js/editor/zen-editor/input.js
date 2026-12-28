@@ -116,6 +116,8 @@
       const {image, first, last} = this.nodeSelection;
       const before = this.selection();
       this.clearNodeSelection();
+      // Text after a file within text goes on beside it.
+      if (image?.chip) return this.setSelection(image.end);
       const end = this.lineEnd(last);
       if (image) this.enter({start: end, end}, false);
       else {

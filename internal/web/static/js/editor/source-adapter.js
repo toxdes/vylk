@@ -85,6 +85,22 @@
       onLengthChange(source.length);
     }
 
+    // The open note as another device changed it: the caret and the scroll position stay.
+    function updateValue(nextValue) {
+      const scroller = zenActive() ? zenElement : textarea;
+      const {start, end, direction} = selection();
+      const {scrollTop} = scroller;
+      const before = editedText();
+      setValue(nextValue);
+      const moved = window.VylkZenText.movedOffset(before, editedText());
+      if (zenActive()) zenEditor.setSelection(moved(start), moved(end), direction);
+      else textarea.setSelectionRange(moved(start), moved(end), direction);
+      const stay = () => (scroller.scrollTop = scrollTop);
+      stay();
+      // Firefox scrolls a textarea to its caret a moment later.
+      if (scroller === textarea) window.requestAnimationFrame(stay);
+    }
+
     function activateZen() {
       const editor = ensureZenEditor();
       if (!editor || editor.active) return;
@@ -168,13 +184,13 @@
       activateZen,
       deactivateZen,
       editedText,
-      suspendZenWriting,
       resumeZenWriting,
       resetZenSession,
       focus,
       selection,
       setValue,
       textarea,
+      updateValue,
       value,
       zenActive,
       zenEditor: () => zenEditor,

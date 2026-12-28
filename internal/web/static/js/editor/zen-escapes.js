@@ -23,7 +23,7 @@
   function inlineEscapes(spans, typed) {
     const escapes = new Set();
     let outer = null;
-    for (const {kind, start, contentStart, contentEnd, end} of spans) {
+    for (const {kind, file, start, contentStart, contentEnd, end} of spans) {
       const inMark =
         (typed >= start && typed < contentStart) || (typed >= contentEnd && typed < end);
       // The marks of `***both***` are one run.
@@ -34,7 +34,7 @@
         for (let offset = contentEnd; offset < end; offset++) escapes.add(offset);
         outer = {contentStart, contentEnd};
       } else if (kind === 'underline') escapes.add(start).add(contentEnd);
-      else escapes.add(kind === 'image' ? start + 1 : start);
+      else escapes.add(kind === 'image' && !file ? start + 1 : start);
     }
     return escapes.size ? [...escapes].sort((left, right) => left - right) : null;
   }

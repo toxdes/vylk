@@ -41,6 +41,7 @@
       const column = Number(cellElement.dataset.column);
       const cell = line.state.cells?.[column];
       if (!cell) return null;
+      [node, offset] = inline.besideFile(node, offset);
       let visible = 0;
       try {
         const range = global.document.createRange();
@@ -252,8 +253,8 @@
       if (byWord) {
         const text = cell.state.text;
         const word = forward
-          ? text.slice(local).match(/^(?:\n|[^\S\n]*\S+)/)?.[0]
-          : text.slice(0, local).match(/(?:\n|\S+[^\S\n]*)$/)?.[0];
+          ? text.slice(local).match(/^(?:\n|[\ufffc\u2060]|[^\S\n]*[^\s\ufffc\u2060]+)/)?.[0]
+          : text.slice(0, local).match(/(?:\n|[\ufffc\u2060]|[^\s\ufffc\u2060]+[^\S\n]*)$/)?.[0];
         if (word && forward) to = local + word.length;
         else if (word) from = local - word.length;
       }
@@ -366,15 +367,6 @@
       for (let index = first; index <= last; index++)
         if (this.lines[index]?.block.type === 'table') return true;
       return false;
-    }
-
-    // Whether a selection covers text on both sides of a table's edge.
-    crossesTable(selection) {
-      if (selection.start === selection.end) return false;
-      const first = this.visibleLocation(selection.start).line;
-      const last = this.visibleLocation(selection.end).line;
-      const crosses = [first, last].some((index) => this.lines[index]?.block.type === 'table');
-      return crosses && first !== last;
     }
   }
 

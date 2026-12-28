@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -642,6 +643,99 @@ func TestEncryptedAssetCreateNeedsSealedMetaAndAllowsTheFormatOverhead(t *testin
 	row, err := store.GetAsset(c.app.db, testAssetID)
 	if err != nil || row.Epoch != 3 {
 		t.Fatalf("stored row = %+v, %v", row, err)
+	}
+	rename := func(sequence int, meta any) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]any{"device_id": "device_test", "operations": []map[string]any{{
+			"client_sequence": sequence, "op_id": "op-" + strconv.Itoa(sequence), "type": "asset.rename", "note_id": "__assets__",
+			"epoch": 3, "asset": map[string]any{"id": testAssetID, "meta": meta}}}})
+		return c.do(http.MethodPost, "/api/sync/push", string(body), map[string]string{"X-Vylk-Vault-Protocol": "1"})
+	}
+	if response := rename(2, map[string]any{"name": "plain.txt"}); response.Code != http.StatusBadRequest {
+		t.Fatalf("plaintext name in a vault = %d: %s", response.Code, response.Body.String())
+	}
+	if response := rename(2, map[string]any{"v": 1, "nonce": "BBBBBBBBBBBBBBBB", "ciphertext": "AAAAAAAAAAAAAAAAAAAAAA"}); response.Code != http.StatusOK {
+		t.Fatalf("sealed rename = %d: %s", response.Code, response.Body.String())
+	}
+	if row, err = store.GetAsset(c.app.db, testAssetID); err != nil || !strings.Contains(string(row.Meta), "BBBB") || row.Epoch != 3 {
+		t.Fatalf("renamed row = %+v, %v", row, err)
+	}
+
+	// A file from before the vault can't be read with its key, so it can't take its metadata.
+	if _, err := c.app.db.Exec("UPDATE assets SET epoch = 0 WHERE id = ?", testAssetID); err != nil {
+		t.Fatal(err)
+	}
+	rename(3, map[string]any{"v": 1, "nonce": "CCCCCCCCCCCCCCCC", "ciphertext": "AAAAAAAAAAAAAAAAAAAAAA"})
+	if row, err = store.GetAsset(c.app.db, testAssetID); err != nil || !strings.Contains(string(row.Meta), "BBBB") {
+		t.Fatalf("row of another epoch = %+v, %v", row, err)
+	}
+}
+
+func renameAsset(id string, meta map[string]any) map[string]any {
+	return map[string]any{"type": "asset.rename", "note_id": "__assets__",
+		"asset": map[string]any{"id": id, "meta": meta}}
+}
+
+func TestAnAssetRenameChangesOnlyTheNameAndReachesOtherDevices(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	c.push(createAsset(testAssetID, 4))
+	c.upload(0, "abcd")
+	since := c.list(0).Sequence
+	// What a file is stays as it was uploaded: a new type could make the server show it.
+	if got := c.push(renameAsset(testAssetID, map[string]any{"name": "Harbour.png", "mime": "text/html", "w": 9})); got[0] != "applied" {
+		t.Fatalf("rename = %v", got)
+	}
+	changed := c.list(since).Assets
+	if len(changed) != 1 {
+		t.Fatalf("devices were not told: %+v", changed)
+	}
+	var meta map[string]any
+	if err := json.Unmarshal(changed[0].Meta, &meta); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"name": "Harbour.png", "mime": "image/png"}; !reflect.DeepEqual(meta, want) {
+		t.Fatalf("meta = %v, want %v", meta, want)
+	}
+	disposition := c.do(http.MethodGet, "/assets/"+testAssetID, "", nil).Header().Get("Content-Disposition")
+	if !strings.Contains(disposition, "Harbour.png") {
+		t.Fatalf("served as %q", disposition)
+	}
+	// A file deleted on another device meanwhile must not stop the sync.
+	if got := c.push(renameAsset(strings.Repeat("b", 26), map[string]any{"name": "x"})); got[0] != "applied" {
+		t.Fatalf("rename of an unknown file = %v", got)
+	}
+}
+
+func TestAnAssetRenameKeepsTheExtension(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	c.push(createAsset(testAssetID, 4))
+	since := c.list(0).Sequence
+	for _, name := range []string{"harbour.html", "harbour", "harbour.png.exe", "harbour.PNG", "harbour.png "} {
+		c.push(renameAsset(testAssetID, map[string]any{"name": name}))
+		for _, row := range c.list(since).Assets {
+			var meta struct{ Name string }
+			if err := json.Unmarshal(row.Meta, &meta); err != nil {
+				t.Fatal(err)
+			}
+			if filepath.Ext(strings.TrimSpace(meta.Name)) != ".png" {
+				t.Errorf("renamed to %q", meta.Name)
+			}
+		}
+	}
+}
+
+func TestAnAssetRenameNeedsAName(t *testing.T) {
+	for name, meta := range map[string]map[string]any{
+		"no name":  {"mime": "image/png"},
+		"empty":    {"name": ""},
+		"too long": {"name": strings.Repeat("a", 1025)},
+	} {
+		body, _ := json.Marshal(map[string]any{"device_id": "device_test", "operations": []map[string]any{{
+			"client_sequence": 1, "op_id": "op-1", "type": "asset.rename", "note_id": "__assets__",
+			"asset": map[string]any{"id": testAssetID, "meta": meta}}}})
+		c := newAssetClient(t, 1<<20)
+		if response := c.do(http.MethodPost, "/api/sync/push", string(body), nil); response.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d: %s", name, response.Code, response.Body.String())
+		}
 	}
 }
 

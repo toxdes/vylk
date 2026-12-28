@@ -57,13 +57,15 @@ Every file has a menu (⋯) with its size, type and date. To open it, point to a
 - **Download** the file.
 - **Edit image…**, and then select **Save**. An image that was compressed cannot go back to its original quality, and a GIF cannot be edited.
 - **Add caption** or **Edit caption** for an image. In **Rich** view, you can also click a caption and type in it.
-- **Rename** the link text of a file that shows as a row or a link, in **Rich** view.
+- **Rename** the file. Every note that uses it shows the new name. The extension stays.
 - **Copy link**.
 - **Remove from note**.
 
 In **Rich** view, you can also remove an image: select it and press Backspace or Delete. To select an image, click it, or press Backspace just after it or at the start of the line below it. Typing while an image is selected starts a new paragraph after it. To move an image that is on its own line, drag it; on a touch screen, drag its block handle instead.
 
-To play a video or audio file, select **Play**. Drag the position (for audio, the waveform), or use the arrow keys to move 5 seconds. Each file keeps its own volume until you close or reload vylk. The file loads only when you play it; until then, a video shows its length and size and, with **Thumbnails** on, one of its frames. Which formats play depends on the browser: one that the browser adding the file cannot play becomes a link, and audio longer than 20 minutes shows no waveform.
+To play a video or audio file, select **Play**. Drag the position (for audio, the waveform), or use the arrow keys to move 5 seconds. Each file keeps its own volume until you close or reload vylk. The file loads only when you play it; until then, a video shows its name, length and size and, with **Thumbnails** on, one of its frames. Which formats play depends on the browser: one that the browser adding the file cannot play becomes a link, and audio longer than 20 minutes shows no waveform.
+
+**Rich** view and the preview show the name a file has now. A link within text that has words of its own, such as `[Q4 numbers](/assets/…)`, keeps them. In **Markdown** view, a link keeps the name it was written with.
 
 If a note links a deleted file that can still be restored, the note says so and until when. Select **Restore**, or save the note: a saved link brings the file back. Once the file is gone, the note shows its name and **(deleted)**. Select it, and then choose **Replace with a file…** or **Remove from note**.
 
@@ -79,7 +81,7 @@ Open **Preferences**, and then select **Files**. There you can:
 
 - See how much space files use, and the largest file the server accepts.
 - See whether files are end-to-end encrypted. If they are not, **Set up encryption** opens the encryption settings. See [What is encrypted](encryption.md#what-is-encrypted).
-- Select **Manage files** to search and sort files, and delete files. Select a file's **Used in** tag, or its **Unused** tag, to see the file and the notes that use it. **Open** shows images, videos, audio, PDFs and plain text in a new tab, and downloads any other file.
+- Select **Manage files** to search and sort files, and delete files. Select a file's **Used in** tag, or its **Unused** tag, to see the file and the notes that use it. **Rename** changes the name there too. **Open** shows images, videos, audio, PDFs and plain text in a new tab, and downloads any other file.
   - Click a column name to sort by it; click it again to reverse the order.
   - Click a row to select it. You can select only unused files: a file that a note uses, or that is still uploading, cannot be deleted. Ctrl-click (Cmd-click on a Mac) adds or removes one row, Shift-click selects the rows from the last one you picked, and the box in the header selects every unused file. With a row focused, the arrow keys move the selection, Shift with an arrow extends it, Space adds or removes the row, and Ctrl+A selects every unused file.
   - A deleted file leaves the list at once and its space frees up in 24 hours. Until then, **Undo** in the message, or a note that links the file, brings it back.

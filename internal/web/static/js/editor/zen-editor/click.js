@@ -49,7 +49,11 @@
       if (event.detail >= 3 && this.clickThrice(event)) return;
       const at = (selector) => event.target.closest?.(selector);
       const frame = at('.zen-image');
-      if (frame && this.selectImage(frame)) return;
+      if (frame && this.selectImage(frame)) {
+        const file = frame.querySelector('.zen-md-link');
+        if (file) this.clickLink(this.lineAt(file), file, event);
+        return;
+      }
       const divider = at('.zen-block-divider');
       if (divider) {
         const line = this.lineAt(divider);
@@ -130,7 +134,7 @@
     // menu instead, or to open it with Ctrl or Cmd, and a tapped link for its actions: a
     // finger can't point at it.
     clickLink(line, link, event) {
-      const file = link.classList.contains('asset-file');
+      const file = global.VylkAssetView?.hasMenu(link);
       const open = event.ctrlKey || event.metaKey;
       if (!file && open) return;
       event.preventDefault();

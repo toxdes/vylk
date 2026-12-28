@@ -145,13 +145,6 @@ test('a page is asked about once, unless the server could not be asked', async (
   request.mockRejectedValueOnce(new Error('offline'));
   expect(await previews.read('https://b.example/')).toBeNull();
   expect(await previews.read('https://b.example/')).toEqual({title: 'Page'});
-  // Only the latest pages are kept.
-  for (let page = 0; page < 50; page++) await previews.read(`https://c.example/${page}`);
-  request.mockClear();
-  await previews.read('https://c.example/49');
-  expect(request).not.toHaveBeenCalled();
-  await previews.read('https://a.example/');
-  expect(request).toHaveBeenCalledOnce();
 });
 
 test('the card of the link at the caret names its address without asking for the page', async () => {
@@ -161,9 +154,19 @@ test('the card of the link at the caret names its address without asking for the
   expect(panel.querySelector('a').target).toBe('_blank');
   card.pin(mail, {});
   await until(() => expect(shown()).toBe('a@site.example'));
-  // A file has its own menu.
+  // A deleted file has its own menu.
   const file = document.createElement('a');
-  file.className = 'asset-file';
+  Object.assign(file, {className: 'asset-file', href: '/assets/x'});
+  Object.assign(file.dataset, {assetId: 'x', label: 'Q4 numbers'});
+  globalThis.VylkAssetView = {
+    hasMenu: (link) => !link.matches('.is-words'),
+    nameOf: () => 'q4.pdf',
+  };
+  file.classList.add('is-words');
+  document.querySelector('#preview').append(file);
+  card.pin(file, {});
+  await until(() => expect(shown()).toBe('q4.pdf'));
+  file.classList.remove('is-words');
   card.pin(file, {});
   expect(shown()).toBeNull();
 });

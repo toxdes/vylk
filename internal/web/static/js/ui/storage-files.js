@@ -46,6 +46,7 @@
     openEncryption,
     noteTitles,
     openNote,
+    renameFile,
     openModal,
     closeModal,
     showToast,
@@ -55,6 +56,7 @@
     const filesModal = $('#files-modal');
     const notesModal = $('#file-notes-modal');
     let filter = 'all';
+    let detailed = null;
 
     function renderUsage(files) {
       const bytes = {images: 0, files: 0, unused: 0};
@@ -280,8 +282,9 @@
 
     // The file first, then the notes that use it. Titles are read on opening, so a note
     // linked a moment ago shows its own.
-    async function showNotes(file) {
+    async function showNotes(file, {renames = true} = {}) {
       const titles = await noteTitles();
+      detailed = file.id;
       $('#file-notes-title').textContent = file.name;
       const art = $('#file-notes-art');
       art.replaceChildren(icon(fileIcon(file)));
@@ -295,6 +298,7 @@
       open.href = `/assets/${file.id}`;
       // An upload that has not finished has nothing to open.
       open.hidden = file.state !== 'ready';
+      $('#file-notes-rename').hidden = !renames || !assets.info(file.id)?.meta?.name;
       $('#file-notes-count').textContent = file.unused
         ? 'Not used in any note.'
         : `Used in ${plural(file.notes.length, 'note')}`;
@@ -314,6 +318,11 @@
         }),
       );
       openModal(notesModal);
+    }
+
+    function showNotesOf(id) {
+      const file = describe(assets.list()).find((listed) => listed.id === id);
+      return file && showNotes(file, {renames: false});
     }
 
     async function removeFiles(files) {
@@ -436,13 +445,16 @@
     $('#files-delete').addEventListener('click', () => void removeFiles(table.selected()));
     $('#files-close').addEventListener('click', () => closeModal(filesModal));
     $('#file-notes-close').addEventListener('click', () => closeModal(notesModal));
+    $('#file-notes-rename').addEventListener('click', () => renameFile(detailed));
     // Drawing the usage and the table adds up every file, so it waits until they are shown.
     const hidden = (element) => element.closest('[hidden], .hidden');
     assets.subscribe(() => {
       if (!hidden(filesModal) || !hidden($('#prefs-panel-files'))) render();
+      const name = detailed && assets.info(detailed)?.meta?.name;
+      if (name) $('#file-notes-title').textContent = name;
     });
 
-    return {open: openFiles, showNoteFiles};
+    return {open: openFiles, showNoteFiles, showNotesOf};
   }
 
   // Asks once per device, after sign-in, for storage the browser won't clear under pressure.

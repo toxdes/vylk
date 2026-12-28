@@ -141,6 +141,26 @@
   padding-right: var(--icon-button-size);
 }
 
+/* Fixed text after what is typed, such as a file's extension; `--suffix-length` counts its
+   characters. */
+.label-input__suffix {
+  position: absolute;
+  top: 50%;
+  right: var(--control-padding-inline);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.label-input:has(.label-input__suffix:not(:empty)) .label-input__control {
+  /* stylelint-disable vylk/design-tokens -- the suffix is as wide as its characters */
+  padding-right: calc(
+    var(--control-padding-inline) + var(--suffix-length, 0) * 1ch + var(--space-1)
+  );
+  /* stylelint-enable vylk/design-tokens */
+}
+
 #login-form .label-input {
   margin-bottom: var(--space-3);
 }

@@ -42,6 +42,18 @@
     return mediaName.test(caption) ? '' : caption;
   }
 
+  // A file's name without its extension, and the extension, which a rename keeps (see
+  // notesync.NameExtension).
+  function splitName(name) {
+    const text = String(name || '').trim();
+    const [, stem = text, extension = ''] = /^(.+)(\.[^.\s]+)$/s.exec(text) || [];
+    return {stem, extension};
+  }
+
+  // A link's text that is a file name follows the file when it is renamed; other words are the
+  // writer's own and stay.
+  const isFileName = (label) => /^\.(?=.*[a-z])[a-z0-9]{1,10}$/i.test(splitName(label).extension);
+
   // Points this text's links to `from` at `to`; images of it take `alt` as their text.
   function repoint(markdown, from, to, alt) {
     if (!idPattern.test(from) || !idPattern.test(to)) return markdown;
@@ -150,12 +162,14 @@
     captionNth,
     captionOf,
     escapeLabel,
+    isFileName,
     newID,
     assetIDsIn,
     markdownFor,
     proseOf,
     replaceWith,
     repoint,
+    splitName,
     unlink,
     withCaption,
   });

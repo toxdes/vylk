@@ -8,22 +8,6 @@
 
   // Bold, links and other formatting of the selected text.
   class Format {
-    inlineSelections(start, end) {
-      const first = this.offsets.locate(start).line;
-      const last = this.offsets.locate(end).line;
-      const selections = [];
-      for (let index = first; index <= last; index++) {
-        const base = this.offsets.prefix(index);
-        selections.push({
-          element: this.lines[index].element,
-          source: this.lines[index].text,
-          start: Math.max(0, start - base),
-          end: Math.min(this.lines[index].text.length, end - base),
-        });
-      }
-      return selections;
-    }
-
     inlineSpans(start, end = start) {
       const first = this.offsets.locate(start).line;
       const last = this.offsets.locate(end).line;
@@ -247,7 +231,8 @@
       const base = this.offsets.prefix(first.line);
       const link = inline
         .links(this.lines[first.line].element)
-        ?.find((entry) =>
+        ?.filter((entry) => !entry.object)
+        .find((entry) =>
           start === end
             ? first.offset > entry.start && first.offset < entry.end
             : first.offset >= entry.start && end - base <= entry.end,

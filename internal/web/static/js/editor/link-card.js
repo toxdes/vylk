@@ -50,9 +50,13 @@
 
     const addressOf = (href) => href.replace(/^(https?:\/\/|mailto:|tel:)/i, '').replace(/\/$/, '');
 
-    function addressCard({href}) {
+    const titleOf = (link, href) =>
+      link.dataset.assetId ? root.VylkAssetView.nameOf(link) : addressOf(href);
+
+    function addressCard(link) {
+      const {href} = link;
       const content = element('div', 'link-card', '');
-      const title = element('a', 'link-card-title', addressOf(href));
+      const title = element('a', 'link-card-title', titleOf(link, href));
       Object.assign(title, {href, target: '_blank', rel: 'noopener noreferrer'});
       content.append(title);
       return content;
@@ -167,7 +171,11 @@
       const missing = note === null;
       const locked = !canEdit();
       const named = /^\[/.test(editor.source.slice(start, labelStart));
-      const title = missing ? 'Note not found' : note ? note.title || 'Untitled' : addressOf(href);
+      const title = missing
+        ? 'Note not found'
+        : note
+          ? note.title || 'Untitled'
+          : titleOf(link, href);
       menu.open({
         editor: null,
         header:
@@ -202,8 +210,11 @@
 
     return {
       hide: () => card.hide(),
-      // Stays open at `rect` while the caret is in a link; null closes it. A file has its menu.
-      pin: (link, rect) => card.pin(link?.matches('.asset-file') ? null : link, rect),
+      // Stays open at `rect` while the caret is in a link; null closes it. A deleted file has its menu.
+      pin: (link, rect) => {
+        const file = link?.dataset.assetId && root.VylkAssetView.hasMenu(link);
+        card.pin(file ? null : link, rect);
+      },
       // A press on a link to a missing note offers to make it.
       offer: (link) => card.openAndFocus(link),
     };

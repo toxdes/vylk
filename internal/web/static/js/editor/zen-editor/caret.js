@@ -71,6 +71,7 @@
       const structure = this.structureOffset(line);
       if (structure !== null) return structure;
       const element = line.element;
+      [node, offset] = inline.besideFile(node, offset);
       const range = document.createRange();
       range.setStart(element, 0);
       try {

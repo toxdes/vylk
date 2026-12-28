@@ -112,6 +112,14 @@ func CreateAssetTx(tx *sql.Tx, a Asset, opID, now string) error {
 	return touchAssetTx(tx, a.ID)
 }
 
+// SetAssetMetaTx replaces an asset's metadata; every device hears of the change.
+func SetAssetMetaTx(tx *sql.Tx, id string, meta json.RawMessage) error {
+	if _, err := tx.Exec("UPDATE assets SET meta = ? WHERE id = ?", string(meta), id); err != nil {
+		return err
+	}
+	return touchAssetTx(tx, id)
+}
+
 func GetAsset(q rowQuerier, id string) (Asset, error) {
 	return scanAsset(q.QueryRow("SELECT "+assetColumns+" FROM assets a WHERE a.id = ?", id))
 }

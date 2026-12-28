@@ -101,6 +101,7 @@ test('a deleted file still in its day can be restored from the note', async () =
     'Restore',
     'Open',
     'Download',
+    'Rename',
     'Copy link',
     'Remove from note',
   ]);
@@ -176,7 +177,7 @@ test('a link to a file that no longer exists can be replaced or removed', async 
   const [, id] = source.value.match(/\/assets\/([a-z2-7]{26})/);
   expect(source.value).toBe(`![Main hall](/assets/${id})\n\n![hall.webp](/assets/${id})\n`);
 
-  // Rich: the image and the chip open the same menu, and the chip can still be renamed.
+  // Rich: the image and the chip open the same menu.
   fill(source, `![Main hall](/assets/${GONE})\n\n[old.pdf](/assets/${GONE})\n\nEnd`);
   await chooseView(document, 'Rich');
   const rich = document.querySelector('#zen-source-editor');
@@ -191,7 +192,7 @@ test('a link to a file that no longer exists can be replaced or removed', async 
     }),
   );
   expect(opened).not.toHaveBeenCalled();
-  expect(choices(document)).toEqual(['Replace with a file…', 'Rename', 'Remove from note']);
+  expect(choices(document)).toEqual(['Replace with a file…', 'Remove from note']);
   await choose(document, 'Remove from note');
   expect(rich.querySelector('a.asset-file')).toBeNull();
   await click(rich.querySelector('.asset-frame.is-gone'));

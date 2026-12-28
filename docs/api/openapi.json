@@ -8734,12 +8734,20 @@
           },
           "type": {
             "type": "string",
-            "enum": ["note.save", "note.delete", "note.pin", "asset.create", "prefs.save", "noop"],
-            "description": "Operation type. `note.save`, `note.delete`, and `note.pin` change a note. `prefs.save` changes preferences. `noop` only uses a sequence number. `asset.create` announces a file."
+            "enum": [
+              "note.save",
+              "note.delete",
+              "note.pin",
+              "asset.create",
+              "asset.rename",
+              "prefs.save",
+              "noop"
+            ],
+            "description": "Operation type. `note.save`, `note.delete`, and `note.pin` change a note. `prefs.save` changes preferences. `noop` only uses a sequence number. `asset.create` announces a file and `asset.rename` gives it another name."
           },
           "note_id": {
             "$ref": "#/components/schemas/ID",
-            "description": "Target note. Required for note operations. `asset.create` uses `__assets__`."
+            "description": "Target note. Required for note operations. Operations on files use `__assets__`."
           },
           "base_revision": {
             "type": "integer",
@@ -8783,8 +8791,15 @@
             "description": "`note.delete` only. Files that no other note links to are deleted after 24 hours unless something links to them again."
           },
           "asset": {
-            "$ref": "#/components/schemas/AssetCreate",
-            "description": "Required for `asset.create`."
+            "description": "Required for operations on files.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetCreate"
+              },
+              {
+                "$ref": "#/components/schemas/AssetRename"
+              }
+            ]
           }
         }
       },
@@ -8807,12 +8822,20 @@
           },
           "type": {
             "type": "string",
-            "enum": ["note.save", "note.delete", "note.pin", "asset.create", "prefs.save", "noop"],
-            "description": "Operation type. `note.save`, `note.delete`, and `note.pin` change a note. `prefs.save` changes preferences. `noop` only uses a sequence number. `asset.create` announces a file."
+            "enum": [
+              "note.save",
+              "note.delete",
+              "note.pin",
+              "asset.create",
+              "asset.rename",
+              "prefs.save",
+              "noop"
+            ],
+            "description": "Operation type. `note.save`, `note.delete`, and `note.pin` change a note. `prefs.save` changes preferences. `noop` only uses a sequence number. `asset.create` announces a file and `asset.rename` gives it another name."
           },
           "note_id": {
             "$ref": "#/components/schemas/ID",
-            "description": "Target note. Required for note operations. `asset.create` uses `__assets__`."
+            "description": "Target note. Required for note operations. Operations on files use `__assets__`."
           },
           "base_revision": {
             "type": "integer",
@@ -8854,8 +8877,15 @@
             "description": "`note.delete` only. Files that no other note links to are deleted after 24 hours unless something links to them again."
           },
           "asset": {
-            "$ref": "#/components/schemas/AssetCreate",
-            "description": "Required for `asset.create`."
+            "description": "Required for operations on files.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetCreate"
+              },
+              {
+                "$ref": "#/components/schemas/AssetRename"
+              }
+            ]
           }
         }
       },
@@ -9939,6 +9969,29 @@
           }
         }
       },
+      "AssetRename": {
+        "title": "AssetRename",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "meta"],
+        "description": "Gives a file another name. A file that no longer exists is skipped.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AssetID"
+          },
+          "meta": {
+            "description": "At most 4 KiB. A plaintext vault sends a JSON object of which only `name` is used; a name with another extension than the file has is skipped. An encrypted vault sends the complete metadata in an envelope sealed with the asset metadata key, and the client must keep the extension.",
+            "oneOf": [
+              {
+                "type": "object"
+              },
+              {
+                "$ref": "#/components/schemas/Envelope"
+              }
+            ]
+          }
+        }
+      },
       "Asset": {
         "title": "Asset",
         "type": "object",
@@ -9969,7 +10022,7 @@
             "description": "Whether the file has a thumbnail. Left out when it has none."
           },
           "meta": {
-            "description": "The metadata from `asset.create`, unchanged."
+            "description": "The metadata from `asset.create`, with the name from the last `asset.rename`."
           },
           "epoch": {
             "type": "integer",

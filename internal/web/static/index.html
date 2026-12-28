@@ -1123,7 +1123,7 @@ SOFTWARE.
                         >Learn more</a
                       >.</small
                     ></span
-                  ><input id="pref-ai-enabled" type="checkbox"
+                  ><input class="switch" id="pref-ai-enabled" type="checkbox"
                 /></label>
                 <div id="ai-settings"></div>
                 <p id="ai-settings-status" role="status" aria-live="polite"></p>
@@ -2640,9 +2640,59 @@ SOFTWARE.
           <p id="file-notes-count" class="file-notes-count"></p>
           <ul id="file-notes-list" class="scroll-list file-notes-list"></ul>
           <div class="modal-actions">
+            <button id="file-notes-rename" class="btn-secondary" type="button">Rename</button>
             <a id="file-notes-open" class="btn-primary" target="_blank" rel="noopener">Open</a>
           </div>
         </div>
+      </div>
+
+      <div id="rename-file-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <form
+          id="rename-file-form"
+          class="modal-body"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rename-file-title"
+          aria-describedby="rename-file-copy"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="rename-file-title">Rename file</h3>
+            <button id="rename-file-close" class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <div class="label-input">
+            <input
+              id="rename-file-name"
+              class="label-input__control"
+              type="text"
+              placeholder=" "
+              maxlength="255"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              enterkeyhint="done"
+              aria-describedby="rename-file-extension rename-file-error"
+              autofocus
+            />
+            <label class="label-input__label" for="rename-file-name">Name</label>
+            <span id="rename-file-extension" class="label-input__suffix"></span>
+          </div>
+          <p id="rename-file-error" class="label-input__error" role="alert" hidden>
+            A file extension can’t be added.
+          </p>
+          <p id="rename-file-copy" class="modal-copy">
+            This file is currently being used in
+            <button id="rename-file-notes" class="btn-link" type="button"></button
+            ><span id="rename-file-count"></span>. The new name will show up in all of them.
+          </p>
+          <div class="modal-actions">
+            <button id="rename-file-cancel" class="btn-secondary" type="button">Cancel</button>
+            <button id="rename-file-confirm" class="btn-primary" type="submit">Rename</button>
+          </div>
+        </form>
       </div>
 
       <div id="image-edit-modal" class="modal hidden" aria-hidden="true">
@@ -3632,6 +3682,7 @@ SOFTWARE.
     <script src="/js/ui/preferences.js"></script>
     <script src="/js/ui/data-table.js"></script>
     <script src="/js/ui/storage-files.js"></script>
+    <script src="/js/ui/rename-file.js"></script>
     <script src="/js/ui/preferences-dialog.js"></script>
     <script src="/js/ui/preferences-store.js"></script>
     <script src="/js/ui/appearance.js"></script>

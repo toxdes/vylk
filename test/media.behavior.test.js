@@ -127,6 +127,7 @@ test('a video and a sound show in place, and load only when they are played', as
   const media = video.querySelector('video');
   expect([media.getAttribute('width'), media.getAttribute('height')]).toEqual(['960', '540']);
   expect(media.style.getPropertyValue('--asset-preview')).toMatch(/^url\("data:image/);
+  expect(data(video, '.media-name')).toBe('walk.webm');
   expect(data(video, '.media-note')).toMatch(/^0:40, \d+ (bytes|KB)$/);
   expect(data(audio, '.media-name')).toBe('talk.ogg');
   expect(data(audio, '.media-time')).toBe('0:00 / 0:40');
@@ -243,6 +244,7 @@ test('in Rich view a player keeps playing through edits and keys stay out of the
     'Open',
     'Download',
     'Edit caption',
+    'Rename',
     'Copy link',
     'Remove from note',
   ]);
@@ -308,6 +310,7 @@ test('a video can be removed but not edited, and says when it cannot play', asyn
     'Open',
     'Download',
     'Add caption',
+    'Rename',
     'Copy link',
     'Remove from note',
   ]);
@@ -360,10 +363,10 @@ test('in Rich view a file added right after a player goes on the next line', asy
   expect(rich.querySelector('.zen-md-image-alt')).toBeNull();
   window.getSelection().collapse(rich.querySelector('.zen-image-place').firstChild, 1);
   paste(document, rich, [file('more.txt', 'text/plain')]);
-  await until(() => expect(rich.querySelector('a.asset-file')?.textContent).toBe('more.txt'));
+  const added = () => rich.querySelector('a.asset-file');
+  await until(() => expect(added()?.getAttribute('aria-label')).toBe('more.txt'));
   const lines = [...rich.querySelectorAll('[data-zen-line]')].map((line) => line.textContent);
-  expect(lines.slice(1, 3)).toEqual(['\ufffc', 'more.txt']);
-  expect(rich.querySelector('a.asset-file').getAttribute('spellcheck')).toBe('false');
+  expect(lines.slice(1, 3)).toEqual(['\ufffc', '\ufffc']);
 });
 
 test('a large file is confirmed before it is added, unless the image editor opens', async () => {

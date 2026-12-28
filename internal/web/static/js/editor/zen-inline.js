@@ -3,7 +3,7 @@
 
   // A line on screen: its Markdown rendered, and where each visible character is in the source.
 
-  const {isList} = global.VylkZenPlaces;
+  const {isList, itemsOf} = global.VylkZenPlaces;
   const {controls, decorate, depthOf, generated, setDepth, structural} = global.VylkZenLine;
 
   const lines = new WeakMap();
@@ -26,6 +26,8 @@
   // Stands for a picture in a line's visible text, so that the caret, selections and
   // edits treat it as one character.
   const PICTURE = '\ufffc';
+  // Stands for a file within text. The caret shows beside it, so it takes no room.
+  const CHIP = '\u2060';
 
   // The same grammar as Preview's for what the editor renders within a line.
   function lexInline(source) {
@@ -251,6 +253,10 @@
         link,
         className,
       };
+      if (link && file(state, target, token, entry)) {
+        offset = end;
+        continue;
+      }
       state.spans.push(entry);
       skip(state, offset, contentStart);
       const content = document.createElement(tags[kind] || 'span');
@@ -259,9 +265,8 @@
         content.href = link.safeHref;
         content.target = '_blank';
         content.rel = 'noopener noreferrer';
-        global.VylkAssetView?.decorate(content);
+        global.VylkAssetView?.decorate(content, plainText(token));
         global.VylkNoteLinkView?.decorate(content);
-        if (content.matches('.asset-file')) content.setAttribute('spellcheck', 'false');
       }
       if (token.tokens) emitTokens(state, content, token.tokens, contentStart, source, linkStarts);
       else text(state, content, source.slice(contentStart, contentEnd), contentStart);
@@ -269,6 +274,58 @@
       skip(state, contentEnd, end);
       offset = end;
     }
+  }
+
+  // The frame that shows a picture or a file, with where its Markdown sits in the line. Text
+  // typed after it goes on at `body`.
+  function objectFrame(className, start, end, body) {
+    const frame = document.createElement('span');
+    frame.className = className;
+    frame.contentEditable = 'false';
+    Object.assign(frame.dataset, {zenStart: start, zenEnd: end, zenBody: body});
+    return frame;
+  }
+
+  const plainText = ({tokens, text: own}) =>
+    tokens?.length ? tokens.map(plainText).join('') : (own ?? '');
+
+  // A link shown by its file's name is one object, as a picture is: the name belongs to the
+  // file, so the caret can't enter it. Other words that link to a file are ordinary text.
+  function file(state, target, token, {start, end, contentStart, link}) {
+    const view = global.VylkAssetView;
+    const label = plainText(token);
+    const alone = state.alone === token;
+    if (!view?.showsName(link.safeHref, label, alone) || /!\[/.test(token.raw)) return false;
+    const frame = objectFrame(`zen-image zen-file${alone ? '' : ' is-chip'}`, start, end, end);
+    const content = document.createElement('a');
+    content.className = 'zen-md-link';
+    content.href = link.safeHref;
+    content.draggable = false;
+    const name = document.createElement('span');
+    name.className = 'asset-file-name';
+    content.append(name);
+    content.classList.toggle('is-row', alone);
+    view.decorate(content, label);
+    frame.append(content);
+    const place = document.createElement('span');
+    place.className = alone ? 'zen-image-place' : 'zen-file-place';
+    place.setAttribute('aria-hidden', 'true');
+    if (!alone) target.append(caretAnchor());
+    character(state, place, alone ? PICTURE : CHIP, start, end - start);
+    target.append(frame, place);
+    link.object = true;
+    state.spans.push({
+      start,
+      end,
+      contentStart,
+      contentEnd: contentStart,
+      kind: 'image',
+      file: true,
+      shown: false,
+      link: null,
+      className: '',
+    });
+    return true;
   }
 
   // A formula's source is ordinary text of the line. The rendered formula covers it until
@@ -314,14 +371,9 @@
     if (!label || !url || /^(mailto|tel):/i.test(url)) return false;
     const caption = global.VylkAssetLinks.captionOf(token.raw.slice(label.start, label.end));
     const end = offset + token.raw.length;
-    const frame = document.createElement('span');
-    frame.className = 'asset-frame zen-image';
-    frame.contentEditable = 'false';
-    // Where `![alt](src)` sits in the line, so the image can be selected and removed.
-    frame.dataset.zenStart = String(offset);
-    frame.dataset.zenEnd = String(end);
-    // Where text after the picture goes on: in its caption, or past the image.
-    frame.dataset.zenBody = String(caption ? offset + label.start : end);
+    // Text after the picture goes on in its caption, or past the image.
+    const body = caption ? offset + label.start : end;
+    const frame = objectFrame('asset-frame zen-image', offset, end, body);
     const img = document.createElement('img');
     img.alt = token.text || '';
     img.setAttribute('src', url);
@@ -388,6 +440,8 @@
     });
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const {data} = node;
+      // The caret's place before a file is no text.
+      if (data === '\u200b' && remaining) continue;
       if (remaining === data.length && (data === PICTURE || data === '\n'))
         place = {node, offset: remaining};
       else if (remaining <= data.length) return {node, offset: remaining};
@@ -418,8 +472,9 @@
     state.bodyStart = start;
     state.end = Math.max(start, source.length - suffix);
     if (start) skip(state, 0, start);
+    // In a list a file stays a chip beside its marker.
+    state.rows = element.matches('p, span[data-zen-line]') && !itemsOf(block).length;
     if (!renderBody(element, source, state, start, state.end)) appendCaretAnchor(element);
-    for (const link of element.querySelectorAll('a.asset-file')) global.VylkAssetView.layOut(link);
     if (suffix) skipSyntax(state, state.end, source.length);
     return state;
   }
@@ -438,6 +493,8 @@
       text(state, element, body, start);
       return true;
     }
+    const shown = tokens.filter((token) => token.type !== 'text' || token.raw.trim());
+    if (state.rows && shown.length === 1) [state.alone] = shown;
     const ranges = global.VylkMarkdownLinks.ranges(body, tokens);
     state.links = ranges
       .filter((link) => body.slice(link.labelStart, link.labelEnd).trim())
@@ -601,8 +658,16 @@
     return (node?.nodeType === 1 ? node : node?.parentElement)?.closest?.(selector) ?? null;
   }
 
+  // Both ends of the place after a file within text show after the file.
+  function besideFile(node, offset) {
+    const place = closest(node, '.zen-file-place');
+    return place ? [place, 1] : [node, offset];
+  }
+
   global.VylkZenInline = {
+    CHIP,
     appendCaretAnchor,
+    besideFile,
     boundary,
     build,
     charAt,

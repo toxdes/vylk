@@ -22,7 +22,7 @@
       outgoing.pinned = Boolean(operation.pinned);
     } else if (operation.type === 'prefs.save') {
       outgoing.prefs = operation.prefs;
-    } else if (operation.type === 'asset.create') {
+    } else if (['asset.create', 'asset.rename'].includes(operation.type)) {
       outgoing.asset = operation.asset;
     }
     return outgoing;
@@ -88,5 +88,5 @@
     return {claim};
   }
 
-  root.VylkSyncBatch = {create, encodedByteLength, serialize};
+  root.VylkSyncBatch = {create, serialize};
 })(typeof window !== 'undefined' ? window : globalThis);

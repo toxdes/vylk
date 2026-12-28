@@ -185,7 +185,7 @@ describe('encrypted offline store', () => {
 
     await store.discardVaultLocalData();
 
-    await expect(store.getAllLocalNotes()).rejects.toThrow('migration in progress');
+    await expect(store.getNoteSummaries()).rejects.toThrow('migration in progress');
     expect(await raw(databaseName, 'notes', 'old-note')).toBeUndefined();
     expect(await store.cachedVaultWrappers()).toBeNull();
     expect(await store.cachedVaultBootstrap()).toBeNull();
@@ -207,7 +207,7 @@ describe('encrypted offline store', () => {
 
     await store.unlockVaultLocal(nextRootKey, nextVaultID, true, 2);
 
-    expect(await store.getAllLocalNotes()).toEqual([]);
+    expect(await store.getNoteSummaries()).toEqual([]);
     await store.closeOfflineDatabaseConnection();
   });
 
@@ -231,7 +231,7 @@ describe('encrypted offline store', () => {
       await store.unlockVaultLocal(nextRoot, nextVaultID, false, 2);
       expect(await store.cachedVaultBootstrap()).toEqual(bootstrap);
       expect(await store.cachedVaultWrappers()).toEqual(wrappers);
-      expect(await store.getAllLocalNotes()).toEqual([]);
+      expect(await store.getNoteSummaries()).toEqual([]);
     } finally {
       await store.closeOfflineDatabaseConnection();
     }

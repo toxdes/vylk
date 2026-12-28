@@ -247,8 +247,9 @@
     return frame;
   }
 
-  // Called by renderers on each kept <img> and <a>; ignores anything not under /assets/.
-  function decorate(element) {
+  // Called by renderers on each kept <img> and <a>; ignores anything not under /assets/. The
+  // Rich editor passes a link's text and lays it out itself.
+  function decorate(element, label) {
     const attribute = element.tagName === 'IMG' ? 'src' : 'href';
     const id =
       element.dataset.assetId ||
@@ -262,9 +263,9 @@
     element.classList.add('asset-file');
     element.target = '_blank';
     element.rel = 'noopener noreferrer';
-    element.setAttribute('aria-haspopup', 'menu');
+    element.dataset.label ??= label ?? element.textContent;
+    if (label === undefined) layOut(element);
     applyFile(element, id);
-    layOut(element);
   }
 
   // Shows the caption of an image from this note's files. The Rich editor draws its own, which
@@ -286,10 +287,34 @@
       return !node || node.nodeName === 'BR';
     };
     const alone =
-      Boolean(link.parentElement?.matches('p, span[data-zen-line]')) &&
+      Boolean(link.parentElement?.matches('p:not(li *)')) &&
+      !link.querySelector('img') &&
       ends('previousSibling') &&
       ends('nextSibling');
     link.classList.toggle('is-row', alone);
+  }
+
+  // A link to a file shows the name the file has now when it is alone on its line or its text
+  // is a file name. Other words stay as written.
+  function showsName(href, label, alone) {
+    if (!root.VylkAssetLinks.assetIDFromURL(href)) return false;
+    return alone || root.VylkAssetLinks.isFileName(label);
+  }
+
+  const nameOf = (link) =>
+    service?.info(link.dataset.assetId)?.meta?.name || link.dataset.label || 'File';
+
+  // Words that link to a file are an ordinary link, unless the file was deleted.
+  const hasMenu = (link) => link.matches('.asset-file:not(.is-words)');
+
+  function applyName(link) {
+    const name = nameOf(link);
+    const held = link.querySelector('.asset-file-name');
+    if (held) {
+      // The Rich editor maps every text node in a line to editable text.
+      held.dataset.text = name;
+      link.setAttribute('aria-label', name);
+    } else if (link.textContent !== name) link.textContent = name;
   }
 
   // A file that is not ready or was deleted looks so, with its status as the tooltip. A row
@@ -297,12 +322,19 @@
   function applyFile(link, id) {
     const info = lookUp(id);
     const text = status(info);
+    const named =
+      !link.querySelector('img') &&
+      showsName(link.href, link.dataset.label, link.classList.contains('is-row'));
+    if (named) applyName(link);
+    link.classList.toggle('is-words', !named && info?.state !== 'gone' && !info?.deleteAfter);
+    if (hasMenu(link)) link.setAttribute('aria-haspopup', 'menu');
+    else link.removeAttribute('aria-haspopup');
     link.classList.toggle('is-gone', info?.state === 'gone');
     link.classList.toggle('is-deleted', Boolean(info?.deleteAfter));
     link.classList.toggle('is-waiting', Boolean(info) && !info.local && info.state !== 'ready');
     if (text) link.title = text;
     else link.removeAttribute('title');
-    const detail = text || describe(info, info?.meta?.name || link.textContent);
+    const detail = text || describe(info, nameOf(link));
     if (detail) link.dataset.detail = detail;
     else delete link.dataset.detail;
   }
@@ -330,9 +362,11 @@
     connect,
     decorate,
     describe,
-    layOut,
+    hasMenu,
+    nameOf,
     open,
     refresh,
+    showsName,
     status,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

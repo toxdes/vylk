@@ -99,7 +99,8 @@
 }
 
 @media (hover: hover) {
-  .media-player.is-playing:not(:hover, :focus-within) .media-controls {
+  .media-player.is-video.is-playing:not(:hover, :has(:focus-visible))
+    :is(.media-controls, .media-label) {
     opacity: 0;
   }
 }
@@ -132,14 +133,20 @@
   display: none;
 }
 
-.media-player.is-video .media-note {
+/* The name, with the length and size or a problem below it. Clicks go to the video, and the
+   menu button keeps its corner. */
+.media-label {
   position: absolute;
   inset-block-start: var(--space-2);
   inset-inline-start: var(--space-2);
+  display: grid;
+  gap: var(--space-0-5);
+  max-width: calc(100% - var(--control-touch-size) - var(--space-4));
   padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--card-bg) 92%, transparent);
-  color: var(--fg);
+  pointer-events: none;
+  transition: opacity var(--control-duration) var(--control-ease);
 }
 
 /* Audio: a row as wide as a file's, whose track is the waveform; the played part takes the
@@ -159,7 +166,6 @@
 .media-name {
   display: block;
   overflow: hidden;
-  margin-block-end: var(--space-1);
   color: var(--fg);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
@@ -167,9 +173,8 @@
   white-space: nowrap;
 }
 
-/* In Rich the caption below the player is the name. */
-.zen-image .media-name {
-  display: none;
+.is-audio .media-name {
+  margin-block-end: var(--space-1);
 }
 
 .is-audio .media-track {
@@ -216,7 +221,7 @@
   opacity: 0;
 }
 
-.is-audio .media-note {
+.media-note {
   display: block;
   color: var(--muted);
 }

@@ -16,6 +16,8 @@
       start: base + Number(frame.dataset.zenStart),
       end: base + Number(frame.dataset.zenEnd),
       body: base + Number(frame.dataset.zenBody),
+      // A file within text, which has a caret on both sides.
+      chip: frame.classList.contains('is-chip'),
     }));
   }
 
@@ -30,7 +32,7 @@
     return alone ? image : null;
   }
 
-  // Pictures in the text: selecting them, their captions, and the caret beside them.
+  // Pictures and files in the text: selecting them, their captions, and the caret beside them.
   class Pictures {
     isPicture(index) {
       return Boolean(soleImage(this, index));
@@ -44,6 +46,7 @@
       if (!image) return false;
       const whole = soleImage(this, line.index)?.frame === frame;
       const range = whole ? unitRange(this, {first: line.index, last: line.index}) : image;
+      const label = frame.classList.contains('zen-file') ? 'File' : 'Image';
       this.clearNodeSelection();
       this.nodeSelection = {
         first: line.index,
@@ -52,7 +55,7 @@
         end: range.end,
         inline: !whole,
         image,
-        label: 'Image',
+        label,
         elements: [frame],
       };
       frame.classList.add('is-node-selected');
@@ -61,7 +64,7 @@
         this.lastSelection = {start: image.body, end: image.body, direction: 'forward'};
         global.getSelection?.()?.collapse(place.firstChild, 1);
       }
-      this.announce('Image selected');
+      this.announce(`${label} selected`);
       return true;
     }
 
@@ -114,7 +117,9 @@
     // It stands on a row of its own, where Up and Down stop.
     imageAcross(index, direction) {
       const images = [index, index + direction].flatMap((line) =>
-        lineImages(this, line).toSorted((a, b) => (a.start - b.start) * direction),
+        lineImages(this, line)
+          .filter(({chip}) => !chip)
+          .toSorted((a, b) => (a.start - b.start) * direction),
       );
       const caret = images.length && this.caretRect();
       if (!caret) return null;
@@ -129,6 +134,7 @@
     leadingImage(index) {
       const [image] = lineImages(this, index);
       return image &&
+        !image.chip &&
         !this.lines[index].text.slice(0, image.start - this.offsets.prefix(index)).trim()
         ? image
         : null;
@@ -143,11 +149,15 @@
       const {closest} = inline;
       // Firefox puts a click beside a picture into its frame, or between the line's elements.
       const node = selection.focusNode.childNodes[selection.focusOffset] || selection.focusNode;
+      const selected = this.nodeSelection?.image;
+      const place = closest(node, '.zen-image-place, .zen-file-place');
+      const beside = place?.previousElementSibling;
       const frame =
         selection.isCollapsed &&
         !closest(node, '.zen-table-cell') &&
-        (closest(node, '.zen-image') || closest(node, '.zen-image-place')?.previousElementSibling);
-      const selected = this.nodeSelection?.image;
+        (closest(node, '.zen-image') ||
+          // The caret right after a file within text shows there.
+          (place?.matches('.zen-image-place') || beside === selected?.frame ? beside : null));
       if (selected?.frame === frame || (!selected && !frame)) return;
       if (!frame) return this.clearNodeSelection();
       if (this.untouched) return;

@@ -681,6 +681,7 @@
   assetService = window.VylkAssets.create({
     window,
     queueOperation,
+    scheduleSync,
     prepareFile,
     makeThumb: imagePipeline.thumbnail,
     makeVideoThumb: mediaFiles.thumbnail,
@@ -748,16 +749,36 @@
   }
 
   // Files pasted, dropped or picked are stored and linked at the caret. Images open in the
-  // image editor first, so the caret is kept for when they are inserted.
+  // image editor first, so the caret is kept for when they are inserted. Until then the note
+  // can change, here or on another device, or another note can open.
   async function insertFiles(files) {
     if (interactivePreviewSession.locked()) return;
+    const noteID = currentNoteId;
     let at = editorSourceSelection();
+    let text = editorSource.editedText();
     await imageEditor.add(files, {
       compress: prefs.imageQuality !== 'original',
       insert: (links) => {
-        at = insertLinks(links, at);
+        if (currentNoteId !== noteID) return void addLinksToNote(noteID, links);
+        const moved = window.VylkZenText.movedOffset(text, editorSource.editedText());
+        at = insertLinks(links, {start: moved(at.start), end: moved(at.end)});
+        text = editorSource.editedText();
       },
     });
+  }
+
+  // Links files at the end of a note that was left before they were stored.
+  async function addLinksToNote(noteID, links) {
+    const add = ({content}) => ({
+      content: `${content}${content && !content.endsWith('\n') ? '\n' : ''}${links.join('\n')}`,
+    });
+    const blocked = (await unresolvedConflictIDs()).has(noteID);
+    if (!blocked && (await changeStoredNote(noteID, add).catch(() => false))) scheduleSync();
+    else
+      showToast(
+        `Could not link the added ${links.length === 1 ? 'file' : 'files'} in the note.`,
+        'warning',
+      );
   }
 
   // Inserts links at `at` and returns the caret after them.
@@ -957,7 +978,9 @@
     }
     if (tagsChanged) setNoteTags(savedSnapshot.tags);
     if (!markdownChanged) return;
-    setEditorSourceValue(shownContent(savedSnapshot.content));
+    zenToolbar?.hide();
+    editorSource.updateValue(shownContent(savedSnapshot.content));
+    historyButtons.schedule();
     aiController?.rebase();
     previewRenderer?.invalidate();
     requestPreviewRender({announceBusy: true});
@@ -1642,12 +1665,37 @@
   }
   narrowScreen.addEventListener('change', placeNoteChrome);
 
+  // Saves a change to a note, open or not, as an ordinary queued save.
+  async function changeStoredNote(id, change) {
+    const note = await getLocalNote(id);
+    if (!note) return false;
+    const baseRevision = note.pending
+      ? (note.base_revision ?? note.revision ?? 0)
+      : (note.revision ?? 0);
+    const next = {
+      ...note,
+      ...change(note),
+      updated_at: new Date().toISOString(),
+      pending: true,
+      base_revision: baseRevision,
+      base_title: note.pending ? (note.base_title ?? note.title ?? '') : note.title || '',
+      base_tags: note.pending ? (note.base_tags ?? note.tags ?? '') : note.tags || '',
+      base_content: note.pending ? (note.base_content ?? '') : note.content || '',
+    };
+    await saveLocalNoteAndQueue(
+      next,
+      {type: 'note.save', note_id: note.id, base_revision: baseRevision, note: next},
+      note,
+    );
+    if (note.id === currentNoteId) updateOpenNote(next);
+    return true;
+  }
+
   // Renames `from` to `to` on every note, or removes it when `to` is null. Each change is
   // an ordinary queued save; notes with an unresolved conflict are left for the resolver.
   async function retagNotes(from, to) {
     if (isDirty || noteSaver.hasPendingSave()) await saveCurrentNote(false);
     const [summaries, conflicts] = await Promise.all([getNoteSummaries(), unresolvedConflictIDs()]);
-    const now = new Date().toISOString();
     let changed = 0;
     let skipped = 0;
     for (const summary of summaries) {
@@ -1657,28 +1705,8 @@
         continue;
       }
       // Saving needs the body; read each tagged note only when it changes.
-      const note = await getLocalNote(summary.id);
-      if (!note) continue;
-      const baseRevision = note.pending
-        ? (note.base_revision ?? note.revision ?? 0)
-        : (note.revision ?? 0);
-      const next = {
-        ...note,
-        tags: window.VylkTags.replace(note.tags, from, to),
-        updated_at: now,
-        pending: true,
-        base_revision: baseRevision,
-        base_title: note.pending ? (note.base_title ?? note.title ?? '') : note.title || '',
-        base_tags: note.pending ? (note.base_tags ?? note.tags ?? '') : note.tags || '',
-        base_content: note.pending ? (note.base_content ?? '') : note.content || '',
-      };
-      await saveLocalNoteAndQueue(
-        next,
-        {type: 'note.save', note_id: note.id, base_revision: baseRevision, note: next},
-        note,
-      );
-      if (note.id === currentNoteId) updateOpenNote(next);
-      changed++;
+      const retag = ({tags}) => ({tags: window.VylkTags.replace(tags, from, to)});
+      if (await changeStoredNote(summary.id, retag)) changed++;
     }
     if (changed) scheduleSync();
     return {changed, skipped};
@@ -3147,8 +3175,8 @@
     noteTitles: async () =>
       new Map((await getNoteSummaries()).map((note) => [note.id, note.title])),
     openNote: (id) => {
-      closeModal($('#file-notes-modal'));
-      closeModal($('#files-modal'));
+      for (const id of ['#file-notes-modal', '#rename-file-modal', '#files-modal'])
+        closeModal($(id));
       if (!isAppPreferencesRoute()) {
         closeModal($('#prefs-modal'));
         void openNote(id);
@@ -3157,6 +3185,16 @@
       window.addEventListener('popstate', () => void openNote(id), {once: true});
       closePreferences();
     },
+    renameFile: (id) => renameFile.open(id, {listsNotes: false}),
+    openModal,
+    closeModal,
+    showToast,
+  });
+
+  const renameFile = window.VylkRenameFile.create({
+    document,
+    assets: assetService,
+    showNotes: storageFiles.showNotesOf,
     openModal,
     closeModal,
     showToast,
@@ -3239,6 +3277,7 @@
     canEditImage: (info) => imageEditor.edits(info),
     editImage: (...image) => void imageEditor.open(...image),
     captionAsset,
+    renameAsset: (id) => renameFile.open(id),
     replaceAsset,
     removeAsset,
     showToast,

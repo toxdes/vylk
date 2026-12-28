@@ -33,7 +33,7 @@
       const line = this.lines[index];
       if (location.visible > 0) {
         const text = inline.visibleText(line.element);
-        const word = text.slice(0, location.visible).match(/[^\s\ufffc]*\s*$/);
+        const word = text.slice(0, location.visible).match(/[^\s\ufffc\u2060]*\s*$/);
         const from = byWord
           ? location.visible - (word?.[0].length ?? location.visible)
           : graphemeBoundary(text, location.visible, true);
@@ -94,7 +94,7 @@
         const text = inline.visibleText(line.element);
         const to = byWord
           ? location.visible +
-            (text.slice(location.visible).match(/^\s*[^\s\ufffc]*/)?.[0].length || 1)
+            (text.slice(location.visible).match(/^\s*[^\s\ufffc\u2060]*/)?.[0].length || 1)
           : graphemeBoundary(text, location.visible, false);
         this.replaceVisibleRange(
           this.sourceForVisible(index, location.visible),

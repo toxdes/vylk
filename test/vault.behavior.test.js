@@ -324,6 +324,16 @@ test('an existing note converts and syncs ciphertext between independent devices
   await click(phoneDocument.querySelector('#login-form button[type="submit"]'));
   await until(() => expect(visible(phoneDocument.querySelector('#dashboard'))).toBe(true));
   await until(() => expect(note(phoneDocument).textContent).toContain(title));
+  // Tags keep the colours they had before encryption.
+  await click(phoneDocument.querySelector('.tag-more'));
+  await click(phoneDocument.querySelector('.tag-menu-manage'));
+  await click(() =>
+    phoneDocument.querySelector('.tag-row[data-tag="secret-project"] .tag-row-color'),
+  );
+  expect(phoneDocument.querySelector('.tag-swatch[aria-pressed="true"]').dataset.swatch).toBe(
+    'teal',
+  );
+  await click(phoneDocument.querySelector('#tags-done'));
   await click(phoneDocument.querySelector(`.note-item[data-id="${noteID}"]`));
   await until(() => expect(phoneDocument.querySelector('#note-content').value).toBe(body));
   fill(phoneDocument.querySelector('#note-content'), 'Updated on the second device');

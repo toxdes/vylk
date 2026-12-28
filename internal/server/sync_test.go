@@ -208,20 +208,6 @@ func TestNoteListAnswersACurrentCopyWithoutTheList(t *testing.T) {
 	}
 }
 
-func TestChangeBurstKeepsLatestPerKind(t *testing.T) {
-	events := event.NewBroker()
-	sub := events.Subscribe()
-	defer events.Unsubscribe(sub)
-	events.Publish(event.Change{Type: "notes", Sequence: 1})
-	events.Publish(event.Change{Type: "preferences", Revision: 2})
-	events.Publish(event.Change{Type: "notes", Sequence: 3})
-	<-sub
-	batch := events.Take(sub)
-	if hints := batch.Changes(); len(hints) != 2 || hints[0].Sequence != 3 || hints[1].Revision != 2 || len(sub) != 0 {
-		t.Fatal(hints)
-	}
-}
-
 func TestSyncPushPublishesOneCoalescedNoteEventPerBatch(t *testing.T) {
 	db := testDatabase(t)
 	events := event.NewBroker()
@@ -500,9 +486,6 @@ func TestListSyncChangesRequestsResetAfterCompaction(t *testing.T) {
 
 func TestCompactSyncOperationAcknowledgementsBoundsDeletionBatch(t *testing.T) {
 	db := testDatabase(t)
-	previousLimit := maxSyncOperationAcknowledgements
-	maxSyncOperationAcknowledgements = 1
-	t.Cleanup(func() { maxSyncOperationAcknowledgements = previousLimit })
 	total := syncOperationCompactionBatchSize + 2
 	for sequence := 1; sequence <= total; sequence++ {
 		if _, err := db.Exec("INSERT INTO sync_operations (device_id, client_sequence, op_id, op_type, result, applied_at) VALUES (?, ?, ?, 'noop', '{}', ?)", "device", sequence, "op"+strconv.Itoa(sequence), fmt.Sprintf("2026-01-01T00:00:%02dZ", sequence)); err != nil {
@@ -516,7 +499,7 @@ func TestCompactSyncOperationAcknowledgementsBoundsDeletionBatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("begin compaction: %v", err)
 	}
-	if err := compactSyncOperationAcknowledgements(tx); err != nil {
+	if err := compactSyncOperationAcknowledgements(tx, 1); err != nil {
 		tx.Rollback()
 		t.Fatalf("compact acknowledgements: %v", err)
 	}

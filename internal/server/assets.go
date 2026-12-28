@@ -133,6 +133,33 @@ func applyAssetCreate(tx *sql.Tx, op *notesync.AssetCreate, opID string, epoch i
 	return err
 }
 
+// applyAssetRename gives a file another name. One that was deleted meanwhile, or whose metadata
+// is from before the vault or another key, stays as it is, and so does one the name would give
+// another extension. In a vault only the client can read the name to check that.
+func applyAssetRename(tx *sql.Tx, op *notesync.AssetCreate, epoch int64) error {
+	row, err := store.GetAsset(tx, op.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if row.Epoch != epoch {
+		return nil
+	}
+	meta := op.Meta
+	if epoch == 0 {
+		meta, err = notesync.RenamedAssetMeta(row.Meta, op.Meta)
+		if errors.Is(err, notesync.ErrAssetExtension) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return store.SetAssetMetaTx(tx, op.ID, meta)
+}
+
 // applyNoteAssetRefs updates references for an applied note.save or note.delete.
 func applyNoteAssetRefs(tx *sql.Tx, opType, noteID string, ids *[]string, deleteAssets bool, now time.Time) error {
 	stamp := now.Format(time.RFC3339)

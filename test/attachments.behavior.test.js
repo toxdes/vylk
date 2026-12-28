@@ -357,6 +357,21 @@ test('in an encrypted vault the server holds only sealed files, which the worker
     expect(new TextDecoder().decode(stored)).not.toContain('secret');
     expect(writer.app.hooks.assets.info(id).meta).toMatchObject({name: 'report.pdf'});
 
+    // A new name reaches the server sealed, with the rest of the file's details.
+    const {meta} = writer.app.hooks.assets.info(id);
+    await writer.app.hooks.assets.rename(id, 'summary.pdf');
+    await until(async () => {
+      const next = await json(writer.fetchImpl, '/api/assets', {headers: vaultHeaders});
+      expect(next.sequence).toBeGreaterThan(listed.sequence);
+      expect(next.assets[0].meta).not.toEqual(listed.assets[0].meta);
+      expect(JSON.stringify(next)).not.toContain('summary');
+    });
+    await writer.app.hooks.assets.refresh();
+    expect(writer.app.hooks.assets.info(id)).toMatchObject({
+      local: false,
+      meta: {...meta, name: 'summary.pdf'},
+    });
+
     // The page itself opens the file for a download.
     expect(await (await writer.app.hooks.assets.read(id)).text()).toBe('%PDF-1.7 secret');
 
@@ -754,6 +769,7 @@ test('GIFs can be removed but not edited, which would lose their animation', asy
     'Open',
     'Download',
     'Add caption',
+    'Rename',
     'Copy link',
     'Remove from note',
   ]);

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"strings"
+	"unicode"
 
 	"vylk/internal/asset"
 	"vylk/internal/note"
@@ -43,7 +45,8 @@ type Operation struct {
 }
 
 // AssetCreate announces an asset before its bytes upload. Size counts the bytes the server
-// will store; Meta is plaintext JSON or, in a vault, an encrypted envelope.
+// will store; Meta is plaintext JSON or, in a vault, an encrypted envelope. An asset.rename
+// carries the ID and the metadata with the new name, without a size.
 type AssetCreate struct {
 	ID   string          `json:"id"`
 	Size int64           `json:"size"`
@@ -98,6 +101,10 @@ func Validate(operation Operation) error {
 		if operation.NoteID != AssetsNoteID || !ValidAssetCreate(operation.Asset) || !validPlainAssetMeta(operation.Asset.Meta) {
 			return errors.New("invalid asset create operation")
 		}
+	case "asset.rename":
+		if operation.NoteID != AssetsNoteID || !ValidAssetRename(operation.Asset) || !validPlainAssetMeta(operation.Asset.Meta) {
+			return errors.New("invalid asset rename operation")
+		}
 	case "prefs.save":
 		if operation.Prefs == nil || preference.Validate(operation.Prefs) != nil || preference.ValidatePatch(operation.Prefs.SyncPatch) != nil {
 			return errors.New("invalid preferences operation")
@@ -128,6 +135,47 @@ func ValidAssetIDs(ids *[]string) bool {
 func ValidAssetCreate(create *AssetCreate) bool {
 	return create != nil && asset.ValidID(create.ID) && create.Size >= 0 &&
 		len(create.Meta) > 0 && len(create.Meta) <= MaxAssetMetaBytes
+}
+
+func ValidAssetRename(rename *AssetCreate) bool {
+	return ValidAssetCreate(rename) && rename.Size == 0
+}
+
+// ErrAssetExtension refuses a name with another extension than the file has.
+var ErrAssetExtension = errors.New("a rename cannot change a file's extension")
+
+// NameExtension is the text from a file name's last dot, unless it holds a space.
+func NameExtension(name string) string {
+	name = strings.TrimSpace(name)
+	dot := strings.LastIndexByte(name, '.')
+	if dot <= 0 || dot == len(name)-1 || strings.ContainsFunc(name[dot:], unicode.IsSpace) {
+		return ""
+	}
+	return name[dot:]
+}
+
+// RenamedAssetMeta is the stored plaintext metadata with the name in next, which must keep the
+// extension. Nothing else in next is used, so a rename cannot change how a file is served.
+func RenamedAssetMeta(stored, next json.RawMessage) (json.RawMessage, error) {
+	renamed, err := ParsePlainAssetMeta(next)
+	if err != nil {
+		return nil, err
+	}
+	current, err := ParsePlainAssetMeta(stored)
+	if err != nil {
+		return nil, err
+	}
+	if NameExtension(renamed.Name) != NameExtension(current.Name) {
+		return nil, ErrAssetExtension
+	}
+	var meta map[string]json.RawMessage
+	if err := json.Unmarshal(stored, &meta); err != nil {
+		return nil, err
+	}
+	if meta["name"], err = json.Marshal(renamed.Name); err != nil {
+		return nil, err
+	}
+	return json.Marshal(meta)
 }
 
 // PlainAssetMeta is the part of plaintext metadata the server reads to serve a file.

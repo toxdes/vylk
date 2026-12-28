@@ -178,3 +178,13 @@
   color: var(--accent);
   text-decoration: underline;
 }
+
+// Each line and the buttons keep their distance, whichever lines show.
+#rename-file-form > .modal-copy,
+#rename-file-form > .modal-actions {
+  margin: var(--space-4) 0 0;
+}
+
+#rename-file-notes {
+  font-size: inherit;
+}

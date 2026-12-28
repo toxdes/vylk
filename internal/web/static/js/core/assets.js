@@ -54,6 +54,7 @@
     window,
     indexedDB = window.indexedDB,
     queueOperation,
+    scheduleSync = () => {},
     prepareFile,
     request,
     // Null for plain files; in an encrypted vault, seals new files and opens metadata.
@@ -132,6 +133,8 @@
     }
 
     function notify(ids) {
+      window.__assetNotify = (window.__assetNotify || 0) + 1;
+      window.__assetNotifyIDs = (window.__assetNotifyIDs || 0) + ids.length;
       for (const listener of listeners) listener(ids);
     }
 
@@ -531,6 +534,37 @@
       return inserted;
     }
 
+    // Every note shows the name the file has, so a rename changes no note. It works offline: the
+    // server and other devices get it with the next sync. The extension stays.
+    async function rename(id, name) {
+      const {meta} = local.get(id) || server.get(id) || {};
+      if (!meta || typeof meta !== 'object') throw new AssetError('This file cannot be renamed.');
+      if (links.splitName(name).extension !== links.splitName(meta.name).extension)
+        throw new AssetError('The extension of a file cannot be changed.');
+      const renamed = {...meta, name};
+      const sealer = cipher();
+      const stored = sealer ? await sealer.sealMeta(id, renamed) : renamed;
+      await queueOperation({
+        type: 'asset.rename',
+        note_id: '__assets__',
+        asset: {id, meta: sealer ? stored : {name}},
+      });
+      for (const files of [server, local])
+        if (files.has(id)) files.set(id, {...files.get(id), meta: renamed});
+      notify([id]);
+      // No note is saved with it, which would send it.
+      scheduleSync();
+      // The copies this device keeps; without them the next listing still brings the name.
+      const keep = async (row, store) => row && requestValue(store.put({...row, meta: stored}));
+      await Promise.all(
+        [UPLOADS, INDEX].map((kept) =>
+          records(kept, 'readwrite', async (store) =>
+            keep(await requestValue(store.get(id)), store),
+          ).catch(() => {}),
+        ),
+      );
+    }
+
     function resume() {
       if (uploading || !local.size) return;
       window.clearTimeout(retryTimer);
@@ -710,6 +744,7 @@
       read,
       refresh,
       remove,
+      rename,
       reset,
       restore,
       resume,

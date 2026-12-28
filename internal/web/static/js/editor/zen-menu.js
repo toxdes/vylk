@@ -190,8 +190,8 @@
       conceal();
       current.trigger?.setAttribute('aria-expanded', 'false');
       current.onChoose(action);
-      // The action may have opened a submenu, which has the focus.
-      if (state) return;
+      // The action may have opened a submenu or a dialog, which has the focus.
+      if (state || document.activeElement?.closest('[aria-modal="true"]')) return;
       if (current.editor && document.activeElement !== current.editor.element) {
         const selection = current.editor.selection();
         current.editor.focus();

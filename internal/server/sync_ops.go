@@ -18,7 +18,7 @@ import (
 
 const syncOperationCompactionBatchSize = 100
 
-var maxSyncOperationAcknowledgements int64 = 100000
+const maxSyncOperationAcknowledgements = 100000
 
 // A browser can finish pulling just before the operator replaces the database.
 // Fence its push before any sequence, acknowledgement, or note is changed.
@@ -338,6 +338,10 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 		if err := applyAssetCreate(tx, operation.Asset, operation.OpID, 0, uploader, now, &result); err != nil {
 			return syncOperationResult{}, err
 		}
+	case "asset.rename":
+		if err := applyAssetRename(tx, operation.Asset, 0); err != nil {
+			return syncOperationResult{}, err
+		}
 	case "prefs.save":
 		if err := applyPreferences(tx, operation.Prefs, operation.BaseRevision, &result); err != nil {
 			return result, err
@@ -382,18 +386,18 @@ func acknowledgeSyncOperation(tx *sql.Tx, deviceID string, sequence int64, opID,
 	if _, err := tx.Exec("UPDATE sync_operation_stats SET operation_count = operation_count + 1 WHERE id = 1"); err != nil {
 		return err
 	}
-	return compactSyncOperationAcknowledgements(tx)
+	return compactSyncOperationAcknowledgements(tx, maxSyncOperationAcknowledgements)
 }
 
-func compactSyncOperationAcknowledgements(tx *sql.Tx) error {
+func compactSyncOperationAcknowledgements(tx *sql.Tx, keep int64) error {
 	var count int64
 	if err := tx.QueryRow("SELECT operation_count FROM sync_operation_stats WHERE id = 1").Scan(&count); err != nil {
 		return err
 	}
-	if count <= maxSyncOperationAcknowledgements {
+	if count <= keep {
 		return nil
 	}
-	batchSize := min(count-maxSyncOperationAcknowledgements, int64(syncOperationCompactionBatchSize))
+	batchSize := min(count-keep, int64(syncOperationCompactionBatchSize))
 	result, err := tx.Exec(`DELETE FROM sync_operations WHERE rowid IN (
 		SELECT rowid FROM sync_operations
 		ORDER BY applied_at, device_id, client_sequence
