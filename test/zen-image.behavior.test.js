@@ -70,6 +70,13 @@ test('an image without a caption, or named after its file, shows nothing below i
   expect(visible(element)).toBe('Release v1.25');
 });
 
+test('a picture from elsewhere has a name to show when it does not load', () => {
+  const alt = (text) =>
+    createZen(`![${text}](https://nowhere.test/a.png)`).element.querySelector('img').alt;
+  expect(alt('')).toBe('Image');
+  expect(alt('A cat')).toBe('A cat');
+});
+
 test('removing the whole caption leaves the picture', () => {
   const source = `${note}\n\nOutro`;
   const from = source.indexOf('cat');

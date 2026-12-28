@@ -92,8 +92,8 @@
       return (line && chromeUnit(line.index)) || unitAtPoint(clientY);
     }
 
-    const lineHeight = () =>
-      Number.parseFloat(window.getComputedStyle(editor.element).lineHeight) || 0;
+    const lineHeight = (element = editor.element) =>
+      Number.parseFloat(window.getComputedStyle(element).lineHeight) || 0;
 
     function position() {
       if (pointer) {
@@ -110,7 +110,8 @@
       if (!rect?.height || rect.bottom < view.top || rect.top > view.bottom)
         return layer.classList.remove('is-visible');
       const stageRect = stage.getBoundingClientRect();
-      const line = lineHeight() || rect.height;
+      const own = current.label === 'heading' ? current.element : editor.element;
+      const line = lineHeight(own) || rect.height;
       const glyph = handle.offsetHeight || rect.height;
       const top = rect.top - stageRect.top + (Math.min(rect.height, line) - glyph) / 2;
       layer.style.setProperty('--zen-chrome-top', `${top}px`);

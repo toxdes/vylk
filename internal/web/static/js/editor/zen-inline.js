@@ -326,6 +326,8 @@
     img.draggable = false;
     frame.append(img);
     global.VylkAssetView?.decorate(img);
+    // The browser draws this text for a picture that does not load, which else has no size.
+    if (!global.VylkAssetLinks.assetIDFromURL(url)) img.alt ||= 'Image';
     const place = document.createElement('span');
     place.className = 'zen-image-place';
     place.setAttribute('aria-hidden', 'true');

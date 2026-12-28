@@ -207,6 +207,9 @@
   height: auto;
   border-radius: var(--radius-card);
   background: var(--asset-preview, var(--surface)) center / cover no-repeat;
+
+  /* What the browser writes for a picture that does not load. */
+  color: var(--muted);
 }
 
 .preview .asset-frame[data-status]::after,
