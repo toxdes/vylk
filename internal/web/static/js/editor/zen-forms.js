@@ -2,9 +2,9 @@
   'use strict';
 
   // Markdown has more than one form for some blocks. Rich edits one of each, so a note is
-  // brought to those before Rich opens it: `#` headings, code in fences, a block that starts
-  // a list item on the line below its marker, and links with their address in them. The note
-  // stays as written until its first edit (see `source-adapter.js`).
+  // brought to those before Rich opens it: `#` headings, code and formulas in fences, a block
+  // that starts a list item on the line below its marker, and links with their address in them.
+  // The note stays as written until its first edit (see `source-adapter.js`).
 
   const underline = /^ {0,3}(=+|-{2,})[ \t]*$/;
   const marker = /^[ \t]*(?:[-+*]|\d{1,9}[.)])(?=[ \t])/;
@@ -13,6 +13,7 @@
   const others = [
     /\S[^\n]*\n[ \t>]*(?:=+|-{2,})[ \t]*(?:\n|$)/,
     /(?:^|\n)[ \t>]*(?: {4}|\t)/,
+    /(?:^|\n)[ \t>]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)?\$\$/,
     /(?:^|\n)[ \t>]*(?:[-+*]|\d{1,9}[.)])[ \t]+(?:>|#{1,6}[ \t]|`{3}|~{3}|[-+*][ \t]|\d{1,9}[.)][ \t]|[^\n]*\|[^\n]*\n[ \t>]*[|:-])/,
   ];
 
@@ -79,7 +80,8 @@
         const text = this.rows[row];
         const fence = this.doc.fenceState(text, this.last?.fence.next, this.last?.block);
         if (fence.kind !== 'none' && !fence.item) this.write(text, row);
-        else if (!this.heading(text)) row = this.code(row) ?? this.item(text, row);
+        else if (!this.heading(text))
+          row = this.math(row) ?? this.code(row) ?? this.item(text, row);
       }
       return this;
     }
@@ -132,6 +134,40 @@
       return end - 1;
     }
 
+    // The lines of a formula between `$$` that opens on a row.
+    formula(row) {
+      const [frame, own] = this.split(this.rows[row]);
+      const open = own.match(/^ {0,3}\$\$[ \t]*/)?.[0].length;
+      if (!open) return null;
+      const body = [];
+      for (let next = row; next < this.rows.length; next++) {
+        const text = this.rows[next];
+        const blank = !this.split(text)[1].trim();
+        if (next > row && !blank && !text.startsWith(frame)) return null;
+        const at = frame.length + (next === row ? open : 0);
+        const line = text.slice(at);
+        const end = line.indexOf('$$');
+        const inner = end < 0 ? line : line.slice(0, end).trimEnd();
+        if (inner || (next > row && end < 0))
+          body.push({text: inner, row: next, moved: frame.length - at});
+        if (end < 0) continue;
+        return line.slice(end + 2).trim() || !body.length ? null : {frame, body, end: next};
+      }
+      return null;
+    }
+
+    // A formula goes into a fence. Returns the last of its lines.
+    math(row) {
+      const formula = this.formula(row);
+      if (!formula) return null;
+      const {frame, body, end} = formula;
+      this.write(`${frame}\`\`\`math`, row, null);
+      for (const line of body)
+        this.write(line.text ? frame + line.text : frame.trimEnd(), line.row, line.moved);
+      this.write(`${frame}\`\`\``, end, null);
+      return end;
+    }
+
     // A block on the line of a list marker goes below it, and is read there as a line of its
     // own. Returns the last row that is read.
     item(text, row) {
@@ -147,11 +183,15 @@
       const quotes = text.slice(0, marks);
       this.write(`${quotes}${mark} `, row, null);
       this.rows[row] = quotes + spaces(prefix.length) + body;
-      return row - 1;
+      if (!body.startsWith('$$') || this.formula(row)) return row - 1;
+      this.drop();
+      this.rows[row] = text;
+      this.write(text, row);
+      return row;
     }
 
     startsBlock(body, row) {
-      if (/^(?:>|#{1,6}[ \t]|`{3}|~{3}|(?:[-+*]|\d{1,9}[.)])[ \t]+\S)/.test(body)) return true;
+      if (/^(?:>|#{1,6}[ \t]|`{3}|~{3}|\$\$|(?:[-+*]|\d{1,9}[.)])[ \t]+\S)/.test(body)) return true;
       const next = this.rows[row + 1];
       return body.includes('|') && next !== undefined && delimiter.test(next);
     }

@@ -163,6 +163,24 @@ test('a formula within text renders in its place, in any inline text', () => {
   expect(parse('$\\frac{<$')).toContain('>$\\frac{&lt;$</span>');
 });
 
+test('a formula between $$ on lines of its own reads as a math fence', () => {
+  for (const [note, text] of [
+    ['$$x^2$$', 'x^2'],
+    ['$$\n  a\n\nb\n$$\n', '  a\n\nb'],
+    ['a\n$$ x\ny $$\nb', 'x\ny'],
+  ]) {
+    const block = tokens(note).find((token) => token.type === 'code');
+    expect(block, note).toMatchObject({lang: 'math', text});
+  }
+  for (const note of ['$$\nx', '$$x$$ y', 'a $$x$$', '$$ $$', '$$5 and $$6'])
+    expect(
+      tokens(note).map((token) => token.type),
+      note,
+    ).toEqual(['paragraph']);
+  const quote = parse('> a\n> $$x$$');
+  expect(quote).toContain('<p>a</p>\n<div class="preview-math"><math');
+});
+
 test('a math fence renders one preview block with MathML', () => {
   const html = parse('Before\n\n```math\nE = mc^2\n```\n\nAfter');
   expect(html).toContain('<p>Before</p>');

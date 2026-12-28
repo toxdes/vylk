@@ -18,6 +18,12 @@ test('a note opens in Rich with one form of each block', () => {
     ['- # a\n- > b\n  > c', '- \n  # a\n- \n  > b\n  > c'],
     ['- | a | b |\n  | --- | --- |\n- c', '- \n  | a | b |\n  | --- | --- |\n- c'],
     ['1. ```\n   a\n   ```', '1. \n   ```\n   a\n   ```'],
+    ['a\n$$x^2$$\nb', 'a\n```math\nx^2\n```\nb'],
+    ['> $$\n>   x\n>\n> y\n> $$', '> ```math\n>   x\n>\n> y\n> ```'],
+    ['- $$ x\n  y $$\n- b', '- \n  ```math\n  x\n  y\n  ```\n- b'],
+    ['- # a\n- $$x$$ b', '- \n  # a\n- $$x$$ b'],
+    ['- # a\n- $$ $$', '- \n  # a\n- $$ $$'],
+    ['- # a\n- $$b\n- c$$', '- \n  # a\n- $$b\n- c$$'],
     ['- - a\n  - b', '- \n  - a\n  - b'],
     ['a\n- # b\nc', 'a\n\n- \n  # b\n\nc'],
     ['[a][i] **[b][]** ![c][I]\n\n[i]: /u "t"\n[b]: /v', '[a](/u "t") **[b](/v)** ![c](/u "t")'],
@@ -35,6 +41,10 @@ test('a note stays as written where Rich edits it so, or no other form reads the
     '---\na: b\n---\n\nc',
     'a\n    b',
     '- [ ] > a',
+    '$$\nx',
+    '$$x$$ y',
+    '$$ $$',
+    '```\n$$x$$\n```',
     '`[a][i]`\n\n[i]: /u',
     '[i]: /u',
     'a[^1]\n\n[^1]: b',
@@ -56,6 +66,7 @@ test('a place in the note is found in Rich and back', () => {
     return [put(text, inRich(offset)), put(source, inNote(inRich(offset)))];
   };
   expect(both('a¦b\n===\nc')).toEqual(['# a¦b\nc', 'a¦b\n===\nc']);
+  expect(both('$$ a¦b $$\nc')).toEqual(['```math\na¦b\n```\nc', '$$ a¦b $$\nc']);
   expect(both('ab\n==¦=\nc')).toEqual(['# ab¦\nc', 'ab¦\n===\nc']);
   expect(both('ab\n===\nc¦')).toEqual(['# ab\nc¦', 'ab\n===\nc¦']);
   expect(both('- > a¦b')).toEqual(['- \n  > a¦b', '- > a¦b']);

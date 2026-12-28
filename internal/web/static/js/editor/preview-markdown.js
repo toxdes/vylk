@@ -126,13 +126,17 @@
     return `<blockquote class="preview-callout preview-callout-${token.kind.toLowerCase()}"><p class="preview-callout-title"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-${icon}"></use></svg>${label}</p>\n${body}</blockquote>\n`;
   }
 
-  // marked asks at every paragraph where the next such block starts. Only a start inside the
-  // paragraph matters, and searching the whole rest of the note each time is quadratic.
+  // marked asks at every paragraph, past its first character, where the next such block
+  // starts. Only a later line of the paragraph matters, and searching the whole rest of the
+  // note each time is quadratic.
   function startOf(pattern) {
     return (source) => {
+      const line = source.indexOf('\n') + 1;
       const end = source.search(/\n *\n/);
-      const index = (end < 0 ? source : source.slice(0, end + 1)).search(pattern);
-      return index < 0 ? undefined : index;
+      const index = line
+        ? source.slice(line, end < 0 ? source.length : end + 1).search(pattern)
+        : -1;
+      return index < 0 ? undefined : line + index;
     };
   }
 
@@ -140,6 +144,24 @@
   const calloutStart = startOf(
     /^ {0,3}(?:<!--[^\n]*-->[ \t]*\n {0,3})?>[ \t]?\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/im,
   );
+
+  // `$$` around a formula on lines of its own is another form of a `math` fence.
+  const mathStart = startOf(/^ {0,3}\$\$/m);
+
+  function mathTokenizer(source) {
+    const open = /^ {0,3}\$\$/.exec(source)?.[0].length;
+    const end = open ? source.indexOf('$$', open) : -1;
+    const close = end < 0 ? null : /^\$\$[ \t]*(?:\n|$)/.exec(source.slice(end));
+    const text = close ? source.slice(open, end) : '';
+    if (!text.trim()) return undefined;
+    const raw = source.slice(0, end + close[0].length);
+    return {
+      type: 'code',
+      raw,
+      lang: 'math',
+      text: text.replace(/^[ \t]*(?:\n|(?=\S))/, '').trimEnd(),
+    };
+  }
 
   // `<br>` is the GFM spelling for a line break inside a table cell. With the plain
   // pairs below it is the only raw HTML vylk renders; other HTML stays escaped.
@@ -392,7 +414,7 @@
     // marked only reads extensions in the normalised shape `use()` builds.
     extensions() {
       extensions ??= Object.freeze({
-        block: [tokenize, calloutTokenizer],
+        block: [tokenize, calloutTokenizer, mathTokenizer],
         inline: [brTokenizer, pairTokenizer, commentTokenizer, root.VylkMath.tokenizeInline],
         renderers: {
           details: renderer,
@@ -404,7 +426,7 @@
           table: tableRenderer,
           math: mathRenderer,
         },
-        startBlock: [start, calloutStart],
+        startBlock: [start, calloutStart, mathStart],
         startInline: [root.VylkMath.startInline],
         childTokens: {},
       });
