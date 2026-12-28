@@ -2735,8 +2735,8 @@
     editor.openBlockMenu();
   });
 
-  // Escape leaves the Rich editor and puts focus on the view switch.
-  document.addEventListener('zenescape', () => {
+  // Escape and then Tab leave the Rich editor for the view switch.
+  document.addEventListener('zenleave', () => {
     document.querySelector('[data-view-switch] .view-control[aria-pressed="true"]')?.focus();
   });
 

@@ -427,6 +427,14 @@
       if (!shiftArrowKey && !modifierOnly && !verticalArrow) this.selectionGoalX = null;
       for (const list of [this.slash, this.mention])
         if (list?.isOpen() && list.onKey(event)) return;
+      const leaves = this.escaped && event.key === 'Tab';
+      if (!modifierOnly) this.escaped = false;
+      if (leaves) {
+        event.preventDefault();
+        this.element.blur();
+        this.element.dispatchEvent(new global.CustomEvent('zenleave', {bubbles: true}));
+        return;
+      }
       if (this.keyTable?.(event)) return;
       if (this.keyFormula?.(event)) return;
       if (this.blockArrow?.(event)) return;
@@ -496,10 +504,9 @@
       } else if (mod && !event.altKey && !event.shiftKey && event.key === 'Enter') {
         if (this.toggleTodos()) event.preventDefault();
       } else if (event.key === 'Tab' && !mod && !event.altKey) {
-        // Tab never sends focus to a control elsewhere in the note. Lists indent,
-        // code indents with spaces, a section title steps into its body and the
-        // body steps back. Shift+Tab in other prose leaves the editor, as does
-        // Escape. Tables handle Tab before this branch.
+        // Tab never moves the focus: only Escape and then Tab leaves the editor. Lists
+        // indent, code indents with spaces, a section title steps into its body and the
+        // body steps back. Tables handle Tab before this branch.
         const selection = this.selection();
         const first = this.offsets.locate(selection.start).line;
         const last = this.offsets.locate(selection.end).line;
@@ -507,13 +514,11 @@
         const sectionRow = (line) =>
           ['details-open', 'details-summary', 'details-close'].includes(line.block.type);
         if (rows.some(sectionRow)) {
-          const moved = first === last && this.sectionTab(first, event.shiftKey);
-          if (!moved && event.shiftKey) return;
+          if (first === last) this.sectionTab(first, event.shiftKey);
         } else {
           const moved = this.changeLevel(selection, event.shiftKey ? -1 : 1);
-          // An item at the margin stays there: one press too many does not leave the editor.
           const prose = moved === null && !rows.some((line) => line.fence.kind === 'inside');
-          if (prose && event.shiftKey && !this.sectionTab(first, true)) return;
+          if (prose && event.shiftKey) this.sectionTab(first, true);
         }
         event.preventDefault();
       } else if (
@@ -606,16 +611,17 @@
       return global.VylkZenNavigation?.moveVertical(this, direction, options) || false;
     }
 
-    // Escape clears a node selection, then leaves the editor. Zen mode keeps
-    // its own Escape handling, which leaves the mode.
+    // Escape clears a node selection. With nothing to close it only lets the next Tab
+    // leave the editor, so that a press too many loses no typing. Zen mode keeps its own
+    // Escape handling, which leaves the mode.
     escapeEditor() {
       if (this.nodeSelection) {
         this.clearNodeSelection();
         return true;
       }
       if (this.element.closest?.('#editor')?.classList.contains('zen-mode')) return false;
-      this.element.blur();
-      this.element.dispatchEvent(new global.CustomEvent('zenescape', {bubbles: true}));
+      this.escaped = true;
+      this.announce('Press Tab to leave the editor');
       return true;
     }
 
@@ -671,6 +677,7 @@
 
     onClick(event) {
       this.selectionGoalX = null;
+      this.escaped = false;
       this.typedIndent = null;
       this.touch();
       if (this.onClickTable?.(event)) {

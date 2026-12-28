@@ -234,7 +234,7 @@ test('Backspace at the first section body line merges it into the title', () => 
   expect(editor.selection().start).toBe('<details open>\n<summary>title'.length);
 });
 
-test('Tab nests list items, and in other text Shift+Tab leaves the editor', () => {
+test('Tab nests list items and never leaves the editor by itself', () => {
   const {editor, key} = createZen('- one\n- two', 11, 11);
   expect(key('Tab').defaultPrevented).toBe(true);
   expect(editor.value).toBe('- one\n  - two');
@@ -251,7 +251,41 @@ test('Tab nests list items, and in other text Shift+Tab leaves the editor', () =
   editor.setValue('text', 4, 4);
   expect(key('Tab').defaultPrevented).toBe(true);
   expect(editor.value).toBe('text');
-  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(false);
+  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(true);
+});
+
+test('Escape keeps the caret in the text, and Tab right after it leaves the editor', () => {
+  const zen = createZen('- one\n- two', 11, 11);
+  const {editor, element, key, type, window} = zen;
+  let left = 0;
+  window.document.addEventListener('zenleave', () => left++);
+  const focused = () => window.document.activeElement === element;
+  key('Escape');
+  type('!');
+  expect(editor.value).toBe('- one\n- two!');
+  key('Escape');
+  key('ArrowLeft');
+  key('Tab');
+  expect(editor.value).toBe('- one\n  - two!');
+  key('Escape');
+  element.dispatchEvent(new window.MouseEvent('click', {bubbles: true}));
+  key('Tab', {shiftKey: true});
+  expect(editor.value).toBe('- one\n- two!');
+  expect([left, focused()]).toEqual([0, true]);
+
+  key('Escape');
+  key('Shift', {shiftKey: true});
+  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(true);
+  expect([left, focused()]).toEqual([1, false]);
+  expect(editor.value).toBe('- one\n- two!');
+
+  // Also from a cell, where Tab goes to the next one.
+  const table = '| a | b |\n| --- | --- |';
+  editor.focus();
+  editor.setValue(table, 2, 2);
+  key('Escape');
+  key('Tab');
+  expect([left, focused()]).toEqual([2, false]);
 });
 
 test('a marker typed in a list item is not doubled, and after two spaces it nests the item', () => {

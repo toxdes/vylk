@@ -183,12 +183,7 @@ function headerLine(editor) {
   return editor.lines.find((line) => line.block.table?.row === 'header').index;
 }
 
-test('Tab does nothing in prose, indents code and keeps table and list behaviour', () => {
-  const {editor, key} = createZen('text', 4);
-  expect(key('Tab').defaultPrevented).toBe(true);
-  expect(editor.value).toBe('text');
-  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(false);
-
+test('Tab indents code and does nothing in a formula', () => {
   const code = createZen('```\nab\n```', 4);
   expect(code.key('Tab').defaultPrevented).toBe(true);
   expect(code.editor.value).toBe('```\n  ab\n```');
