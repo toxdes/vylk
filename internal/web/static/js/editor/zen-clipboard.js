@@ -366,6 +366,7 @@
       const {clipboardData} = event;
       if (!clipboardData) return;
       event.preventDefault();
+      if (this.nodeSelection) this.leaveNodeSelection();
       const types = Array.from(clipboardData.types || []);
       const text = types.includes('text/plain') ? clipboardData.getData('text/plain') : '';
       const html = types.includes('text/html') ? clipboardData.getData('text/html') : '';

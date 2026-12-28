@@ -213,15 +213,30 @@ test.each([
   expect(editor.value).toBe(source);
 });
 
-test('typing with a block selected types at the caret and keeps the block', () => {
-  const source = 'Before\n\n---\n\nAfter';
-  const {editor, element, press, type} = createZen(source, 'Before'.length);
-  press('deleteContentForward');
-  expect(editor.nodeSelection?.label).toBe('Divider');
-  type('!');
-  expect(editor.value).toBe('Before!\n\n---\n\nAfter');
-  expect(editor.nodeSelection).toBeFalsy();
-  expect(element.querySelector('.is-node-selected')).toBeNull();
+test.each([
+  ['Divider', '---'],
+  ['Table', '| a |\n| --- |\n| b |'],
+  ['Callout', '> [!NOTE]\n> Body'],
+  ['Code block', '```\nx\n```'],
+  ['Formula', '```math\nx\n```'],
+  ['Section', '<details>\n<summary>S</summary>\n\nBody\n</details>'],
+])('typing or pasting with a %s selected starts a paragraph below it', (label, block) => {
+  const source = `Before\n\n${block}\n\nAfter`;
+  for (const [write, text] of [
+    [({type}) => type('new'), 'new'],
+    [({paste}) => paste('new'), 'new'],
+    [({press}) => press('insertParagraph'), ''],
+  ]) {
+    const zen = createZen(source, 'Before'.length);
+    zen.press('deleteContentForward');
+    expect(zen.editor.nodeSelection?.label).toBe(label);
+    write(zen);
+    expect(zen.editor.value).toBe(`Before\n\n${block}\n\n${text}\n\nAfter`);
+    expect(zen.editor.nodeSelection).toBeFalsy();
+    expect(zen.element.querySelector('.is-node-selected')).toBeNull();
+    while (zen.editor.history.length) zen.editor.undo();
+    expect(zen.editor.value).toBe(source);
+  }
 });
 
 test('Alt+Shift+Arrow moves the block one step and keeps the caret', () => {

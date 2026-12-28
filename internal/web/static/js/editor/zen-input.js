@@ -17,15 +17,16 @@
       this.selectionGoalX = null;
       this.touch();
       const type = event.inputType || '';
-      // A selected block is removed only by Delete or Backspace; typing goes
-      // to the caret and leaves the block alone.
+      // A selected block is removed only by Delete or Backspace; typing starts a
+      // paragraph below it.
       if (this.nodeSelection) {
         if (type.startsWith('delete')) {
           event.preventDefault();
           this.deleteNodeSelection();
           return;
         }
-        if (this.leaveNodeSelection() && /^insert(Paragraph|LineBreak)$/.test(type)) {
+        this.leaveNodeSelection();
+        if (/^insert(Paragraph|LineBreak)$/.test(type)) {
           this.typingGroup = null;
           event.preventDefault();
           return;
@@ -131,20 +132,22 @@
       }
     }
 
-    // Typing on a selected image, or on a divider the caret is in, starts a
-    // paragraph after its line. Returns whether it did.
+    // Typing or pasting with a block or a picture selected starts a paragraph below it.
     leaveNodeSelection() {
-      const {image, first} = this.nodeSelection;
-      const caretLine = this.offsets.locate(this.selection().start).line;
+      const {image, last} = this.nodeSelection;
+      const before = this.selection();
       this.clearNodeSelection();
-      const end = this.lineEnd(image?.line ?? first);
+      const end = this.lineEnd(last);
       if (image) this.enter({start: end, end}, false);
-      else if (this.lines[first].block.type !== 'divider' || caretLine !== first) return false;
-      else this.insertOwnParagraph({start: end, end}, '', 'insertParagraph');
+      else {
+        const {gap, caret} = this.paragraphBelow(last);
+        this.replaceRange(end, end, gap, {inputType: 'insertParagraph'});
+        this.setSelection(end + caret);
+        this.amendLastStep(before);
+      }
       // The text typed next and its paragraph are one undo step.
       this.history.at(-1).selectionAfter = this.selection();
       this.typingGroup = 'type';
-      return true;
     }
 
     // Where text put at `offset` goes when it would otherwise join a block's
