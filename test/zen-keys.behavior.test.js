@@ -90,6 +90,22 @@ test('Backspace at the start of a quoted heading makes it text', () => {
 
 const table = (...rows) => ['| a | b |', '| --- | --- |', ...rows].join('\n');
 
+test('Backspace takes a block’s own mark before it selects the block above', () => {
+  const table = '| a | b |\n| --- | --- |\n| c | d |';
+  for (const above of [table, '```\na\n```', '---', '> [!NOTE]\n> a', '![c](/x.png)']) {
+    for (const mark of ['## ', '- ', '1. ', '- [ ] ', '> ']) {
+      const zen = createMarked(`${above}\n\n${mark}¦b`);
+      pressKeys(zen, ['Backspace']);
+      expect(readMarked(zen)).toBe(`${above}\n\n¦b`);
+      expect(zen.editor.nodeSelection).toBeNull();
+      pressKeys(zen, ['Backspace']);
+      expect(zen.editor.nodeSelection).not.toBeNull();
+      expect(zen.editor.value).toBe(`${above}\n\nb`);
+    }
+  }
+  expect(afterKeys('---\n\n- ¦\n  - b', 'Backspace')).toBe('---\n\n¦\n\n- b');
+});
+
 test('Enter after a row typed with its pipes starts a table', () => {
   expect(afterKeys('| a | b |¦', 'Enter')).toBe(`${table('| ¦ |  |')}\n`);
   expect(afterKeys('x\n| a | b |¦\ny', 'Enter')).toBe(`x\n\n${table('| ¦ |  |')}\n\ny`);

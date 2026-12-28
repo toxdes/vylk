@@ -57,10 +57,6 @@
       const inTitle = ['paragraph', 'blank'].includes(block.type) && this.firstInSection(index);
       if (inTitle) return this.joinIntoSummary(index, inputType);
       if (this.dropSpacing(index, -1, inputType)) return;
-      const image = this.imageLineBeside(index, -1);
-      if (image) return this.selectImage(image.frame);
-      const structural = this.structuralUnit(-1);
-      if (structural) return this.selectNodeUnit(structural.unit);
       if (this.listItemAt(index)?.indent) return this.indent(selection, -1);
       if (block.inner && block.inner.type !== 'continuation')
         return this.remark(index, '', inputType);
@@ -72,6 +68,10 @@
         bodyStart(block)
       )
         return this.replaceParagraph(index, line.text.slice(bodyStart(block)), 0, inputType);
+      const image = this.imageLineBeside(index, -1);
+      if (image) return this.selectImage(image.frame);
+      const structural = this.structuralUnit(-1);
+      if (structural) return this.selectNodeUnit(structural.unit);
       if (!previous) return;
       this.joinText(this.spacingRow(index - 1, index) ? index - 2 : index - 1, index, inputType);
     }
