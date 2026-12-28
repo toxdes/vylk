@@ -290,7 +290,8 @@
           return;
         }
         const {fence} = line;
-        if (fence.kind === 'inside' && (old + data).trim() === fence.next.marker)
+        const closers = [fence.next?.marker, line.block.type === 'math' && '$$'];
+        if (fence.kind === 'inside' && closers.includes((old + data).trim()))
           return this.closeCode(location.line, inputType);
         const rule = helpers.doc.inputRule(
           line.text.slice(0, local),
@@ -306,6 +307,7 @@
           keepTyped();
           this.setSelection(base + leading.length + rule.caret);
           if (rule.fence) this.typedFence = {open: location.line, step: this.history.at(-1)};
+          if (rule.divider) this.newLine = this.history.at(-1);
           return;
         }
       }
@@ -331,11 +333,12 @@
       const typed = shown.slice(0, visible);
       const kind = helpers.doc.typedKind(typed + (key === ' ' ? '' : key), key);
       const item = helpers.doc.isList(own?.type);
-      const plain = quoted ? !own : ['paragraph', 'blank'].includes(own.type);
+      const plain = !own || ['paragraph', 'blank', 'continuation'].includes(own.type);
       if (item && !quoted && shown === typed) {
         // On an empty item these do what the block menu does.
         const block = {'```': 'code', '---': 'divider', '|--': 'table'}[typed + key];
         if (block) this.setBlock(block, {line: index, body: '', caret: 0});
+        if (block === 'divider') this.newLine = this.history.at(-1);
         if (block) return true;
       }
       if (!kind || !(item || own?.type === 'heading' || (plain && kind === 'todo'))) return false;

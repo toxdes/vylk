@@ -131,7 +131,7 @@
       if (!list && !quote && !level)
         return this.replaceParagraph(index, mark + body, mark.length, inputType);
       const last = item ? this.itemEnd(index) : index;
-      const indent = item && list ? item.items.at(-1).indent : 0;
+      const indent = list ? helpers.doc.indentation(own?.prefix || '') : 0;
       const delta = item ? (list ? indent + markerWidth(mark) : 0) - item.items.at(-1).content : 0;
       const start = quote + ' '.repeat(indent) + mark;
       const rows = this.lines.slice(index + 1, last + 1).map((row) => shift(row, delta));

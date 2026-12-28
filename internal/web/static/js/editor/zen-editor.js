@@ -1271,7 +1271,12 @@
   global.VylkZenHistory?.attach(ZenEditor.prototype);
   global.VylkZenMath?.attach(ZenEditor.prototype);
   global.VylkZenFormat?.attach(ZenEditor.prototype, {doc, inline, changedRange});
-  global.VylkZenBlocks?.attach(ZenEditor.prototype, {doc, inline, graphemeBoundary});
+  global.VylkZenBlocks?.attach(ZenEditor.prototype, {
+    doc,
+    inline,
+    graphemeBoundary,
+    table: global.VylkZenTableModel,
+  });
   global.VylkZenDelete?.attach(ZenEditor.prototype, {doc, inline, graphemeBoundary});
   global.VylkZenLists?.attach(ZenEditor.prototype, {doc});
   global.VylkZenBlockActions?.attach(ZenEditor.prototype, {doc, inline});

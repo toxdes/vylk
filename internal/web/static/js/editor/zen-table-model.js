@@ -291,6 +291,14 @@
     return lines.slice(first, last);
   }
 
+  // The cells of a row typed with a pipe on both sides, or null.
+  function typedRow(text) {
+    if (!/^ {0,3}\|(?!\|).*\|[ \t]*$/.test(text)) return null;
+    const row = splitRow(text);
+    const cells = row.cells.map((cell) => cell.raw);
+    return row.outerEnd && cells.length > 1 && cells.some(Boolean) ? cells : null;
+  }
+
   function parseMarkdownTable(text) {
     const lines = trimBlankLines(String(text).replace(/\r\n?/g, '\n').split('\n'));
     if (lines.length < 2) return null;
@@ -356,6 +364,7 @@
     padAll,
     insertColumn,
     removeColumn,
+    typedRow,
     parseMarkdownTable,
     parseTSV,
     parseHTMLTable,

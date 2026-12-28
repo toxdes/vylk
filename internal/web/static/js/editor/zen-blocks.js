@@ -326,7 +326,7 @@
       const after = rest.length ? ['\n', this.lines[open].text, ...rest, marker].join('\n') : '';
       this.replaceRange(from, to, closed + gap + after, {inputType});
       this.setSelection(from + closed.length + caret);
-      this.closedCode = this.history.at(-1);
+      this.newLine = this.history.at(-1);
     }
 
     // The line breaks that open an empty paragraph below line `index`, with a blank
@@ -349,13 +349,13 @@
     }
 
     breakLine(selection, soft) {
-      // Enter right after the closing backticks: the new line is there already.
-      const closed = this.closedCode;
-      this.closedCode = null;
+      // Enter right after closing backticks or a divider: the new line is there already.
+      const opened = this.newLine;
+      this.newLine = null;
       if (
-        closed &&
-        closed === this.history.at(-1) &&
-        closed.selectionAfter.start === selection.start
+        opened &&
+        opened === this.history.at(-1) &&
+        opened.selectionAfter.start === selection.start
       )
         return;
       const inputType = soft ? 'insertLineBreak' : 'insertParagraph';
@@ -372,14 +372,7 @@
       const line = this.lines[index];
       const {block, fence} = line;
       const base = this.offsets.prefix(index);
-      // `$$` is a complete start of a math block; Enter turns it into the fence
-      // instead of leaving two literals that cannot hold a formula.
-      if (!soft && fence.kind === 'none' && /^ {0,3}\$\$[ \t]*$/.test(line.text)) {
-        const source = helpers.doc.blockSource('math', '');
-        this.replaceRange(base, base + line.text.length, source.source, {inputType});
-        this.setSelection(base + source.bodyStart);
-        return;
-      }
+      if (!soft && this.enterTyped(index, location.visible)) return;
       // A summary is inline-only: Enter and Shift+Enter both start the body.
       if (block.type === 'details-summary') return this.enterSummary(index);
       if (block.type === 'table') return;
@@ -439,6 +432,30 @@
       this.replaceVisibleRange(selection.start, selection.start, breakSource, {
         inputType,
       });
+    }
+
+    // Enter after `$$` starts a formula, and after a row typed with its pipes a table.
+    // Right after undo it is a plain Enter. Returns whether it did either.
+    enterTyped(index, visible) {
+      const {block, element, fence, text} = this.lines[index];
+      const shown = helpers.inline.visibleText(element);
+      if (fence.kind !== 'none' || visible < shown.trimEnd().length || this.future.length)
+        return false;
+      const plain = block.type === 'paragraph';
+      if (shown.trim() === '$$' && (plain || helpers.doc.isList(block.type))) {
+        this.setBlock('math', {line: index, body: '', caret: 0});
+        return true;
+      }
+      const cells = plain && helpers.table.typedRow(text);
+      if (!cells) return false;
+      const base = this.offsets.prefix(index);
+      const before = this.lines[index - 1]?.text.trim() ? '\n' : '';
+      const after = this.lines[index + 1]?.text === '' ? '' : '\n';
+      const table = helpers.table.canonicalTable([cells, []]);
+      this.replaceRange(base, this.lineEnd(index), before + table + after, {
+        inputType: 'insertReplacementText',
+      });
+      return this.cellCaret(index + before.length + 2, 0);
     }
 
     // Converts the selected lines into `kind` in place, keeping their inline

@@ -1,5 +1,5 @@
 import {expect, test} from 'vitest';
-import {afterKeys, createMarked, createZen, pressKeys} from './zen-fixture.js';
+import {afterKeys, createMarked, createZen, pressKeys, readMarked} from './zen-fixture.js';
 
 // One rule per key, in every block. `¦` is the caret.
 
@@ -55,6 +55,9 @@ test('a marker typed at the start of any block makes it that block', () => {
   expect(afterKeys('- a\n  - ¦b', '1. ')).toBe('- a\n  1. ¦b');
   expect(afterKeys('> # ¦q', '### ')).toBe('> ### ¦q');
   expect(afterKeys('# ¦h\n- a', '## ')).toBe('## ¦h\n- a');
+  // A later line of an item nests a new one; so does every other marker.
+  expect(afterKeys('- a\n  ¦more', '[] ')).toBe('- a\n  - [ ] ¦more');
+  expect(afterKeys('> 1. a\n>    ¦more', '[] ')).toBe('> 1. a\n>    - [ ] ¦more');
 });
 
 test('a marker the block already has adds nothing', () => {
@@ -76,4 +79,51 @@ test('a block marker on an empty item takes its place', () => {
 test('Backspace at the start of a quoted heading makes it text', () => {
   expect(afterKeys('> # ¦H', 'Backspace')).toBe('> ¦H');
   expect(createZen('> ## H').element.querySelector('h2.zen-md-h2').textContent).toBe('H');
+});
+
+const table = (...rows) => ['| a | b |', '| --- | --- |', ...rows].join('\n');
+
+test('Enter after a row typed with its pipes starts a table', () => {
+  expect(afterKeys('| a | b |¦', 'Enter')).toBe(`${table('|  ¦|  |')}\n`);
+  expect(afterKeys('x\n| a | b |¦\ny', 'Enter')).toBe(`x\n\n${table('|  ¦|  |')}\n\ny`);
+  expect(afterKeys('| a | b |¦\n\ny', 'Enter')).toBe(`${table('|  ¦|  |')}\n\ny`);
+  expect(afterKeys('|x|¦', 'Enter')).toBe('|x|\n\n¦');
+  expect(afterKeys('||x||¦', 'Enter')).toBe('||x||\n\n¦');
+  expect(afterKeys('| a | ¦b |', 'Enter')).toBe('| a | \n\n¦b |');
+  // Undo brings the text back, and Enter is then only Enter.
+  const zen = createMarked('| a | b |¦');
+  pressKeys(zen, ['Enter', 'Ctrl+z']);
+  expect(readMarked(zen)).toBe('| a | b |¦');
+  pressKeys(zen, ['Enter']);
+  expect(readMarked(zen)).toBe('| a | b |\n\n¦');
+});
+
+test('rows typed with their pipes fill the table, and an empty last row goes on leaving', () => {
+  const rows = ['| --- | ---: |', 'Enter', '| c | *d* |', 'Enter', '| e | f |', 'Enter'];
+  const filled = '| a | b |\n| --- | ---: |\n| c | *d* |\n| e | f |';
+  expect(afterKeys('| a | b |¦', 'Enter', ...rows)).toBe(`${filled}\n|  ¦|  |\n`);
+  expect(afterKeys('| a | b |¦', 'Enter', ...rows, 'Enter', 'x')).toBe(`${filled}\n\nx¦`);
+  expect(afterKeys(table('| ¦ |  |'), 'Enter')).toBe(`${table('|  |  |')}\n\n¦`);
+  expect(afterKeys(table('| \\| x \\| y \\|¦ |  |'), 'Shift+Enter')).toBe(
+    table('| \\| x \\| y \\|<br>¦ |  |'),
+  );
+  // Text in another cell of the row is never replaced.
+  expect(afterKeys(table('| ¦ | c |', '| d | e |'), '| x | y |', 'Enter')).toBe(
+    table('| \\| x \\| y \\|<br>¦ | c |', '| d | e |'),
+  );
+});
+
+test('$$ opens and closes a formula, on an empty item too', () => {
+  expect(afterKeys('¦', '$$', 'Enter', 'x', 'Enter', '$$', 'Enter', 'y')).toBe(
+    '```math\nx\n```\n\ny¦',
+  );
+  expect(afterKeys('- a\n- ¦', '$$', 'Enter')).toBe('- a\n\n```math\n¦\n```');
+  expect(afterKeys('```\n¦\n```', '$$')).toBe('```\n$$¦\n```');
+  expect(afterKeys('- b $$¦', 'Enter')).toBe('- b $$\n- ¦');
+});
+
+test('Enter right after a typed divider adds no second line', () => {
+  expect(afterKeys('¦', '---', 'Enter', 'x')).toBe('---\n\nx¦');
+  expect(afterKeys('- a\n- ¦', '---', 'Enter', 'x')).toBe('- a\n\n---\nx¦');
+  expect(afterKeys('¦', '---', 'Enter', 'Enter', 'x')).toBe('---\n\n\nx¦');
 });

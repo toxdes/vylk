@@ -1325,6 +1325,7 @@
       const base = this.offsets.prefix(line.index);
       const point = base + this.cellSource(line.index, cell, visible, cellInfo.onBreak);
       const empty = !line.text.slice(cell.segmentStart, cell.segmentEnd).trim();
+      if (inputType === 'insertParagraph' && this.fillRow(cellInfo, inputType)) return true;
       // In the last row, Enter on an empty cell or a second Enter at a cell's
       // end leaves the table, as a second Enter leaves a list.
       const range = this.tableRange(line.index);
@@ -1338,18 +1339,41 @@
       return this.cellCaret(line.index, column, visible);
     }
 
-    // Drops the break Enter just typed and puts the caret on an empty line
-    // after the table, reusing one that is already there.
+    // Enter after a row typed with its pipes into an empty one gives each cell its text
+    // and goes to the next row. A line of dashes only sets the columns' alignment.
+    fillRow({line, column, cell, visible}, inputType) {
+      const {anchor, cells} = line.block.table;
+      const typed = line.text.slice(cell.start, cell.end).replaceAll('\\|', '|');
+      const values = visible === cell.visibleEnd - cell.visibleStart && model.typedRow(typed);
+      if (!values || cells.some((other, at) => at !== column && other.raw)) return false;
+      const data = this.tableData(anchor);
+      const row = this.visualRow(anchor, line.index);
+      const rule = model.delimiter(typed);
+      if (rule) data.aligns = rule.map(({align}) => align);
+      data.rows[row] = rule ? [] : values;
+      const next = rule ? row : row + 1;
+      data.rows[next] ??= [];
+      this.writeTable(anchor, data, inputType);
+      return this.cellCaret(this.rowLine(anchor, next), 0);
+    }
+
+    // Drops the break Enter just typed, or an empty last row, and puts the caret on an
+    // empty line after the table, reusing one that is already there.
     exitTable(range, trailing, point, inputType) {
       const last = this.lines[range.end];
-      const end = this.offsets.prefix(range.end) + last.text.length;
-      const from = trailing ? point - trailing[0].length : end;
+      const end = this.lineEnd(range.end);
+      const spare = range.rows.length > 1 && last.block.table.cells.every(({raw}) => !raw);
+      const from = trailing
+        ? point - trailing[0].length
+        : spare
+          ? this.lineEnd(range.end - 1)
+          : end;
       const kept = trailing ? this.source.slice(point, end) : '';
       const next = this.lines[range.end + 1];
       const tail = next?.text === '' && range.end + 2 === this.lines.length;
       const reuse = next?.text === '' && this.lines[range.end + 2]?.text === '';
       const gap = reuse ? '' : tail ? '\n' : '\n\n';
-      if (trailing || gap) this.replaceRange(from, end, kept + gap, {inputType});
+      if (from < end || gap) this.replaceRange(from, end, kept + gap, {inputType});
       this.setSelection(from + kept.length + 2);
       return true;
     }
