@@ -619,7 +619,8 @@
       if (typed && this.listItemAt(first))
         return this.insertBlockFromListItem(kind, lines[0], options);
       const quote = outside.has(kind) ? '' : this.quoteAround(lines);
-      if (kind === 'quote' && quote && !typed) return this.toggleQuote(selected);
+      // Several lines go into the quote as they are.
+      if (kind === 'quote' && !typed && (quote || last > first)) return this.toggleQuote(selected);
       if (kind === 'table') {
         const body = options.body ?? lines[0].text.slice(bodyStart(lines[0].block));
         const caret = options.caret ?? body.length;
@@ -778,20 +779,29 @@
       this.amendLastStep(selectionBefore);
     }
 
-    // Puts quoted lines in a quote of their own when they are the body of a callout, and
-    // takes them out of their innermost quote otherwise. Blank lines keep text apart.
+    // Takes quoted lines out of their innermost quote. Puts others, and the body of a
+    // callout, in a quote as they are. Blank lines keep text apart.
     toggleQuote({first, last, lines}) {
       const selection = this.selection();
-      const {quotes, callout} = lines[0].block;
-      const adds = callout && quotes === 1;
-      const outer = '>'.repeat(quotes - 1);
-      const beside = (index) =>
-        !adds && this.sameQuote(first, index) && this.lines[index].block.body.trim();
-      const above = beside(first - 1) ? `${outer}\n` : '';
-      const below = beside(last + 1) ? `\n${outer}` : '';
-      const rows = lines.map(({text}) =>
-        adds ? `> ${text}` : helpers.doc.stripQuotePrefixes(text, 1),
-      );
+      const {callout} = lines[0].block;
+      const quotes = Math.min(...lines.map(({block}) => block.quotes || 0));
+      const together = lines.every(({index}) => this.sameBox(first, index));
+      const adds = !together || (callout && quotes === 1);
+      const outer = adds ? '' : '>'.repeat(quotes - 1);
+      // What is right beside the lines would join them in the quote, or in the text.
+      const joins = (index, ...types) =>
+        adds
+          ? !callout && types.includes(this.lines[index]?.block.type)
+          : this.sameBox(first, index) && this.lines[index].block.body.trim();
+      const above = joins(first - 1, 'quote') ? `${outer}\n` : '';
+      const below = joins(last + 1, 'quote', 'paragraph', 'continuation') ? `\n${outer}` : '';
+      const column = ({text}) => (text.trim() ? helpers.doc.indentation(text) : Infinity);
+      const margin = Math.min(...lines.map(column));
+      const rows = lines.map((line) => {
+        if (!adds) return helpers.doc.stripQuotePrefixes(line.text, 1);
+        const text = line.text.trimStart();
+        return text ? `> ${' '.repeat(column(line) - margin)}${text}` : '>';
+      });
       const place = (offset) => {
         const at = this.visibleLocation(offset);
         return {line: at.line + (above ? 1 : 0), visible: at.visible};

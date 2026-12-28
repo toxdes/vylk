@@ -66,9 +66,25 @@ test('the quote button takes lines out of their quote, and quotes the lines of a
   expect(fromToolbar('> a\n> ¦b¦\n> c', 'quote')).toBe('> a\n\n¦b¦\n\n> c');
   expect(fromToolbar('> - ¦a', 'quote')).toBe('- ¦a');
   expect(fromToolbar('> > ¦a', 'quote')).toBe('> ¦a');
+  expect(fromToolbar('> b\n> > ¦a', 'quote')).toBe('> b\n>\n> ¦a');
   expect(fromToolbar('> [!TIP]\n> ¦a', 'quote')).toBe('> [!TIP]\n> > ¦a');
   expect(fromToolbar('> [!TIP]\n> > ¦a', 'quote')).toBe('> [!TIP]\n> ¦a');
   expect(fromToolbar('> [!TIP]\n> a\n> ¦b¦\n> c', 'quote')).toBe('> [!TIP]\n> a\n> > ¦b¦\n> c');
+});
+
+test('the quote button quotes several lines as they are, and gives them back', () => {
+  const again = (marked) => fromToolbar(marked, 'quote');
+  const list = '¦## T\n\n1. a\n   - [x] b\n\nc¦\n\nd';
+  const quoted = '> ## ¦T\n>\n> 1. a\n>    - [x] b\n>\n> c¦\n\nd';
+  expect(again(list)).toBe(quoted);
+  expect(again(quoted)).toBe(list.replace('¦## ', '## ¦'));
+  // Nested items start at the margin of the quote, and nothing beside it joins it.
+  expect(again('- a\n  - ¦b\n    - c¦\n- d')).toBe('- a\n> - ¦b\n>   - c¦\n- d');
+  expect(again('¦a\nb¦\nc')).toBe('> ¦a\n> b¦\n\nc');
+  expect(again('> x\n- ¦a\n- b¦\n> y')).toBe('> x\n\n> - ¦a\n> - b¦\n\n> y');
+  // A quote among them becomes a quote in the quote.
+  expect(again('> ¦x\n\n- a¦')).toBe('> > ¦x\n>\n> - a¦');
+  expect(again('> > ¦x\n>\n> - a¦')).toBe('> ¦x\n\n- a¦');
 });
 
 test('a block that a quote cannot hold splits it, and goes below a callout', () => {
