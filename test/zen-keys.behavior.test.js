@@ -439,10 +439,36 @@ test('a number in the middle of text starts no list, as in Preview', () => {
   expect(items('> in\n5. A¦')).toBe(1);
   expect(items('> in\nmore\n5. A¦')).toBe(1);
   expect(items('# in\n5. A¦')).toBe(1);
+  expect(items('> ---\n> 5. A¦')).toBe(1);
   expect(afterKeys('in\n¦', '5. A')).toBe('in\n5. A¦');
   const zen = createMarked('in\n\n¦\n5. A');
   zen.editor.replaceRange(2, 4, '');
   expect(zen.element.querySelectorAll('li')).toHaveLength(0);
+});
+
+test('a line without a mark goes on where Preview reads it', () => {
+  const place = (marked) => {
+    const {editor} = createMarked(marked);
+    const {element, block} = editor.lines[editor.visibleLocation(editor.selection().start).line];
+    const quote = element.closest('.zen-quote-group') ? 'quote' : '';
+    return `${quote} ${(block.items || block.innerItems || []).length}`.trim();
+  };
+  expect(place('> a\nb¦')).toBe('quote 0');
+  expect(place('> - a\nb¦')).toBe('quote 0');
+  expect(place('> - \nb¦')).toBe('0');
+  expect(place('> ---\nb¦')).toBe('0');
+  expect(place('> # a\nb¦')).toBe('0');
+  expect(place('- a\n\n  b\nc¦')).toBe('1');
+  expect(place('- a\n\n  b\n\nc¦')).toBe('0');
+  expect(createMarked('- a\n\n  b\n c¦').editor.lines[3].element.textContent).toBe('c');
+  // A marker set in too far is text of the line above.
+  expect(place('- a\n     - b¦')).toBe('2');
+  expect(place('- a\n      - b¦')).toBe('1');
+  expect(place('a\n   - b¦')).toBe('1');
+  expect(place('a\n    - b¦')).toBe('0');
+  expect(place('> a\n    - b¦')).toBe('quote 0');
+  const levels = createMarked('> > a\n> 2. b¦').editor.lines.map(({block}) => block.quotes);
+  expect(levels).toEqual([2, 1]);
 });
 
 test('a list stays a list when what stood above it goes', () => {

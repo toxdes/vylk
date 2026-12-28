@@ -342,6 +342,8 @@
     const items = context?.items || noItems;
     if (!items.length || block.type === 'blank' || block.type === 'continuation') return items;
     if (fence.kind === 'inside' || fence.kind === 'close') return items;
+    // The next line of a paragraph stays in its item, however it is indented.
+    if (block.type === 'paragraph' && context.type === 'paragraph') return items;
     return openItems(items, indentation(source));
   }
 
@@ -352,13 +354,17 @@
     return `${key(block?.items)}/${key(block?.innerItems)}`;
   }
 
-  // Whether a line follows text that is still open, in the same item. As in Markdown,
-  // a number other than 1 is part of that text there: "in" / "1986. A good year".
-  function insideText(source, context) {
+  // Whether a list marker is part of the text above it. As in Markdown, that is a number
+  // other than 1 ("in" / "1986. A good year"), or any marker set in by four columns more.
+  function markerInText(source, context) {
     if (context?.type !== 'paragraph' && !continuable(context)) return false;
-    if ((context.owner || context).type === 'quote') return false;
+    // A list right below a quote is not in it.
+    const quoted = (context.owner || context).type === 'quote';
     const items = context.items || noItems;
-    return openItems(items, indentation(source)) === items;
+    const column = indentation(source);
+    if (openItems(items, column) !== items) return false;
+    const number = quoted ? null : source.match(ordered)?.[2];
+    return (number && Number(number) !== 1) || column - (items.at(-1)?.content || 0) > 3;
   }
 
   // `context` is the previous line's block; it decides lazy continuations and
@@ -403,13 +409,14 @@
         body: source.slice(hashes[0].length),
       };
     const check = source.match(todo);
-    if (check)
-      return listItem('todo', 'li', source, check[0], context, {checked: /[xX]/.test(check[2])});
-    const dash = source.match(bullet);
-    if (dash) return listItem('bullet', 'li', source, dash[0], context);
-    const number = source.match(ordered);
-    if (number && (Number(number[2]) === 1 || !insideText(source, context)))
-      return listItem('ordered', 'li', source, number[0], context);
+    const dash = check ? null : source.match(bullet);
+    const number = check || dash ? null : source.match(ordered);
+    const marker = check || dash || number;
+    if (marker && !markerInText(source, context)) {
+      const type = check ? 'todo' : dash ? 'bullet' : 'ordered';
+      const extra = check && {checked: /[xX]/.test(check[2])};
+      return listItem(type, 'li', source, marker[0], context, extra);
+    }
     const prefix = source.match(quotePrefix)?.[0];
     if (prefix) {
       const depth = quoteDepth(prefix);
@@ -420,7 +427,7 @@
       const inside = (level) =>
         before?.quotes === level
           ? {
-              type: before.body.trim() ? 'paragraph' : 'blank',
+              type: before.textOpen ? 'paragraph' : 'blank',
               ...before.inner,
               items: before.innerItems,
             }
@@ -428,9 +435,10 @@
       let level = depth;
       let inner = describe(body, {kind: 'none'}, inside(level));
       // Plain text right below the text of a deeper quote continues it.
-      if (before?.quotes > depth && continuable(before) && body.trim()) {
+      const plain = ({type}) => type === 'paragraph' || type === 'continuation';
+      if (before?.quotes > depth && continuable(before) && plain(inner)) {
         const lazy = describe(body, {kind: 'none'}, inside(before.quotes));
-        if (['paragraph', 'continuation'].includes(lazy.type)) {
+        if (plain(lazy)) {
           level = before.quotes;
           inner = lazy;
         }
@@ -438,6 +446,7 @@
       const quoted = isList(inner.type) || ['continuation', 'heading'].includes(inner.type);
       const block = {type: 'quote', tag: 'blockquote', quotes: level, prefix, body};
       block.inner = quoted ? inner : null;
+      block.textOpen = (plain(inner) || isList(inner.type)) && Boolean(inner.body.trim());
       if (inner.items) block.innerItems = inner.items;
       return block;
     }
@@ -463,7 +472,10 @@
       };
     }
     // After a blank line, text set in to an item is one more paragraph of that item.
-    const within = context?.items && openItems(context.items, indentation(source)).at(-1);
+    const items = context?.items || noItems;
+    const within = (
+      context?.type === 'paragraph' ? items : openItems(items, indentation(source))
+    ).at(-1);
     const inset = within ? leadingColumns(source, within.content) : '';
     return {type: 'paragraph', tag: 'p', prefix: inset, body: source.slice(inset.length)};
   }
@@ -594,8 +606,9 @@
   // separated from a list or quote by a blank line to stand on its own.
   function continuable(block) {
     const owner = block?.type === 'continuation' ? block.owner : block;
+    if (block?.type === 'quote') return block.textOpen;
     const holds = owner && !block.code && (isList(owner.type) || owner.type === 'quote');
-    return Boolean(holds && block.inner?.type !== 'heading' && block.body.trim());
+    return Boolean(holds && block.body.trim());
   }
 
   // Whether `block` is an item, or a line of one, that is still empty. Text at
