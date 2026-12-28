@@ -187,3 +187,17 @@ test('Ctrl+] and Ctrl+[ change the level of items and code, and leave other text
   expect(pressed('- a¦', '[', {metaKey: true})).toBe(false);
   expect(pressed(table('| c¦ | d |'), ']')).toBe(false);
 });
+
+test('Enter in a formula goes past it, as in a picture', () => {
+  expect(afterKeys('a $x^¦2$ b', 'Enter')).toBe('a $x^2$\n\n¦ b');
+  expect(afterKeys('- $¦x$', 'Enter')).toBe('- $x$\n- ¦');
+  expect(afterKeys(table('| $x¦y$ |  |', '| c | d |'), 'Enter')).toBe(
+    table('| $xy$<br>¦ |  |', '| c | d |'),
+  );
+});
+
+test('a mark removed right below text leaves a paragraph of its own', () => {
+  expect(afterKeys('x\n- ¦a', 'Backspace')).toBe('x\n\n¦a');
+  expect(afterKeys('x\n# ¦a', 'Backspace')).toBe('x\n\n¦a');
+  expect(afterKeys('x\n- ¦', 'Enter')).toBe('x\n\n¦');
+});

@@ -247,14 +247,16 @@
       this.setSelection(start + (content ? 1 : 0));
     }
 
-    // Replaces line `index` with a paragraph. After a list item or quote, a
-    // blank line keeps it from becoming that block's lazy continuation. One is
+    // Replaces line `index` with a paragraph. A blank line keeps it apart from text,
+    // an item or a quote right above, which would take it as one more line. One is
     // kept before a list too: only a list starting at 1 can follow text directly.
     // `from` is an earlier line to replace along with it.
     replaceParagraph(index, text, caret, inputType, from = index) {
       const base = this.offsets.prefix(from);
       const above = this.lines[from - 1]?.block;
-      const gap = helpers.doc.isList(above?.type) || helpers.doc.continuable(above) ? '\n' : '';
+      const own = ['paragraph', 'continuation', 'bullet', 'ordered', 'todo'];
+      const joins = own.includes(above?.type) || helpers.doc.continuable(above);
+      const gap = joins ? '\n' : '';
       const after = helpers.doc.isList(this.lines[index + 1]?.block.type) ? '\n' : '';
       const nested = this.liftedItems(index);
       const rest = nested.length ? `\n${nested.join('\n')}` : '';
@@ -348,6 +350,17 @@
       });
     }
 
+    // An image or a formula cannot be split: a new line in one goes below it.
+    pastWhole(offset) {
+      const {line, offset: at} = this.offsets.locate(offset);
+      const {spans, formulas} = this.lines[line].state;
+      const whole = [...spans, ...formulas].find(
+        ({kind, contentStart, end}) =>
+          ['image', 'math'].includes(kind) && at >= contentStart && at < end,
+      );
+      return whole ? offset - at + whole.end : offset;
+    }
+
     breakLine(selection, soft) {
       // Enter right after closing backticks or a divider: the new line is there already.
       const opened = this.newLine;
@@ -359,14 +372,8 @@
       )
         return;
       const inputType = soft ? 'insertLineBreak' : 'insertParagraph';
-      // An image cannot be split: a new line in its caption goes below it.
-      const image = this.inlineSpans(selection.start).find(
-        (span) =>
-          span.kind === 'image' &&
-          selection.start >= span.contentStart &&
-          selection.start < span.end,
-      );
-      if (image) selection = {...selection, start: image.end, end: image.end};
+      const start = this.pastWhole(selection.start);
+      selection = {...selection, start, end: start};
       const location = this.visibleLocation(selection.start);
       const index = location.line;
       const line = this.lines[index];

@@ -36,13 +36,7 @@
         .filter((entry) => entry.prefix)
         .sort((a, b) => b.score - a.score || a.index - b.index)
         .map((entry) => entry.item);
-      if (found.length) return result(found);
-      // Substring matching is a fallback only, so a query like `/ead` still
-      // finds headings without widening the exact §11c result sets.
-      const substrings = all.filter((item) =>
-        tokens.some((token) => `${item.match} ${item.label.toLowerCase()}`.includes(token)),
-      );
-      return result(substrings);
+      return result(found);
     }
 
     const menu = global.VylkZenSuggest.create({

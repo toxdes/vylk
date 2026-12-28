@@ -388,9 +388,10 @@ test('the slash menu opens after whitespace and converts the line in place', () 
   expect(element.querySelector('h1').textContent).toBe('hello');
   expect(editor.slash.isOpen()).toBe(false);
   editor.setValue('', 0, 0);
+  // Letters inside a name find nothing, so Enter is only Enter.
   type('/ead');
   key('Enter');
-  expect(editor.value).toBe('# ');
+  expect(editor.value).toBe('/ead');
 });
 
 test('the slash menu stays closed in code and keeps the text of unsupported rows', () => {

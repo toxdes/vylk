@@ -1240,7 +1240,7 @@
     enterInCell(cellInfo, inputType) {
       const {cell, line, column, visible} = cellInfo;
       const base = this.offsets.prefix(line.index);
-      const point = base + (inline.boundary(cell.state, visible) ?? cell.start);
+      const point = this.pastWhole(base + (inline.boundary(cell.state, visible) ?? cell.start));
       const empty = !line.text.slice(cell.segmentStart, cell.segmentEnd).trim();
       if (inputType === 'insertParagraph' && this.fillRow(cellInfo, inputType)) return true;
       // In the last row, Enter on an empty cell or a second Enter at a cell's
@@ -1253,7 +1253,7 @@
       }
       if (cell.visibleEnd === cell.visibleStart && empty) return true;
       this.replaceRange(point, point, '<br>', {inputType});
-      return this.cellCaret(line.index, column, visible + 1);
+      return this.cellCaret(line.index, column, this.visibleOffsetInCell(cell, point - base) + 1);
     }
 
     // Enter after a row typed with its pipes into an empty one gives each cell its text
