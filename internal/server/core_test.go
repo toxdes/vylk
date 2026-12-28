@@ -97,6 +97,19 @@ func TestManifestUsesConfiguredAppName(t *testing.T) {
 	if manifest["name"] != "Acme Notes" || manifest["short_name"] != "Acme Notes" {
 		t.Fatalf("manifest names = %#v", manifest)
 	}
+	maskable := false
+	for _, entry := range manifest["icons"].([]any) {
+		icon := entry.(map[string]any)
+		file := httptest.NewRecorder()
+		assets.Handler(func(string) bool { return false }).ServeHTTP(file, httptest.NewRequest(http.MethodGet, icon["src"].(string), nil))
+		if file.Code != http.StatusOK {
+			t.Fatalf("manifest icon %s = status %d", icon["src"], file.Code)
+		}
+		maskable = maskable || icon["purpose"] == "maskable"
+	}
+	if !maskable {
+		t.Fatal("manifest has no maskable icon")
+	}
 }
 
 func TestAppRevisionIncludesConfiguredAppName(t *testing.T) {

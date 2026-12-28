@@ -46,6 +46,7 @@ var revisionFiles = []string{
 	"static/favicon.ico",
 	"static/icon-192.png",
 	"static/icon-512.png",
+	"static/icon-maskable-512.png",
 	"static/sw.js",
 }
 
@@ -193,6 +194,7 @@ func (a *Assets) Manifest(w http.ResponseWriter, _ *http.Request) {
 		Icons: []manifestIcon{
 			{Source: "/icon-192.png", Sizes: "192x192", Type: "image/png"},
 			{Source: "/icon-512.png", Sizes: "512x512", Type: "image/png"},
+			{Source: "/icon-maskable-512.png", Sizes: "512x512", Type: "image/png", Purpose: "maskable"},
 		},
 	}
 	w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
@@ -230,7 +232,8 @@ func CacheMiddleware(next http.Handler, isAppPath func(string) bool) http.Handle
 }
 
 type manifestIcon struct {
-	Source string `json:"src"`
-	Sizes  string `json:"sizes"`
-	Type   string `json:"type"`
+	Source  string `json:"src"`
+	Sizes   string `json:"sizes"`
+	Type    string `json:"type"`
+	Purpose string `json:"purpose,omitempty"`
 }
