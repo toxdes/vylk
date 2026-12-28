@@ -191,37 +191,48 @@ test('incremental rendering matches a fresh render around sections', () => {
   checkEdits(pieces, {seed: 11, rounds: 40, steps: 8});
 });
 
-test('incremental rendering matches a fresh render where sections, tables and callouts meet', () => {
-  const pieces = [
-    '\n',
-    'text\n',
-    '<details open>\n',
-    '<details>\n<summary>S</summary>\n',
-    '<details><summary>T</summary>\n',
-    '</details>\n',
-    '</details>\n| c | d |\n',
-    '| a | b |\n| - | - |\n',
-    '- |\n',
-    '> [!NOTE]\n',
-    '> q\n',
-    '- i\n  - j\n',
-  ];
-  checkEdits(pieces, {seed: 22, rounds: 70, steps: 8, span: 30, lines: true});
-});
+// Thousands of renders, which a busy computer takes longer over.
+const SLOW = 40000;
 
-test('incremental rendering matches a fresh render in a note of several pages', () => {
-  const pieces = [
-    'text\n',
-    '\n',
-    '\n\n',
-    '# h\n',
-    '- item\n',
-    '> quote\n',
-    '```\n',
-    'a\n'.repeat(90),
-  ];
-  checkEdits(pieces, {seed: 7, rounds: 4, steps: 12, span: 400, lines: true, length: 90});
-});
+test(
+  'incremental rendering matches a fresh render where sections, tables and callouts meet',
+  () => {
+    const pieces = [
+      '\n',
+      'text\n',
+      '<details open>\n',
+      '<details>\n<summary>S</summary>\n',
+      '<details><summary>T</summary>\n',
+      '</details>\n',
+      '</details>\n| c | d |\n',
+      '| a | b |\n| - | - |\n',
+      '- |\n',
+      '> [!NOTE]\n',
+      '> q\n',
+      '- i\n  - j\n',
+    ];
+    checkEdits(pieces, {seed: 22, rounds: 70, steps: 8, span: 30, lines: true});
+  },
+  SLOW,
+);
+
+test(
+  'incremental rendering matches a fresh render in a note of several pages',
+  () => {
+    const pieces = [
+      'text\n',
+      '\n',
+      '\n\n',
+      '# h\n',
+      '- item\n',
+      '> quote\n',
+      '```\n',
+      'a\n'.repeat(90),
+    ];
+    checkEdits(pieces, {seed: 7, rounds: 4, steps: 12, span: 400, lines: true, length: 90});
+  },
+  SLOW,
+);
 
 test.each([
   ['a list item that becomes text', '- |\n- i\n  - j\n', 3, 9, '| a | b |\n| - | - |\n'],

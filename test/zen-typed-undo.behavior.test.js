@@ -4,9 +4,16 @@ import {createZen} from './zen-fixture.js';
 const shown = (editor) =>
   editor.lines.map((line) => line.element.textContent.replace(/\u200b/g, '')).join('\n');
 
+// Typing in one go: a pause would start another undo step, also on a busy computer.
+function createStill(...args) {
+  const zen = createZen(...args);
+  zen.window.performance.now = () => 0;
+  return zen;
+}
+
 // Types `text`, then undoes it a step at a time. The first undo must show what was typed.
 function undoTyped(text, {source = '', at = source.length} = {}) {
-  const zen = createZen(source, at);
+  const zen = createStill(source, at);
   zen.type(text);
   const changed = zen.editor.value;
   zen.editor.undo();
@@ -70,7 +77,7 @@ test('a change inside a list, a quote or a table keeps the rest of the line', ()
 });
 
 test('text before and after the change stays, and later typing is undone first', () => {
-  const zen = createZen('say b*', 'say '.length);
+  const zen = createStill('say b*', 'say '.length);
   zen.type('*');
   zen.editor.undo();
   expect(zen.editor.value).toBe('say \\*b\\*');
@@ -80,14 +87,14 @@ test('text before and after the change stays, and later typing is undone first',
   zen.editor.undo();
   expect(zen.editor.value).toBe('say b*');
 
-  const later = createZen('');
+  const later = createStill('');
   later.type('- one');
   for (const value of ['- ', '\\- ', '']) {
     later.editor.undo();
     expect(later.editor.value).toBe(value);
   }
 
-  const maths = createZen('');
+  const maths = createStill('');
   maths.type('2*3*4');
   maths.editor.undo();
   expect(maths.editor.value).toBe('2*3*');
@@ -97,7 +104,7 @@ test('text before and after the change stays, and later typing is undone first',
 });
 
 test('typing after a list number is still renumbered as part of the change', () => {
-  const zen = createZen('Text\n\n\n\n1. one', 6);
+  const zen = createStill('Text\n\n\n\n1. one', 6);
   zen.type('1. ');
   const changed = zen.editor.value;
   zen.editor.undo();
