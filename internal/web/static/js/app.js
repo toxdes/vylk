@@ -2704,7 +2704,7 @@
       },
       getEntries: richBlockEntries,
       getRevision: () => editorSource.zenEditor()?.documentRevision,
-      getSource: editorSourceValue,
+      getSource: editorSource.editedText,
       ghostHost: richEditorWrap,
       handleRoot: richEditorWrap,
       handleSelector: '.zen-block-drag',
@@ -3144,9 +3144,11 @@
     showToast,
   });
 
-  // Replaces only the stretch of the note that changed, as one edit that undo reverts.
-  function replaceSourceText(next) {
-    const current = editorSourceValue();
+  // Changes the text being edited. Only the stretch that changed is replaced, as one edit
+  // that undo reverts.
+  function changeSourceText(change) {
+    const current = editorSource.editedText();
+    const next = change(current);
     let start = 0;
     while (start < current.length && current[start] === next[start]) start++;
     let end = 0;
@@ -3177,7 +3179,7 @@
     const frame = element?.closest('#zen-source-editor .zen-image');
     const zenEditor = frame && zenSourceIsActive() ? editorSource.zenEditor() : null;
     if (zenEditor?.selectImage(frame)) zenEditor.deleteNodeSelection();
-    else replaceSourceText(window.VylkAssetLinks.unlink(editorSourceValue(), id));
+    else changeSourceText((text) => window.VylkAssetLinks.unlink(text, id));
   }
 
   function captionAsset({id, element, caption}) {
@@ -3190,7 +3192,7 @@
     }
     const images = [...$('#preview').querySelectorAll(`img[data-asset-id="${id}"]`)];
     const index = images.indexOf(element.querySelector('img[data-asset-id]'));
-    replaceSourceText(window.VylkAssetLinks.captionNth(editorSourceValue(), id, index, caption));
+    changeSourceText((text) => window.VylkAssetLinks.captionNth(text, id, index, caption));
   }
 
   // Picks a file to take the place of one that is gone, wherever this note links it.
@@ -3202,7 +3204,7 @@
       void imageEditor.add([picker.files[0]], {
         compress: prefs.imageQuality !== 'original',
         insert: ([link]) =>
-          replaceSourceText(window.VylkAssetLinks.replaceWith(editorSourceValue(), id, link)),
+          changeSourceText((text) => window.VylkAssetLinks.replaceWith(text, id, link)),
       });
     });
     picker.click();
@@ -3227,9 +3229,9 @@
     const editor = zenSourceIsActive() ? editorSource.zenEditor() : null;
     const {start, end, direction} = editor?.selection() || {};
     const shift = (offset) =>
-      window.VylkNoteLinks.repoint(editorSourceValue().slice(0, offset), from, to).length;
+      window.VylkNoteLinks.repoint(editor.value.slice(0, offset), from, to).length;
     const [nextStart, nextEnd] = editor ? [shift(start), shift(end)] : [];
-    replaceSourceText(window.VylkNoteLinks.repoint(editorSourceValue(), from, to));
+    changeSourceText((text) => window.VylkNoteLinks.repoint(text, from, to));
     editor?.setSelection(nextStart, nextEnd, direction);
     editor?.settle();
   }
@@ -3263,7 +3265,7 @@
     prepareFile: imagePipeline.prepare,
     confirmLarge: confirmLargeAdd,
     applyEdit: ({from, to, alt}) =>
-      replaceSourceText(window.VylkAssetLinks.repoint(editorSourceValue(), from, to, alt)),
+      changeSourceText((text) => window.VylkAssetLinks.repoint(text, from, to, alt)),
     removeAsset,
     openModal,
     closeModal,

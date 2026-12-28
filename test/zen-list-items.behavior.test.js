@@ -63,6 +63,14 @@ test('a dropped item joins the list it lands in and leaves its own list whole', 
   );
 });
 
+test('an empty item keeps its marker when it moves', () => {
+  const zen = createZen('- a\n- b\n- ');
+  expect(drop(zen, '- a', '- b', 'after')).toBe('- b\n- a\n- ');
+  expect(
+    zen.window.VylkInteractive.reorderListItems(zen.editor.value, zen.editor.blockEntries(), 8, 0),
+  ).toMatchObject({source: '- \n- a\n- b'});
+});
+
 test('block actions on an item move, copy and delete that item only', () => {
   const caret = list.indexOf('one');
   const moved = createZen(list, caret);
@@ -174,8 +182,17 @@ test('what is dropped in a list goes as deep as what it lands beside', () => {
   expect(drop(createZen('1. a\n2. b\n\nx\n\n1. c'), '1. c', '2. b', 'after')).toBe(
     '1. a\n2. b\n3. c\n\nx',
   );
-  // A heading, quote, table or section stands beside the item.
-  expect(drop(createZen('- a\n  - b\n\n# H'), '# H', '  - b', 'before')).toBe('# H\n\n- a\n  - b');
+  // An item can hold any block.
+  expect(drop(createZen('- a\n  - b\n\n# H'), '# H', '  - b', 'before')).toBe(
+    '- a\n\n  # H\n\n  - b',
+  );
+  const table = '| c | d |\n| - | - |\n| 1 | 2 |';
+  expect(drop(createZen(`- a\n\n  b\n\n${table}`), '| c', '  b', 'after')).toBe(
+    `- a\n\n  b\n\n${table.replace(/^/gm, '  ')}`,
+  );
+  expect(drop(createZen('- a\n\n  > b\n  > c\n\nEnd'), '  > b', 'End', 'after')).toBe(
+    '- a\n\nEnd\n\n> b\n> c',
+  );
   expect(drop(createZen('- a\n  ```\n  x\n  ```\n  - b\n\nEnd'), '  ```', 'End', 'after')).toBe(
     '- a\n  - b\n\nEnd\n\n```\nx\n```',
   );

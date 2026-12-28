@@ -59,16 +59,15 @@
       if (this.dropSpacing(index, -1, inputType)) return;
       if (this.dropItem(index, inputType)) return;
       if (this.listItemAt(index)?.indent) return this.indent(selection, -1);
-      if (block.inner && block.inner.type !== 'continuation')
-        return this.remark(index, '', inputType);
+      const own = block.type === 'quote' ? block.inner : block;
+      if (fence.kind === 'none' && own?.prefix && own.type !== 'continuation') {
+        // A heading becomes text, and text leaves its item.
+        const frame = helpers.doc.holder(block, own.type === 'paragraph');
+        const text = line.text.slice(bodyStart(block));
+        return this.replaceParagraph(index, text, 0, inputType, {frame});
+      }
       if (block.type === 'quote' && !this.sameQuote(index, index - 1))
         return this.unwrapQuote(index, inputType);
-      if (
-        fence.kind === 'none' &&
-        !['quote', 'continuation'].includes(block.type) &&
-        bodyStart(block)
-      )
-        return this.replaceParagraph(index, line.text.slice(bodyStart(block)), 0, inputType);
       const image = this.imageLineBeside(index, -1);
       if (image) return this.selectImage(image.frame);
       const structural = this.structuralUnit(-1);
@@ -117,9 +116,9 @@
       const below = this.spacingRow(index + 1, index) ? index + 2 : index + 1;
       if (!this.lines[below]) return;
       // An empty line goes, and the block below it stays as it is.
-      if (line.block.type === 'blank' && !this.hiddenLine(below)) {
+      if (this.spacingRow(index, below) && !this.hiddenLine(below)) {
         this.replaceRange(base, this.offsets.prefix(below), '', {inputType});
-        this.setSelection(base);
+        this.setSelection(this.sourceForVisible(index, 0));
         return;
       }
       this.joinText(index, below, inputType);
@@ -136,10 +135,11 @@
 
     sameBox(index, other) {
       const [block, near] = [this.lines[index]?.block, this.lines[other]?.block];
-      return (
-        block?.type === 'quote' &&
-        near?.type === 'quote' &&
-        near.callout?.anchor === block.callout?.anchor
+      return Boolean(
+        block?.quotes &&
+        near?.quotes &&
+        near.callout?.anchor === block.callout?.anchor &&
+        helpers.doc.sameItems(block, near, 1),
       );
     }
 
@@ -150,7 +150,7 @@
       if (block?.type === 'blank') return this.lines[index].fence.kind === 'none';
       if (!this.sameBox(index, beside) || block.quotes > this.lines[beside].block.quotes)
         return false;
-      return !block.inner && !block.body.trim();
+      return !block.inner && helpers.doc.emptyRow(this.lines[index]);
     }
 
     // One blank line is the space between two blocks. Each further one is an empty
@@ -259,12 +259,9 @@
       while (inside(this.lines[last + 1])) last++;
       const rows = this.lines
         .slice(index, last + 1)
-        .map((line) => helpers.doc.stripQuotePrefixes(line.text, 1));
-      const outer = '>'.repeat(block.quotes - 1);
-      const above = this.lines[index - header - 1];
-      const apart =
-        !above || above.block.callout?.header || !helpers.doc.stripQuotePrefixes(above.text).trim();
-      const gap = apart ? '' : `${outer}\n`;
+        .map((line) => helpers.doc.unquote(line.text, block.quotes));
+      const frame = helpers.doc.frame(block, block.quotes - 1);
+      const gap = this.textAbove(index - header, frame) ? `${frame.trimEnd()}\n` : '';
       const start = this.offsets.prefix(index - header);
       const caret = this.selection().start - this.offsets.prefix(index);
       this.replaceRange(start, this.lineEnd(last), gap + rows.join('\n'), {inputType});

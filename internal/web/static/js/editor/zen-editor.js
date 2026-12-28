@@ -6,11 +6,12 @@
   const tableModule = global.VylkZenTable;
   const {changedRange, graphemeBoundary, FenwickTree} = doc;
   const pendingParagraph = {type: 'paragraph'};
+  const emptyLine = {type: 'blank'};
 
   // What `groupLines` reads from a line. While it is unchanged, a
   // re-rendered line can take the old element's place in its container.
   const groupKey = (block) =>
-    `${block.type}\u0000${block.quotes || 0}\u0000${block.items?.length || 0}\u0000${block.details?.depth || 0}\u0000${
+    `${block.type}\u0000${doc.itemsKey(block)}\u0000${block.details?.depth || 0}\u0000${
       block.details?.hidden ? 1 : 0
     }\u0000${block.callout?.anchor ?? ''}\u0000${block.callout?.kind || ''}\u0000${
       block.callout?.header ? 1 : 0
@@ -19,6 +20,14 @@
     }\u0000${block.math?.anchor ?? ''}\u0000${block.math?.role || ''}\u0000${
       block.type === 'ordered' ? block.prefix : ''
     }${block.inner ? `\u0000${groupKey(block.inner)}` : ''}`;
+
+  // Whether the line below `block` goes on with its text, is the text its item waits for, or
+  // is a line of the same paragraph.
+  function takes(block) {
+    if (doc.continuable(block)) return 1;
+    if (doc.awaitsText(block)) return 2;
+    return block?.type === 'paragraph' && block.body.trim() ? 3 : 0;
+  }
 
   // A CRLF note keeps its `\r` bytes; block grammar sees the line without it.
   function lineSource(text) {
@@ -301,9 +310,7 @@
     // callout state carries its kind and header row. Which lines these belong to is
     // compared apart (`doc.placesKey`), because those numbers move with the lines.
     lineSignature(text, fence, details, context, callout = null, table = null, math = null) {
-      const next = fence.next
-        ? `${fence.next.marker}\u0000${fence.next.depth}\u0000${fence.next.column || 0}`
-        : '';
+      const next = fence.next ? `${fence.next.marker}\u0000${fence.next.contents}` : '';
       const section =
         details && (details.depth || details.hidden || details.anchor >= 0 || details.firstBody)
           ? `${details.kind}\u0000${details.open ? 1 : 0}\u0000${details.depth}\u0000${
@@ -316,16 +323,12 @@
             ',',
           )}\u0000${table.cells.length}`
         : '';
+      const above = context?.inner || context;
+      const bare = doc.isList(above?.type) && doc.bare(above) ? 1 : 0;
       const formula = math ? `${math.role}\u0000${math.depth}` : '';
-      return `${text}\u0000${fence.kind}\u0000${fence.language || ''}\u0000${next}\u0000${
-        doc.continuable(context)
-          ? 1
-          : doc.awaitsText(context)
-            ? 2
-            : context?.type === 'paragraph'
-              ? 3
-              : 0
-      }${context?.quotes || 0}/${doc.itemsKey(context)}\u0000${section}\u0000${alert}\u0000${cells}\u0000${formula}`;
+      return `${text}\u0000${fence.kind}\u0000${fence.language || ''}\u0000${next}\u0000${takes(
+        context,
+      )}${takes(context?.inner)}${bare}${doc.itemsKey(context)}\u0000${section}\u0000${alert}\u0000${cells}\u0000${formula}`;
     }
 
     // Each source line owns one editable element. Containers that group
@@ -343,7 +346,7 @@
       const sourceText = lineSource(text);
       const next = typeof nextText === 'string' ? lineSource(nextText) : nextText;
       const fence = doc.fenceState(sourceText, previousFence, context);
-      const details = doc.detailsState(sourceText, fence, previousDetails, index, next);
+      const details = doc.detailsState(sourceText, fence, previousDetails, index, next, context);
       const callout = doc.calloutState(sourceText, fence, context, index, next);
       const table = doc.tableState(sourceText, fence, previousTable, index, next, context);
       const math = doc.mathState(fence, previousMath, index);
@@ -403,6 +406,7 @@
       this.draft = null;
       this.history = [];
       this.future = [];
+      this.typedFence = null;
       this.element.replaceChildren(...inline.paginate(inline.groupLines(this.lines)));
       this.structureVersion++;
       this.applyGaps(0, this.lines.length - 1);
@@ -430,7 +434,14 @@
         const next = this.lines[index + 1] ? lineSource(this.lines[index + 1].text) : undefined;
         const context = previous?.block;
         const fence = doc.fenceState(sourceText, previous?.fence.next, context);
-        const details = doc.detailsState(sourceText, fence, previous?.details, index, next);
+        const details = doc.detailsState(
+          sourceText,
+          fence,
+          previous?.details,
+          index,
+          next,
+          context,
+        );
         const previousTable = previous?.table;
         const callout = doc.calloutState(sourceText, fence, context, index, next);
         const table = doc.tableState(sourceText, fence, previousTable, index, next, context);
@@ -473,7 +484,7 @@
       this.applyGaps(gapFrom, gapTo);
       // The first and last line of a blank run take their gap from the blocks at
       // both of its ends.
-      const blank = (index) => this.lines[index]?.block.type === 'blank';
+      const blank = (index) => this.spacing(index);
       let top = gapFrom;
       while (blank(top) && blank(top - 1)) top--;
       if (top < gapFrom) this.applyGaps(top, top);
@@ -511,24 +522,70 @@
       }
     }
 
-    // Each blank line carries the gap it represents. The attribute is written
-    // only when it changes, so typing never rewrites unchanged lines.
+    // Each blank line carries the gap it represents, and so does an empty line between
+    // two blocks of a quote. The attribute is written only when it changes, so typing
+    // never rewrites unchanged lines.
     applyGaps(from, to) {
       const last = Math.min(to, this.lines.length - 1);
       for (let index = Math.max(0, from); index <= last; index++) {
-        const line = this.lines[index];
-        if (line.block.type !== 'blank') continue;
-        const gap = this.gapAt(index);
-        if (line.element.dataset.zenGap !== gap) line.element.dataset.zenGap = gap;
+        const {block, element} = this.lines[index];
+        const lead = this.leads(index);
+        if ((element.dataset.zenLead || '') !== lead) {
+          if (lead) element.dataset.zenLead = lead;
+          else delete element.dataset.zenLead;
+        }
+        if (block.type !== 'blank' && !block.quotes) continue;
+        const gap = this.spacing(index) ? this.gapAt(index) : undefined;
+        if (element.dataset.zenGap === gap) continue;
+        if (gap) element.dataset.zenGap = gap;
+        else delete element.dataset.zenGap;
       }
       this.syncCaretGaps();
+    }
+
+    // Whether the line at `index` is part of the space between two blocks. The last empty
+    // line of a quote or a callout is where its text goes on.
+    spacing(index) {
+      const {block} = this.lines[index] || {};
+      if (!block?.quotes) return block?.type === 'blank';
+      return this.spacingRow(index, index - 1) && this.sameBox(index, index + 1);
+    }
+
+    // The kind of block that starts an item without text, whose marker is drawn beside it.
+    leads(index) {
+      const [line, below] = [this.lines[index], this.lines[index + 1]];
+      const item = line.block.inner || line.block;
+      if (!below || !['bullet', 'ordered'].includes(item.type) || !doc.bare(item)) return '';
+      const {block} = below;
+      const level = line.block.levels.length - 1;
+      const inside = block.levels[level]?.length > item.indent;
+      if (!inside || !doc.sameItems(line.block, block, level)) return '';
+      const own = block.levels.length > level + 1 ? block : block.inner || block;
+      if (own.type === 'heading') return `h${own.level}`;
+      if (doc.isList(own.type)) return own.indent > item.indent ? 'item' : '';
+      if (block.type === 'code' || block.type === 'table' || block.type === 'divider')
+        return block.levels.length > level + 1 ? 'block' : block.type;
+      return ['paragraph', 'continuation'].includes(own.type) ? '' : 'block';
+    }
+
+    // A line that shows no text and no empty line. The caret passes it; an empty line that
+    // shows as a line is a place to write.
+    onlySpace(index) {
+      if (this.lines[index]?.element.dataset.zenLead) return true;
+      return this.spacing(index) && this.gapAt(index) !== 'line';
+    }
+
+    spacedBlock(index) {
+      if (this.spacing(index)) return emptyLine;
+      const block = this.lines[index]?.block;
+      return block?.inner || block;
     }
 
     // The spacing of the blank line at `index`, from the blocks `blockAt` puts
     // around it. A run of blanks opens with the gap its neighbours name; each
     // further blank is an empty line, and a run of three or more closes with the
     // gap again, so an empty paragraph keeps the spacing it had holding the caret.
-    gapAt(index, blockAt = (i) => this.lines[i]?.block) {
+    gapAt(index, blockAt = (i) => this.spacedBlock(i)) {
       if (index === 0) return 'first';
       // Inside a run neither edge is needed; finding them would rescan the run per blank.
       if (blockAt(index - 1)?.type === 'blank' && blockAt(index + 1)?.type === 'blank')
@@ -548,12 +605,12 @@
       for (const element of this.caretGaps || []) delete element.dataset.zenCaretGap;
       this.caretGaps = [];
       const active = this.lineAt(this.activeLine);
-      if (active?.block.type !== 'blank') return;
+      if (!active || !this.spacing(active.index)) return;
       const block = (index) =>
-        index === active.index ? pendingParagraph : this.lines[index]?.block;
+        index === active.index ? pendingParagraph : this.spacedBlock(index);
       for (const index of [active.index - 1, active.index + 1]) {
-        const element = this.lines[index]?.block.type === 'blank' && this.lines[index].element;
-        if (!element) continue;
+        if (!this.spacing(index)) continue;
+        const {element} = this.lines[index];
         const gap = this.gapAt(index, block);
         if (gap === element.dataset.zenGap) continue;
         element.dataset.zenCaretGap = gap;
@@ -1083,7 +1140,10 @@
         this.lines[last.line].text.slice(last.offset);
       const nextTexts = combined.split('\n');
       const oldLines = this.lines.slice(first.line, last.line + 1);
-      const below = record ? this.rowBelow(last.line) : null;
+      // Whole lines taken out leave the line after them as it is.
+      const whole = !last.offset && (replacement ? replacement.endsWith('\n') : !first.offset);
+      const below = record ? this.rowBelow(last.line - (whole ? 1 : 0)) : null;
+      if (record) this.noteLead(first.line);
       if (this.words !== null) {
         const count = global.VylkZenOverlays.countWords;
         for (const line of oldLines) this.words -= count(line.text);
@@ -1150,6 +1210,8 @@
         });
       if (record && countChanged)
         this.noteListEdit(first.line, first.line + nextTexts.length - 1, oldLines);
+      if (below?.line === oldLines.at(-1))
+        below.line = this.lines[first.line + nextTexts.length - 1];
       if (below) this.noteBelow(below);
       // A transform is its own undo step, not part of the preceding typing run.
       const newType = this.lines[first.line].block.type;
@@ -1206,9 +1268,13 @@
         inserted,
         spans,
       );
-      const fence = this.cutFence(range);
+      const {text: fence, opener, held} = this.cutFence(range);
       if (sections) this.replaceAcrossSections(change, sections, options);
       else this.replaceRange(change.start, change.end, change.inserted + fence, options);
+      if (held) {
+        const {line} = this.offsets.locate(change.start + change.inserted.length + fence.length);
+        this.below = {line: this.lines[opener ? line - 1 : line], held};
+      }
       this.setSelection(change.caret);
       const {active, caret: offset} = change;
       if (active) this.pendingFormats = {caret: this.selection().start, offset, active, raw: true};
@@ -1223,10 +1289,31 @@
     joinedRange(range, end, inserted) {
       const first = this.offsets.locate(range.start);
       const last = this.visibleLocation(end);
-      if (first.line >= last.line || last.visible || this.isGap(last.line)) return range;
+      // Code whose text goes to its end goes whole.
+      const close = this.lines[last.line + 1];
+      if (close?.fence.kind === 'close' && range.end === this.lineEnd(last.line)) {
+        if (this.codeBlock(last.line).open > first.line)
+          return {...range, end: this.lineEnd(close.index)};
+      }
+      // Nothing joins a table: a range from its end starts at the text below it.
+      const {table} = this.lines[first.line].block;
+      if (table && range.start === this.lineEnd(first.line) && first.line < last.line) {
+        let below = first.line + 1;
+        while (below < last.line && doc.emptyRow(this.lines[below])) below++;
+        const whole = this.hiddenLine(below) || this.lines[below].block.type === 'divider';
+        const start = whole ? this.offsets.prefix(below) : this.sourceForVisible(below, 0);
+        return this.joinedRange({start, end: Math.max(start, range.end)}, end, inserted);
+      }
+      if (first.line >= last.line || this.isGap(last.line)) return range;
       // Whole lines removed: the next block keeps its form.
-      if (!first.offset && !inserted) return range;
+      if (!first.offset && !inserted && !last.visible) return range;
+      // What is left or typed in place of a divider or table stays in its item and quotes.
+      const frame = this.frameBelow(first.line);
+      if (first.offset < frame.length && this.lines[first.line].text.startsWith(frame))
+        range = {...range, start: range.start + frame.length - first.offset};
+      if (last.visible) return range;
       const {block} = this.lines[last.line];
+      if (block.table && last.line > this.tableRange(block.table.anchor).header) return range;
       let top = last.line;
       while (this.hiddenLine(top - 1) && top - 1 > first.line) top--;
       const rows = top < last.line || ['table', 'divider', 'details-summary'].includes(block.type);
@@ -1238,7 +1325,8 @@
       return {...range, end: Math.max(range.start, this.lineEnd(top - 1))};
     }
 
-    // The fence a range removes from a code block or formula it covers in part.
+    // The fences to write for a code block or formula a range covers in part, whether they
+    // end with an opener, and the items the rest of the range's last line is in.
     // Without it the rest of the note would turn into code, or out of it.
     cutFence({start, end}) {
       const first = this.offsets.locate(start).line;
@@ -1248,13 +1336,29 @@
         while (this.lines[index] && this.lines[index].fence.kind !== kind) index += step;
         return this.lines[index];
       };
-      if (first === last || this.lines[first].block.callout || this.lines[last].block.callout)
-        return '';
+      if (first === last) return {text: ''};
       const closer = inside(first) && nearest(first, 1, 'close');
       const opener = inside(last) && nearest(last, -1, 'open');
-      const closes = closer && closer.index < last ? `\n${closer.text}\n\n` : '';
-      const opens = opener && opener.index > first ? `${closes ? '' : '\n\n'}${opener.text}\n` : '';
-      return closes + opens;
+      const closes = closer && closer.index < last;
+      const opens = opener && opener.index > first;
+      if (!closes && !opens) return {text: ''};
+      // What is left of the last line stays in its quotes and item.
+      const rest = this.lines[last];
+      const frame = opens ? doc.codePrefix(rest.fence.next) : doc.holder(rest.block);
+      const gap = this.sameBox(first, last) ? frame.trimEnd() : '';
+      const rows = [''];
+      if (closes) rows.push(closer.text);
+      const next = this.lines[last + 1];
+      if (!opens && next && end === this.lineEnd(last)) {
+        if (!doc.emptyRow(next)) rows.push(gap);
+        return {text: rows.join('\n')};
+      }
+      rows.push(gap);
+      if (opens) rows.push(opener.text);
+      const {levels: held} = (opens ? opener : rest).block;
+      // A line that stays whole has its frame.
+      const lead = end > this.offsets.prefix(last) ? frame : '';
+      return {text: [...rows, lead].join('\n'), opener: opens, held};
     }
 
     inlineSelections(start, end) {

@@ -231,14 +231,20 @@ test('code in a list item belongs to that item', () => {
   const code = (body) => `1. a\n   \`\`\`js\n${body}\n   \`\`\`\n2. b`;
   expect(afterKeys(code('   x¦'), 'Enter')).toBe(code('   x\n   ¦'));
   expect(afterKeys(code('   x\n   \n   ¦'), 'Enter')).toBe(
+    `${code('   x').slice(0, -5)}\n   ¦\n2. b`,
+  );
+  expect(afterKeys(code('   x\n   ``¦'), '`')).toBe(`${code('   x').slice(0, -5)}\n   ¦\n2. b`);
+  // The empty line below it is the item's, and Enter there starts the next item.
+  expect(afterKeys(code('   x\n   \n   ¦'), 'Enter', 'Enter')).toBe(
     `${code('   x').slice(0, -5)}\n2. ¦\n3. b`,
   );
-  expect(afterKeys(code('   x\n   ``¦'), '`')).toBe(`${code('   x').slice(0, -5)}\n2. ¦\n3. b`);
   expect(afterKeys(code('   x\n¦\n   y'), 'z')).toBe(code('   x\n   z¦\n   y'));
   expect(afterKeys('- ```js¦\n  x\n  ```', 'Enter')).toBe('- ```js\n  ¦\n  x\n  ```');
-  expect(afterKeys('- ```\n  x¦\n  ```', 'Enter', 'Enter', 'Enter')).toBe('- ```\n  x\n  ```\n- ¦');
+  expect(afterKeys('- ```\n  x¦\n  ```', 'Enter', 'Enter', 'Enter', 'y')).toBe(
+    '- ```\n  x\n  ```\n  y¦',
+  );
   expect(afterKeys('- a\n\n  ```math\n  x¦\n  ```', 'Enter', 'Enter')).toBe(
-    '- a\n\n  ```math\n  x\n  ```\n- ¦',
+    '- a\n\n  ```math\n  x\n  ```\n  ¦',
   );
   expect(afterKeys('- a\n  ```¦\n  ```', 'x')).toBe('- a\n  ```\n  x¦\n  ```');
   // The item takes its code along, and Backspace leaves the code's text in the item.
@@ -353,7 +359,7 @@ test('Enter and Backspace leave a quote in a quote one level at a time', () => {
 test('blocks in a quote in a quote stay in it', () => {
   expect(afterKeys('> ¦a', '>', ' ')).toBe('> > ¦a');
   // Between two lines of a quote it starts there too, and nothing else is quoted.
-  expect(afterKeys('> a\n> ¦\n> b', '>', ' ', 'q')).toBe('> a\n> > q¦\n> b');
+  expect(afterKeys('> a\n> ¦\n> b', '>', ' ', 'q')).toBe('> a\n> > q¦\n>\n> b');
   expect(afterKeys('> > ¦a', '[] ')).toBe('> > - [ ] ¦a');
   expect(afterKeys('> > - a\n> > - b¦', 'Tab')).toBe('> > - a\n> >   - b¦');
   expect(afterKeys('> > - a¦b', 'Shift+Enter')).toBe('> > - a\n> >   ¦b');
@@ -558,12 +564,16 @@ test('Backspace takes an empty item away from above what is nested in it', () =>
 test('rows set in an item that goes move out with it', () => {
   const deep = (item, after = '') => `- a\n  1. b\n     - ${item}\n       - k${after}`;
   const after = '\n     - [x] e\n  2. f\n- g';
-  const out = '\n- k\n- [x] e\n2. f\n- g';
-  expect(afterKeys(deep('¦', after), '# ')).toBe(`- a\n  1. b\n\n# ¦\n${out}`);
-  expect(afterKeys(deep('¦c', after), '```')).toBe(`- a\n  1. b\n\n\`\`\`\n¦c\n\`\`\`${out}`);
-  expect(afterKeys(deep('¦', after), '---')).toBe(`- a\n  1. b\n\n---\n¦${out}`);
+  const out = '\n     - k\n     - [x] e\n  2. f\n- g';
+  expect(afterKeys(deep('¦', after), '# ')).toBe(`- a\n  1. b\n\n     # ¦\n${out}`);
+  expect(afterKeys(deep('¦c', after), '```')).toBe(
+    `- a\n  1. b\n\n     \`\`\`\n     ¦c\n     \`\`\`${out}`,
+  );
+  expect(afterKeys(deep('¦', after), '---')).toBe(`- a\n  1. b\n\n     ---\n     ¦${out}`);
   const quoted = '> - a\n>   1. b\n>      - ¦\n>      - e\n>   2. f\n> - g';
-  expect(afterKeys(quoted, '# ')).toBe('> - a\n>   1. b\n>\n> # ¦\n>\n> - e\n> 2. f\n> - g');
+  expect(afterKeys(quoted, '# ')).toBe(
+    '> - a\n>   1. b\n>\n>      # ¦\n>\n>      - e\n>   2. f\n> - g',
+  );
   // Under an empty line they would be part of the item above.
   expect(afterKeys('- a\n- ¦\n  - k\n    - m\n- c', 'Enter')).toBe('- a\n\n¦\n\n- k\n  - m\n- c');
   expect(afterKeys('1. ¦a\n   ```\n   x\n   ```\n   - k', 'Backspace')).toBe(
@@ -595,15 +605,18 @@ test('the text below the first line of an item follows the rules of the item', (
     const text = (rest) => `1. a${gap}   ${rest}\n2. c`;
     expect(afterKeys(text('¦m'), '```')).toBe(text('```\n   ¦m\n   ```'));
     expect(afterKeys(text('¦m'), '- ')).toBe(text('- ¦m'));
-    expect(afterKeys(text('¦m'), '# ')).toBe('1. a\n\n# ¦m\n\n2. c');
-    expect(afterKeys(text('¦m'), '> ')).toBe('1. a\n\n> ¦m\n\n2. c');
+    expect(afterKeys(text('¦m'), '# ')).toBe(text('# ¦m'));
+    expect(afterKeys(text('¦m'), '> ')).toBe('1. a\n\n   > ¦m\n2. c');
+    expect(afterKeys(text('¦m'), '# ', 'Backspace')).toBe('1. a\n\n   ¦m\n2. c');
+    expect(afterKeys(text('¦m'), '> ', 'Backspace')).toBe('1. a\n\n   ¦m\n2. c');
+    expect(afterKeys(text('¦m'), '# ', 'Backspace', 'Backspace')).toBe('1. a\n\n¦m\n\n2. c');
   }
   expect(afterKeys('- z\n- a\n  - b\n\n  p¦', 'Tab')).toBe('- z\n  - a\n    - b\n\n    p¦');
   expect(afterKeys('> - a\n> - b\n>   m¦', 'Tab')).toBe('> - a\n>   - b\n>     m¦');
   const {editor} = createMarked('1. a\n   m¦\n2. c');
   editor.setBlock('bullet');
   expect(editor.value).toBe('1. a\n   - m\n2. c');
-  expect(afterKeys('1. a\n\n   ¦\n2. c', '# ')).toBe('1. a\n\n# ¦\n\n2. c');
+  expect(afterKeys('1. a\n\n   ¦\n2. c', '# ')).toBe('1. a\n\n   # ¦\n2. c');
   expect(afterKeys('1. a\n\n   > x¦\n2. c', 'Enter', 'y')).toBe('1. a\n\n   > x\n   > y¦\n2. c');
 });
 

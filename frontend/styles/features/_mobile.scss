@@ -352,7 +352,7 @@
     --table-band: var(--control-touch-size);
     --icon-button-size: var(--control-touch-size);
 
-    margin: 0;
+    margin: 0 0 0 var(--zen-inset);
     padding: 0;
   }
 
@@ -391,7 +391,7 @@
      edge makes a 20 px band without moving either neighbour (the negative
      margin gives the space back). The next block paints over the bottom
      padding, so only the top side is extended. */
-  #editor.is-rich .zen-editor-line.zen-block-blank {
+  #editor.is-rich .zen-editor-line[data-zen-gap] {
     box-sizing: content-box;
     padding-block-start: calc(2 * var(--space-1));
     margin-block-start: calc(-2 * var(--space-1));

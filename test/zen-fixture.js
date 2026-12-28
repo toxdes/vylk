@@ -14,6 +14,7 @@ const files = [
   'js/editor/markdown-links.js',
   'js/editor/link-targets.js',
   'js/editor/math-render.js',
+  'js/editor/preview-markdown.js',
   'js/editor/preview-drag-layout.js',
   'js/editor/preview-drag-controller.js',
   'js/editor/interactive-preview.js',

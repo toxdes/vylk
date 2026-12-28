@@ -58,7 +58,7 @@ test('the toolbar changes selected lines inside their quote or callout', () => {
   expect(fromToolbar('> ¦a\n> b¦', 'code')).toBe('> ```\n> a\n> b¦\n> ```');
   expect(fromToolbar('> # a¦', 'paragraph')).toBe('> a¦');
   expect(fromToolbar('> [!TIP]\n> - a\n>   - ¦b\n> - c', 'quote')).toBe(
-    '> [!TIP]\n> - a\n>\n> > ¦b\n>\n> - c',
+    '> [!TIP]\n> - a\n>\n>   > ¦b\n> - c',
   );
   const {editor} = createMarked('> # ¦a');
   expect(editor.textStyle()).toBe('heading-1');
@@ -74,7 +74,7 @@ test('the quote button takes lines out of their quote, and quotes the lines of a
   expect(fromToolbar('> b\n> > ¦a', 'quote')).toBe('> b\n>\n> ¦a');
   expect(fromToolbar('> [!TIP]\n> ¦a', 'quote')).toBe('> [!TIP]\n> > ¦a');
   expect(fromToolbar('> [!TIP]\n> > ¦a', 'quote')).toBe('> [!TIP]\n> ¦a');
-  expect(fromToolbar('> [!TIP]\n> a\n> ¦b¦\n> c', 'quote')).toBe('> [!TIP]\n> a\n> > ¦b¦\n> c');
+  expect(fromToolbar('> [!TIP]\n> a\n> ¦b¦\n> c', 'quote')).toBe('> [!TIP]\n> a\n> > ¦b¦\n>\n> c');
 });
 
 test('the quote button quotes several lines as they are, and gives them back', () => {
@@ -84,12 +84,12 @@ test('the quote button quotes several lines as they are, and gives them back', (
   expect(again(list)).toBe(quoted);
   expect(again(quoted)).toBe(list.replace('¦## ', '## ¦'));
   // Nested items start at the margin of the quote, and nothing beside it joins it.
-  expect(again('- a\n  - ¦b\n    - c¦\n- d')).toBe('- a\n> - ¦b\n>   - c¦\n- d');
+  expect(again('- a\n  - ¦b\n    - c¦\n- d')).toBe('- a\n  > - ¦b\n  >   - c¦\n- d');
   expect(again('¦a\nb¦\nc')).toBe('> ¦a\n> b¦\n\nc');
   expect(again('> x\n- ¦a\n- b¦\n> y')).toBe('> x\n\n> - ¦a\n> - b¦\n\n> y');
   expect(again('- a\n  - ¦b\n    - c\n- d¦')).toBe('- a\n> - ¦b\n>   - c\n> - d¦');
   expect(again('> [!TIP]\n> - a\n>   - ¦b\n>     - c¦')).toBe(
-    '> [!TIP]\n> - a\n> > - ¦b\n> >   - c¦',
+    '> [!TIP]\n> - a\n>   > - ¦b\n>   >   - c¦',
   );
   // A quote among them becomes a quote in the quote.
   expect(again('> ¦x\n\n- a¦')).toBe('> > ¦x\n>\n> - a¦');
@@ -99,18 +99,23 @@ test('the quote button quotes several lines as they are, and gives them back', (
 test('a block that a quote cannot hold splits it, and goes below a callout', () => {
   expect(made('> a\n> ¦\n> b', 'callout')).toBe('> a\n\n> [!NOTE]\n> ¦\n\n> b');
   expect(made('> a\n> - ¦\n> b', 'callout')).toBe('> a\n\n> [!NOTE]\n> ¦\n\n> b');
-  expect(made('> - a¦', 'divider')).toBe('> - a\n\n---\n¦');
-  expect(made('> [!TIP]\n> x\n> ¦\n> y', 'divider')).toBe('> [!TIP]\n> x\n> y\n\n---\n\n¦');
-  expect(made('> [!TIP]\n> x¦\n\nz', 'table')).toBe(
-    `> [!TIP]\n> x\n\n${table.replace('|  ', '| ¦ ')}\n\nz`,
+  expect(made('> [!TIP]\n> x\n> ¦\n> y', 'callout')).toBe('> [!TIP]\n> x\n> y\n\n> [!NOTE]\n> ¦');
+  expect(made('> [!TIP]\n> ¦', 'callout')).toBe('> [!TIP]\n> \n\n> [!NOTE]\n> ¦');
+});
+
+test('a quote or callout holds tables and dividers', () => {
+  const rows = (prefix) => table.replace('|  ', '| ¦ ').replace(/^/gm, prefix).trimEnd();
+  expect(made('> - a¦', 'divider')).toBe('> - a\n>\n> ---\n> ¦');
+  expect(made('> [!TIP]\n> x\n> ¦\n> y', 'divider')).toBe(
+    '> [!TIP]\n> x\n>\n> ---\n>\n> ¦\n>\n> y',
   );
-  expect(fromToolbar('> [!TIP]\n> ¦a', 'divider')).toBe('> [!TIP]\n> a\n\n---\n\n¦');
-  expect(made('> [!TIP]\n> ¦', 'divider')).toBe('> [!TIP]\n> \n\n---\n\n¦');
+  expect(made('> [!TIP]\n> x¦\n\nz', 'table')).toBe(`> [!TIP]\n> x\n>\n${rows('> ')}\n\nz`);
+  expect(made('> [!TIP]\n> ¦', 'table')).toBe(`> [!TIP]\n${rows('> ')}`);
+  expect(fromToolbar('> [!TIP]\n> ¦a', 'divider')).toBe('> [!TIP]\n> a\n>\n> ---\n>\n> ¦');
   // The same typed.
-  expect(afterKeys('> a\n> ¦\n> c', '-', '-', '-')).toBe('> a\n\n---\n\n¦\n\n> c');
-  expect(afterKeys('> a\n> - ¦', '-', '-', '-')).toBe('> a\n\n---\n¦');
+  expect(afterKeys('> a\n> ¦\n> c', '-', '-', '-')).toBe('> a\n>\n> ---\n>\n> ¦\n>\n> c');
   expect(afterKeys('> [!TIP]\n> a\n> ¦', '-', '-', '-', 'Enter', 'x')).toBe(
-    '> [!TIP]\n> a\n\n---\n\nx¦',
+    '> [!TIP]\n> a\n>\n> ---\n>\n> x¦',
   );
 });
 
@@ -153,15 +158,16 @@ test('a style takes items out of their list, each to a paragraph of its own', ()
     expect(style('- a\n- ¦b\n- c', 'paragraph')).toBe(note('- a\n\n¦b\n\n- c'));
     expect(style('1. a\n2. ¦b¦\n3. c', 'heading-2')).toBe(note('1. a\n\n## ¦b¦\n\n2. c'));
     expect(style('- a\n  - ¦b\n    more\n  - c¦\n- d', 'paragraph')).toBe(
-      note('- a\n\n¦b\nmore\n\nc¦\n\n- d'),
+      note('- a\n\n  ¦b\n  more\n\n  c¦\n- d'),
     );
     expect(style('- ¦a\n\n- b¦', 'heading-1')).toBe(note('# ¦a\n\n# b¦'));
   }
   // Nothing is needed beside another quote.
   expect(fromToolbar('> a\n> > - ¦b\n> > > - c', 'paragraph')).toBe('> a\n> > ¦b\n> > > - c');
   expect(fromToolbar('- a\n- ¦b\n- c', 'quote')).toBe('- a\n\n> ¦b\n\n- c');
-  expect(fromToolbar('- a\n  ¦b\n- c', 'paragraph')).toBe('- a\n\n¦b\n\n- c');
-  expect(fromToolbar('- a\n  ¦b\n- c', 'heading-2')).toBe('- a\n\n## ¦b\n\n- c');
+  // Text below the first line of an item stays in it.
+  expect(fromToolbar('- a\n  ¦b\n- c', 'paragraph')).toBe('- a\n\n  ¦b\n- c');
+  expect(fromToolbar('- a\n  ¦b\n- c', 'heading-2')).toBe('- a\n  ## ¦b\n- c');
 });
 
 test('a space after the name of a callout opens it', () => {
@@ -214,14 +220,14 @@ test('blank lines around pasted text are left out where they mean nothing', () =
 
 test('a block pasted on an empty item or heading takes its place', () => {
   expect(pasted('- a\n- ¦', '### b\n\nc')).toBe('- a\n\n### b\n\nc¦');
-  expect(pasted('- a\n  - ¦\n- z', '# b')).toBe('- a\n\n# b¦\n\n- z');
+  expect(pasted('- a\n  - ¦\n- z', '# b')).toBe('- a\n\n  # b¦\n- z');
   expect(pasted('# ¦', '- a\n- b')).toBe('- a\n- b¦');
   expect(pasted('> a\n> - ¦\n> z', '# b\n\nc')).toBe('> a\n>\n> # b\n>\n> c¦\n>\n> z');
   expect(pasted('> [!TIP]\n> - ¦', '# b')).toBe('> [!TIP]\n> # b¦');
   // Text and items go into the item.
   expect(pasted('- a\n- ¦', 'b\n\nc')).toBe('- a\n- b\n- c¦');
   expect(pasted('- a\n- b¦', '# c')).toBe('- a\n- b\n\n# c¦');
-  expect(pasted('- ¦\n  - b', '# c')).toBe('- # c¦\n  - b');
+  expect(pasted('- ¦\n  - b', '# c')).toBe('- \n  # c¦\n  - b');
   expect(pasted('- a\n- ¦', '- [x] b')).toBe('- a\n- [x] b¦');
   expect(pasted('> 1. ¦', '- b')).toBe('> - b¦');
   expect(pasted('- a\n  b¦', 'c\n\nd')).toBe('- a\n  bc\n\n  d¦');
@@ -229,7 +235,7 @@ test('a block pasted on an empty item or heading takes its place', () => {
   expect(pasted('- a\n  ¦', '- b\n- c')).toBe('- a\n- b\n- c¦');
   expect(pasted('> - a\n>   ¦', '- b\n- c')).toBe('> - a\n> - b\n> - c¦');
   expect(pasted('- a\n  ¦', '- b\n')).toBe('- a\n- b¦');
-  expect(pasted('- a\n  ¦', '# b')).toBe('- a\n\n# b¦');
+  expect(pasted('- a\n  ¦', '# b')).toBe('- a\n\n  # b¦');
   expect(pasted('- a\n  ¦', 'b')).toBe('- a\n  b¦');
-  expect(pasted('- a\n  b¦', '# c')).toBe('- a\n  b\n\n# c¦');
+  expect(pasted('- a\n  b¦', '# c')).toBe('- a\n  b\n\n  # c¦');
 });

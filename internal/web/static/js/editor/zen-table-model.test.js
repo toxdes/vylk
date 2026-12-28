@@ -51,6 +51,8 @@ test('delimiter rows accept GFM forms and reject invalid ones', () => {
   expect(model.delimiter('| - - - | --- |')).toBeNull();
   expect(model.delimiter('---')).toBeNull();
   expect(model.delimiter(':---')).toHaveLength(1);
+  for (const row of ['|-', ':-', '-:', '-|', '| -']) expect(model.delimiter(row)).toBeNull();
+  for (const row of ['|--', ':--', '|-|', '--|']) expect(model.delimiter(row)).toHaveLength(1);
   expect(model.delimiter('| --- |').map((cell) => cell.align)).toEqual([null]);
 });
 

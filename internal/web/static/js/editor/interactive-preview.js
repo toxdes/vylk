@@ -71,6 +71,9 @@
     return lines.join('\n');
   }
 
+  // The blank lines at the end of a block. The space after an empty item's marker is its own.
+  const blankEnd = /(?:\r?\n[ \t]*)+$/;
+
   function reorderListItems(source, entries, movingStart, targetStart, placement = 'before') {
     const moving = entries.find((entry) => entry.start === movingStart);
     const target = entries.find((entry) => entry.start === targetStart);
@@ -89,7 +92,7 @@
     const gaps = [];
     const chunks = siblings.map((entry, index) => {
       const chunk = source.slice(entry.start, siblings[index + 1]?.start ?? end);
-      const text = chunk.replace(/\s+$/, '');
+      const text = chunk.replace(blankEnd, '');
       gaps.push(chunk.slice(text.length));
       return text;
     });
@@ -174,12 +177,9 @@
     const moving = entries.find(
       (entry) => entry.start === movingStart && entry.scope === movingScope,
     );
-    let target = entries.find(
+    const target = entries.find(
       (entry) => entry.start === targetStart && entry.scope === targetScope,
     );
-    // Such a block goes beside the whole item, not into it.
-    while (moving?.outside && target?.parent != null)
-      target = entries.find((entry) => entry.start === target.parent && entry.kind === 'list-item');
     if (!moving || !target || moving === target) return null;
     if (moving.start < target.end && target.start < moving.end) return null;
 
@@ -188,7 +188,7 @@
       return reorderListItems(source, entries, movingStart, targetStart, placement);
 
     const textEnd = (entry) =>
-      entry.start + source.slice(entry.start, entry.end).replace(/\s+$/, '').length;
+      entry.start + source.slice(entry.start, entry.end).replace(blankEnd, '').length;
     const movingEnd = textEnd(moving);
     // What is moved goes as deep as what it lands beside.
     let chunk = reindentListChunk(
@@ -223,7 +223,13 @@
     const markerIndex = withoutMoving.indexOf(marker);
     if (markerIndex < 0) return null;
     const before = join(withoutMoving.slice(0, markerIndex), chunk);
-    const inserted = join(before, withoutMoving.slice(markerIndex + markerLength));
+    const after = withoutMoving.slice(markerIndex + markerLength);
+    // An item right below the item a block lands in stays there.
+    const itemNext =
+      target.kind !== 'list-item' &&
+      target.parent != null &&
+      /^\r?\n[ \t]*(?:[-+*]|\d+[.)])[ \t]/.test(after);
+    const inserted = (itemNext ? listJoin : join)(before, after);
     const normalized =
       source.endsWith('\n') && inserted ? `${inserted.replace(/\n+$/, '')}\n` : inserted;
     if (!normalized || normalized === source) return null;

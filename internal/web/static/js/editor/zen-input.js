@@ -134,13 +134,13 @@
 
     // Typing or pasting with a block or a picture selected starts a paragraph below it.
     leaveNodeSelection() {
-      const {image, last} = this.nodeSelection;
+      const {image, first, last} = this.nodeSelection;
       const before = this.selection();
       this.clearNodeSelection();
       const end = this.lineEnd(last);
       if (image) this.enter({start: end, end}, false);
       else {
-        const {gap, caret} = this.paragraphBelow(last);
+        const {gap, caret} = this.paragraphBelow(last, this.frameBelow(first));
         this.replaceRange(end, end, gap, {inputType: 'insertParagraph'});
         this.setSelection(end + caret);
         this.amendLastStep(before);
@@ -158,35 +158,55 @@
     ownParagraph(offset) {
       const {line: index, offset: local} = this.offsets.locate(offset);
       const {block, fence, text} = this.lines[index];
-      const {type, opener} = block;
+      const {type, opener, quotes, levels} = block;
       const beside = (step) => (this.lines[index + step]?.text.trim() ? '\n' : '');
-      if (type === 'blank' && !text) {
-        const above = this.lines[index - 1]?.block;
-        const after = beside(1);
-        const takes = ['table', 'callout', 'details-close'].includes(above?.type);
+      const above = this.lines[index - 1]?.block;
+      // Text in an item takes in the line below it, however that is indented.
+      const own = text.slice(helpers.doc.quotePart(text, levels.length - 1).length);
+      const inItem =
+        above?.levels.length >= levels.length &&
+        helpers.doc.itemsOf(above).at(-1)?.content > own.length &&
+        helpers.doc.textLine(this.lines[index - 1]);
+      if (!quotes && ['blank', 'paragraph'].includes(type) && !text.trim()) {
+        const after = !text || this.textBelow(index, text) ? beside(1) : '';
+        const takes = inItem || ['table', 'callout', 'details-close'].includes(above?.type);
         const before = after || takes || helpers.doc.continuable(above) ? beside(-1) : '';
         const broken = this.lineBreak && this.lineBreak === this.history.at(-1);
-        return (before || after) && !broken ? {at: offset, before, after} : null;
+        if ((!before && !after) || broken) return null;
+        return {at: offset - local, to: this.lineEnd(index), before: before + text, after};
       }
       if (type === 'quote' && text.endsWith('>') && this.isGap(index))
         return {at: this.lineEnd(index), before: `\n${text} `, after: `\n${text}`};
+      if (quotes && helpers.doc.emptyRow(this.lines[index])) {
+        const row = text.trimEnd();
+        const deeper = above?.levels.length > levels.length && helpers.doc.continuable(above);
+        const apart = inItem || deeper || above?.type === 'table';
+        if (!apart && row !== text) return null;
+        const before = `${apart ? `${row}\n` : ''}${row === text ? `${row} ` : text}`;
+        return {at: offset - local, to: this.lineEnd(index), before, after: ''};
+      }
       if (opener && this.lines[index + 1]?.fence.kind === 'close')
         return {
           at: this.lineEnd(index),
           before: `\n${helpers.doc.codePrefix(fence.next)}`,
           after: '',
         };
-      if (type === 'divider' && (index || local))
-        return {at: this.lineEnd(index), before: '\n\n', after: beside(1)};
+      if (type === 'divider' && (index || local)) {
+        const {gap, caret} = this.paragraphBelow(index);
+        return {at: this.lineEnd(index), before: gap.slice(0, caret), after: gap.slice(caret)};
+      }
       if (local || !['table', 'callout', 'details-open', 'divider'].includes(type)) return null;
-      return {at: offset, before: beside(-1), after: '\n\n'};
+      const frame = this.frameBelow(index);
+      const row = frame.trimEnd();
+      const before = this.textAbove(index, frame) ? `${row}\n${frame}` : frame;
+      return {at: offset, before, after: `\n${row}\n`};
     }
 
     insertOwnParagraph(selection, text, inputType) {
       const own = selection.start === selection.end && this.ownParagraph(selection.start);
-      if (!own) return false;
+      if (!own || !text.trim()) return false;
       this.pendingFormats = null;
-      this.replaceRange(own.at, own.at, own.before + text + own.after, {inputType});
+      this.replaceRange(own.at, own.to ?? own.at, own.before + text + own.after, {inputType});
       this.typingGroup = inputType === 'insertText' ? 'type' : null;
       this.setSelection(own.at + own.before.length + text.length);
       // The caret's line moved, so the menus must look again from there.
@@ -344,8 +364,7 @@
       // take the text after them.
       const block = {'```': 'code', '---': 'divider', '|--': 'table'}[typed + key];
       const alone = shown === typed;
-      const inItem = this.textInItem(line);
-      const around = item || inItem || (quoted && plain);
+      const around = item || this.textInItem(line) || (quoted && plain);
       if (block === 'code' ? around : block && alone && around) {
         const rest = line.text.slice(
           this.sourceForVisible(index, visible) - this.offsets.prefix(index),
@@ -366,10 +385,11 @@
       const first = quoted && !this.sameQuote(index, index - 1);
       if (key === ' ' && first && helpers.doc.calloutMarkerMatch(text)) {
         const rest = line.text.slice(text.length).trimStart();
-        this.replaceRange(start, this.lineEnd(index), `\n> ${rest}`, {
+        const next = `\n${helpers.doc.frame(line.block)}`;
+        this.replaceRange(start, this.lineEnd(index), next + rest, {
           inputType: 'insertReplacementText',
         });
-        this.setSelection(start + 3);
+        this.setSelection(start + next.length);
         return true;
       }
       if (!kind || !(around || own?.type === 'heading' || (plain && kind === 'todo'))) return false;
@@ -478,6 +498,7 @@
           'PageDown',
         ].includes(event.key)
       ) {
+        if (event.key.startsWith('Page')) this.clearNodeSelection();
         this.pendingFormats = null;
         this.typingGroup = null;
         this.typedIndent = null;
@@ -498,6 +519,7 @@
         (event.key === 'Home' || event.key === 'End')
       ) {
         event.preventDefault();
+        this.clearNodeSelection();
         this.setSelection(event.key === 'Home' ? this.noteStart() : this.noteEnd());
         this.scheduleTypingAnchor();
       } else if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a') {
@@ -634,13 +656,10 @@
       const first = this.offsets.locate(selection.start).line;
       const last = this.offsets.locate(selection.end).line;
       const rows = this.lines.slice(first, last + 1);
-      const {isList} = helpers.doc;
-      const listed = (line) =>
-        isList(line.block.type) ||
-        line.block.inner?.type === 'continuation' ||
-        isList(line.block.inner?.type) ||
-        this.textInItem(line);
-      if (rows.some(listed)) return this.indent(selection, direction);
+      const text = ({block, fence}) =>
+        fence.kind === 'none' && !['code', 'table', 'divider'].includes(block.type);
+      if (rows.some((line) => text(line) && this.itemAround(line.index) >= 0))
+        return this.indent(selection, direction);
       const code = ({block, fence}) => block.type === 'code' || fence.kind !== 'none';
       if (!rows.some(code) || rows.some(({block}) => block.type === 'math')) return null;
       if (direction > 0 && selection.start === selection.end) {

@@ -119,9 +119,10 @@
   }
 
   function delimiter(text) {
-    // `- |` is a list item.
+    // `- |` is a list item, and `|-` or `:-` is more likely text being typed than a line
+    // under a header.
     if (indented.test(text) || /^ *-[ \t]/.test(text)) return null;
-    if (!/[|:]/.test(text)) return null;
+    if (!/[|:]/.test(text) || /^ *(?:(?:\| *)?:?-:?|:?-:? *\|)[ \t]*$/.test(text)) return null;
     const row = splitRow(text);
     if (!row.cells.length) return null;
     for (const cell of row.cells) if (!delimiterShape.test(cell.raw)) return null;

@@ -64,7 +64,7 @@
             tokens: [],
           };
           this.lexer.inlineTokens(summary, token.summaryTokens);
-          this.lexer.blockTokens(source.slice(index, cursor), token.tokens);
+          blockTokens(this.lexer, source.slice(index, cursor), token.tokens);
           return token;
         }
       }
@@ -72,6 +72,14 @@
       cursor = line.end + 1;
     }
     return null;
+  }
+
+  // Text in a block is paragraphs, also where the block is in a list item.
+  function blockTokens(lexer, source, tokens) {
+    const {top} = lexer.state;
+    lexer.state.top = true;
+    lexer.blockTokens(source, tokens);
+    lexer.state.top = top;
   }
 
   function renderer(token) {
@@ -106,7 +114,7 @@
       kind: marker[2].toUpperCase(),
       tokens: [],
     };
-    this.lexer.blockTokens(lines.join('\n'), token.tokens);
+    blockTokens(this.lexer, lines.join('\n'), token.tokens);
     return token;
   }
 
@@ -295,6 +303,27 @@
     };
   }
 
+  let tokenizer = null;
+
+  // One dash below text is an item, a table or a smiley being typed, not a line under a
+  // heading or the header of a table.
+  function textTokenizer(marked) {
+    if (!tokenizer && typeof marked?.Tokenizer === 'function') {
+      tokenizer = new marked.Tokenizer();
+      const {lheading, table} = marked.Tokenizer.prototype;
+      tokenizer.lheading = function (source) {
+        const token = lheading.call(this, source);
+        return token && !/\n[ \t]*-[ \t]*\n*$/.test(token.raw) ? token : undefined;
+      };
+      tokenizer.table = function (source) {
+        const token = table.call(this, source);
+        const line = token?.raw.split('\n', 2)[1];
+        return token && !/^ *(?:(?:\| *)?:?-:?|:?-:? *\|)[ \t]*$/.test(line) ? token : undefined;
+      };
+    }
+    return tokenizer;
+  }
+
   let gappedExtensions = null;
 
   function optionsFor(marked, escapeHTML) {
@@ -306,6 +335,7 @@
       ),
     };
     const options = {breaks: true, gfm: true, extensions: gappedExtensions};
+    if (textTokenizer(marked)) options.tokenizer = tokenizer;
     if (typeof marked?.Renderer === 'function') {
       const renderer = new marked.Renderer();
       renderer.html = (token) =>
@@ -354,6 +384,7 @@
   let extensions = null;
 
   root.VylkPreviewMarkdown = {
+    tokenizer: () => textTokenizer(root.marked),
     describe,
     annotate,
     optionsFor,

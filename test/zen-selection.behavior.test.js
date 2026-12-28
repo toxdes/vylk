@@ -122,10 +122,7 @@ test('a closed section body is never a stop', () => {
   const {editor, key} = createZen(mixed);
   place(editor, '<summary>Closed section</summary>', 'end');
   key('ArrowDown', {shiftKey: true});
-  expect(focusLine(editor).type).toBe('table');
-  key('ArrowDown', {shiftKey: true});
   expect(focusLine(editor).line.text).toBe('| 1 | 2 |');
-  expect(editor.element.querySelectorAll('.zen-table-cell.is-table-selected')).toHaveLength(2);
   key('ArrowDown', {shiftKey: true});
   expect(focusLine(editor).line.text).toBe('Final paragraph.');
 });

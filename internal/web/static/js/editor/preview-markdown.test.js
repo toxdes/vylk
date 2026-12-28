@@ -13,6 +13,7 @@ await import('./math-render.js');
 await import('./preview-markdown.js');
 
 const extension = globalThis.VylkPreviewMarkdown.extensions();
+const tokenizer = globalThis.VylkPreviewMarkdown.tokenizer();
 
 function options() {
   const renderer = new marked.Renderer();
@@ -21,7 +22,7 @@ function options() {
       .replaceAll('&', '&amp;')
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;');
-  return {breaks: true, gfm: true, extensions: extension, renderer};
+  return {breaks: true, gfm: true, extensions: extension, tokenizer, renderer};
 }
 
 const parse = (source) => marked.parse(source, options());
@@ -77,6 +78,27 @@ test('plain quotes, unknown alerts and body-less markers stay visible text', () 
 test('the body of a callout keeps its nested items and the indentation of code', () => {
   expect(parse('> [!TIP]\n> - a\n>   - b')).toMatch(/<li>a\s*<ul>\s*<li>b/);
   expect(parse('> [!TIP]\n> ```\n>   x\n> ```')).toContain('  x');
+});
+
+test('a callout or a section in a list item holds paragraphs', () => {
+  expect(parse('- a\n  > [!NOTE]\n  > b')).toContain('<p>b</p>');
+  const section = '<details>\n  <summary>b</summary>\n\n  c\n\n  </details>';
+  expect(parse(`- a\n  ${section}\n- d`)).toContain('<p>c</p>');
+  // The item's own text stays as tight as before.
+  expect(parse('- > [!NOTE]\n  > b\n  # c\n  d')).not.toContain('<p>d</p>');
+});
+
+test('one dash below text does not make it a heading', () => {
+  expect(parse('a\n-')).not.toContain('<h2');
+  expect(parse('a\n- ')).not.toContain('<h2');
+  expect(parse('a\n--')).toContain('<h2');
+  expect(parse('a\n=')).toContain('<h1');
+});
+
+test('one dash with a pipe or a colon below text does not make it a table', () => {
+  for (const row of ['|-', ':-', '-:', '-|', '| -'])
+    expect(parse(`a\n${row}\nb`)).not.toContain('<table');
+  for (const row of ['|--', ':--', '|-|', '--|']) expect(parse(`a\n${row}`)).toContain('<table');
 });
 
 test('a callout is one renderable block with nested quotes and code', () => {

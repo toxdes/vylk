@@ -28,8 +28,58 @@
     return list;
   }
 
-  function unitForLine(editor, index) {
-    const list = units(editor);
+  // Where Up and Down go from one block to the next: the units, with the blocks in a quote
+  // or callout on their own.
+  function stops(editor) {
+    const version = editor.structureVersion;
+    if (editor.stopCache?.version === version) return editor.stopCache.stops;
+    const list = units(editor).flatMap((unit) => {
+      const rows = editor.lines.slice(unit.first, unit.last + 1);
+      if (!rows[0].block.quotes && !rows[0].block.callout) return [unit];
+      return rows.some(({block}) => ownStop.has(block.type)) ? innerStops(editor, unit) : [unit];
+    });
+    editor.stopCache = {version, stops: list};
+    return list;
+  }
+
+  const ownStop = new Set(['table', 'divider', 'code', 'math-open']);
+
+  function innerStops(editor, {first, last}) {
+    const result = [];
+    for (let index = first; index <= last; index++) {
+      const {block} = editor.lines[index];
+      const same = ({block: next}) => {
+        if (block.type === 'table') return next.table?.anchor === block.table.anchor;
+        if (block.math) return next.math?.anchor === block.math.anchor;
+        if (block.type === 'code') return next.type === 'code' && !next.opener;
+        return block.type !== 'divider' && !ownStop.has(next.type);
+      };
+      let [top, end] = [index, index];
+      while (end < last && same(editor.lines[end + 1])) end++;
+      index = end;
+      while (top <= end && editor.isGap(top)) top++;
+      while (end > top && editor.isGap(end)) end--;
+      if (top <= end) result.push({first: top, last: end, element: boxOf(editor, top, end)});
+    }
+    return result;
+  }
+
+  // The outermost element that shows no more than these lines.
+  function boxOf(editor, first, last) {
+    let {element} = editor.lines[first];
+    const within = (box) => {
+      const lines = box.querySelectorAll('[data-zen-line]');
+      const [top, end] = [lines[0], lines[lines.length - 1]].map((node) => editor.lineOf.get(node));
+      return top?.index >= first && end?.index <= last;
+    };
+    while (element.parentElement !== editor.element && within(element.parentElement))
+      element = element.parentElement;
+    return element;
+  }
+
+  const stopForLine = (editor, index) => unitForLine(editor, index, stops(editor));
+
+  function unitForLine(editor, index, list = units(editor)) {
     let low = 0;
     let high = list.length - 1;
     while (low <= high) {
@@ -56,7 +106,8 @@
       // A fence's opening and closing rows carry no text of their own; the
       // code body lines are the caret stops.
       if (block.type === 'code' && (block.opener || block.closer)) continue;
-      if (!editor.hiddenLine(index)) result.push(index);
+      if (editor.hiddenLine(index) || (block.type !== 'blank' && editor.onlySpace(index))) continue;
+      result.push(index);
     }
     return result;
   }
@@ -310,13 +361,13 @@
   }
 
   function nextUnit(editor, start, direction) {
-    const list = units(editor);
+    const list = stops(editor);
     let position = list.indexOf(start);
     if (position < 0) position = list.findIndex((unit) => unit.first === start.first);
     for (let index = position + direction; index >= 0 && index < list.length; index += direction) {
       const unit = list[index];
       if (!editableLines(editor, unit).length) continue;
-      if (editableType(editor, unit) === 'blank') continue;
+      if (editableType(editor, unit) === 'blank' && editor.onlySpace(unit.first)) continue;
       return unit;
     }
     return null;
@@ -389,41 +440,27 @@
       element.scrollIntoView({block: 'nearest'});
   }
 
-  // The focus offset when a block is entered from above/below. Tables use the
-  // column under the goal x; every other block uses the nearest visible
-  // character. Without layout (tests) the block edge is the fallback.
+  // The focus offset when a block is entered from above or below: a table is covered whole,
+  // and every other block goes to the nearest visible character. Without layout (tests) the
+  // block edge is the fallback.
   function offsetInUnit(editor, unit, direction, x) {
     const lines = editableLines(editor, unit);
     if (!lines.length) return null;
     const index = direction < 0 ? lines[lines.length - 1] : lines[0];
-    const line = editor.lines[index];
-    if (line.block.type === 'table') {
-      const column = columnAtX(editor, index, x) ?? 0;
-      const cell = line.state?.cells?.[column];
-      if (cell) {
-        const measured = visibleAt(editor, index, x, direction);
-        const length = cell.visibleEnd - cell.visibleStart;
-        let local =
-          measured === null
-            ? direction < 0
-              ? length
-              : 0
-            : Math.max(0, Math.min(length, measured - cell.visibleStart));
-        // A caret exactly on a cell boundary maps to the previous cell; keep
-        // the focus one character inside the chosen cell.
-        if (local === 0 && length > 0) local = 1;
-        return (
-          editor.offsets.prefix(index) +
-          (global.VylkZenInline.boundary(cell.state, local) ?? cell.start)
-        );
-      }
-      return editor.sourceForVisible(index, direction < 0 ? visibleLength(editor, index) : 0);
-    }
+    if (editor.lines[index].block.type === 'table')
+      return direction < 0 ? editor.offsets.prefix(lines[0]) : editor.lineEnd(lines.at(-1));
     const visible = visibleAt(editor, index, x, direction);
     return editor.sourceForVisible(
       index,
       visible ?? (direction < 0 ? visibleLength(editor, index) : 0),
     );
+  }
+
+  // The closest of `lines` past line `index`, which need not be one of them.
+  function nextLine(lines, index, direction) {
+    return direction < 0
+      ? lines.findLast((line) => line < index)
+      : lines.find((line) => line > index);
   }
 
   // The next block a range can end in; dividers and formulas are crossed whole.
@@ -441,13 +478,11 @@
     const {focus, anchor} = selectionEdges(selection);
     const location = editor.visibleLocation(focus);
     const line = editor.lines[location.line];
-    // A selection that entered a table from outside cannot also be a cell
-    // range with the outside anchor. The next press crosses the whole table and
-    // lands in the next visible block; the table is outlined by the range.
+    // From a table covered from outside, the next press lands in the next visible block.
     if (selection.start !== selection.end && line?.block.type === 'table') {
       const anchorLine = editor.lines[editor.visibleLocation(anchor).line];
       if (anchorLine?.block.table?.anchor !== line.block.table.anchor) {
-        const target = nextRangeUnit(editor, unitForLine(editor, location.line), direction);
+        const target = nextRangeUnit(editor, stopForLine(editor, location.line), direction);
         if (!target) return true;
         const offset = offsetInUnit(editor, target, direction, goalColumn(editor));
         if (offset === null) return false;
@@ -455,14 +490,15 @@
         return true;
       }
     }
-    const current = unitForLine(editor, location.line);
+    const current = stopForLine(editor, location.line);
     if (!current) return false;
     const editable = editableLines(editor, current);
     if (!editable.length) return false;
-    const edge = direction < 0 ? editable[0] : editable[editable.length - 1];
-    if (location.line !== edge) return false;
+    const inside = nextLine(editable, location.line, direction) !== undefined;
+    if (inside && !editor.onlySpace(location.line + direction)) return false;
     if (!atVisualEdge(editor, editor.lines[location.line].element, direction)) return false;
-    const target = nextRangeUnit(editor, current, direction);
+    const next = nextLine(editable, location.line, direction);
+    const target = inside ? {first: next, last: next} : nextRangeUnit(editor, current, direction);
     // No visible block past this edge: clamp instead of letting native
     // movement put the focus on a trailing/leading spacing line.
     if (!target) return true;
@@ -655,21 +691,21 @@
     const selection = editor.selection();
     if (selection.start !== selection.end) return false;
     const location = editor.visibleLocation(selection.start);
-    const current = unitForLine(editor, location.line);
+    const current = stopForLine(editor, location.line);
     if (!current) return false;
     const editable = editableLines(editor, current);
     if (!editable.length) return false;
-    const edge = direction < 0 ? editable[0] : editable[editable.length - 1];
     // The column is that of the first press, also when the browser makes the first moves.
     const goal = options.edge ? null : goalColumn(editor);
     const beside = !options.force && editor.imageAcross(location.line, direction);
     if (beside) return editor.selectImage(beside.frame);
-    const inside = location.line !== edge;
-    if (inside && !options.force) return false;
+    const inside = nextLine(editable, location.line, direction) !== undefined;
+    // The browser moves within a block, but would stop at the space between two of a quote.
+    if (inside && !options.force && !editor.onlySpace(location.line + direction)) return false;
     const {element} = editor.lines[location.line];
     if (!options.force && !atVisualEdge(editor, element, direction)) return false;
     const x = options.x ?? goal;
-    const next = editable[editable.indexOf(location.line) + direction];
+    const next = nextLine(editable, location.line, direction);
     let target = inside ? {first: next, last: next} : nextUnit(editor, current, direction);
     // A divider is a stop by itself: the next press steps past it.
     while (target && selectableLabel(editor, target) === 'Divider') {
@@ -726,21 +762,28 @@
     const {line, visible} = editor.visibleLocation(
       selected && direction < 0 ? selected.start : selection.start,
     );
-    if (editor.lines[line].block.type === 'table') return false;
-    const picture = !selected && editor.imageBeside(selection.start, direction);
-    if (picture) return editor.selectImage(picture.frame);
-    if (visible !== (direction < 0 ? 0 : visibleLength(editor, line))) return false;
-    let index = line + direction;
+    // A selected divider or table is left on its other side.
+    const node = !selected && editor.nodeSelection;
+    if (!node) {
+      if (editor.lines[line].block.type === 'table') return false;
+      const picture = !selected && editor.imageBeside(selection.start, direction);
+      if (picture) return editor.selectImage(picture.frame);
+      if (visible !== (direction < 0 ? 0 : visibleLength(editor, line))) return false;
+    }
+    const from = node ? (direction < 0 ? node.first : node.last) : line;
+    let index = from + direction;
     const skipped = (row) =>
-      row.block.type === 'blank' ||
+      editor.onlySpace(row.index) ||
       ['open', 'close'].includes(row.fence.kind) ||
       editor.hiddenLine(row.index);
     while (editor.lines[index] && skipped(editor.lines[index])) index += direction;
     const near = editor.lines[index];
     if (!near) {
+      if (node) return true;
       if (direction > 0) editor.setSelection(editor.length);
       return line + direction !== index;
     }
+    editor.clearNodeSelection();
     if (near.block.type === 'divider') return editor.selectNodeUnit({first: index, last: index});
     if (near.block.type === 'table') {
       const cells = near.state.cells?.length || 1;
@@ -752,7 +795,9 @@
     }
     const image = direction > 0 && editor.leadingImage(index);
     if (image) return editor.selectImage(image.frame);
-    if (index === line + direction && !always) return false;
+    // The browser moves from text to the line beside it, but not always off an empty line.
+    const text = visibleLength(editor, from) && visibleLength(editor, index);
+    if (index === from + direction && text && !always && !node) return false;
     editor.setSelection(
       editor.sourceForVisible(index, direction < 0 ? visibleLength(editor, index) : 0),
     );
@@ -776,6 +821,8 @@
     itemUnit,
     listUnit,
     unitForLine,
+    stops,
+    stopForLine,
     listItemUnit,
     listMark,
     moveVertical,

@@ -433,6 +433,20 @@
 // Blank lines past the first, kept as empty lines (see preview-markdown.js). The lengths are
 // registered so they resolve in the note's text size, not a heading's. The margin outgrows
 // the gap above and collapses with it, inside a block card too.
+// How far a list item and a section set in what they hold, in the size of the note's text
+// also on a heading or code.
+@property --zen-list-gutter {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --zen-section-gutter {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+
 @property --preview-empty-line {
   syntax: '<length>';
   inherits: true;
@@ -585,6 +599,23 @@
 .interactive-preview-active .interactive-preview-list-item > :is(ul, ol) {
   margin: var(--doc-gap-item) 0 0 var(--doc-list-gutter);
   padding-left: 0;
+}
+
+// These are as wide as the item, so the item must be as wide as the text column.
+.interactive-preview-list-item:has(.preview-callout, hr) {
+  width: auto;
+
+  > .interactive-preview-list-card {
+    width: 100%;
+  }
+}
+
+// A callout is as far from the next item as a table or code is.
+.interactive-preview-list-item:not(:last-child)
+  > .interactive-preview-list-card
+  .preview-list-item-body
+  > .preview-callout:last-child {
+  margin-bottom: var(--doc-gap-block);
 }
 
 // Neighbouring items' frames reach half the gap each, so they meet without overlapping.

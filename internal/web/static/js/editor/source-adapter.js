@@ -9,11 +9,26 @@
     let zenStale = false;
     let writingPosition = null;
     let restoredScroll = false;
+    // Set for a note that Rich shows in other forms than it is written in.
+    let forms = null;
+
+    // Whether Rich still holds the note as it was put there in those forms. Until its first
+    // edit, and again when that is undone, the note is saved as it was written.
+    const asWritten = () => Boolean(forms) && zenEditor.value === forms.text;
+    const noteInZen = () => (asWritten() ? forms.source : zenEditor.value);
+    const inZen = (offset) => (asWritten() ? forms.inRich(offset) : offset);
+    const inNote = (offset) => (asWritten() ? forms.inNote(offset) : offset);
+
+    function setZenValue() {
+      forms = window.VylkZenForms?.toRich(textarea.value) || null;
+      zenEditor.setValue(forms?.text ?? textarea.value);
+      zenEditor.setSelection(inZen(textarea.selectionStart), inZen(textarea.selectionEnd));
+    }
 
     function ensureZenEditor() {
       if (!zenEditor && zenElement && window.VylkZenEditor) {
         zenEditor = new window.VylkZenEditor(zenElement);
-        zenEditor.setValue(textarea.value, textarea.selectionStart, textarea.selectionEnd);
+        setZenValue();
         zenEditor.addEventListener('input', (event) => {
           // Synchronizing the inactive editor on a view change is not a new
           // user edit; its textarea change has already been saved/queued.
@@ -32,7 +47,13 @@
       return Boolean(zenEditor?.active);
     }
 
+    // The note as it is saved.
     function value() {
+      return zenActive() ? noteInZen() : textarea?.value || '';
+    }
+
+    // The text being edited, which the offsets of a selection or an edit belong to.
+    function editedText() {
       return zenActive() ? zenEditor.value : textarea?.value || '';
     }
 
@@ -54,10 +75,11 @@
       // Setting a note snapshot is a document boundary, including while Zen is
       // inactive. Never carry one note's undo history into another note.
       if (zenEditor?.active) {
-        zenEditor.setValue(source, selectionStart, selectionEnd);
+        setZenValue();
         zenElement.scrollTop = 0;
       } else if (zenEditor) {
         if (!zenStale) zenEditor.setValue('');
+        forms = null;
         zenStale = true;
       }
       onLengthChange(source.length);
@@ -68,31 +90,32 @@
       if (!editor || editor.active) return;
       if (zenStale) {
         zenStale = false;
-        editor.setValue(textarea.value, textarea.selectionStart, textarea.selectionEnd);
+        setZenValue();
         zenElement.scrollTop = 0;
       }
+      const {value: source, selectionStart, selectionEnd, selectionDirection} = textarea;
+      const changed = noteInZen() !== source;
+      const kept = writingPosition?.note;
       if (
-        editor.value !== textarea.value ||
-        writingPosition?.selection.start !== textarea.selectionStart ||
-        writingPosition?.selection.end !== textarea.selectionEnd ||
-        (textarea.selectionStart !== textarea.selectionEnd &&
-          writingPosition?.selection.direction !== textarea.selectionDirection)
+        changed ||
+        kept?.start !== selectionStart ||
+        kept?.end !== selectionEnd ||
+        (selectionStart !== selectionEnd && kept?.direction !== selectionDirection)
       )
         writingPosition = null;
-      editor.applyValue(
-        textarea.value,
-        textarea.selectionStart,
-        textarea.selectionEnd,
-        textarea.selectionDirection,
-      );
+      if (changed) {
+        forms = window.VylkZenForms?.toRich(source) || null;
+        editor.applyValue(forms?.text ?? source);
+      }
       const visibleOffset = (offset) => {
-        const link = editor.linkAt(offset);
-        return link?.safeHref && offset > link.labelEnd ? link.end : offset;
+        const link = editor.linkAt(inZen(offset));
+        return link?.safeHref && inZen(offset) > link.labelEnd ? link.end : inZen(offset);
       };
-      const start = visibleOffset(textarea.selectionStart);
-      const end = visibleOffset(textarea.selectionEnd);
-      if (start !== textarea.selectionStart || end !== textarea.selectionEnd)
-        editor.setSelection(start, end, textarea.selectionDirection);
+      editor.setSelection(
+        visibleOffset(selectionStart),
+        visibleOffset(selectionEnd),
+        selectionDirection,
+      );
       editor.cancelTypingAnchor();
       editor.active = true;
     }
@@ -126,13 +149,10 @@
     function deactivateZen() {
       if (!zenActive()) return;
       suspendZenWriting();
-      const currentSelection = writingPosition.selection;
-      textarea.value = zenEditor.value;
-      textarea.setSelectionRange(
-        currentSelection.start,
-        currentSelection.end,
-        currentSelection.direction,
-      );
+      const {start, end, direction} = writingPosition.selection;
+      writingPosition.note = {start: inNote(start), end: inNote(end), direction};
+      textarea.value = noteInZen();
+      textarea.setSelectionRange(inNote(start), inNote(end), direction);
       zenEditor.active = false;
     }
 
@@ -147,6 +167,7 @@
     return {
       activateZen,
       deactivateZen,
+      editedText,
       suspendZenWriting,
       resumeZenWriting,
       resetZenSession,

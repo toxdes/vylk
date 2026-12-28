@@ -69,9 +69,6 @@
     return boxes;
   }
 
-  // Blocks that stand beside a list item, never in it.
-  const outside = new Set(['heading', 'table', 'callout', 'quote', 'divider', 'section']);
-
   // A paragraph of several lines measures from its first to its last.
   function linesEntry(editor, unit) {
     const [first, last] = [unit.first, unit.last].map((index) => editor.lines[index].element);
@@ -95,7 +92,6 @@
       element: unit.element || editor.lines[unit.first].element,
       ...(unit.label === 'paragraph' && unit.last > unit.first && linesEntry(editor, unit)),
       label: unit.label,
-      outside: outside.has(unit.label),
     };
   }
 
@@ -193,16 +189,31 @@
   // Removing a block takes the smaller of the gaps beside it along, so its neighbours
   // stay as far apart as they were.
   function removalRange(editor, unit) {
-    const blank = (index) => editor.lines[index]?.text.trim() === '';
+    const {block} = editor.lines[unit.first];
+    const inQuote = block.quotes && block.type !== 'quote';
+    const beside = (index) =>
+      editor.lines[index] && (!inQuote || editor.sameBox(index, unit.first));
+    const blank = (index) => beside(index) && helpers.doc.emptyRow(editor.lines[index]);
     let {first, last} = unit;
     while (blank(first - 1)) first--;
     while (blank(last + 1)) last++;
     const start = first ? editor.lineEnd(first - 1) : 0;
+    const {end} = unitRange(editor, {first, last});
+    if (inQuote && !beside(first - 1) && beside(last + 1))
+      return {start: editor.offsets.prefix(first), end: end + 1, replacement: ''};
+    // A callout keeps a line to type on.
+    if (inQuote && !beside(last + 1) && editor.lines[first - 1]?.block.callout?.header)
+      return {start, end, replacement: `\n${helpers.doc.frame(block, block.quotes, false)}`};
+    if (inQuote && !beside(last + 1) && beside(first - 1)) return {start, end, replacement: ''};
     if (!editor.lines[last + 1]) return {start, end: unitRange(editor, unit).end, replacement: ''};
     if (!first) return {start, end: editor.offsets.prefix(last + 1), replacement: ''};
     const least = unit.item || standsAlone(editor, first - 1, last + 1) ? 0 : 1;
-    const gap = Math.max(least, unit.first - first, last - unit.last);
-    return {start, end: editor.lineEnd(last), replacement: '\n'.repeat(gap)};
+    let gap = Math.max(least, unit.first - first, last - unit.last);
+    // The next item stays right below the item the block was in.
+    const frame = editor.frameBelow(unit.first);
+    if (!unit.item && !unit.list && frame && !editor.textBelow(last, frame)) gap = 0;
+    const row = inQuote ? helpers.doc.frame(block, block.quotes, false).trimEnd() : '';
+    return {start, end, replacement: `\n${row}`.repeat(gap)};
   }
 
   // Block moves, duplication and deletion, and node selection of structural
@@ -464,8 +475,11 @@
     selectNodeUnit(unit, {quiet = false} = {}) {
       if (!unit) return false;
       const label = navigation().selectableLabel(this, unit) || unit.label || 'Block';
-      const elements = navigation()
+      const boxes = navigation()
         .units(this)
+        .filter((box) => overlaps(box, unit));
+      const inside = boxes.length === 1 && boxes[0].last - boxes[0].first > unit.last - unit.first;
+      const elements = (inside ? navigation().stops(this) : boxes)
         .filter((box) => box.element && overlaps(box, unit))
         .map((box) => box.element);
       this.clearNodeSelection();
@@ -615,7 +629,7 @@
         this.replaceRange(state.start, state.end, '', {inputType: 'deleteContentBackward'});
         this.setSelection(state.start);
         this.announce(`${state.label} removed`);
-      } else this.removeUnit(state, state, `${state.label} removed`);
+      } else this.removeUnit(state, `${state.label} removed`);
       return true;
     }
 
@@ -630,7 +644,7 @@
       if (selection.start !== selection.end) {
         const from = this.visibleLocation(selection.start).line;
         const to = this.visibleLocation(selection.end).line;
-        for (const unit of navigation().units(this)) {
+        for (const unit of navigation().stops(this)) {
           if (unit.last < from) continue;
           if (unit.first > to) break;
           if (!outlined.has(this.lines[unit.first]?.block.type)) continue;
@@ -674,12 +688,15 @@
       const line = this.visibleLocation(this.selection().start).line;
       // Plain text never selects as a node; skip the unit lookup on that common path.
       let probe = line + direction;
-      while (this.lines[probe]?.block.type === 'blank') probe += direction;
+      while (this.spacingRow(probe, line)) probe += direction;
       const near = this.lines[probe];
       const plain =
         near?.fence.kind === 'none' && plainTypes.has(near.block.type) && !near.block.callout;
       if (!near || (plain && !this.hiddenLine(probe))) return null;
-      const current = this.blockUnitAt(line) || {first: line, last: line};
+      // In an item or a quote its tables, code and dividers are blocks of their own.
+      const stop = (index) => navigation().stopForLine(this, index);
+      const quoted = (index) => this.lines[index].block.quotes > 0;
+      const current = stop(line) || {first: line, last: line};
       if (line !== (direction < 0 ? current.first : current.last)) return null;
       let separated = false;
       for (
@@ -688,7 +705,7 @@
         cursor += direction
       ) {
         const block = this.lines[cursor].block;
-        if (block.type === 'blank') {
+        if (this.spacingRow(cursor, line)) {
           separated = true;
           continue;
         }
@@ -696,7 +713,9 @@
         if (!closer && this.hiddenLine(cursor)) continue;
         const unit = closer
           ? navigation().sectionUnit(this, block.details?.anchor)
-          : this.blockUnitAt(cursor);
+          : quoted(cursor) && (!block.callout || this.sameBox(cursor, line))
+            ? stop(cursor)
+            : this.blockUnitAt(cursor);
         if (!unit || overlaps(unit, current)) return null;
         if (!closer && !navigation().selectableLabel(this, unit)) return null;
         return {unit, separated};

@@ -2,6 +2,7 @@
   'use strict';
 
   const model = global.VylkZenTableModel;
+  const doc = global.VylkZenDocument;
   const inline = global.VylkZenInline;
   const END = Number.MAX_SAFE_INTEGER;
   const entities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
@@ -255,7 +256,7 @@
     const first = allLines[index];
     const anchor = first.block.table.anchor;
     const root = tableContainer(first, used);
-    inline.setDepth(root, first.block.items?.length);
+    inline.setDepth(root, inline.depthOf(first.block));
     const members = [];
     let cursor = index;
     let rows = 0;
@@ -371,13 +372,15 @@
 
     writeTable(anchor, data, inputType) {
       const range = this.tableRange(anchor);
-      if (range)
-        this.replaceTableLines(
-          range.header,
-          range.end,
-          model.canonicalTable(data.rows, data.aligns, data.widths),
-          inputType,
-        );
+      if (!range) return;
+      const table = model.canonicalTable(data.rows, data.aligns, data.widths);
+      const {source} = doc.framed(table, 0, this.tableFrame(range));
+      this.replaceTableLines(range.header, range.end, source, inputType);
+    }
+
+    // The quotes and item a table is in, as the source its rows start with.
+    tableFrame({header}) {
+      return doc.frame(this.lines[header].block);
     }
 
     // Row-only edits move the original source lines, so hand-written padding
@@ -439,14 +442,14 @@
       return this.cellAtPoint(selection.focusNode, selection.focusOffset);
     }
 
-    cellRange(anchor, head, outsideAnchor = null) {
+    cellRange(anchor, head) {
       const anchorTable = anchor.line.block.table.anchor;
       if (head.line.block.table.anchor !== anchorTable) return null;
       const anchorRow = this.visualRow(anchorTable, anchor.line.index);
       const headRow = this.visualRow(anchorTable, head.line.index);
       if (anchorRow === null || headRow === null) return null;
       const columns = {anchorCol: anchor.column, headCol: head.column};
-      return {anchorTable, anchorRow, headRow, ...columns, anchor, head, outsideAnchor};
+      return {anchorTable, anchorRow, headRow, ...columns, anchor, head};
     }
 
     rangeFromNative() {
@@ -457,10 +460,10 @@
       return anchor && focus ? this.cellRange(anchor, focus) : null;
     }
 
-    setTableRange(anchor, head, outsideAnchor = null) {
+    setTableRange(anchor, head) {
       this.typingGroup = null;
       this.clearTableRange();
-      const range = this.cellRange(anchor, head, outsideAnchor);
+      const range = this.cellRange(anchor, head);
       if (!range) return;
       const rect = rangeRect(range);
       const table = this.tableRange(range.anchorTable);
@@ -546,7 +549,7 @@
           while (cells.length < column) cells.push('');
           cells[column] = escaped;
           const [from, to, inserted] = cell.virtual
-            ? [0, line.text.length, model.canonicalRow(cells)]
+            ? [line.block.table.inset, line.text.length, model.canonicalRow(cells)]
             : [cell.segmentStart, cell.segmentEnd, ` ${escaped} `];
           this.replaceRange(base + from, base + to, inserted, {inputType});
           moveTo(text.length);
@@ -805,18 +808,21 @@
       if (!range || to < 0 || to >= this.lines[range.header].block.table.columns) return false;
       const swapped = [];
       for (let index = range.header; index <= range.end; index++) {
-        const text = this.lines[index].text;
+        const {table} = this.lines[index].block;
+        const prefix = this.lines[index].text.slice(0, table.inset);
+        const text = this.lines[index].text.slice(table.inset);
         if (index === range.widths) {
-          const widths = this.lines[index].block.table.widths.slice();
+          const widths = table.widths.slice();
           [widths[column], widths[to]] = [widths[to], widths[column]];
-          swapped.push(model.widthsLine(widths));
+          swapped.push(prefix + model.widthsLine(widths));
           continue;
         }
         const cells = model.splitRow(text).cells;
         if (!cells[column] || !cells[to]) return false;
         const [left, right] = [cells[column], cells[to]].sort((a, b) => a.start - b.start);
         swapped.push(
-          text.slice(0, left.start) +
+          prefix +
+            text.slice(0, left.start) +
             right.raw +
             text.slice(left.end, right.start) +
             left.raw +
@@ -834,9 +840,8 @@
       const range = this.tableRange(anchor);
       const target = row ? range?.rows[row - 1] : range?.delimiter;
       if (target === undefined || target < 0 || (where === 'above' && !row)) return false;
-      const source = model.canonicalRow(
-        new Array(this.lines[range.header].block.table.columns).fill(''),
-      );
+      const cells = new Array(this.lines[range.header].block.table.columns).fill('');
+      const source = this.tableFrame(range) + model.canonicalRow(cells);
       const at = where === 'above' ? this.offsets.prefix(target) : this.lineEnd(target);
       this.clearTableRange();
       const text = where === 'above' ? `${source}\n` : `\n${source}`;
@@ -941,6 +946,11 @@
     tableDelete(anchor) {
       const range = this.tableRange(anchor);
       if (!range) return false;
+      if (this.tableFrame(range)) {
+        this.clearTableRange();
+        this.removeUnit({first: range.header, last: range.end}, 'Deleted table');
+        return true;
+      }
       const start = this.offsets.prefix(range.header);
       const end = this.lineEnd(range.end);
       // Take the table's line breaks too, so the seam keeps one blank line.
@@ -965,7 +975,7 @@
     setTableWidths(anchor, widths) {
       const range = this.tableRange(anchor);
       if (!range) return false;
-      const line = widths && model.widthsLine(widths);
+      const line = widths && this.tableFrame(range) + model.widthsLine(widths);
       let edit;
       if (range.widths >= 0) {
         const start = this.offsets.prefix(range.widths);
@@ -1164,14 +1174,12 @@
         if (!atCellEdge(this, cell.element, event.key === 'ArrowUp' ? -1 : 1)) return false;
       }
       if (event.shiftKey) {
-        // A selection that began outside the table keeps that anchor; this
-        // press starts the cell range and a later press extends it.
-        const text = !this.tableRangeSelection && !collapsed;
-        const inside = text && this.rangeFromNative();
-        if (inside && multiCell(inside)) return false;
-        const outside = text && !inside;
-        const from = selection.direction === 'backward' ? selection.end : selection.start;
-        return handled(this.extendTableRange(event.key, outside ? from : null));
+        // A selection that began outside the table takes it as one object.
+        if (!this.tableRangeSelection && !collapsed) {
+          const inside = this.rangeFromNative();
+          if (!inside || multiCell(inside)) return false;
+        }
+        return handled(this.extendTableRange(event.key));
       }
       if (!collapsed) return false;
       this.resetTableRange();
@@ -1179,46 +1187,24 @@
       return handled(this.moveCell(cell.line.index, cell.column, direction));
     }
 
-    // A range that began outside the table keeps its outside anchor, so the
-    // press after the whole table is covered continues to the neighbour block.
-    leaveRange(key, anchor, outside) {
-      const range = this.tableRange(anchor);
-      const before = key === 'ArrowUp' || key === 'ArrowLeft';
-      const from = before ? range.header - 1 : range.end + 1;
-      const index = global.VylkZenNavigation?.nextTextLine(this, from, before ? -1 : 1);
-      if (index === null || index === undefined) return true;
-      const visible = before ? inline.visibleLength(this.lines[index].element) : 0;
-      const offset = this.sourceForVisible(index, visible);
-      this.clearTableRange();
-      this.setSelection(
-        Math.min(outside, offset),
-        Math.max(outside, offset),
-        offset < outside ? 'backward' : 'forward',
-      );
-      return true;
-    }
-
-    extendTableRange(key, outsideAnchor = null) {
+    extendTableRange(key) {
       const cell = this.currentCell();
       if (!cell) return false;
       const {anchor, columns} = cell.line.block.table;
       const existing = this.tableRangeSelection;
-      const outside = existing?.outsideAnchor ?? outsideAnchor;
       const step = key === 'ArrowUp' || key === 'ArrowLeft' ? -1 : 1;
       const vertical = key === 'ArrowUp' || key === 'ArrowDown';
       const headRow = this.visualRow(anchor, cell.line.index) + (vertical ? step : 0);
       const headColumn = cell.column + (vertical ? 0 : step);
-      if (headColumn < 0 || headColumn >= columns || headRow < 0)
-        return outside === null || this.leaveRange(key, anchor, outside);
-      if (headRow > this.tableBodyRows(anchor))
-        return outside === null || this.leaveRange(key, anchor, outside);
+      if (headColumn < 0 || headColumn >= columns || headRow < 0) return true;
+      if (headRow > this.tableBodyRows(anchor)) return true;
       const headLine = this.rowLine(anchor, headRow);
       const head = this.cellAtLine(this.lines[headLine], headColumn);
       const start = existing
         ? this.cellAtLine(this.lines[existing.anchor.line.index], existing.anchorCol)
         : this.cellAtLine(cell.line, cell.column);
       if (!head || !start) return true;
-      this.setTableRange(start, head, outside);
+      this.setTableRange(start, head);
       return this.cellCaret(headLine, headColumn, step < 0 ? END : 0) || true;
     }
 
@@ -1299,6 +1285,19 @@
           ? this.lineEnd(range.end - 1)
           : end;
       const kept = trailing ? this.source.slice(point, end) : '';
+      const frame = this.tableFrame(range);
+      if (frame) {
+        const [first, second] = [1, 2].map((step) => this.lines[range.end + step]);
+        const there = [first, second].every((row) => row && doc.emptyRow(row));
+        const {gap, caret} = this.paragraphBelow(range.end, frame);
+        const ready = there && second.text === frame;
+        if (from < end || !ready)
+          this.replaceRange(from, end, kept + (ready ? '' : gap), {inputType});
+        this.setSelection(
+          from + kept.length + (ready ? first.text.length + frame.length + 2 : caret),
+        );
+        return true;
+      }
       const next = this.lines[range.end + 1];
       const tail = next?.text === '' && range.end + 2 === this.lines.length;
       const reuse = next?.text === '' && this.lines[range.end + 2]?.text === '';
@@ -1368,24 +1367,29 @@
       const last = this.visibleLocation(selection.end);
       const firstLine = this.lines[first.line];
       const lastLine = this.lines[last.line];
-      const bodyStart = firstLine.block.prefix.length + (firstLine.block.inner?.prefix.length || 0);
-      const before = firstLine.text
-        .slice(bodyStart, inline.sourceFromVisible(firstLine.element, first.visible))
-        .trimEnd();
+      const {prefix, inner} = firstLine.block;
+      const body = prefix.length + (inner?.prefix.length || 0);
+      const at = Math.max(body, inline.sourceFromVisible(firstLine.element, first.visible));
+      const before = firstLine.text.slice(0, at).trimEnd();
       const after = lastLine.text
         .slice(inline.sourceFromVisible(lastLine.element, last.visible))
         .trimStart();
-      const gap = this.lines[first.line - 1]?.text.trim() ? '\n' : '';
-      const lead = gap + (before ? `${before}\n\n` : '');
+      const frame = doc.holder(firstLine.block);
+      const text = Boolean(firstLine.text.slice(body, at).trim());
+      const lead = text ? '\n\n' : this.textAbove(first.line, frame) ? '\n' : '';
       const table = model.canonicalTable(payload.rows, payload.aligns);
-      const start = this.offsets.prefix(first.line);
-      this.replaceRange(
-        start,
-        this.lineEnd(last.line),
+      const {source, caret} = doc.framed(
         `${lead}${table}\n${after ? `\n${after}` : ''}`,
-        {inputType: 'insertFromPaste'},
+        lead.length + 2,
+        frame,
       );
-      this.setSelection(start + lead.length + 2);
+      // The text before it keeps its line.
+      const skip = text ? frame.trimEnd().length : 0;
+      const start = this.offsets.prefix(first.line) + (text ? before.length : 0);
+      this.replaceRange(start, this.lineEnd(last.line), source.slice(skip), {
+        inputType: 'insertFromPaste',
+      });
+      this.setSelection(start + caret - skip);
     }
 
     selectionTouchesTable(selection) {

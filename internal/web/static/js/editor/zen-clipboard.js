@@ -378,7 +378,11 @@
       const inCode = line.fence.kind !== 'none';
       const converted =
         plain || inCode ? null : toMarkdown(this.element.ownerDocument, html, !text);
-      this.pasteMarkdown(selection, converted ?? this.pastedText(text));
+      if (inCode) return this.pasteMarkdown(selection, text.replace(/\r\n?/g, '\n'));
+      const markdown = converted ?? this.pastedText(text);
+      const block = markdown.includes('\n') || !helpers.inline.visibleText(line.element);
+      const form = block && global.VylkZenForms.toRich(markdown);
+      this.pasteMarkdown(selection, form ? form.text : markdown);
     }
 
     // A cell is one line, so only formatted text of one line keeps its formatting.
@@ -426,26 +430,35 @@
         text = text.replace(/^> ?/gm, '');
       if (this.pasteOver(selection, text)) return;
       const {before, after} = this.pastedGaps(selection, text);
-      // The empty next line of an item is not left behind above a block.
-      const {block} = this.lines[line];
-      const own = block.type === 'quote' ? block.inner : block;
-      if (before && own?.type === 'continuation' && !own.body)
+      const from = selection;
+      const row = this.lines[line];
+      const empty = this.textInItem(row) && !(row.block.inner || row.block).body.trim();
+      // Items pasted on the empty next line of an item come after that item.
+      if (empty && before && /^\s*(?:[-+*]|\d+[.)])[ \t]/.test(text))
         return this.inOneStep(() => {
           this.replaceRange(this.lineEnd(line - 1), selection.end, '', {inputType});
           this.pasteMarkdown(this.selection(), text);
         });
-      const items = text.includes('\n') || !helpers.inline.visibleText(this.lines[line].element);
+      const shown = helpers.inline.visibleText(row.element).length;
+      const to = this.visibleLocation(selection.end);
+      const whole = !this.visibleLocation(selection.start).visible && to.visible === shown;
+      const items = text.includes('\n') || (whole && to.line === line);
       text = this.withoutOuterBlanks(selection, text, before, after);
-      // A block goes below an item's text, not into it.
-      const below = before && block.type === 'continuation';
-      const hold = (value) => (below ? value : this.held(selection, value));
-      const inserted = hold(before + text + after);
+      const inserted = this.held(selection, before + text + after);
+      const tail = after && this.held(from, after).length;
+      // The empty line of an item it is put on becomes the blank line above a block.
+      if (before && empty) {
+        const start = this.offsets.prefix(line) + row.text.trimEnd().length;
+        this.replaceRange(start, selection.end, inserted, {inputType});
+        this.setSelection(start + inserted.length);
+        return this.amendLastStep(from);
+      }
       if (this.insertOwnParagraph(selection, inserted, inputType)) return;
-      if (items && this.pasteItems(selection, text)) return;
+      if (items && this.pasteItems(from, text)) return;
       const change = this.replaceVisibleRange(selection.start, selection.end, inserted, {
         inputType,
       });
-      if (after) this.setSelection(change.caret - hold(after).length);
+      if (after) this.setSelection(change.caret - tail);
     }
 
     // Text as the block it goes into writes it: its lines keep the `> ` or the
@@ -455,9 +468,7 @@
       const {block, fence} = this.lines[line];
       const inCode = this.inCode(line);
       if (this.coversNote(selection) || (!inCode && !text.includes('\n'))) return text;
-      const held = this.inQuote(line) || ['paragraph', 'continuation'].includes(block.type);
-      let prefix = held ? block.prefix : '';
-      if (inCode) prefix = helpers.doc.codePrefix(fence);
+      const prefix = inCode ? helpers.doc.codePrefix(fence.next) : helpers.doc.holder(block);
       if (!prefix) return text;
       const rows = text.replace(/\n(?=(\n?))/g, (_, blank) =>
         blank ? `\n${prefix.trimEnd()}` : `\n${prefix}`,
@@ -503,7 +514,8 @@
       const visible = (location) => helpers.inline.visibleText(this.lines[location.line].element);
       const gaps = {...none};
       if (!joins(tokens[0])) {
-        if (visible(from).slice(0, from.visible).trim()) gaps.before = '\n\n';
+        const listed = tokens[0].type === 'list' && this.listItemAt(from.line);
+        if (visible(from).slice(0, from.visible).trim()) gaps.before = listed ? '\n' : '\n\n';
         else if (this.lines[from.line - 1]?.text.replace(/^[ \t>]+$/, '')) gaps.before = '\n';
       }
       if (!joins(tokens.at(-1)) && visible(to).slice(to.visible).trim()) gaps.after = '\n\n';

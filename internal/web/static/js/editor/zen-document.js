@@ -7,7 +7,7 @@
   // One optional space belongs to the quote marker; further spaces are the
   // quoted content, so an indented list inside a callout keeps its indent.
   const quote = /^ {0,3}>(?:[ \t>]|$)/;
-  const quotePrefix = /^(?: {0,3}>(?=[ \t>]|$)[ \t]?)+/;
+  const quoteMark = /^ {0,3}>(?=[ \t>]|$)[ \t]?/;
   const bullet = /^([ \t]*)([-+*])[ \t]+/;
   const ordered = /^([ \t]*)(\d{1,9})[.)][ \t]+/;
   const todo = /^([ \t]*)(?:[-+*][ \t]+)?\[([ xX]?)\](?:[ \t]+|$)/;
@@ -23,7 +23,7 @@
   // GitHub alert keywords carry the callout type. The list is exhaustive: vylk
   // has no custom icons or colours, so an unknown keyword stays quote text.
   const {types: calloutTypes, type: calloutType} = global.VylkCalloutTypes;
-  const calloutMarker = /^( {0,3}>[ \t]?)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]([ \t]*)$/i;
+  const calloutMarker = /^([ \t]*>[ \t]?)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]([ \t]*)$/i;
   const tableModel = global.VylkZenTableModel;
 
   function calloutMarkerMatch(text) {
@@ -102,57 +102,145 @@
     }
   }
 
-  function quoteDepth(text) {
-    return (text.match(/^(?: {0,3}>[ \t]?)+/)?.[0].match(/>/g) || []).length;
-  }
+  const noItems = [];
+  const noLevels = [noItems];
+  const textColumn = (items) => items.at(-1)?.content || 0;
 
-  function stripQuotePrefixes(text, count = Infinity) {
-    let result = text;
-    for (let index = 0; index < count; index++) {
-      const match = /^ {0,3}>[ \t]?/.exec(result);
-      if (!match) break;
-      result = result.slice(match[0].length);
+  // What a line is in. `levels` holds the list items open around it, first in the note and
+  // then in each quote it is in. `outer` is where the source starts behind the items of the
+  // note, `marks` where it starts behind the last quote mark, and `start` where the line's
+  // own source does.
+  let lastPlace = {};
+  function placeOf(source, context) {
+    if (lastPlace.source === source && lastPlace.context === context) return lastPlace;
+    let open = context?.levels || noLevels;
+    const levels = [];
+    let marks = 0;
+    let outer = 0;
+    for (;;) {
+      const rest = source.slice(marks);
+      const items = open[levels.length] || noItems;
+      const held = rest.trim() ? openItems(items, indentation(rest)) : items;
+      const start = marks + leadingColumns(rest, textColumn(held)).length;
+      if (!levels.length) outer = start;
+      levels.push(held);
+      const mark = source.slice(start).match(quoteMark);
+      if (!mark) return (lastPlace = {source, context, levels, outer, marks, start});
+      // Another item holds another quote.
+      if (held !== items) open = levels;
+      marks = start + mark[0].length;
     }
-    return result;
   }
 
-  function quotePrefixAtDepth(text, depth) {
-    return text.slice(0, text.length - stripQuotePrefixes(text, depth).length);
+  // Where the source of a line starts behind the quotes and items that `columns` tell of,
+  // the text columns of the innermost item of each level, or -1 for a line outside them.
+  function startBehind(text, contents) {
+    let start = 0;
+    for (const [level, content] of contents.entries()) {
+      if (level) {
+        const mark = text.slice(start).match(quoteMark);
+        if (!mark) return -1;
+        start += mark[0].length;
+      }
+      const rest = text.slice(start);
+      if (rest.trim() && indentation(rest) < content) return -1;
+      start += leadingColumns(rest, content).length;
+    }
+    return start;
   }
 
-  // Fences stay open across lines until a matching closer at the same quote
-  // depth. A top-level fence contains every line until its closer, even one
-  // that starts with a quote marker; only a fence inside a quote ends when its
-  // quote does. In a list item a fence is set in to the item's text, at `column`, and ends
-  // with the item. `next` is the open-fence state handed to the following line.
+  // What a new line starts with to be in those quotes and items.
+  const frameOf = (contents) => contents.map((content) => ' '.repeat(content)).join('> ');
+
+  // What a new line starts with to be where `block` is, `quotes` deep, and in the innermost
+  // item there or, for a line that starts an item itself, beside it.
+  function frame(block, quotes = block.levels.length - 1, inItem = true) {
+    const contents = block.levels.slice(0, quotes + 1).map(textColumn);
+    if (!inItem) contents[quotes] = 0;
+    return frameOf(contents);
+  }
+
+  // What a line beside `block` starts with to be in the same quotes and in the item that
+  // holds it: the one a line of text is in, or the one around an item. With `out`, a line
+  // of text is taken out of its item as well.
+  function holder(block, out = false) {
+    const own = block.type === 'quote' ? block.inner : block;
+    const contents = block.levels.map(textColumn);
+    const items = itemsOf(block);
+    const empty = block.type === 'blank' || (!own && !block.body.trim());
+    if (out || isList(own?.type)) contents[contents.length - 1] = textColumn(items.slice(0, -1));
+    else if (empty) contents[contents.length - 1] = 0;
+    return frameOf(contents);
+  }
+
+  // How far the text of the innermost item that `frame` tells of is set in.
+  const inset = (frame) => frame.length - frame.lastIndexOf('>') - (frame.includes('>') ? 2 : 1);
+
+  // Puts the lines of `source` in the quotes and item that `frame` tells of, and moves the
+  // offset `at` in them along. The line of `at` can be empty, and is one to type on.
+  function framed(source, at, frame) {
+    const row = source.slice(0, at).split('\n').length - 1;
+    const rows = source
+      .split('\n')
+      .map((text, index) => (text || index === row ? frame + text : frame.trimEnd()));
+    const before = rows.slice(0, row).reduce((length, text) => length + text.length + 1, 0);
+    const column = at - source.lastIndexOf('\n', at - 1) - 1;
+    return {source: rows.join('\n'), caret: before + frame.length + column};
+  }
+
+  // The source of a line up to its quote mark number `count`.
+  function quotePart(text, count) {
+    let end = 0;
+    for (; count; count--) end += text.slice(end).match(/^[ \t]*>[ \t]?/)?.[0].length || 0;
+    return text.slice(0, end);
+  }
+
+  // Whether a line shows text that the line below could go on.
+  function textLine(line) {
+    const own = line.block.type === 'quote' ? line.block.inner || line.block : line.block;
+    const text = ['paragraph', 'continuation', 'quote'].includes(own.type) || isList(own.type);
+    const shown = own.type === 'todo' || Boolean(own.body.trim());
+    return text && line.fence.kind === 'none' && shown;
+  }
+
+  // Whether a line has nothing in it but the marks that hold it.
+  const emptyRow = ({text, fence, block}) =>
+    fence.kind === 'none' && !text.slice(quotePart(text, block.levels.length - 1).length).trim();
+
+  // The source of a line without that quote mark. What is inside keeps its place.
+  function unquote(text, count) {
+    const outer = quotePart(text, count - 1);
+    return outer + text.slice(outer.length).replace(/^([ \t]*)>[ \t]?/, '$1');
+  }
+
+  // Fences stay open across lines until a matching closer in the same quotes and list
+  // item, which also end them. A fence in neither holds every line until its closer, even
+  // one that starts with a quote mark. `next` is the open fence handed to the following line.
   function fenceState(text, previous, context = null) {
-    const depth = quoteDepth(text);
-    const left = previous?.column && text.trim() && indentation(text) < previous.column;
-    if (previous && !left && (previous.depth === 0 || depth >= previous.depth)) {
-      const {language, column} = previous;
-      const body = text.slice(fencePrefix(text, previous).length);
-      const closing = body.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/)?.[1];
-      if (
-        closing?.[0] === previous.marker[0] &&
-        closing.length >= previous.marker.length &&
-        depth === previous.depth
-      )
-        return {kind: 'close', next: null, language, depth, column};
-      return {kind: 'inside', next: previous, language, depth: previous.depth, column};
+    if (previous) {
+      const {marker, language, depth, column, contents} = previous;
+      const start = startBehind(text, contents);
+      if (start >= 0) {
+        const closing = text.slice(start).match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/)?.[1];
+        if (closing?.[0] === marker[0] && closing.length >= marker.length)
+          return {kind: 'close', next: null, language, depth, column};
+        return {kind: 'inside', next: previous, language, depth, column};
+      }
     }
     if (!text.includes('```') && !text.includes('~~~')) return noFence;
-    const items = depth ? noItems : openItems(context?.items || noItems, indentation(text));
-    let column = items.at(-1)?.content || 0;
-    let match = text.slice(fencePrefix(text, {depth, column}).length).match(fence);
+    const {levels, start, marks} = placeOf(text, context);
+    const contents = levels.map(textColumn);
+    let match = text.slice(start).match(fence);
     // The marker of an item can stand on the same line. That line stays an item.
-    const marker = !match && !depth && text.match(itemMarker)?.[0];
+    const marker = !match && text.slice(marks).match(itemMarker)?.[0];
     if (marker) {
-      column = columns(marker);
-      match = text.slice(marker.length).match(fence);
+      contents[contents.length - 1] = columns(marker);
+      match = text.slice(marks + marker.length).match(fence);
     }
     if (!match || (match[1][0] === '`' && match[2].includes('`'))) return noFence;
     const language = match[2].trim() || 'Plaintext';
-    const next = {marker: match[1], depth, language, column};
+    const depth = contents.length - 1;
+    const next = {marker: match[1], depth, language, column: contents[depth], contents};
     return {kind: 'open', language, next, item: Boolean(marker)};
   }
 
@@ -160,13 +248,11 @@
   const itemMarker = /^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]{1,4}(?=[`~])/;
 
   // What keeps a line of code in its quote or list item. It is hidden, like the marker.
-  function fencePrefix(text, {depth, column}) {
-    if (depth) return quotePrefixAtDepth(text, depth);
-    return column ? leadingColumns(text, column) : '';
-  }
+  const fencePrefix = (text, fence) =>
+    text.slice(0, Math.max(0, startBehind(text, fence.next?.contents || [0])));
 
   // The same for a new line of that code.
-  const codePrefix = ({depth, column}) => '> '.repeat(depth) || ' '.repeat(column);
+  const codePrefix = ({contents}) => frameOf(contents);
 
   // Most lines carry no section markup. Returning one shared state keeps the
   // hot refresh path free of regex work and allocations.
@@ -185,9 +271,15 @@
   // `<details>` sections are structural only when a `<summary>` line follows the
   // opener (or shares its line). The next line is passed in because an opener
   // without a summary is ordinary text, never a half-built section.
-  function detailsState(text, fence, previous, index = 0, nextText = null) {
+  function detailsState(text, fence, previous, index = 0, nextText = null, context = null) {
     const stack = previous?.stack || [];
     if (!stack.length && !text.includes('<')) return noDetails;
+    // In a list item the tags are set in to its text.
+    const place = placeOf(text, context);
+    const inset = place.marks ? '' : text.slice(0, place.start);
+    text = text.slice(inset.length);
+    if (inset && nextText)
+      nextText = nextText.slice(leadingColumns(nextText, columns(inset)).length);
     const section = stack.at(-1) || null;
     const trailing = stack.slice(0, -1);
     const hidden = (entries) => entries.some((entry) => !entry.open);
@@ -237,7 +329,7 @@
         summaryLine: combined ? index : -1,
         collapsedSummary: collapsed(stack),
         combined: Boolean(combined),
-        prefix: combined ? match[1] + match[2] + match[4] : '',
+        prefix: combined ? inset + match[1] + match[2] + match[4] : '',
         suffix: combined ? match[6] : '',
         title: combined ? match[5] : '',
       };
@@ -252,7 +344,7 @@
         anchor: section.line,
         summaryLine: index,
         collapsedSummary: collapsed(trailing),
-        prefix: summary[1] + summary[2],
+        prefix: inset + summary[1] + summary[2],
         suffix: summary[4],
         title: summary[3],
         combined: false,
@@ -269,18 +361,26 @@
   // visible and typed markers only become structural once a body line exists.
   function calloutState(text, fence, previous = null, index = 0, nextText = null) {
     const inherited = previous?.callout;
+    const {levels, outer} = placeOf(text, previous);
+    const together = levels[0] === (previous?.levels?.[0] || levels[0]);
     if (inherited) {
-      if (quote.test(text)) return {anchor: inherited.anchor, kind: inherited.kind, header: false};
-      if (text.trim() && continuable(previous))
+      if (together && levels.length > 1)
+        return {anchor: inherited.anchor, kind: inherited.kind, header: false};
+      const lazy = continuable(previous) && (!fence || fence.kind === 'none');
+      if (
+        lazy &&
+        ['paragraph', 'continuation'].includes(describeBase(text, noFence, previous).type)
+      )
         return {anchor: inherited.anchor, kind: inherited.kind, header: false};
       return null;
     }
     if (fence && fence.kind !== 'none') return null;
     // A marker later in the same quote block is body text, not a second callout.
-    if (previous?.quotes) return null;
-    const marker = calloutMarkerMatch(text);
+    if (previous?.quotes && together) return null;
+    const marker = calloutMarkerMatch(text.slice(outer));
     if (!marker) return null;
-    if (!(typeof nextText === 'string' && quote.test(nextText))) return null;
+    const next = nextText ? startBehind(nextText, [textColumn(levels[0])]) : -1;
+    if (next < 0 || !quote.test(nextText.slice(next))) return null;
     return {anchor: index, kind: marker.kind, header: true};
   }
 
@@ -321,46 +421,64 @@
     return count === items.length ? items : items.slice(0, count);
   }
 
-  const noItems = [];
-
   function listItem(type, tag, source, prefix, context, extra = null) {
     const own = itemColumns(source);
-    const outer = openItems(context?.items || noItems, own.indent);
+    const outer = openItems(context?.levels[0] || noItems, own.indent);
     return {
       type,
       tag,
       ...extra,
       indent: outer.length,
-      items: [...outer, own],
+      levels: [[...outer, own]],
       prefix,
       body: source.slice(prefix.length),
     };
   }
 
+  // The items open in the innermost quote after a line.
+  const itemsOf = (block) => block?.levels?.at(-1) || noItems;
+
+  // Whether an item has nothing on its line. The box of a task is text in Markdown.
+  const bare = ({type, body, code}) => type !== 'todo' && !body && !code;
+
   // The items open after a line that is not itself an item.
-  function itemsAfter(source, block, fence, context) {
-    const items = context?.items || noItems;
-    if (!items.length || block.type === 'blank' || block.type === 'continuation') return items;
-    if (fence.kind === 'inside' || fence.kind === 'close') return items;
+  function levelsAfter(source, block, fence, context) {
+    const levels = context?.levels || noLevels;
+    if (block.type === 'continuation' || ['inside', 'close'].includes(fence.kind)) return levels;
     // The next line of a paragraph stays in its item, however it is indented.
-    if (block.type === 'paragraph' && context.type === 'paragraph') return items;
-    return openItems(items, indentation(source));
+    const text = context?.type === 'paragraph' && context.body.trim();
+    if (block.type === 'paragraph' && text) return levels;
+    const place = placeOf(source, context).levels;
+    // An item without text ends at a blank line.
+    return block.type === 'blank' && isList(context?.type) && bare(context)
+      ? [itemsOf(context).slice(0, -1)]
+      : place;
   }
 
   // The part of the open items a later line's block depends on.
   function itemsKey(block) {
-    const key = (items) =>
-      items ? items.map((item) => `${item.indent}:${item.content}`).join() : '';
-    return `${key(block?.items)}/${key(block?.innerItems)}`;
+    const key = (items) => items.map((item) => `${item.indent}:${item.content}`).join();
+    return (block?.levels || noLevels).map(key).join('/');
   }
+
+  // Whether two lines are in the same items of the note and of their first `quotes` quotes.
+  const sameItems = (a, b, quotes) =>
+    a.levels.slice(0, quotes).every((items, level) => {
+      const other = b.levels[level];
+      return (
+        items.length === other?.length &&
+        items.every((item, at) => item.content === other[at].content)
+      );
+    });
 
   // Whether a list marker is part of the text above it. As in Markdown, that is a number
   // other than 1 ("in" / "1986. A good year"), or any marker set in by four columns more.
   function markerInText(source, context) {
-    if (context?.type !== 'paragraph' && !continuable(context)) return false;
+    if (!(context?.type === 'paragraph' && context.body.trim()) && !continuable(context))
+      return false;
     // A list right below a quote is not in it.
     const quoted = (context.owner || context).type === 'quote';
-    const items = context.items || noItems;
+    const items = quoted ? context.levels[0] : itemsOf(context);
     const column = indentation(source);
     if (openItems(items, column) !== items) return false;
     const number = quoted ? null : source.match(ordered)?.[2];
@@ -398,15 +516,19 @@
         language: fence.language,
         closer: true,
       };
-    if (rule.test(source)) return {type: 'divider', tag: 'div', prefix: source, body: ''};
-    const hashes = source.match(heading);
+    const place = placeOf(source, context);
+    if (place.marks) return describeQuoted(source, context, place);
+    const inset = source.slice(0, place.start);
+    const own = source.slice(place.start);
+    if (rule.test(own)) return {type: 'divider', tag: 'div', prefix: source, body: ''};
+    const hashes = own.match(heading);
     if (hashes)
       return {
         type: 'heading',
         tag: `h${hashes[2].length}`,
         level: hashes[2].length,
-        prefix: hashes[0],
-        body: source.slice(hashes[0].length),
+        prefix: inset + hashes[0],
+        body: own.slice(hashes[0].length),
       };
     const check = source.match(todo);
     const dash = check ? null : source.match(bullet);
@@ -417,49 +539,15 @@
       const extra = check && {checked: /[xX]/.test(check[2])};
       return listItem(type, 'li', source, marker[0], context, extra);
     }
-    const prefix = source.match(quotePrefix)?.[0];
-    if (prefix) {
-      const depth = quoteDepth(prefix);
-      const body = source.slice(prefix.length);
-      // A quoted list nests and continues by the lines before it in the quote.
-      const above = context?.type === 'continuation' ? context.owner : context;
-      const before = above?.type === 'quote' ? above : null;
-      const inside = (level) =>
-        before?.quotes === level
-          ? {
-              type: before.textOpen ? 'paragraph' : 'blank',
-              ...before.inner,
-              items: before.innerItems,
-            }
-          : null;
-      let level = depth;
-      let inner = describe(body, {kind: 'none'}, inside(level));
-      // Plain text right below the text of a deeper quote continues it.
-      const plain = ({type}) => type === 'paragraph' || type === 'continuation';
-      if (before?.quotes > depth && continuable(before) && plain(inner)) {
-        const lazy = describe(body, {kind: 'none'}, inside(before.quotes));
-        if (plain(lazy)) {
-          level = before.quotes;
-          inner = lazy;
-        }
-      }
-      const quoted = isList(inner.type) || ['continuation', 'heading'].includes(inner.type);
-      const block = {type: 'quote', tag: 'blockquote', quotes: level, prefix, body};
-      block.inner = quoted ? inner : null;
-      block.textOpen = (plain(inner) || isList(inner.type)) && Boolean(inner.body.trim());
-      if (inner.items) block.innerItems = inner.items;
-      return block;
-    }
-    // Only a line break just typed in an item leaves exactly the item's
-    // indentation; it is the item's next line, still empty.
-    const pending =
-      source && continuable(context) && indentation(source) === context.items?.at(-1).content;
+    // Only a line just started in an item leaves exactly the item's indentation; it is
+    // a line or a paragraph of the item, still empty.
+    const pending = source && indentation(source) === itemsOf(context).at(-1)?.content;
     if (!source.trim() && !pending) return {type: 'blank', tag: 'p', prefix: '', body: source};
     // A plain line directly after a list item or quote is a lazy continuation,
     // as the preview renders it. Shift+Enter writes exactly this shape.
     if (
       continuable(context) ||
-      (awaitsText(context) && indentation(source) >= context.items.at(-1).content)
+      (awaitsText(context) && indentation(source) >= textColumn(itemsOf(context)))
     ) {
       const owner = context.type === 'continuation' ? context.owner : context;
       const indent = source.match(/^[ \t]*/)[0];
@@ -472,12 +560,52 @@
       };
     }
     // After a blank line, text set in to an item is one more paragraph of that item.
-    const items = context?.items || noItems;
-    const within = (
-      context?.type === 'paragraph' ? items : openItems(items, indentation(source))
-    ).at(-1);
-    const inset = within ? leadingColumns(source, within.content) : '';
-    return {type: 'paragraph', tag: 'p', prefix: inset, body: source.slice(inset.length)};
+    const items = levelsAfter(source, {type: 'paragraph'}, fence, context).at(-1);
+    const before = leadingColumns(source, textColumn(items));
+    return {type: 'paragraph', tag: 'p', prefix: before, body: source.slice(before.length)};
+  }
+
+  // A line in quotes. What it is in the innermost one is its `inner` block.
+  function describeQuoted(source, context, {levels, marks}) {
+    const depth = levels.length - 1;
+    const body = source.slice(marks);
+    // A quoted list nests and continues by the lines before it in the quote.
+    const above = context?.type === 'continuation' ? context.owner : context;
+    const same =
+      above?.quotes && levels.every((items, at) => at === depth || items === above.levels[at]);
+    const before = same ? above : null;
+    // What it is after a deeper quote goes on in the items around that quote.
+    const inside = (level) => {
+      if (!before?.levels[level]) return null;
+      const levels = [before.levels[level]];
+      if (before.quotes > level) return {type: 'blank', body: '', levels};
+      const type = before.textOpen ? 'paragraph' : 'blank';
+      return {type, body: before.body, ...before.inner, levels};
+    };
+    let level = depth;
+    let inner = describe(body, noFence, inside(level));
+    // Plain text right below the text of a deeper quote continues it.
+    const plain = ({type}) => type === 'paragraph' || type === 'continuation';
+    if (before?.quotes > depth && continuable(before) && plain(inner)) {
+      const lazy = describe(body, noFence, inside(before.quotes));
+      if (plain(lazy)) {
+        level = before.quotes;
+        inner = lazy;
+      }
+    }
+    const outer = (level > depth ? before.levels : levels).slice(0, level);
+    const held = {quotes: level, levels: [...outer, itemsOf(inner)]};
+    if (inner.type === 'divider') return {...inner, ...held, prefix: source};
+    const quoted = !['paragraph', 'blank'].includes(inner.type) || inner.prefix;
+    return {
+      type: 'quote',
+      tag: 'blockquote',
+      ...held,
+      prefix: source.slice(0, marks),
+      body,
+      inner: quoted ? inner : null,
+      textOpen: (plain(inner) || isList(inner.type)) && Boolean(inner.body.trim()),
+    };
   }
 
   function describe(
@@ -520,15 +648,13 @@
     if (details && (details.depth || details.hidden || details.anchor >= 0 || details.firstBody))
       block.details = details;
     if (callout && !callout.header) block.callout = callout;
-    // Code and formulas in a quote are drawn in it.
-    const quotes = fence.depth || fence.next?.depth;
-    if (quotes) block.quotes = quotes;
     // An item that starts with code has no text for a later line to continue.
     if (fence.item) block.code = true;
-    if (!isList(block.type)) {
-      const items = itemsAfter(source, block, fence, context);
-      if (items.length) block.items = items;
-    }
+    block.levels ??= levelsAfter(source, block, fence, context);
+    // Code, formulas and tables in a quote are drawn in it.
+    const quotes = fence.depth ?? fence.next?.depth ?? (table && block.levels.length - 1);
+    if (quotes) block.quotes = quotes;
+    if (block.levels[0].length) block.items = block.levels[0];
     return block;
   }
 
@@ -560,14 +686,29 @@
   }
 
   // As in GFM, a table cannot interrupt the text of a list item or quote from
-  // outside it: such a row continues that text. Indented into the item, it can.
+  // outside it: such a row continues that text. In it, or in a quote of its own, it can.
   function tableState(text, fence, previous = null, index = 0, nextText = null, context = null) {
-    const state = tableModel.state(text, fence, previous, index, nextText);
-    if (!state || previous || !continuable(context)) return state;
-    const owner = context.type === 'continuation' ? context.owner : context;
-    if (owner.type === 'quote') return null;
-    const marker = owner.prefix.match(/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+/)?.[0].length ?? 0;
-    return text.match(/^ */)[0].length < marker ? null : state;
+    const {levels, start} = placeOf(text, context);
+    const contents = levels.map(textColumn);
+    const held = context ? context.levels.map(textColumn) : [0];
+    const together = contents.join() === held.join();
+    const own = previous && together ? previous : null;
+    const deeper = levels.length > held.length;
+    const open = continuable(context) || (context?.type === 'paragraph' && context.body.trim());
+    if (!own && !together && !deeper && open) return null;
+    const next = nextText == null ? -1 : startBehind(nextText, contents);
+    const state = tableModel.state(
+      text.slice(start),
+      fence,
+      own,
+      index,
+      next < 0 ? null : nextText.slice(next),
+    );
+    if (state) state.inset = start;
+    if (start)
+      for (const cell of state?.cells || [])
+        for (const edge of ['start', 'end', 'segmentStart', 'segmentEnd']) cell[edge] += start;
+    return state;
   }
 
   // A fence whose info string is `math` is a math block: the opener, every body
@@ -597,7 +738,7 @@
   // run is an empty line of its own.
   function blankGap(previous, next) {
     if (next?.type === 'heading') return next.level <= 2 ? 'heading' : 'block';
-    if (previous?.type === 'heading' || previous?.type === 'details-summary') return 'none';
+    if (['heading', 'details-summary', 'callout'].includes(previous?.type)) return 'none';
     if (next?.type === 'details-close' || next?.type === 'details-summary') return 'none';
     return 'block';
   }
@@ -620,9 +761,6 @@
 
   const leading = (prefix) => prefix.match(/^[ \t]*/)[0];
 
-  // The marks of the quotes a line is in, set in as they are there.
-  const quoteMarks = ({quotes, prefix}) => (quotes ? leading(prefix) + '> '.repeat(quotes) : '');
-
   // The syntax of an item like `block` with nothing in it: same place, same
   // marker, and an open box.
   function emptyItem(block) {
@@ -636,8 +774,11 @@
   function continuation(block) {
     if (block.type === 'continuation') return continuation(block.owner);
     if (block.type === 'code') return '';
-    if (block.type === 'quote')
-      return quoteMarks(block) + (block.inner ? continuation(block.inner) : '');
+    if (block.type === 'quote') {
+      const inner = block.inner?.type === 'continuation' ? block.inner.owner : block.inner;
+      if (!isList(inner?.type)) return frame(block, block.quotes, Boolean(inner));
+      return frame(block, block.quotes, false) + continuation(inner);
+    }
     if (!isList(block.type)) return '';
     const prefix = emptyItem(block);
     return block.type === 'ordered'
@@ -649,11 +790,9 @@
   // keeps it in the same item or quote.
   function lineBreak(block) {
     if (block.type === 'paragraph') return `\n${block.prefix}`;
-    const quoted = block.type === 'quote';
-    const items = quoted ? block.inner && block.innerItems : block.items;
-    const inItem = quoted || isList((block.owner || block).type);
-    const indent = inItem && items?.length ? ' '.repeat(items.at(-1).content) : '';
-    return `\n${quoteMarks(block.owner || block)}${indent}`;
+    if (block.type === 'blank') return '\n';
+    const {quotes, inner} = block.owner || block;
+    return `\n${frame(block, block.levels.length - 1, !quotes || Boolean(block.inner || inner))}`;
   }
 
   // Prefix transforms are handled by the renderer. Only rules, fences and
@@ -985,8 +1124,19 @@
     tableState,
     mathState,
     fenceState,
-    stripQuotePrefixes,
     codePrefix,
+    frame,
+    holder,
+    framed,
+    inset,
+    itemsOf,
+    sameItems,
+    placeOf,
+    quotePart,
+    unquote,
+    bare,
+    emptyRow,
+    textLine,
     isList,
     blankGap,
     continuable,

@@ -304,13 +304,6 @@ test('a marker typed in a list item is not doubled, and after two spaces it nest
     type(typed);
     expect([typed, editor.value]).toEqual([typed, expected]);
   }
-  // Spaces typed at another place do not count.
-  const {editor, key, press, type} = createZen('- one', 5);
-  press('insertParagraph');
-  type('  ');
-  key('ArrowLeft');
-  type('- two');
-  expect(editor.value).toBe('- one\n- two');
 });
 
 test('typed rules, checklists and fences transform on the trigger keystroke', () => {

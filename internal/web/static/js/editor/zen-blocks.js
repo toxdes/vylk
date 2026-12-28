@@ -10,7 +10,7 @@
   }
 
   // Blocks a quote or callout cannot hold. They go next to it.
-  const outside = new Set(['table', 'divider', 'callout', 'collapsible']);
+  const outside = new Set(['callout', 'collapsible']);
 
   // What a line is inside its quote or callout.
   function contentOf({block}) {
@@ -20,11 +20,6 @@
   // Source length of the syntax before a line's inline body.
   function bodyStart(block) {
     return block.prefix.length + (block.inner?.prefix.length || 0);
-  }
-
-  // Where the body of a block starts once each of its lines has the prefix `quote`.
-  function quotedAt({source, bodyStart: at}, quote) {
-    return at + quote.length * source.slice(0, at).split('\n').length;
   }
 
   // Block-level editing: Enter, deletion at block edges, indentation, block
@@ -47,8 +42,12 @@
       const body = this.lines.slice(open + 1, close < 0 ? last + 1 : close);
       const start = this.offsets.prefix(open);
       const end = this.lineEnd(last);
-      this.replaceRange(start, end, body.map((line) => line.text).join('\n'), {inputType});
-      this.setSelection(start);
+      const rows = body.map((line) => line.text);
+      const {fence, block} = this.lines[open];
+      const prefix = fence.item ? block.prefix : body[0]?.block.prefix || '';
+      if (body.length) rows[0] = prefix + body[0].block.body;
+      this.replaceRange(start, end, rows.join('\n'), {inputType});
+      this.setSelection(start + (body.length ? prefix.length : 0));
     }
 
     // The opener and summary of a section. A hand-written section may run to
@@ -99,7 +98,7 @@
     // caret to the hidden opener row.
     setDetailsOpen(anchor, open, inputType = 'insertReplacementText') {
       const line = this.lines[anchor];
-      const match = /^( {0,3}<details)([ \t]+open)?([ \t]*>.*)$/i.exec(line?.text || '');
+      const match = /^([ \t]*<details)([ \t]+open)?([ \t]*>.*)$/i.exec(line?.text || '');
       if (!match) return false;
       return this.rewriteLine(
         anchor,
@@ -180,12 +179,14 @@
       // The canonical blank first body line is the new body: reuse it instead of
       // adding another blank, even when later body lines carry content.
       const first = this.lines[range.summary + 1];
+      const frame = helpers.doc.frame(this.lines[index].block);
       if (range.summary + 1 < range.close && first && !first.text.trim()) {
-        this.setSelection(this.offsets.prefix(range.summary + 1));
+        this.rewriteLine(range.summary + 1, frame, 'insertParagraph');
+        this.setSelection(this.lineEnd(range.summary + 1));
         return;
       }
       const at = this.lineEnd(range.summary);
-      this.replaceRange(at, at, '\n', {inputType: 'insertParagraph'});
+      this.replaceRange(at, at, `\n${frame}`, {inputType: 'insertParagraph'});
     }
 
     // Enter on a trailing empty body line leaves the section: the empty body
@@ -197,9 +198,10 @@
       let first = index;
       while (first > range.summary + 1 && !this.lines[first - 1].text.trim()) first--;
       // Leaving a section without a closer writes the closer it was missing.
-      const closer = `\n\n${range.closed ? this.lines[range.close].text : '</details>'}`;
+      const frame = helpers.doc.frame(this.lines[range.summary].block);
+      const closer = `\n\n${range.closed ? this.lines[range.close].text : `${frame}</details>`}`;
       const from = this.lineEnd(first - 1);
-      const {gap, caret} = this.paragraphBelow(range.close);
+      const {gap, caret} = this.paragraphBelow(range.close, frame);
       this.replaceRange(from, this.sectionEnd(range), closer + gap, {inputType: 'insertParagraph'});
       this.setSelection(from + closer.length + caret);
     }
@@ -220,11 +222,11 @@
     // it is empty too: Enter there leaves the callout.
     calloutTail(index) {
       const callout = this.lines[index].block.callout;
-      if (!callout || callout.header || this.lines[index].block.body?.trim()) return false;
+      if (!callout || callout.header || !helpers.doc.emptyRow(this.lines[index])) return false;
       const range = this.calloutRange(callout.anchor);
       if (!range || index > range.last) return false;
       for (let cursor = index; cursor <= range.last; cursor++)
-        if (this.lines[cursor].block.body?.trim()) return false;
+        if (!helpers.doc.emptyRow(this.lines[cursor])) return false;
       return true;
     }
 
@@ -244,10 +246,10 @@
       const range = this.calloutRange(callout?.anchor);
       if (!range) return;
       let first = index;
-      while (first > range.anchor + 1 && !this.lines[first - 1].block.body?.trim()) first--;
+      while (first > range.anchor + 1 && helpers.doc.emptyRow(this.lines[first - 1])) first--;
       const content = this.lines
         .slice(range.anchor + 1, first)
-        .some((line) => line.block.body?.trim());
+        .some((line) => !helpers.doc.emptyRow(line));
       const from = content ? first : range.anchor;
       const last = this.lines[range.last];
       const start = this.offsets.prefix(from);
@@ -255,39 +257,66 @@
       // A line after a quote line would continue that quote, so the paragraph
       // gets a blank line above it and, when the callout is followed by text,
       // another below it. The caret sits on the empty line between them.
-      const apart = this.lines[range.last + 1]?.text.trim() ? '\n\n' : '\n';
-      const gap = content ? apart : '';
-      this.replaceRange(start, end, gap, {inputType});
-      this.setSelection(start + (content ? 1 : 0));
+      const frame = helpers.doc.frame(this.lines[range.anchor].block, 0);
+      const above = content ? `\n${frame}` : frame;
+      const below = content && this.textBelow(range.last, frame) ? '\n' : '';
+      this.replaceRange(start, end, above + below, {inputType});
+      this.setSelection(start + above.length);
+    }
+
+    // Whether the line below `index` has text right below what `frame` tells of, which a
+    // paragraph there would take in. Neither the end of its quote nor an item beside or
+    // around its item is.
+    textBelow(index, frame) {
+      const line = this.lines[index + 1];
+      const depth = frame.split('>').length - 1;
+      if (!line || line.block.levels.length <= depth) return false;
+      const items = line.block.levels[depth];
+      const starts = line.block.levels.length === depth + 1 && this.listItemAt(index + 1);
+      if (starts && items.at(-1).indent < helpers.doc.inset(frame)) return false;
+      return Boolean(line.text.slice(helpers.doc.quotePart(line.text, depth).length).trim());
+    }
+
+    // Whether the line above `index` has text in the quotes that `frame` tells of.
+    textAbove(index, frame) {
+      const line = this.lines[index - 1];
+      const depth = frame.split('>').length - 1;
+      if (!line || line.block.levels.length <= depth) return false;
+      if (depth && line.block.callout?.header) return false;
+      // What an item without text holds starts right below it.
+      const item = this.listItemAt(index - 1);
+      if (item && !item.body.trim() && item.items.at(-1).content <= helpers.doc.inset(frame))
+        return false;
+      return Boolean(line.text.slice(helpers.doc.quotePart(line.text, depth).length).trim());
     }
 
     // The blank lines that keep a paragraph in place of lines `first` to `last` apart: from
     // text, an item or a quote right above, which would take it as one more line, and from
     // a list, because only one starting at 1 can follow text directly.
-    gapsAround(first, last, quote) {
-      const depth = quote.split('>').length - 1;
-      const [above, below] = [this.lines[first - 1]?.block, this.lines[last + 1]?.block];
+    gapsAround(first, last, frame) {
+      const above = this.lines[first - 1];
       const own = ['paragraph', 'continuation', 'bullet', 'ordered', 'todo'];
+      // A line right below a table is one more row, and one below a section part of its HTML.
+      own.push('table', 'details-close');
       const joins =
-        (!depth && own.includes(above?.type)) ||
-        ((above?.quotes || 0) >= depth && helpers.doc.continuable(above));
-      const list = (below?.quotes || 0) === depth && (depth ? below?.inner : below);
-      const row = quote.trimEnd();
-      return {
-        above: joins ? `${row}\n` : '',
-        below: helpers.doc.isList(list?.type) ? `\n${row}` : '',
-      };
+        this.textAbove(first, frame) &&
+        (own.includes(contentOf(above).type) || helpers.doc.continuable(above.block));
+      const beside = this.lines[last + 1]?.block.levels.length === frame.split('>').length;
+      const list = beside && this.textBelow(last, frame) && this.listItemAt(last + 1);
+      const row = frame.trimEnd();
+      return {above: joins ? `${row}\n` : '', below: list ? `\n${row}` : ''};
     }
 
-    // Replaces line `index` with a paragraph, in `quote`. `from` is an earlier line to
-    // replace along with it.
-    replaceParagraph(index, text, caret, inputType, {from = index, quote = ''} = {}) {
+    // Replaces line `index` with a paragraph, in the quotes and item that `frame` tells of.
+    // `from` is an earlier line to replace along with it.
+    replaceParagraph(index, text, caret, inputType, {from = index, frame = ''} = {}) {
       const base = this.offsets.prefix(from);
-      const {above, below} = this.gapsAround(from, index, quote);
-      const emptied = !text && helpers.doc.isList(contentOf(this.lines[index]).type);
-      this.replaceRange(base, this.lineEnd(index), above + quote + text + below, {inputType});
-      if (this.below) this.below.emptied = emptied;
-      this.setSelection(base + above.length + quote.length + caret);
+      const {above, below} = this.gapsAround(from, index, frame);
+      const {block} = this.lines[index];
+      const item = !text && helpers.doc.isList(contentOf(this.lines[index]).type);
+      this.replaceRange(base, this.lineEnd(index), above + frame + text + below, {inputType});
+      if (this.below) this.below.emptied = item ? block.levels.length - 1 : -1;
+      this.setSelection(base + above.length + frame.length + caret);
     }
 
     // Enter in code keeps the indentation. A name typed right after the opening
@@ -318,7 +347,9 @@
       const math = line.block.type === 'math';
       if (spare(index) && (math || spare(index - 1)) && index === last - 1) {
         const marker =
-          close < 0 ? line.block.prefix + line.fence.next.marker : this.lines[close].text;
+          close < 0
+            ? helpers.doc.codePrefix(line.fence.next) + line.fence.next.marker
+            : this.lines[close].text;
         // An emptied block keeps one line to type on.
         const top = math ? index : index - 1;
         const kept = top === open + 1 ? '\n' : '';
@@ -342,7 +373,9 @@
     // a new paragraph below. Code after them stays in a block of its own.
     closeCode(index, inputType) {
       const {open, close} = this.codeBlock(index);
-      const marker = this.lines[index].block.prefix + this.lines[index].fence.next.marker;
+      const {next} = this.lines[open].fence;
+      const frame = helpers.doc.codePrefix(next);
+      const marker = frame + next.marker;
       const last = close < 0 ? this.lines.length : close;
       const rest = this.lines.slice(index + 1, last).map((line) => line.text);
       while (rest.length && !rest[0].trim()) rest.shift();
@@ -350,7 +383,10 @@
       const to = close < 0 ? this.length : this.lineEnd(close);
       // An emptied block keeps one line to type on.
       const closed = `${index === open + 1 ? '\n' : ''}\n${marker}`;
-      const {gap, caret} = rest.length ? {gap: '\n\n', caret: 2} : this.belowCode(open, last);
+      const between = `\n${frame.trimEnd()}\n${frame}`;
+      const {gap, caret} = rest.length
+        ? {gap: between, caret: between.length}
+        : this.belowCode(open, last);
       const after = rest.length ? ['\n', this.lines[open].text, ...rest, marker].join('\n') : '';
       this.replaceRange(from, to, closed + gap + after, {inputType});
       this.goOn(from + closed.length + caret);
@@ -364,26 +400,33 @@
       this.listEdit = {first: line, last: line, step: this.history.at(-1)};
     }
 
-    // What to insert to go on below a code block or a formula: a paragraph, or the next item
-    // of the list or line of the quote that holds it.
+    // What to insert to go on below a code block or a formula: a paragraph, in the quote or
+    // item that holds it.
     belowCode(open, close) {
-      const {next, item} = this.lines[open].fence;
-      let gap = next.depth ? `\n${this.lines[open].text.match(/^[ \t>]*/)[0]}` : '';
-      if (next.column) {
-        let owner = open;
-        while (!item && this.listItemAt(owner)?.items.at(-1).content !== next.column) owner--;
-        gap = `\n${this.nextItem(close, owner)}`;
-      }
-      return gap ? {gap, caret: gap.length} : this.paragraphBelow(close);
+      const frame = helpers.doc.codePrefix(this.lines[open].fence.next);
+      if (!frame) return this.paragraphBelow(close);
+      const below = this.textBelow(close, frame) ? `\n${frame.trimEnd()}` : '';
+      return {gap: `\n${frame}${below}`, caret: frame.length + 1};
     }
 
     // The line breaks that open an empty paragraph below line `index`, with a blank
-    // line on both sides, and the caret's place in them.
-    paragraphBelow(index) {
-      const blank = (row) => this.lines[row] && !this.lines[row].text.trim();
-      if (!this.lines[index + 1]) return {gap: '\n\n', caret: 2};
-      if (!blank(index + 1)) return {gap: '\n\n\n', caret: 2};
-      return {gap: this.lines[index + 2] ? '\n\n' : '\n', caret: 2};
+    // line on both sides, and the caret's place in them. It goes in the quote or item that
+    // `frame` tells of: the one around the block that ends there.
+    paragraphBelow(index, frame = this.frameBelow(index)) {
+      const blank = frame.trimEnd();
+      const above = `\n${blank}\n${frame}`;
+      const next = this.lines[index + 1];
+      if (next && this.textBelow(index, frame))
+        return {gap: `${above}\n${blank}`, caret: above.length};
+      const last = !frame && next && !next.text.trim() && !this.lines[index + 2];
+      return {gap: last ? '\n' : above, caret: above.length};
+    }
+
+    // What holds the block that starts at line `index`. A quote is one block.
+    frameBelow(index) {
+      const {block} = this.lines[index];
+      const quote = ['quote', 'callout'].includes(block.type);
+      return quote ? helpers.doc.frame(block, 0) : helpers.doc.holder(block);
     }
 
     enter(selection, soft) {
@@ -392,6 +435,7 @@
         this.replaceVisibleRange(selection.start, selection.end, '', {
           inputType: 'deleteContentBackward',
         });
+        this.settleLists();
         this.breakLine(this.selection(), soft);
       });
     }
@@ -446,9 +490,19 @@
       }
       if (this.enterItem(index, location.visible, soft, inputType)) return;
       const empty = !block.body.trim();
+      const own = contentOf(line);
+      // An empty paragraph of an item becomes the next item.
+      if (!own.body?.trim() && own.type === 'paragraph' && this.textInItem(line)) {
+        const next = this.nextItem(index, this.itemAround(index));
+        const top = this.spacingRow(index - 1, index) ? index - 1 : index;
+        const from = this.offsets.prefix(top);
+        this.replaceRange(from, this.lineEnd(index), next, {inputType});
+        this.goOn(from + next.length);
+        return;
+      }
       // Enter on an empty heading makes it a paragraph, as on an empty list item.
-      if (empty && block.type === 'heading') {
-        this.replaceParagraph(index, '', 0, inputType);
+      if (own.type === 'heading' && !own.body.trim()) {
+        this.replaceParagraph(index, '', 0, inputType, {frame: helpers.doc.holder(block)});
         return;
       }
       // A line break keeps the next line in the same paragraph or quote.
@@ -459,31 +513,23 @@
         return;
       }
       const atEnd = location.visible === helpers.inline.visibleLength(line.element);
-      if (empty && atEnd && block.type === 'quote' && block.quotes > 1) {
-        // Out of a quote in a quote, to a line of the outer one.
-        const top = this.emptyFrom(index);
-        const outer = '> '.repeat(block.quotes - 1);
-        const gap = this.lines[top - 1]?.block.quotes ? `${outer.trimEnd()}\n` : '';
-        const from = this.offsets.prefix(top);
-        this.replaceRange(from, this.lineEnd(index), gap + outer, {inputType});
-        this.setSelection(from + gap.length + outer.length);
-        return;
-      }
-      if (empty && atEnd && block.callout && !block.callout.header) {
+      if (empty && atEnd && block.callout && !block.callout.header && block.quotes === 1) {
         if (this.calloutTail(index)) return this.exitCallout(index, inputType);
-        this.replaceVisibleRange(selection.start, selection.start, '\n> ', {inputType});
+        const next = `\n${helpers.doc.frame(block)}`;
+        this.replaceVisibleRange(selection.start, selection.start, next, {inputType});
         return;
       }
       if (empty && atEnd && block.type === 'quote') {
         // Leaving a quote takes the empty quoted lines above along.
-        const top = this.emptyFrom(index);
-        this.replaceParagraph(index, '', 0, inputType, {from: top});
+        const from = this.emptyFrom(index);
+        const frame = helpers.doc.frame(block, block.quotes - 1);
+        this.replaceParagraph(index, '', 0, inputType, {from, frame});
         return;
       }
       if (fence.kind === 'inside' && this.enterCode(index, selection, inputType)) return;
       // At the start of a heading, a new paragraph opens above it.
-      if (!location.visible && !empty && (block.inner || block).type === 'heading') {
-        const above = `${block.inner ? block.prefix : ''}\n`;
+      if (!location.visible && !empty && own.type === 'heading') {
+        const above = `${helpers.doc.holder(block)}\n`;
         this.replaceRange(base, base, above, {inputType});
         this.setSelection(base + above.length + bodyStart(block));
         return;
@@ -501,7 +547,7 @@
       const breakSource = prefix
         ? `\n${prefix}`
         : ['paragraph', 'heading'].includes(owner?.type) && !empty
-          ? `\n\n${owner.type === 'paragraph' ? owner.prefix : ''}`
+          ? `\n\n${helpers.doc.holder(block)}`
           : '\n';
       this.replaceVisibleRange(selection.start, selection.start, breakSource, {
         inputType,
@@ -511,7 +557,7 @@
     // The first of the empty quoted lines that end at line `index`.
     emptyFrom(index) {
       let top = index;
-      while (this.sameQuote(index, top - 1) && !this.lines[top - 1].block.body.trim()) top--;
+      while (this.sameQuote(index, top - 1) && helpers.doc.emptyRow(this.lines[top - 1])) top--;
       return top;
     }
 
@@ -522,20 +568,21 @@
       const shown = helpers.inline.visibleText(element);
       if (fence.kind !== 'none' || visible < shown.trimEnd().length || this.future.length)
         return false;
-      const plain = block.type === 'paragraph' || (block.type === 'quote' && !block.inner);
+      const {type} = contentOf(this.lines[index]);
+      const plain = type === 'paragraph' || this.textInItem(this.lines[index]);
       if (shown.trim() === '$$' && (plain || this.listItemAt(index))) {
         this.setBlock('math', {line: index, body: ''});
         return true;
       }
-      const cells = plain && helpers.table.typedRow(text);
+      const cells = plain && helpers.table.typedRow(text.slice(bodyStart(block)));
       if (!cells) return false;
+      const frame = helpers.doc.holder(block);
       const base = this.offsets.prefix(index);
-      const before = this.lines[index - 1]?.text.trim() ? '\n' : '';
+      const before = this.textAbove(index, frame) ? '\n' : '';
       const after = this.lines[index + 1]?.text === '' ? '' : '\n';
-      const table = helpers.table.canonicalTable([cells, []]);
-      this.replaceRange(base, this.lineEnd(index), before + table + after, {
-        inputType: 'insertReplacementText',
-      });
+      const table = before + helpers.table.canonicalTable([cells, []]) + after;
+      const {source} = helpers.doc.framed(table, before.length, frame);
+      this.replaceRange(base, this.lineEnd(index), source, {inputType: 'insertReplacementText'});
       return this.cellCaret(index + before.length + 2, 0);
     }
 
@@ -550,6 +597,16 @@
         this.setBlock(kind, {line: below, body: ''});
       });
       this.amendLastStep(selectionBefore);
+    }
+
+    // Line `index` with the empty lines beside it in the same quote, which go when the
+    // block asked for there goes next to that quote.
+    emptyRows(index) {
+      let [first, last] = [index, index];
+      const empty = (row) => this.sameBox(row, index) && helpers.doc.emptyRow(this.lines[row]);
+      while (empty(first - 1)) first--;
+      while (empty(last + 1)) last++;
+      return {first, last};
     }
 
     // The last line of the text that line `index` is in, with its line breaks.
@@ -576,17 +633,22 @@
       const selectionBefore = options.selectionBefore || this.selection();
       const start = this.offsets.prefix(line.index);
       const end = start + line.text.length;
-      const quote = outside.has(kind) ? '' : this.quoteAround([line]);
-      const rows = block.source.replace(/^/gm, quote);
+      const frame = this.frameAround(kind, [line]);
       const parts = outside.has(kind) && this.lines[line.index + 1]?.block.quotes;
       // A numbered item right below a quote would be more of its text.
-      const {below} = kind === 'quote' ? this.gapsAround(line.index, line.index, quote) : {};
-      const trailing = kind === 'table' || parts ? '\n' : below || '';
-      const above = this.lines[line.index - 1]?.text.replace(/^[ \t>]+$/, '');
-      const leading = above ? `${quote.trimEnd()}\n` : '';
-      const source = `${leading}${rows}${trailing}`;
+      const {below} = ['quote', 'callout'].includes(kind)
+        ? this.gapsAround(line.index, line.index, frame)
+        : {};
+      const trailing = kind === 'table' || parts ? '\n' : below ? '\n' : '';
+      const header = kind === 'divider' && this.lines[line.index - 1]?.block.callout?.header;
+      const leading = header || this.textAbove(line.index, frame) ? '\n' : '';
+      const {source, caret} = helpers.doc.framed(
+        leading + block.source + trailing,
+        leading.length + block.bodyStart,
+        frame,
+      );
       this.replaceRange(start, end, source, {inputType: 'insertReplacementText'});
-      this.setSelection(start + leading.length + quotedAt(block, quote));
+      this.setSelection(start + caret);
       this.amendLastStep(selectionBefore);
       return true;
     }
@@ -609,17 +671,38 @@
       return {first, last, lines: this.lines.slice(first, last + 1)};
     }
 
-    // The prefix of the quote or callout that holds all of `lines`, or nothing.
-    quoteAround(lines) {
-      const [{index, block}] = lines;
-      const together = lines.every((line) => this.sameQuote(index, line.index));
-      return together ? '> '.repeat(block.quotes) : '';
+    inOneBox([first, ...rest]) {
+      return (
+        Boolean(first.block.quotes) && rest.every(({index}) => this.sameBox(first.index, index))
+      );
+    }
+
+    // Whether `lines` are all in the same quote or callout.
+    inOneQuote([first, ...rest]) {
+      if (!first.block.quotes) return false;
+      return rest.every((line) => this.sameQuote(first.index, line.index));
+    }
+
+    // The quotes and item that hold all of `lines`, as the source a line in them starts
+    // with. A block of `kind` that they cannot hold goes next to the quote.
+    frameAround(kind, lines) {
+      const {holder, frame} = helpers.doc;
+      const [{block}] = lines;
+      const quoted = this.inOneQuote(lines);
+      if (!quoted && lines.some((line) => line.block.quotes) && lines.length > 1) return '';
+      if (quoted && outside.has(kind)) return frame(block, 0);
+      const filled = lines.filter((line) => !helpers.doc.emptyRow(line));
+      const frames = (filled.length ? filled : lines).map((line) => holder(line.block));
+      // Items that hold each other are all in what holds the outermost.
+      const outer = frames.reduce((a, b) => (b.length < a.length ? b : a));
+      if (frames.every((own) => own.startsWith(outer))) return outer;
+      return quoted ? frame(block, block.quotes, false) : '';
     }
 
     // Code, tables, dividers, sections and callouts are not per-line transforms:
     // converting their rows would strand a fence, a tag or a marker.
     canSetBlock({lines} = this.selectedLines()) {
-      const together = Boolean(this.quoteAround(lines));
+      const together = this.inOneQuote(lines);
       return !lines.some(
         (line) =>
           line.fence.kind !== 'none' ||
@@ -648,7 +731,7 @@
       const lines = this.selectedLines().lines.filter((line) => line.text.trim());
       if (!lines.length) return {};
       const {callout, quotes} = lines[0].block;
-      const quoted = Boolean(this.quoteAround(lines)) && !(callout && quotes === 1);
+      const quoted = this.inOneQuote(lines) && !(callout && quotes === 1);
       const items = lines.filter((line) => contentOf(line).type !== 'continuation');
       const all = (kind) =>
         items.length > 0 && items.every((line) => contentOf(line).type === kind);
@@ -663,7 +746,8 @@
     setBlock(kind, options = {}) {
       const selection = this.selection();
       const selected = this.selectedLines(options.line);
-      const {first, last, lines} = selected;
+      const {lines} = selected;
+      let {first, last} = selected;
       if (!this.canSetBlock(selected)) return;
       // The menu makes a list as its typed marker does.
       const typed = options.body !== undefined;
@@ -672,44 +756,59 @@
         return this.setBelowCallout(kind, selected, options);
       if (typed && this.listItemAt(first))
         return this.insertBlockFromListItem(kind, lines[0], options);
-      const quote = outside.has(kind) ? '' : this.quoteAround(lines);
+      const frame = this.frameAround(kind, lines);
       // Several lines go into the quote as they are. One line becomes a quote, in a callout too.
       const {callout, quotes} = lines[0].block;
-      const converts = first === last && (!quote || (callout && quotes === 1));
+      const converts = first === last && (!quotes || (callout && quotes === 1));
       if (kind === 'quote' && !typed && !converts) return this.toggleQuote(selected);
-      if (kind === 'table') {
-        const after = (options.body ?? lines.map((line) => line.text).join('\n')).trim();
-        const gap = this.lines[first - 1]?.text.trim() ? '\n' : '';
-        const table = helpers.doc.blockSource('table', '').source;
-        const source = `${gap}${table}\n${after && `\n${after}`}`;
-        const start = this.offsets.prefix(first);
-        const end = this.lineEnd(last);
-        this.replaceRange(start, end, source, {inputType: 'insertReplacementText'});
-        this.setSelection(start + gap.length + 2);
-        this.amendLastStep(options.selectionBefore || selection);
-        return;
-      }
-      if (['bullet', 'ordered', 'todo'].includes(kind) && options.body === undefined)
-        return this.convertToList(kind, selection, first, last);
+      if (outside.has(kind) && first === last && !(options.body ?? lines[0].block.body).trim())
+        ({first, last} = this.emptyRows(first));
       const start = this.offsets.prefix(first);
       const end = this.lineEnd(last);
+      const header = kind === 'divider' && this.lines[first - 1]?.block.callout?.header;
+      const above = header || this.textAbove(first, frame) ? '\n' : '';
+      const put = (source, at) => {
+        const placed = helpers.doc.framed(source, at, frame);
+        this.replaceRange(start, end, placed.source, {inputType: 'insertReplacementText'});
+        this.setSelection(start + placed.caret);
+        this.amendLastStep(options.selectionBefore || selection);
+      };
+      // The lines as they are in what holds them.
+      const texts = lines.map((line) => {
+        if (helpers.doc.emptyRow(line)) return '';
+        return line.text.startsWith(frame) ? line.text.slice(frame.length) : line.text.trimStart();
+      });
+      if (kind === 'table') {
+        const after = (options.body ?? texts.join('\n')).trim();
+        const table = helpers.doc.blockSource('table', '').source;
+        put(`${above}${table}\n${after && `\n${after}`}`, above.length + 2);
+        return;
+      }
+      if (['bullet', 'ordered', 'todo'].includes(kind) && options.body === undefined) {
+        // The heading an item starts with becomes the item's text.
+        if (first === last && first && /^h/.test(this.leads(first - 1))) {
+          this.inOneStep(() => {
+            this.setBlock('paragraph');
+            this.fillItem();
+            if (this.listItemAt(first - 1)?.type !== kind) this.setBlock(kind);
+          });
+          return this.amendLastStep(selection);
+        }
+        return this.convertToList(kind, selection, first, last);
+      }
       if (kind === 'divider') {
         // The line goes below the text, with the caret on a new line after it, or above
         // the text it was typed in front of.
         if (options.body?.trim()) {
-          const above = this.lines[first - 1]?.text.trim() ? '\n---\n\n' : '---\n\n';
-          this.replaceRange(start, end, above + options.body.trimStart(), {
-            inputType: 'insertReplacementText',
-          });
-          this.setSelection(start + above.length);
-          this.amendLastStep(options.selectionBefore || selection);
+          const rule = `${above}---\n\n`;
+          put(rule + options.body.trimStart(), rule.length);
           return;
         }
-        const body = options.body ?? lines.map((line) => line.text).join('\n');
+        const body = options.body ?? texts.join('\n');
         const text = body.trim() ? `${body.trimEnd()}\n\n` : '';
-        const gap = !text && this.lines[first - 1]?.text.trim() ? '\n' : '';
-        const source = `${gap}${text}---`;
-        const below = this.paragraphBelow(last);
+        const rule = `${text || above}---`;
+        const {source} = helpers.doc.framed(rule, rule.length, frame);
+        const below = this.paragraphBelow(last, frame);
         this.replaceRange(start, end, source + below.gap, {inputType: 'insertReplacementText'});
         this.setSelection(start + source.length + below.caret);
         this.amendLastStep(options.selectionBefore || selection);
@@ -721,27 +820,24 @@
             ? options.body
             : line.text.slice(bodyStart(line.block)),
         );
-        const header = helpers.doc.blockSource('callout', '').bodyStart;
+        const start = helpers.doc.blockSource('callout', '').bodyStart;
         const source = `> [!NOTE]\n${bodies.map((body) => `> ${body}`).join('\n')}`;
-        const caret = header + (typed ? 0 : bodies[0].length);
         // Right below a quote it would be more of that quote, and so would a quote below it.
         const quoted = (line) => (line?.block.quotes ? '\n' : '');
-        const above = quoted(this.lines[first - 1]);
-        this.replaceRange(start, end, above + source + quoted(this.lines[last + 1]), {
-          inputType: 'insertReplacementText',
-        });
-        this.setSelection(start + above.length + caret);
-        this.amendLastStep(options.selectionBefore || selection);
+        const gap = quoted(this.lines[first - 1]);
+        const caret = gap.length + start + (typed ? 0 : bodies[0].length);
+        const {below} = this.gapsAround(first, last, frame);
+        put(gap + source + (quoted(this.lines[last + 1]) || (below && '\n')), caret);
         return;
       }
       if (kind === 'collapsible') {
-        const single = first === last;
+        const single = lines.length === 1;
         const title = single
           ? options.body !== undefined
             ? options.body
             : lines[0].text.slice(bodyStart(lines[0].block))
           : '';
-        const body = single ? [] : lines.map((line) => line.text);
+        const body = single ? [] : texts;
         const prefix = '<details open>\n<summary>';
         const separator = body.length && body[0].trim() ? '\n' : '';
         const source = single
@@ -749,13 +845,8 @@
           : `${prefix}</summary>\n${separator}${body.join('\n')}\n</details>`;
         // A section is an HTML block; CommonMark cannot start one in the
         // middle of a paragraph, so keep a blank line from surrounding text.
-        const leading = this.lines[first - 1]?.text.trim() ? '\n' : '';
-        const trailing = this.lines[last + 1]?.text.trim() ? '\n' : '';
-        this.replaceRange(start, end, leading + source + trailing, {
-          inputType: 'insertReplacementText',
-        });
-        this.setSelection(start + leading.length + prefix.length + (typed ? 0 : title.length));
-        this.amendLastStep(options.selectionBefore || selection);
+        const below = this.textBelow(last, frame) ? '\n' : '';
+        put(above + source + below, above.length + prefix.length + (typed ? 0 : title.length));
         return;
       }
       const bodies = lines.map((line, position) =>
@@ -770,22 +861,22 @@
       if (kind === 'code' || kind === 'math') {
         const block = helpers.doc.blockSource(kind, bodies.join('\n'));
         const at = typed ? 0 : bodies.join('\n').length;
-        const around = lines.every((line) => this.textInItem(line)) ? lines[0].block.prefix : quote;
-        source = block.source.replace(/^/gm, around);
-        caret = quotedAt({...block, bodyStart: block.bodyStart + at}, around);
+        ({source, caret} = helpers.doc.framed(block.source, block.bodyStart + at, frame));
       } else {
         // An item becomes a paragraph of its own, as Backspace at its start makes it.
         const isItem = (line) => helpers.doc.isList(contentOf(line).type);
-        const leaves = (line) => !typed && (isItem(line) || this.textInItem(line));
-        const gaps = this.gapsAround(first, last, quote);
-        const row = quote.trimEnd();
+        const leaves = (line) =>
+          !typed &&
+          (isItem(line) || (kind === 'paragraph' && contentOf(line).type === 'continuation'));
+        const gaps = this.gapsAround(first, last, frame);
+        const row = frame.trimEnd();
         const converted = bodies.map((body, position) => {
           let gap = leaves(lines[0]) ? gaps.above : '';
           if (position) gap = isItem(lines[position]) && bodies[position - 1].trim() && `${row}\n`;
           // The empty line between two paragraphs does not become an empty heading.
           const empty = lines.length > 1 && !body.trim();
           const block = helpers.doc.blockSource(empty ? 'paragraph' : kind, body);
-          const prefix = (gap || '') + (empty ? row : quote);
+          const prefix = (gap || '') + (empty ? row : frame);
           return (
             block && {source: prefix + block.source, bodyStart: prefix.length + block.bodyStart}
           );
@@ -831,6 +922,7 @@
     // A block that a callout cannot hold goes below it.
     setBelowCallout(kind, {first, last}, {body, selectionBefore = this.selection()}) {
       const {anchor} = this.lines[first].block.callout;
+      if (body === '') ({first} = this.emptyRows(first));
       this.inOneStep(() => {
         if (body !== undefined) {
           const from = this.offsets.prefix(first);
@@ -840,7 +932,7 @@
           else this.replaceRange(from - 1, this.lineEnd(last), '');
         }
         const end = this.calloutRange(anchor).last;
-        const {gap, caret} = this.paragraphBelow(end);
+        const {gap, caret} = this.paragraphBelow(end, this.frameAround(kind, [this.lines[end]]));
         const at = this.lineEnd(end);
         this.replaceRange(at, at, gap, {inputType: 'insertReplacementText'});
         this.setSelection(at + caret);
@@ -855,26 +947,29 @@
       const selection = this.selection();
       const {callout} = lines[0].block;
       const quotes = Math.min(...lines.map(({block}) => block.quotes || 0));
-      const together = lines.every(({index}) => this.sameBox(first, index));
+      const together = this.inOneBox(lines);
       const adds = !together || (callout && quotes === 1);
-      const outer = adds ? '' : '>'.repeat(quotes - 1);
+      const frame = adds
+        ? this.frameAround('quote', lines)
+        : helpers.doc.frame(lines[0].block, quotes - 1);
+      const outer = frame.trimEnd();
       // What is right beside the lines would join them in the quote, or in the text.
       const joins = (index, ...types) =>
         adds
           ? !callout && types.includes(this.lines[index]?.block.type)
-          : this.sameBox(first, index) && this.lines[index].block.body.trim();
+          : this.sameBox(first, index) && !helpers.doc.emptyRow(this.lines[index]);
       const above = joins(first - 1, 'quote') ? `${outer}\n` : '';
       const below = joins(last + 1, 'quote', 'paragraph', 'continuation') ? `\n${outer}` : '';
-      const body = ({text}) => (adds && !together ? text : helpers.doc.stripQuotePrefixes(text, 1));
       // Items go in as far out as the first of them, or they would be read as code.
       let margin = Infinity;
-      const rows = lines.map(body).map((text) => {
-        if (!adds) return text;
-        const mark = together ? '> >' : '>';
-        if (!text.trim()) return mark;
-        const column = helpers.doc.indentation(text);
+      const mark = adds ? '> ' : '';
+      const rows = lines.map((line) => {
+        if (helpers.doc.emptyRow(line)) return (frame + mark).trimEnd();
+        const text = adds ? line.text : helpers.doc.unquote(line.text, quotes);
+        const own = text.startsWith(frame) ? text.slice(frame.length) : text.trimStart();
+        const column = helpers.doc.indentation(own);
         margin = Math.min(margin, column);
-        return `${mark} ${' '.repeat(column - margin)}${text.trimStart()}`;
+        return `${frame}${mark}${' '.repeat(column - margin)}${own.trimStart()}`;
       });
       const place = (offset) => {
         const at = this.visibleLocation(offset);

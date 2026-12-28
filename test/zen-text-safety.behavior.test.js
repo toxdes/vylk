@@ -171,7 +171,7 @@ test('deleting part of a code block keeps its fences', () => {
   select(editor, 'def', 'Bye');
   press('deleteContentBackward');
   type('X');
-  expect(editor.value).toBe('Hi\n\n```js\nabc\nX\n```\n\n\n\nMore');
+  expect(editor.value).toBe('Hi\n\n```js\nabc\nX\n```\n\nMore');
 
   editor.setValue(`Hi\n\n${code}\n\nBye`);
   select(editor, 'i', 'ab');

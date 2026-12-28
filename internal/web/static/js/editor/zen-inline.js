@@ -408,9 +408,13 @@
   function render(element, source, {block}) {
     element.className = `zen-editor-line zen-block-${block.type}`;
     element.setAttribute('data-zen-line', '');
-    const {level} = block.inner || block;
+    // A list item inside a quote is an <li>; `groupLines` puts it in a list.
+    const item = block.inner || block;
+    const {level} = item;
     if (level) element.classList.add('zen-block-heading', `zen-md-h${level}`);
-    if (block.type === 'paragraph' && block.items) setDepth(element, block.items.length);
+    // In a list item these are set in to its text. Its own lines are in its box.
+    if (['paragraph', 'heading', 'divider', 'details-summary'].includes(item.type))
+      setDepth(element, depthOf(block));
     if (block.type === 'code') {
       element.classList.add('zen-code-line');
       if (block.opener) {
@@ -430,8 +434,6 @@
       if (hidden) element.classList.add('zen-details-hidden');
       if (firstBody) element.dataset.detailsBodyStart = '';
     }
-    // A list item inside a quote is an <li>; `groupLines` puts it in a list.
-    const item = block.inner || block;
     if (item.type === 'todo') {
       element.dataset.type = 'todo_item';
       element.dataset.done = String(item.checked);
@@ -606,6 +608,7 @@
       const state = createState(source, block);
       text(state, null, source, 0);
       previous.firstChild.data = source;
+      setDepth(previous, depthOf(block));
       lines.set(previous, state);
       return {element: previous, state};
     }
@@ -714,6 +717,11 @@
     }
   }
 
+  // How many items of its innermost quote, or of the quote `quotes` deep, a line is in.
+  const depthOf = ({levels}, quotes = levels.length - 1) => levels[quotes].length;
+
+  const listStart = (prefix) => Number.parseInt(prefix, 10) || 1;
+
   function listContainer(type, block, nested, first, used, owner = null) {
     const list = container(
       type === 'ordered' ? 'ol' : 'ul',
@@ -726,7 +734,7 @@
     // After a blank line a nested item starts a box of its own, set in as deep.
     setDepth(list, nested ? 0 : block.indent);
     if (type === 'ordered') {
-      const start = Number.parseInt(block.prefix, 10) || 1;
+      const start = listStart(block.prefix);
       if (start === 1) list.removeAttribute('start');
       else if (list.start !== start) list.start = start;
     }
@@ -739,6 +747,8 @@
   // continues; a deeper list item nests in the item before it. Existing
   // containers are reused and only misplaced nodes move.
   function groupLines(allLines) {
+    const sameQuote = (a, b, level) =>
+      a.callout?.anchor === b.callout?.anchor && global.VylkZenDocument.sameItems(a, b, level);
     const boxes = [];
     const boxLines = [];
     const pushBox = (node, line) => {
@@ -791,6 +801,7 @@
         const item = allLines[cursor];
         const block = itemOf(item, quoted);
         if (!block || item.block.quotes !== first.block.quotes) break;
+        if (quoted && !sameQuote(item.block, first.block, first.block.quotes)) break;
         const depth = block.indent || 0;
         // An item further out than the first starts a list of its own.
         if (depth < indent) break;
@@ -813,7 +824,7 @@
       const first = allLines[index];
       const anchor = first.block.callout?.anchor ?? null;
       const root = container('pre', 'zen-code-group', first.element, used);
-      setDepth(root, first.block.items?.length);
+      setDepth(root, depthOf(first.block));
       const members = [];
       children.set(root, members);
       let cursor = index;
@@ -830,7 +841,7 @@
       const first = allLines[index];
       const anchor = first.block.math.anchor;
       const root = container('div', 'zen-math', first.element, used);
-      setDepth(root, first.block.items?.length);
+      setDepth(root, depthOf(first.block));
       const members = [];
       children.set(root, members);
       let cursor = index;
@@ -839,6 +850,11 @@
         cursor++;
       }
       return {root, cursor};
+    };
+    const tableGroup = (index) => {
+      const run = global.VylkZenTable.group(allLines, index, used);
+      children.set(run.body, run.members);
+      return run;
     };
     // A quote or callout with its lists, code, formulas and the quotes in it.
     const quoteGroup = (index, level = 1) => {
@@ -852,10 +868,11 @@
       const anchor = held.parentNode ? held : first.element;
       const root = container('blockquote', className, anchor, used);
       if (level > 1) global.VylkZenBlocks.clearDetails(root);
+      setDepth(root, depthOf(first.block, level - 1));
       const members = [];
       children.set(root, members);
       const member = ({block}) =>
-        (block.quotes || 0) >= level && block.callout?.anchor === first.block.callout?.anchor;
+        (block.quotes || 0) >= level && sameQuote(block, first.block, level);
       let cursor = index;
       while (cursor < allLines.length && (cursor === index || member(allLines[cursor]))) {
         const {block, element} = allLines[cursor];
@@ -863,6 +880,7 @@
         if (block.quotes > level) run = quoteGroup(cursor, level + 1);
         else if (block.type === 'code') run = codeGroup(cursor);
         else if (block.type === 'math-open') run = mathGroup(cursor);
+        else if (block.type === 'table') run = tableGroup(cursor);
         else if (itemOf(allLines[cursor], true)) run = list(cursor, true);
         members.push(run ? run.root : element);
         cursor = run ? run.cursor : attach(element, cursor + 1);
@@ -884,10 +902,9 @@
         index = cursor;
         continue;
       }
-      if (type === 'table') {
-        const run = global.VylkZenTable.group(allLines, index, used);
+      if (type === 'table' && !line.block.quotes) {
+        const run = tableGroup(index);
         pushBox(run.root, line);
-        children.set(run.body, run.members);
         index = run.cursor;
         continue;
       }
@@ -950,7 +967,10 @@
       while (owner >= 0 && allLines[owner].block.type === 'continuation') owner--;
       const previous = allLines[owner]?.block;
       const quote = (entry) => entry?.callout?.anchor ?? (entry?.quotes ? 'quote' : null);
-      if (quote(block) !== null) return quote(previous) !== quote(block);
+      if (quote(block) !== null)
+        return (
+          quote(previous) !== quote(block) || !global.VylkZenDocument.sameItems(block, previous, 1)
+        );
       if (type === 'table') {
         if (previous?.type !== 'table') return true;
         return previous.table.anchor !== block.table.anchor;
@@ -965,12 +985,16 @@
       return !(listTypes.includes(type) && listTypes.includes(previous?.type));
     };
     // A box the line still starts: nothing, not even a container emptied by
-    // the edit, comes before the line in it.
+    // the edit, comes before the line in it. A line nested in one the edit took
+    // out has no box.
     const startedBox = (index) => {
       const node = box(allLines[index]);
+      if (!node) return null;
       let leading = node;
       while (leading && !leading.matches('[data-zen-line]')) leading = leading.firstElementChild;
-      return leading && leading === allLines[index].element ? node : null;
+      const {type, prefix} = allLines[index].block;
+      if (type === 'ordered' && node.start !== listStart(prefix)) return null;
+      return leading === allLines[index].element ? node : null;
     };
     const first = box(allLines[from - 1]);
     let start = first ? from - 1 : 0;
@@ -1520,6 +1544,7 @@
     appendCaretAnchor,
     textPoint,
     setDepth,
+    depthOf,
     iconButton,
     skip,
     boundary,

@@ -293,17 +293,9 @@ test('a blank line takes the gap its neighbours name', () => {
   expect(gap(block('paragraph'), block('heading', {level: 3}))).toBe('block');
   expect(gap(block('heading'), block('paragraph'))).toBe('none');
   expect(gap(block('details-summary'), block('paragraph'))).toBe('none');
+  expect(gap(block('callout'), block('paragraph'))).toBe('none');
   expect(gap(block('paragraph'), block('details-close'))).toBe('none');
   expect(gap(block('paragraph'), block('details-summary'))).toBe('none');
-  for (const type of [
-    'bullet',
-    'table',
-    'callout',
-    'quote',
-    'code',
-    'divider',
-    'math',
-    'details-close',
-  ])
+  for (const type of ['bullet', 'table', 'quote', 'code', 'divider', 'math', 'details-close'])
     expect(gap(block(type), block('paragraph'))).toBe('block');
 });
