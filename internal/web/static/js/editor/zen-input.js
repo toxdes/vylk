@@ -351,7 +351,7 @@
           this.sourceForVisible(index, visible) - this.offsets.prefix(index),
         );
         this.inOneStep(() => {
-          this.setBlock(block, {line: index, body: '', caret: 0});
+          this.setBlock(block, {line: index, body: ''});
           const {start} = this.selection();
           this.replaceRange(start, start, rest, {inputType: 'insertReplacementText'});
           this.setSelection(start);

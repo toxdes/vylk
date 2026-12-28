@@ -523,7 +523,7 @@
         return false;
       const plain = block.type === 'paragraph' || (block.type === 'quote' && !block.inner);
       if (shown.trim() === '$$' && (plain || this.listItemAt(index))) {
-        this.setBlock('math', {line: index, body: '', caret: 0});
+        this.setBlock('math', {line: index, body: ''});
         return true;
       }
       const cells = plain && helpers.table.typedRow(text);
@@ -538,43 +538,67 @@
       return this.cellCaret(index + before.length + 2, 0);
     }
 
-    // Converts the selected lines into `kind` in place, keeping their inline
-    // text. Applying a line's own kind turns it back into a paragraph. The
-    // slash menu passes `line`, `body` and `caret` for the line it edits.
-    // In a quote or callout the block is made in it, if it can hold one.
-    // A slash block inserted on a list item follows one rule: an empty item is
-    // replaced by the block, a non-empty item keeps its marker and text and the
-    // block is inserted after it. The list ends either way, so the block is
-    // top-level and never leaves a stray bullet.
+    // Puts a block below the text of a line, as Enter and then the menu would, and takes
+    // out what was typed to ask for it, from `start` to `caret`.
+    insertBelow(kind, {line, start, caret, selectionBefore}) {
+      this.inOneStep(() => {
+        this.replaceRange(start, caret, '', {inputType: 'insertReplacementText'});
+        const end = this.lineEnd(this.textEnd(line));
+        this.enter({start: end, end}, false);
+        const {line: below} = this.visibleLocation(this.selection().start);
+        this.setBlock(kind, {line: below, body: ''});
+      });
+      this.amendLastStep(selectionBefore);
+    }
+
+    // The last line of the text that line `index` is in, with its line breaks.
+    textEnd(index) {
+      const {type} = contentOf(this.lines[index]);
+      const text = type === 'paragraph' ? type : 'continuation';
+      if (text !== type && !helpers.doc.isList(type)) return index;
+      const {quotes} = this.lines[index].block;
+      const joins = (line) =>
+        line &&
+        line.block.quotes === quotes &&
+        contentOf(line).type === text &&
+        line.block.body.trim();
+      while (joins(this.lines[index + 1])) index++;
+      return index;
+    }
+
+    // A list item becomes a block other than an item: it leaves the list, as with Backspace
+    // at its start, and an empty one is replaced.
     insertBlockFromListItem(kind, line, options) {
+      if (options.body.trim()) return this.convertItem(kind, line, options);
       const block = helpers.doc.blockSource(kind, '');
       if (!block) return false;
       const selectionBefore = options.selectionBefore || this.selection();
       const start = this.offsets.prefix(line.index);
       const end = start + line.text.length;
-      const body = options.body ?? '';
-      const marker = line.text.slice(0, bodyStart(line.block));
       const quote = outside.has(kind) ? '' : this.quoteAround([line]);
       const rows = block.source.replace(/^/gm, quote);
       const parts = outside.has(kind) && this.lines[line.index + 1]?.block.quotes;
-      const trailing = kind === 'table' || parts ? '\n' : '';
-      let source;
-      let caret;
-      if (body.trim()) {
-        const kept = marker + body;
-        const gap = `\n${quote.trimEnd()}\n`;
-        source = `${kept}${gap}${rows}${trailing}`;
-        caret = start + kept.length + gap.length + quotedAt(block, quote);
-      } else {
-        const above = this.lines[line.index - 1]?.text.replace(/^[ \t>]+$/, '');
-        const leading = above ? `${quote.trimEnd()}\n` : '';
-        source = `${leading}${rows}${trailing}`;
-        caret = start + leading.length + quotedAt(block, quote);
-      }
+      // A numbered item right below a quote would be more of its text.
+      const {below} = kind === 'quote' ? this.gapsAround(line.index, line.index, quote) : {};
+      const trailing = kind === 'table' || parts ? '\n' : below || '';
+      const above = this.lines[line.index - 1]?.text.replace(/^[ \t>]+$/, '');
+      const leading = above ? `${quote.trimEnd()}\n` : '';
+      const source = `${leading}${rows}${trailing}`;
       this.replaceRange(start, end, source, {inputType: 'insertReplacementText'});
-      this.setSelection(caret);
+      this.setSelection(start + leading.length + quotedAt(block, quote));
       this.amendLastStep(selectionBefore);
       return true;
+    }
+
+    convertItem(kind, {index, block}, {body, selectionBefore}) {
+      this.inOneStep(() => {
+        const at = this.offsets.prefix(index) + bodyStart(block);
+        this.replaceRange(at, this.lineEnd(index), body, {inputType: 'insertReplacementText'});
+        this.remark(index, '', 'insertReplacementText');
+        const {line} = this.visibleLocation(this.selection().start);
+        this.setBlock(kind, {line, body});
+      });
+      this.amendLastStep(selectionBefore);
     }
 
     selectedLines(line) {
@@ -636,18 +660,14 @@
       const converts = first === last && (!quote || (callout && quotes === 1));
       if (kind === 'quote' && !typed && !converts) return this.toggleQuote(selected);
       if (kind === 'table') {
-        const body = options.body ?? lines[0].text.slice(bodyStart(lines[0].block));
-        const caret = options.caret ?? body.length;
-        const before = body.slice(0, caret).trimEnd();
-        const after = body.slice(caret).trimStart();
+        const after = (options.body ?? lines.map((line) => line.text).join('\n')).trim();
         const gap = this.lines[first - 1]?.text.trim() ? '\n' : '';
         const table = helpers.doc.blockSource('table', '').source;
-        const source =
-          gap + (before ? `${before}\n\n` : '') + table + '\n' + (after ? `\n${after}` : '');
+        const source = `${gap}${table}\n${after && `\n${after}`}`;
         const start = this.offsets.prefix(first);
         const end = this.lineEnd(last);
         this.replaceRange(start, end, source, {inputType: 'insertReplacementText'});
-        this.setSelection(start + gap.length + (before ? before.length + 2 : 0) + 2);
+        this.setSelection(start + gap.length + 2);
         this.amendLastStep(options.selectionBefore || selection);
         return;
       }
@@ -656,7 +676,17 @@
       const start = this.offsets.prefix(first);
       const end = this.lineEnd(last);
       if (kind === 'divider') {
-        // The line goes below the text, with the caret on a new line after it.
+        // The line goes below the text, with the caret on a new line after it, or above
+        // the text it was typed in front of.
+        if (options.body?.trim()) {
+          const above = this.lines[first - 1]?.text.trim() ? '\n---\n\n' : '---\n\n';
+          this.replaceRange(start, end, above + options.body.trimStart(), {
+            inputType: 'insertReplacementText',
+          });
+          this.setSelection(start + above.length);
+          this.amendLastStep(options.selectionBefore || selection);
+          return;
+        }
         const body = options.body ?? lines.map((line) => line.text).join('\n');
         const text = body.trim() ? `${body.trimEnd()}\n\n` : '';
         const gap = !text && this.lines[first - 1]?.text.trim() ? '\n' : '';
@@ -675,7 +705,7 @@
         );
         const header = helpers.doc.blockSource('callout', '').bodyStart;
         const source = `> [!NOTE]\n${bodies.map((body) => `> ${body}`).join('\n')}`;
-        const caret = header + (options.caret ?? bodies[0].length);
+        const caret = header + (typed ? 0 : bodies[0].length);
         // Right below a quote it would be more of that quote, and so would a quote below it.
         const quoted = (line) => (line?.block.quotes ? '\n' : '');
         const above = quoted(this.lines[first - 1]);
@@ -706,9 +736,7 @@
         this.replaceRange(start, end, leading + source + trailing, {
           inputType: 'insertReplacementText',
         });
-        this.setSelection(
-          start + leading.length + prefix.length + (single ? (options.caret ?? title.length) : 0),
-        );
+        this.setSelection(start + leading.length + prefix.length + (typed ? 0 : title.length));
         this.amendLastStep(options.selectionBefore || selection);
         return;
       }
@@ -723,7 +751,7 @@
       let kept = null;
       if (kind === 'code' || kind === 'math') {
         const block = helpers.doc.blockSource(kind, bodies.join('\n'));
-        const at = options.caret ?? bodies.join('\n').length;
+        const at = typed ? 0 : bodies.join('\n').length;
         const around = lines.every((line) => this.textInItem(line)) ? lines[0].block.prefix : quote;
         source = block.source.replace(/^/gm, around);
         caret = quotedAt({...block, bodyStart: block.bodyStart + at}, around);
@@ -747,9 +775,8 @@
         if (converted.some((block) => !block)) return;
         const below = leaves(lines.at(-1)) ? gaps.below : '';
         source = converted.map((block) => block.source).join('\n') + below;
-        caret =
-          options.caret === undefined ? source.length : converted[0].bodyStart + options.caret;
-        if (options.body === undefined) {
+        caret = typed ? converted[0].bodyStart : source.length;
+        if (!typed) {
           // The selected text stays selected.
           const place = (offset) => {
             const at = this.offsets.locate(offset);
@@ -776,7 +803,7 @@
         this.replaceRange(at, this.lineEnd(line.index), options.body, {
           inputType: 'insertReplacementText',
         });
-        this.setSelection(at + options.caret);
+        this.setSelection(at);
         if (contentOf(line).type !== kind)
           this.convertToList(kind, this.selection(), line.index, line.index);
       });

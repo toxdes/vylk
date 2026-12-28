@@ -98,8 +98,8 @@
       menu.show(next);
     }
 
-    // The query is removed and the line converted in one undoable edit; the
-    // text around the query stays in the block.
+    // The query goes and the block comes in one undoable edit. With text before the query
+    // the block goes below that text, and otherwise the line becomes the block.
     function insert(item, state) {
       const editor = getEditor();
       if (!editor) return close();
@@ -116,16 +116,13 @@
       const base = editor.offsets.prefix(line);
       const {text, block} = editor.lines[line];
       const bodyStart = block.prefix.length + (block.inner?.prefix.length || 0);
-      let before = text.slice(bodyStart, start - base);
+      const before = text.slice(bodyStart, start - base);
       const after = text.slice(caret - base);
-      if (!after || /^\s/.test(after)) before = before.trimEnd();
       close();
-      editor.setBlock(item.block, {
-        line,
-        body: before + after,
-        caret: before.length,
-        selectionBefore,
-      });
+      if (before.trim()) {
+        const spaces = /^(\s|<\/summary>|$)/.test(after) ? before.match(/\s*$/)[0].length : 0;
+        editor.insertBelow(item.block, {line, start: start - spaces, caret, selectionBefore});
+      } else editor.setBlock(item.block, {line, body: after, selectionBefore});
       editor.settle();
     }
 

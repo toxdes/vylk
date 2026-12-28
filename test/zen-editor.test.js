@@ -418,7 +418,7 @@ test('native and IME edits become one source edit that keeps the syntax', () => 
   expect(editor.value).toBe('A語ta\nGamma');
 });
 
-test('the slash menu opens after whitespace and converts the line in place', () => {
+test('the slash menu opens after whitespace and puts the block below the text', () => {
   const {editor, element, type, key} = createZen();
   type('and/or');
   expect(editor.slash.isOpen()).toBe(false);
@@ -426,8 +426,8 @@ test('the slash menu opens after whitespace and converts the line in place', () 
   type('/head');
   expect(editor.slash.isOpen()).toBe(true);
   key('Enter');
-  expect(editor.value).toBe('# hello');
-  expect(element.querySelector('h1').textContent).toBe('hello');
+  expect(editor.value).toBe('hello\n\n# ');
+  expect(element.querySelector('h1')).not.toBeNull();
   expect(editor.slash.isOpen()).toBe(false);
   editor.setValue('', 0, 0);
   // Letters inside a name find nothing, so Enter is only Enter.

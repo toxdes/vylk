@@ -6,17 +6,19 @@ import {afterKeys, createMarked, createZen, readMarked} from './zen-fixture.js';
 
 const table = '|  |  |\n| --- | --- |\n|  |  |\n|  |  |\n';
 
-// The note after a block is asked for from the menu, where `/` was typed at the caret, or
+// The note after a block is asked for from the menu, by its name typed at the caret, or
 // from the toolbar. One undo brings back what was there.
 function made(marked, kind, menu = true) {
   const zen = createMarked(marked);
-  const {editor} = zen;
+  const {editor, window} = zen;
+  if (menu) {
+    const {label} = window.VylkZenDocument.slashItems().find(({block}) => block === kind);
+    const apart = /[^\s>-]¦/.test(marked) ? ' ' : '';
+    zen.type(`${apart}/${label}`);
+  }
   const before = readMarked(zen);
-  const selection = editor.selection();
-  const {line, visible: caret} = editor.visibleLocation(selection.start);
-  const {block} = editor.lines[line];
-  const {body} = block.inner || block;
-  editor.setBlock(kind, menu ? {line, body, caret, selectionBefore: selection} : {});
+  if (menu) zen.key('Enter');
+  else editor.setBlock(kind);
   editor.settle();
   const after = readMarked(zen);
   expect(zen.html(), 'drawn like the note opened again').toBe(createZen(editor.source).html());
@@ -114,9 +116,34 @@ test('a block that a quote cannot hold splits it, and goes below a callout', () 
 
 test('a list asked for on an item changes the item, as its typed marker does', () => {
   expect(made('- a\n- ¦', 'ordered')).toBe('- a\n1. ¦');
-  expect(made('- a¦b', 'todo')).toBe('- [ ] a¦b');
-  expect(made('- a¦', 'bullet')).toBe('- a¦');
-  expect(made('- a¦', 'heading-2')).toBe('- a\n\n## ¦');
+  expect(made('- a\n- ¦b', 'todo')).toBe('- a\n- [ ] ¦b');
+  expect(made('- ¦a', 'bullet')).toBe('- ¦a');
+});
+
+test('the menu puts a block below the text it is asked for in', () => {
+  expect(made('a¦', 'heading-2')).toBe('a\n\n## ¦');
+  expect(made('a¦ b\nc\n\nd', 'todo')).toBe('a b\nc\n\n- [ ] ¦\n\nd');
+  expect(made('- a¦\n  b\n- c', 'ordered')).toBe('- a\n  b\n1. ¦\n- c');
+  expect(made('> a¦\n> b\n>\n> c', 'heading-2')).toBe('> a\n> b\n> ## ¦\n>\n> c');
+  expect(made('# a¦\n\nb', 'quote')).toBe('# a\n\n> ¦\n\nb');
+  expect(made('- a¦\n- b', 'bullet')).toBe('- a\n- ¦\n- b');
+  expect(made('1. a¦\n2. b', 'heading-2')).toBe('1. a\n\n## ¦\n2. b');
+  expect(made('1. a¦\n2. b', 'quote')).toBe('1. a\n\n> ¦\n\n2. b');
+  expect(made('> a¦', 'code')).toBe('> a\n> ```\n> ¦\n> ```');
+  expect(made('<details open>\n<summary>a¦</summary>\n\n</details>', 'bullet')).toBe(
+    '<details open>\n<summary>a</summary>\n- ¦\n</details>',
+  );
+});
+
+test('asked for in front of text, the menu makes that text the block', () => {
+  expect(made('¦a', 'heading-2')).toBe('## ¦a');
+  expect(made('- a\n- ¦b', 'heading-2')).toBe('- a\n\n## ¦b');
+  expect(made('- a\n- ¦b\n- c', 'callout')).toBe('- a\n\n> [!NOTE]\n> ¦b\n\n- c');
+  expect(made('- ¦b', 'code')).toBe('```\n¦b\n```');
+  // A divider and a table hold no text, so it stays below them.
+  expect(made('a\n\n¦b', 'divider')).toBe('a\n\n---\n\n¦b');
+  expect(made('¦b', 'table')).toBe(`${table.replace('|  ', '| ¦ ')}\nb`);
+  expect(fromToolbar('- ¦a\n- b¦', 'table')).toBe(`${table.replace('|  ', '| ¦ ')}\n- a\n- b`);
 });
 
 test('a style takes items out of their list, each to a paragraph of its own', () => {

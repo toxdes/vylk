@@ -69,7 +69,7 @@ test('hand-written tables round-trip byte-for-byte', () => {
   expect(element.querySelector('table')).not.toBeNull();
 });
 
-test('the slash menu inserts a table, splits the line and keeps the text around it', () => {
+test('the slash menu inserts a table below the text it is asked for in', () => {
   const empty = createZen('', 0, 0);
   empty.type('/table');
   empty.key('Enter');
@@ -85,7 +85,7 @@ test('the slash menu inserts a table, splits the line and keeps the text around 
   const both = createZen('abc def', 4, 4);
   both.type('/table');
   both.key('Enter');
-  expect(both.editor.value).toBe('abc\n\n|  |  |\n| --- | --- |\n|  |  |\n|  |  |\n\ndef');
+  expect(both.editor.value).toBe('abc def\n\n|  |  |\n| --- | --- |\n|  |  |\n|  |  |\n');
 
   both.editor.undo();
   expect(both.editor.value).toBe('abc /tabledef');
