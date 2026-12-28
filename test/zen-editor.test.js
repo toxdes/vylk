@@ -231,7 +231,7 @@ test('Backspace at the first section body line merges it into the title', () => 
   const {editor, press} = createZen(source, at, at);
   press('deleteContentBackward');
   expect(editor.value).toBe('<details open>\n<summary>titlebody</summary>\n\n</details>');
-  expect(editor.selection().start).toBe('<details open>\n<summary>titlebody'.length);
+  expect(editor.selection().start).toBe('<details open>\n<summary>title'.length);
 });
 
 test('Tab nests list items, and in other text Shift+Tab leaves the editor', () => {

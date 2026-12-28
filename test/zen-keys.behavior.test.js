@@ -511,3 +511,22 @@ test('a list stays a list when what stood above it goes', () => {
   zen.editor.undo();
   expect(readMarked(zen)).toBe('- a¦\n  1. b¦\n  2. c');
 });
+
+test('Delete at the end of the title of a closed section leaves its hidden text', () => {
+  for (const key of ['Delete', 'Ctrl+Delete']) {
+    for (const body of ['m', '> m', '- m', '```\nm\n```', '---']) {
+      const closed = `<details>\n<summary>a¦</summary>\n\n${body}\n\n</details>\n\nafter`;
+      expect(afterKeys(closed, key, key)).toBe(closed);
+    }
+  }
+});
+
+test('the caret stays where a title and the text below it are joined', () => {
+  const joined = '<details open>\n<summary>a¦b</summary>\n\n</details>';
+  expect(afterKeys('<details open>\n<summary>a¦</summary>\n\nb\n\n</details>', 'Delete')).toBe(
+    joined,
+  );
+  expect(afterKeys('<details open>\n<summary>a</summary>\n\n¦b\n\n</details>', 'Backspace')).toBe(
+    joined,
+  );
+});

@@ -79,7 +79,7 @@ test('Delete at the title end moves the first body text into the title', () => {
   expect(editor.value).toBe(
     '<details open>\n<summary>My sectionBody line one</summary>\n\n</details>',
   );
-  expect(editor.selection().start).toBe('<details open>\n<summary>My sectionBody line one'.length);
+  expect(editor.selection().start).toBe(at);
 
   const list = createZen(
     '<details open>\n<summary>Title</summary>\n- item\n</details>',

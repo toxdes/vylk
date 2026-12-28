@@ -150,8 +150,8 @@ describe('sections', () => {
     `<details open>\n<summary>${title}</summary>\n\n${body}</details>`;
 
   test('the first text of the body joins the title', () => {
-    press(back, section('T', '|b\n\nc\n\n'), section('Tb|', 'c\n\n'));
-    press(del, section('T|', '- b\n- c\n\n'), section('Tb|', '- c\n\n'));
+    press(back, section('T', '|b\n\nc\n\n'), section('T|b', 'c\n\n'));
+    press(del, section('T|', '- b\n- c\n\n'), section('T|b', '- c\n\n'));
     // A block becomes text first.
     press(back, section('T', '- |b\n\n'), section('T', '|b\n\n'));
     selects(del, section('T|', '```\nb\n```\n\n'), 'Code block');

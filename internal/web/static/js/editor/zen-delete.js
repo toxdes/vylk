@@ -301,7 +301,7 @@
       // A blank line stays below the title, also when its only body line moved up.
       const tail = this.lines[line.index + 1]?.text.trim() ? '\n' : '';
       this.replaceRange(start, lineBase + line.text.length, merged + tail, {inputType});
-      this.setSelection(start + end + body.length);
+      this.setSelection(start + end);
     }
 
     // Backspace at the start of the first body line joins it into the title.
@@ -324,9 +324,10 @@
     }
 
     // Delete at the end of the title moves the first text of the body into it, and
-    // selects a block that is not text.
+    // selects a block that is not text. It leaves the hidden body of a closed section.
     deleteIntoSummary(index, inputType) {
-      const range = this.detailsRange(this.lines[index].block.details.anchor);
+      const {anchor, open} = this.lines[index].block.details;
+      const range = open && this.detailsRange(anchor);
       if (!range) return;
       let row = range.summary + 1;
       while (row < range.close && !this.lines[row].text.trim()) row++;
@@ -334,7 +335,7 @@
       const line = this.lines[row];
       const text =
         ['paragraph', 'heading'].includes(line.block.type) || helpers.doc.isList(line.block.type);
-      if (text && !this.hiddenLine(row)) return this.mergeIntoSummary(range, line, inputType);
+      if (text) return this.mergeIntoSummary(range, line, inputType);
       this.selectNodeUnit(this.blockUnitAt(row));
     }
 
