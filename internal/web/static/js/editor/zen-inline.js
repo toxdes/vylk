@@ -788,7 +788,7 @@
       while (cursor < allLines.length) {
         const item = allLines[cursor];
         const block = itemOf(item, quoted);
-        if (!block) break;
+        if (!block || item.block.quotes !== first.block.quotes) break;
         const depth = block.indent || 0;
         while (stack.length > 1 && stack.at(-1).indent > depth) stack.pop();
         const top = stack.at(-1);
@@ -816,6 +816,7 @@
       while (cursor < allLines.length) {
         const block = allLines[cursor].block;
         if (block.type !== 'code' || (block.callout?.anchor ?? null) !== anchor) break;
+        if (block.opener && cursor > index) break;
         members.push(allLines[cursor].element);
         cursor++;
       }
@@ -832,6 +833,35 @@
       while (cursor < allLines.length && allLines[cursor].block.math?.anchor === anchor) {
         members.push(allLines[cursor].element);
         cursor++;
+      }
+      return {root, cursor};
+    };
+    // A quote or callout with its lists, code, formulas and the quotes in it.
+    const quoteGroup = (index, level = 1) => {
+      const first = allLines[index];
+      const callout = level === 1 && first.block.type === 'callout' ? first.block.callout : null;
+      const kind = level > 1 ? ' zen-quote-nested' : callout ? ' zen-callout' : '';
+      const className = `zen-quote-group${kind}`;
+      // The group may hold its first line in a list or a quote of its own.
+      let held = first.element;
+      while (held.parentNode && held.parentNode.className !== className) held = held.parentNode;
+      const anchor = held.parentNode ? held : first.element;
+      const root = container('blockquote', className, anchor, used);
+      if (level > 1) global.VylkZenBlocks.clearDetails(root);
+      const members = [];
+      children.set(root, members);
+      const member = ({block}) =>
+        (block.quotes || 0) >= level && block.callout?.anchor === first.block.callout?.anchor;
+      let cursor = index;
+      while (cursor < allLines.length && (cursor === index || member(allLines[cursor]))) {
+        const {block, element} = allLines[cursor];
+        let run = null;
+        if (block.quotes > level) run = quoteGroup(cursor, level + 1);
+        else if (block.type === 'code') run = codeGroup(cursor);
+        else if (block.type === 'math-open') run = mathGroup(cursor);
+        else if (itemOf(allLines[cursor], true)) run = list(cursor, true);
+        members.push(run ? run.root : element);
+        cursor = run ? run.cursor : attach(element, cursor + 1);
       }
       return {root, cursor};
     };
@@ -857,6 +887,12 @@
         index = run.cursor;
         continue;
       }
+      if (line.block.quotes || type === 'callout') {
+        const {root, cursor} = quoteGroup(index);
+        pushBox(root, line);
+        index = cursor;
+        continue;
+      }
       if (type === 'math-open') {
         const {root, cursor} = mathGroup(index);
         pushBox(root, line);
@@ -866,50 +902,6 @@
       if (type === 'code') {
         const {root, cursor} = codeGroup(index);
         pushBox(root, line);
-        index = cursor;
-        continue;
-      }
-      if (type === 'quote' || type === 'callout') {
-        const callout = type === 'callout' ? line.block.callout : null;
-        const group = container(
-          'blockquote',
-          callout ? 'zen-quote-group zen-callout' : 'zen-quote-group',
-          line.element,
-          used,
-        );
-        pushBox(group, line);
-        children.set(group, []);
-        let cursor = index;
-        const member = (candidate, first) => {
-          const block = candidate.block;
-          if (first) return true;
-          if (callout) return block.callout?.anchor === callout.anchor;
-          return block.type === 'quote';
-        };
-        while (cursor < allLines.length) {
-          const candidate = allLines[cursor];
-          if (!member(candidate, cursor === index)) break;
-          if (candidate.block.type === 'code') {
-            const run = codeGroup(cursor);
-            children.get(group).push(run.root);
-            cursor = run.cursor;
-            continue;
-          }
-          if (candidate.block.type === 'math-open') {
-            const run = mathGroup(cursor);
-            children.get(group).push(run.root);
-            cursor = run.cursor;
-            continue;
-          }
-          if (itemOf(candidate, true)) {
-            const run = list(cursor, true);
-            children.get(group).push(run.root);
-            cursor = run.cursor;
-            continue;
-          }
-          children.get(group).push(candidate.element);
-          cursor = attach(candidate.element, cursor + 1);
-        }
         index = cursor;
         continue;
       }
@@ -953,12 +945,8 @@
       let owner = index - 1;
       while (owner >= 0 && allLines[owner].block.type === 'continuation') owner--;
       const previous = allLines[owner]?.block;
-      if (type === 'quote' || type === 'callout') {
-        const quoteish = previous?.type === 'quote' || previous?.type === 'callout';
-        if (!quoteish) return true;
-        const key = (entry) => (entry.callout ? entry.callout.anchor : 'quote');
-        return key(previous) !== key(block);
-      }
+      const quote = (entry) => entry?.callout?.anchor ?? (entry?.quotes ? 'quote' : null);
+      if (quote(block) !== null) return quote(previous) !== quote(block);
       if (type === 'table') {
         if (previous?.type !== 'table') return true;
         return previous.table.anchor !== block.table.anchor;
@@ -966,7 +954,7 @@
       if (type === 'math-open') return true;
       if (type === 'math' || type === 'math-close')
         return allLines[index - 1]?.block.math?.anchor !== block.math.anchor;
-      if (type === 'code')
+      if (type === 'code' && !block.opener)
         return !(previous?.type === 'code' && previous.callout?.anchor === block.callout?.anchor);
       // A nested list of another kind may come between two items of one list, so
       // only a line after something else surely starts a list.

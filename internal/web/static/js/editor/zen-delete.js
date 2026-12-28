@@ -124,13 +124,20 @@
       this.joinText(index, below, inputType);
     }
 
-    // Whether two lines are rows of one quote or callout, below its header.
+    // Whether two lines are rows of one quote or callout, below its header. A quote in a
+    // quote is one of its own, but both are in the same box.
     sameQuote(index, other) {
+      return (
+        this.sameBox(index, other) &&
+        this.lines[index].block.quotes === this.lines[other].block.quotes
+      );
+    }
+
+    sameBox(index, other) {
       const [block, near] = [this.lines[index]?.block, this.lines[other]?.block];
       return (
         block?.type === 'quote' &&
         near?.type === 'quote' &&
-        !near.callout?.header &&
         near.callout?.anchor === block.callout?.anchor
       );
     }
@@ -139,7 +146,7 @@
     spacingRow(index, beside) {
       const block = this.lines[index]?.block;
       if (block?.type === 'blank') return this.lines[index].fence.kind === 'none';
-      return this.sameQuote(index, beside) && !block.inner && !block.body.trim();
+      return this.sameBox(index, beside) && !block.inner && !block.body.trim();
     }
 
     // One blank line is the space between two blocks. Each further one is an empty
@@ -231,20 +238,27 @@
       this.keepPlace(cut);
     }
 
-    // Turns every line of the quote or callout at `index` into text.
+    // Takes every line of the quote or callout at `index` out of it, to text or to the
+    // quote around it.
     unwrapQuote(index, inputType) {
-      const header = this.lines[index - 1]?.block.callout?.header ? 1 : 0;
+      const {block, text} = this.lines[index];
+      const header = this.lines[index - 1]?.block.callout?.header && block.quotes === 1 ? 1 : 0;
+      const inside = (line) =>
+        line?.block.quotes >= block.quotes && line.block.callout?.anchor === block.callout?.anchor;
       let last = index;
-      while (this.sameQuote(index, last + 1)) last++;
-      const {start: caret} = this.selection();
-      const body = this.lines
+      while (inside(this.lines[last + 1])) last++;
+      const rows = this.lines
         .slice(index, last + 1)
-        .map((line) => line.text.slice(line.block.type === 'quote' ? line.block.prefix.length : 0));
-      const gap = this.lines[index - header - 1]?.text.trim() ? '\n' : '';
+        .map((line) => helpers.doc.stripQuotePrefixes(line.text, 1));
+      const outer = '>'.repeat(block.quotes - 1);
+      const above = this.lines[index - header - 1];
+      const apart =
+        !above || above.block.callout?.header || !helpers.doc.stripQuotePrefixes(above.text).trim();
+      const gap = apart ? '' : `${outer}\n`;
       const start = this.offsets.prefix(index - header);
-      const skipped = caret - this.offsets.prefix(index) - this.lines[index].block.prefix.length;
-      this.replaceRange(start, this.lineEnd(last), gap + body.join('\n'), {inputType});
-      this.setSelection(start + gap.length + Math.max(0, skipped));
+      const caret = this.selection().start - this.offsets.prefix(index);
+      this.replaceRange(start, this.lineEnd(last), gap + rows.join('\n'), {inputType});
+      this.setSelection(start + gap.length + Math.max(0, caret - text.length + rows[0].length));
     }
 
     // Turns a section into its title and its body, as text.

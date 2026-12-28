@@ -18,6 +18,9 @@
 
   const quoteOf = (line) => (line.block.type === 'quote' ? line.block.prefix : '');
 
+  // Lists in different quotes are different lists.
+  const levelOf = (line) => (line.block.type === 'quote' ? line.block.quotes : 0);
+
   // The dash or number of an item. `[ ]` without a dash counts as if it had one.
   const markerOf = (item) => item.prefix.match(/^\s*([-+*]|\d+[.)])/)?.[1] || '-';
 
@@ -81,11 +84,9 @@
     // The last line of the item at `index`, with everything nested in it.
     itemEnd(index) {
       const {indent} = this.listItemAt(index);
-      const {type} = this.lines[index].block;
       let last = index;
       for (let next = index + 1; next < this.lines.length; next++) {
         const line = this.lines[next];
-        if ((line.block.type === 'quote') !== (type === 'quote')) break;
         const item = itemOf(line);
         if (item ? item.indent <= indent : (itemsOf(line)?.length || 0) <= indent) break;
         last = next;
@@ -108,10 +109,10 @@
 
     // The item before `index` in the same list, or its parent.
     itemBefore(index, depth) {
-      const quoted = this.lines[index].block.type === 'quote';
+      const level = levelOf(this.lines[index]);
       for (let above = index - 1; above >= 0; above--) {
         const line = this.lines[above];
-        if (!itemsOf(line)?.length || (line.block.type === 'quote') !== quoted) return -1;
+        if (!itemsOf(line)?.length || levelOf(line) !== level) return -1;
         const item = itemOf(line);
         if (item && item.indent <= depth) return item.indent === depth ? above : -1;
       }
@@ -180,7 +181,11 @@
           this.replaceRange(base, this.textAfter(index), next, {inputType});
           this.setSelection(base + next.length);
           this.listEdit = {first: index, last: index, step: this.history.at(-1)};
-        } else this.splitItem(index, at, next, inputType);
+        } else if (visible) this.splitItem(index, at, next, inputType);
+        else {
+          this.replaceRange(base, at, next, {inputType});
+          this.listEdit = {first: index, last: index, step: this.history.at(-1)};
+        }
         return true;
       }
       if (empty) {
@@ -246,11 +251,13 @@
       }
       const above = this.lines[index - 1];
       const below = this.lines[index + 1];
-      const gap = helpers.doc.continuable(contentOf(above)) ? '>\n' : '';
-      const after = this.listItemAt(index + 1) && below.block.type === 'quote' ? '\n>' : '';
+      const quote = quoteOf(line);
+      const gap = helpers.doc.continuable(contentOf(above)) ? `${quote.trimEnd()}\n` : '';
+      const joined = this.listItemAt(index + 1) && levelOf(below) === levelOf(line);
+      const after = joined ? `\n${quote.trimEnd()}` : '';
       const base = this.offsets.prefix(index);
-      this.replaceRange(base, this.lineEnd(index), `${gap}> ${after}`, {inputType});
-      this.setSelection(base + gap.length + 2);
+      this.replaceRange(base, this.lineEnd(index), gap + quote + after, {inputType});
+      this.setSelection(base + gap.length + quote.length);
     }
 
     // Nests or lifts every item the selection touches, each with everything
@@ -352,8 +359,8 @@
       const seen = new Set();
       for (let index = Math.max(0, edit.first - 1); index <= edit.last + 1; index++) {
         if (seen.has(index) || !itemsOf(this.lines[index])?.length) continue;
-        const quoted = this.lines[index].block.type === 'quote';
-        const member = (line) => itemsOf(line)?.length && (line.block.type === 'quote') === quoted;
+        const level = levelOf(this.lines[index]);
+        const member = (line) => line && itemsOf(line)?.length && levelOf(line) === level;
         let from = index;
         while (member(this.lines[from - 1])) from--;
         let to = index;

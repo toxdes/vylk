@@ -6,7 +6,8 @@
   // always has in this editor. Callout separator lines need the empty form.
   // One optional space belongs to the quote marker; further spaces are the
   // quoted content, so an indented list inside a callout keeps its indent.
-  const quote = /^ {0,3}>(?:[ \t]|$)/;
+  const quote = /^ {0,3}>(?:[ \t>]|$)/;
+  const quotePrefix = /^(?: {0,3}>(?=[ \t>]|$)[ \t]?)+/;
   const bullet = /^([ \t]*)([-+*])[ \t]+/;
   const ordered = /^([ \t]*)(\d{1,9})[.)][ \t]+/;
   const todo = /^([ \t]*)(?:[-+*][ \t]+)?\[([ xX]?)\](?:[ \t]+|$)/;
@@ -276,7 +277,7 @@
     }
     if (fence && fence.kind !== 'none') return null;
     // A marker later in the same quote block is body text, not a second callout.
-    if (previous?.type === 'quote' || previous?.type === 'callout') return null;
+    if (previous?.quotes) return null;
     const marker = calloutMarkerMatch(text);
     if (!marker) return null;
     if (!(typeof nextText === 'string' && quote.test(nextText))) return null;
@@ -399,15 +400,27 @@
     if (dash) return listItem('bullet', 'li', source, dash[0], context);
     const number = source.match(ordered);
     if (number) return listItem('ordered', 'li', source, number[0], context);
-    const bar = source.match(quote);
-    if (bar) {
-      const body = source.slice(bar[0].length);
+    const prefix = source.match(quotePrefix)?.[0];
+    if (prefix) {
+      const depth = quoteDepth(prefix);
+      const body = source.slice(prefix.length);
       // A quoted list nests and continues by the lines before it in the quote.
-      const before = context?.type === 'quote' ? context : null;
-      const inside = {...before?.inner, items: before?.innerItems};
-      const inner = describe(body, {kind: 'none'}, inside);
+      const above = context?.type === 'continuation' ? context.owner : context;
+      const before = above?.type === 'quote' ? above : null;
+      const inside = (level) =>
+        before?.quotes === level ? {...before.inner, items: before.innerItems} : null;
+      let level = depth;
+      let inner = describe(body, {kind: 'none'}, inside(level));
+      // Plain text right below the text of a deeper quote continues it.
+      if (before?.quotes > depth && continuable(before) && body.trim()) {
+        const lazy = describe(body, {kind: 'none'}, inside(before.quotes));
+        if (['paragraph', 'continuation'].includes(lazy.type)) {
+          level = before.quotes;
+          inner = lazy;
+        }
+      }
       const quoted = isList(inner.type) || ['continuation', 'heading'].includes(inner.type);
-      const block = {type: 'quote', tag: 'blockquote', prefix: bar[0], body};
+      const block = {type: 'quote', tag: 'blockquote', quotes: level, prefix, body};
       block.inner = quoted ? inner : null;
       if (inner.items) block.innerItems = inner.items;
       return block;
@@ -435,8 +448,8 @@
     }
     // After a blank line, text set in to an item is one more paragraph of that item.
     const within = context?.items && openItems(context.items, indentation(source)).at(-1);
-    const prefix = within ? leadingColumns(source, within.content) : '';
-    return {type: 'paragraph', tag: 'p', prefix, body: source.slice(prefix.length)};
+    const inset = within ? leadingColumns(source, within.content) : '';
+    return {type: 'paragraph', tag: 'p', prefix: inset, body: source.slice(inset.length)};
   }
 
   function describe(
@@ -479,6 +492,9 @@
     if (details && (details.depth || details.hidden || details.anchor >= 0 || details.firstBody))
       block.details = details;
     if (callout && !callout.header) block.callout = callout;
+    // Code and formulas in a quote are drawn in it.
+    const quotes = fence.depth || fence.next?.depth;
+    if (quotes) block.quotes = quotes;
     // An item that starts with code has no text for a later line to continue.
     if (fence.item) block.code = true;
     if (!isList(block.type)) {
@@ -563,7 +579,7 @@
   function continuable(block) {
     const owner = block?.type === 'continuation' ? block.owner : block;
     const holds = owner && !block.code && (isList(owner.type) || owner.type === 'quote');
-    return Boolean(holds && block.body.trim());
+    return Boolean(holds && block.inner?.type !== 'heading' && block.body.trim());
   }
 
   // Whether `block` is an item, or a line of one, that is still empty. Text at
@@ -588,7 +604,8 @@
   function continuation(block) {
     if (block.type === 'continuation') return continuation(block.owner);
     if (block.type === 'code') return '';
-    if (block.type === 'quote') return `> ${block.inner ? continuation(block.inner) : ''}`;
+    if (block.type === 'quote')
+      return '> '.repeat(block.quotes) + (block.inner ? continuation(block.inner) : '');
     if (!isList(block.type)) return '';
     const prefix = emptyItem(block);
     return block.type === 'ordered'
@@ -604,8 +621,8 @@
     const items = quoted ? block.inner && block.innerItems : block.items;
     const inItem = quoted || isList((block.owner || block).type);
     const indent = inItem && items?.length ? ' '.repeat(items.at(-1).content) : '';
-    const quotes = quoted || block.owner?.type === 'quote';
-    return `\n${quotes ? '> ' : ''}${indent}`;
+    const {quotes = 0} = block.owner || block;
+    return `\n${'> '.repeat(quotes)}${indent}`;
   }
 
   // Prefix transforms are handled by the renderer. Only rules, fences and
@@ -937,6 +954,7 @@
     tableState,
     mathState,
     fenceState,
+    stripQuotePrefixes,
     codePrefix,
     isList,
     blankGap,

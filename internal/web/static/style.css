@@ -7519,6 +7519,10 @@ html.is-zen {
   margin: 0;
 }
 
+#editor.is-rich .zen-quote-group > .zen-list {
+  margin-inline-start: calc(var(--zen-list-depth, 0) * var(--doc-list-gutter));
+}
+
 /* Code reads like Preview's framed block; the language shows on hover. */
 #editor.is-rich .zen-code-group {
   position: relative;
@@ -8156,7 +8160,9 @@ html.is-zen {
 }
 
 #editor.is-rich .zen-quote-group[data-callout] > :not(.zen-block-callout) {
-  margin-inline-start: var(--callout-label-inset);
+  margin-inline-start: calc(
+    var(--callout-label-inset) + var(--zen-list-depth, 0) * var(--doc-list-gutter)
+  );
 }
 
 #editor.is-rich .zen-editor-line.zen-block-callout {

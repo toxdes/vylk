@@ -473,11 +473,8 @@
         !event.shiftKey &&
         (event.key === 'Home' || event.key === 'End')
       ) {
-        // The browser's document end is after the final newline, on a spacing
-        // line; the last block's end is the caret stop the spec names.
         event.preventDefault();
-        const bounds = this.visibleBounds();
-        this.setSelection(event.key === 'Home' ? bounds.start : bounds.end);
+        this.setSelection(event.key === 'Home' ? this.noteStart() : this.noteEnd());
         this.scheduleTypingAnchor();
       } else if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a') {
         // The browser's own Select all stops short when a table ends the note.

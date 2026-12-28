@@ -10,7 +10,7 @@
   // What `groupLines` reads from a line. While it is unchanged, a
   // re-rendered line can take the old element's place in its container.
   const groupKey = (block) =>
-    `${block.type}\u0000${block.items?.length || 0}\u0000${block.details?.depth || 0}\u0000${
+    `${block.type}\u0000${block.quotes || 0}\u0000${block.items?.length || 0}\u0000${block.details?.depth || 0}\u0000${
       block.details?.hidden ? 1 : 0
     }\u0000${block.callout?.anchor ?? ''}\u0000${block.callout?.kind || ''}\u0000${
       block.callout?.header ? 1 : 0
@@ -319,7 +319,7 @@
       const formula = math ? `${math.role}\u0000${math.depth}` : '';
       return `${text}\u0000${fence.kind}\u0000${fence.language || ''}\u0000${next}\u0000${
         doc.continuable(context) ? 1 : doc.awaitsText(context) ? 2 : 0
-      }${doc.itemsKey(context)}\u0000${section}\u0000${alert}\u0000${cells}\u0000${formula}`;
+      }${context?.quotes || 0}/${doc.itemsKey(context)}\u0000${section}\u0000${alert}\u0000${cells}\u0000${formula}`;
     }
 
     // Each source line owns one editable element. Containers that group
@@ -818,6 +818,25 @@
         this.offsets.prefix(lineIndex) +
         inline.sourceFromVisible(this.lines[lineIndex].element, visible)
       );
+    }
+
+    // The first place for the caret, and the last one. The newline that ends a file is not
+    // a line to write on.
+    noteStart() {
+      const first = this.nearestVisibleLine(0, 1);
+      return this.standsOn(first) ? this.sourceForVisible(first, 0) : this.visibleBounds().start;
+    }
+
+    noteEnd() {
+      const length = (index) => inline.visibleLength(this.lines[index].element);
+      const last = this.nearestVisibleLine(this.lines.length - 1, -1);
+      const newline = this.lines[last]?.block.type === 'blank' && last && length(last - 1);
+      if (newline || !this.standsOn(last)) return this.visibleBounds().end;
+      return this.sourceForVisible(last, length(last));
+    }
+
+    standsOn(index) {
+      return index >= 0 && this.lines[index].block.type !== 'divider';
     }
 
     // A visible selection that covers the document from its first to its last

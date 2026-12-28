@@ -434,6 +434,16 @@
         return;
       }
       const atEnd = location.visible === helpers.inline.visibleLength(line.element);
+      if (empty && atEnd && block.type === 'quote' && block.quotes > 1) {
+        // Out of a quote in a quote, to a line of the outer one.
+        const top = this.emptyFrom(index);
+        const outer = '> '.repeat(block.quotes - 1);
+        const gap = this.lines[top - 1]?.block.quotes ? `${outer.trimEnd()}\n` : '';
+        const from = this.offsets.prefix(top);
+        this.replaceRange(from, this.lineEnd(index), gap + outer, {inputType});
+        this.setSelection(from + gap.length + outer.length);
+        return;
+      }
       if (empty && atEnd && block.callout && !block.callout.header) {
         if (this.calloutTail(index)) return this.exitCallout(index, inputType);
         this.replaceVisibleRange(selection.start, selection.start, '\n> ', {inputType});
@@ -441,17 +451,16 @@
       }
       if (empty && atEnd && block.type === 'quote') {
         // Leaving a quote takes the empty quoted lines above along.
-        const emptyQuote = (row) => row?.block.type === 'quote' && !row.block.body.trim();
-        let top = index;
-        while (emptyQuote(this.lines[top - 1])) top--;
+        const top = this.emptyFrom(index);
         this.replaceParagraph(index, '', 0, inputType, top);
         return;
       }
       if (fence.kind === 'inside' && this.enterCode(index, selection, inputType)) return;
       // At the start of a heading, a new paragraph opens above it.
-      if (location.visible === 0 && !empty && block.type === 'heading') {
-        this.replaceRange(base, base, '\n', {inputType});
-        this.setSelection(base + 1 + block.prefix.length);
+      if (!location.visible && !empty && (block.inner || block).type === 'heading') {
+        const above = `${block.inner ? block.prefix : ''}\n`;
+        this.replaceRange(base, base, above, {inputType});
+        this.setSelection(base + above.length + bodyStart(block));
         return;
       }
       // A paragraph needs a blank line before the next one: a single newline
@@ -459,6 +468,11 @@
       // quotes and code continue with their own prefix instead.
       const owner = block.type === 'continuation' ? block.owner : block;
       const prefix = helpers.doc.continuation(block);
+      // After a line break the text is on a line of its own already.
+      if (!location.visible && !empty && block.type === 'paragraph') {
+        const broken = this.lines[index - 1]?.block.type === 'paragraph';
+        if (broken) return this.replaceRange(base, base, '\n', {inputType});
+      }
       const breakSource = prefix
         ? `\n${prefix}`
         : ['paragraph', 'heading'].includes(owner?.type) && !empty
@@ -467,6 +481,13 @@
       this.replaceVisibleRange(selection.start, selection.start, breakSource, {
         inputType,
       });
+    }
+
+    // The first of the empty quoted lines that end at line `index`.
+    emptyFrom(index) {
+      let top = index;
+      while (this.sameQuote(index, top - 1) && !this.lines[top - 1].block.body.trim()) top--;
+      return top;
     }
 
     // Enter after `$$` starts a formula, and after a row typed with its pipes a table.

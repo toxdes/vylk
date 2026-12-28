@@ -1,5 +1,12 @@
 import {expect, test} from 'vitest';
-import {afterKeys, createMarked, createZen, pressKeys, readMarked} from './zen-fixture.js';
+import {
+  afterKeys,
+  checkEdits,
+  createMarked,
+  createZen,
+  pressKeys,
+  readMarked,
+} from './zen-fixture.js';
 
 // One rule per key, in every block. `¦` is the caret.
 
@@ -286,4 +293,100 @@ test('a copy leaves the quote or the item around it behind', () => {
   expect(copied('t\n\n> ```\n> ¦x\n> y¦\n> ```')).toBe('x\ny');
   expect(copied('- a\n  - ¦b\n    - c\n- d¦')).toBe('- b\n  - c\n- d');
   expect(copied('1. a\n   1. ¦b\n   2. c¦')).toBe('1. b\n2. c');
+});
+
+test('a quote in a quote is a block of its own, with a line per level', () => {
+  const {editor, element} = createZen('> a\n> > b\n> > ```\n> > x\n> > ```\n>\n> c');
+  const levels = editor.lines.map((line) => {
+    let level = 0;
+    for (let node = line.element; node !== element; node = node.parentNode)
+      if (node.localName === 'blockquote') level++;
+    return level;
+  });
+  expect(levels).toEqual([1, 2, 2, 2, 2, 1, 1]);
+  expect(element.querySelectorAll('blockquote')).toHaveLength(2);
+  expect(element.textContent).not.toContain('>');
+  // Quoted text is no heading, although both have a level.
+  expect(element.querySelector('.zen-block-heading')).toBeNull();
+  // As in Preview, text right below a deeper quote goes on in it.
+  const lazy = createZen('> > a\n> b').editor.lines;
+  expect(lazy[1].element.parentNode).toBe(lazy[0].element.parentNode);
+  expect(createZen('> # a\nb').editor.lines[1].block.type).toBe('paragraph');
+  const [, , , marker] = createZen('> ```\n> x\n> ```\n> [!NOTE]\n> y').editor.lines;
+  expect(marker.block.type).toBe('quote');
+});
+
+test('Enter and Backspace leave a quote in a quote one level at a time', () => {
+  expect(afterKeys('> > a¦', 'Enter')).toBe('> > a\n> > ¦');
+  expect(afterKeys('> > a\n> > ¦', 'Enter')).toBe('> > a\n>\n> ¦');
+  expect(afterKeys('> > a\n> > ¦', 'Enter', 'Enter')).toBe('> > a\n\n¦');
+  expect(afterKeys('> [!NOTE]\n> x\n> > a\n> > ¦', 'Enter')).toBe('> [!NOTE]\n> x\n> > a\n>\n> ¦');
+  expect(afterKeys('> > - a\n> > - ¦', 'Enter')).toBe('> > - a\n> >\n> > ¦');
+  expect(afterKeys('> > ¦a\n> > b\n>\n> c', 'Backspace')).toBe('> ¦a\n> b\n>\n> c');
+  expect(afterKeys('> x\n> > ¦a', 'Backspace')).toBe('> x\n>\n> ¦a');
+  expect(afterKeys('> [!NOTE]\n> > ¦a', 'Backspace')).toBe('> [!NOTE]\n> ¦a');
+  expect(afterKeys('> > a\n>\n> ¦b', 'Backspace')).toBe('> > a¦b');
+  expect(afterKeys('> > a¦\n>\n> b', 'Delete')).toBe('> > a¦b');
+  // What is in the quote comes out with it.
+  expect(afterKeys('> ¦a\n> ```\n> x\n> ```', 'Backspace')).toBe('¦a\n```\nx\n```');
+  expect(afterKeys('> ¦a\n> > b', 'Backspace')).toBe('¦a\n> b');
+});
+
+test('blocks in a quote in a quote stay in it', () => {
+  expect(afterKeys('> ¦a', '>', ' ')).toBe('> > ¦a');
+  expect(afterKeys('> > ¦a', '[] ')).toBe('> > - [ ] ¦a');
+  expect(afterKeys('> > - a\n> > - b¦', 'Tab')).toBe('> > - a\n> >   - b¦');
+  expect(afterKeys('> > - a¦b', 'Shift+Enter')).toBe('> > - a\n> >   ¦b');
+  expect(afterKeys('> - a\n> > - ¦b', 'Tab')).toBe('> - a\n> > - ¦b');
+  expect(afterKeys('> > ¦', '```', 'x', 'Enter', '```', 'y')).toBe(
+    '> > ```\n> > x\n> > ```\n> > y¦',
+  );
+});
+
+test('Enter at the start of text puts one new line above it', () => {
+  expect(afterKeys('> # ¦H', 'Enter')).toBe('> \n> # ¦H');
+  expect(afterKeys('> > ¦a', 'Enter')).toBe('> > \n> > ¦a');
+  // After a line break the text is on a line of its own already.
+  expect(afterKeys('a\n¦b', 'Enter')).toBe('a\n\n¦b');
+  expect(afterKeys('1. a\n   ¦b\n2. c', 'Enter')).toBe('1. a\n2. ¦b\n3. c');
+  expect(afterKeys('- a\n  ¦b\n  - c', 'Enter')).toBe('- a\n  - ¦b\n  - c');
+});
+
+test('incremental rendering matches a fresh render of quotes, lists and code in each other', () => {
+  const pieces = [
+    '\n',
+    'text\n',
+    '> q\n',
+    '> > r\n',
+    '>\n',
+    '> - i\n',
+    '> > - j\n',
+    '> # h\n',
+    '> ```\n',
+    '> > ```\n',
+    '> [!NOTE]\n',
+    '- a\n',
+    '  - b\n',
+    '  text\n',
+    '  ```\n',
+    '```\n',
+    '- ```\n',
+  ];
+  checkEdits(pieces, {seed: 5, rounds: 60, steps: 8, span: 12, lines: true});
+});
+
+test('Ctrl+Home and Ctrl+End go to the first and last line there is to write on', () => {
+  const at = (note, key) => {
+    const zen = createZen(note, 1);
+    pressKeys(zen, [key]);
+    return readMarked(zen);
+  };
+  expect(at('Hi\n\n', 'Ctrl+End')).toBe('Hi\n\n¦');
+  expect(at('- a\n- ', 'Ctrl+End')).toBe('- a\n- ¦');
+  expect(at('Hi\n', 'Ctrl+End')).toBe('Hi¦\n');
+  expect(at('Hi\n\n---', 'Ctrl+End')).toBe('Hi¦\n\n---');
+  expect(at('Hi\n\n---\n', 'Ctrl+End')).toBe('Hi\n\n---\n¦');
+  expect(at('```\nx\n```', 'Ctrl+End')).toBe('```\nx¦\n```');
+  expect(at('\n\nHi', 'Ctrl+Home')).toBe('¦\n\nHi');
+  expect(at('- \n- b', 'Ctrl+Home')).toBe('- ¦\n- b');
 });
