@@ -76,9 +76,6 @@
       const line = editor.lines[location.line];
       // Slashes in code are paths and comments, never commands.
       if (!line || line.fence.kind !== 'none') return close();
-      // A callout body is quoted structure; block conversion would strand the
-      // marker, and typed list prefixes still work there.
-      if (line.block.callout) return close();
       // A cell is inline-only; block conversion has no meaning inside a table.
       if (line.block.type === 'table') return close();
       const prefix = line.state.text.slice(0, location.visible);

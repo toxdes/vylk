@@ -137,8 +137,10 @@
       const start = quote + ' '.repeat(indent) + mark;
       const rows = this.lines.slice(index + 1, last + 1).map((row) => shift(row, delta));
       const base = this.offsets.prefix(index);
+      const before = [{...line}];
       this.replaceRange(base, this.lineEnd(last), [start + body, ...rows].join('\n'), {inputType});
       this.setSelection(base + start.length);
+      this.noteListEdit(index, last, before);
     }
 
     // The line of the item that holds the item at `index`.
@@ -455,19 +457,27 @@
       const [start, end] = [selection.start, selection.end].map((offset) =>
         point(this.visibleLocation(offset)),
       );
-      const items = chosen.filter((line) => line.block.type !== 'continuation');
-      const undo = items.length && items.every((line) => line.block.type === kind);
+      // In a quote or callout the list is made in it.
+      const quote = this.quoteAround(chosen);
+      const own = (line) =>
+        quote ? contentOf(line) || {type: 'paragraph', prefix: ''} : line.block;
+      const textOf = (line) => line.text.slice(quote ? quoteOf(line).length : 0);
+      const items = chosen.filter((line) => own(line).type !== 'continuation');
+      const undo = items.length && items.every((line) => own(line).type === kind);
       const top = chosen[0].index;
       let bottom = chosen.at(-1).index;
       const rows = [];
       const at = new Map();
-      const gap = (index) => (this.lines[index]?.text.trim() ? '\n' : '');
+      const gap = (index) =>
+        this.lines[index] &&
+        (!quote || this.sameBox(top, index)) &&
+        textOf(this.lines[index]).trim();
       if (undo) {
         for (const line of chosen) {
-          const {type, prefix} = line.block;
+          const {type, prefix} = own(line);
           if (rows.length && type !== 'continuation') rows.push('');
           at.set(line, rows.length);
-          rows.push(line.text.slice(prefix.length));
+          rows.push(textOf(line).slice(prefix.length));
         }
         if (gap(top - 1)) {
           rows.unshift('');
@@ -475,44 +485,49 @@
         }
         if (gap(bottom + 1)) rows.push('');
       } else {
-        const outer = (chosen[0].block.items || []).slice(0, chosen[0].block.indent || 0);
+        const outer = (own(chosen[0]).items || []).slice(0, own(chosen[0]).indent || 0);
         const written = writeItems(
-          items.map(({block, text}) => ({
-            kind,
-            depth: block.indent || 0,
-            body: text.slice(block.prefix.length + (block.inner?.prefix.length || 0)),
-            checked: block.checked || block.inner?.checked,
-          })),
+          items.map((line) => {
+            const {prefix, inner, indent, checked} = own(line);
+            return {
+              kind,
+              depth: indent || 0,
+              body: textOf(line).slice(prefix.length + (inner?.prefix.length || 0)),
+              checked: checked || inner?.checked,
+            };
+          }),
           outer.map((item) => item.content),
         );
         let item = -1;
         for (const line of chosen) {
-          const own = line.block.type !== 'continuation' || item < 0;
-          if (own) item++;
+          const first = own(line).type !== 'continuation' || item < 0;
+          if (first) item++;
           at.set(line, rows.length);
           rows.push(
-            own && written[item]
+            first && written[item]
               ? written[item].text
-              : ' '.repeat(written[Math.max(0, item)]?.content || 0) + line.block.body,
+              : ' '.repeat(written[Math.max(0, item)]?.content || 0) + own(line).body,
           );
         }
         // What is nested in the last item follows its text.
         const tail = items.at(-1);
-        if (listKinds.has(tail?.block.type)) {
-          const delta = written.at(-1).content - tail.block.items.at(-1).content;
+        if (tail && listKinds.has(own(tail).type)) {
+          const delta = written.at(-1).content - own(tail).items.at(-1).content;
           const nested = this.itemEnd(tail.index);
           for (let index = bottom + 1; index <= nested; index++)
-            rows.push(shift(this.lines[index], delta));
+            rows.push(textOf({...this.lines[index], text: shift(this.lines[index], delta)}));
           bottom = Math.max(bottom, nested);
         }
       }
-      this.replaceRange(this.offsets.prefix(top), this.lineEnd(bottom), rows.join('\n'), {
+      const before = chosen.map((line) => ({...line}));
+      const source = rows.map((row) => (row ? quote + row : quote.trimEnd())).join('\n');
+      this.replaceRange(this.offsets.prefix(top), this.lineEnd(bottom), source, {
         inputType: 'insertReplacementText',
       });
       const offset = ({line, visible}) => this.sourceForVisible(top + at.get(line), visible);
       this.setSelection(offset(start), offset(end), selection.direction);
       this.amendLastStep(selection);
-      this.listEdit = {first: top, last: top + rows.length - 1, step: this.history.at(-1)};
+      this.noteListEdit(top, top + rows.length - 1, before);
     }
 
     // Several pasted lines in a list item become items. Returns whether it did;

@@ -1,0 +1,110 @@
+import {expect, test} from 'vitest';
+import {afterKeys, createMarked, createZen, readMarked} from './zen-fixture.js';
+
+// Blocks made in a quote or callout. The block menu, the toolbar and a typed marker make the
+// same. `¦` is the caret.
+
+const table = '|  |  |\n| --- | --- |\n|  |  |\n|  |  |\n';
+
+// The note after a block is asked for from the menu, where `/` was typed at the caret, or
+// from the toolbar. One undo brings back what was there.
+function made(marked, kind, menu = true) {
+  const zen = createMarked(marked);
+  const {editor} = zen;
+  const before = readMarked(zen);
+  const selection = editor.selection();
+  const {line, visible: caret} = editor.visibleLocation(selection.start);
+  const {block} = editor.lines[line];
+  const {body} = block.inner || block;
+  editor.setBlock(kind, menu ? {line, body, caret, selectionBefore: selection} : {});
+  editor.settle();
+  const after = readMarked(zen);
+  expect(zen.html(), 'drawn like the note opened again').toBe(createZen(editor.source).html());
+  if (editor.history.length) editor.undo();
+  expect(readMarked(zen), 'undone').toBe(before);
+  return after;
+}
+
+const fromToolbar = (marked, kind) => made(marked, kind, false);
+
+test('styles, lists, code and formulas are made in the quote or callout', () => {
+  for (const [before, prefix] of [
+    ['', '> '],
+    ['> [!TIP]\n> x\n', '> '],
+    ['> x\n', '> > '],
+  ]) {
+    const note = `${before}${prefix}¦`;
+    expect(made(note, 'heading-2')).toBe(`${before}${prefix}## ¦`);
+    expect(made(note, 'bullet')).toBe(`${before}${prefix}- ¦`);
+    expect(made(note, 'todo')).toBe(`${before}${prefix}- [ ] ¦`);
+    expect(made(note, 'code')).toBe(`${before}${prefix}\`\`\`\n${prefix}¦\n${prefix}\`\`\``);
+    expect(made(note, 'math')).toBe(`${before}${prefix}\`\`\`math\n${prefix}¦\n${prefix}\`\`\``);
+  }
+  expect(afterKeys('> ¦', '$$', 'Enter', 'x', 'Enter', '$$', 'y')).toBe(
+    '> ```math\n> x\n> ```\n> y¦',
+  );
+});
+
+test('the toolbar changes selected lines inside their quote or callout', () => {
+  expect(fromToolbar('> a\n> ¦b¦\n> c', 'heading-2')).toBe('> a\n> ## ¦b¦\n> c');
+  expect(fromToolbar('> ¦a\n> b¦', 'ordered')).toBe('> 1. ¦a\n> 2. b¦');
+  expect(fromToolbar('> [!TIP]\n> - ¦a\n> - b¦', 'todo')).toBe('> [!TIP]\n> - [ ] ¦a\n> - [ ] b¦');
+  expect(fromToolbar('> [!TIP]\n> - ¦a\n> - b¦', 'bullet')).toBe('> [!TIP]\n> ¦a\n>\n> b¦');
+  expect(fromToolbar('> - a\n>   - ¦b¦\n>     - c', 'ordered')).toBe(
+    '> - a\n>   1. ¦b¦\n>      - c',
+  );
+  expect(fromToolbar('> ¦a\n> b¦', 'code')).toBe('> ```\n> a\n> b¦\n> ```');
+  expect(fromToolbar('> # a¦', 'paragraph')).toBe('> a¦');
+  const {editor} = createMarked('> # ¦a');
+  expect(editor.textStyle()).toBe('heading-1');
+  // Lines of a callout and lines outside it have no block in common.
+  expect(createMarked('¦a\n\n> [!TIP]\n> b¦').editor.canSetBlock()).toBe(false);
+});
+
+test('the quote button takes lines out of their quote, and quotes the lines of a callout', () => {
+  expect(fromToolbar('> ¦a\n> b¦', 'quote')).toBe('¦a\nb¦');
+  expect(fromToolbar('> a\n> ¦b¦\n> c', 'quote')).toBe('> a\n\n¦b¦\n\n> c');
+  expect(fromToolbar('> - ¦a', 'quote')).toBe('- ¦a');
+  expect(fromToolbar('> > ¦a', 'quote')).toBe('> ¦a');
+  expect(fromToolbar('> [!TIP]\n> ¦a', 'quote')).toBe('> [!TIP]\n> > ¦a');
+  expect(fromToolbar('> [!TIP]\n> > ¦a', 'quote')).toBe('> [!TIP]\n> ¦a');
+  expect(fromToolbar('> [!TIP]\n> a\n> ¦b¦\n> c', 'quote')).toBe('> [!TIP]\n> a\n> > ¦b¦\n> c');
+});
+
+test('a block that a quote cannot hold splits it, and goes below a callout', () => {
+  expect(made('> a\n> ¦\n> b', 'callout')).toBe('> a\n\n> [!NOTE]\n> ¦\n\n> b');
+  expect(made('> a\n> - ¦\n> b', 'callout')).toBe('> a\n\n> [!NOTE]\n> ¦\n\n> b');
+  expect(made('> - a¦', 'divider')).toBe('> - a\n\n---\n¦');
+  expect(made('> [!TIP]\n> x\n> ¦\n> y', 'divider')).toBe('> [!TIP]\n> x\n> y\n\n---\n\n¦');
+  expect(made('> [!TIP]\n> x¦\n\nz', 'table')).toBe(
+    `> [!TIP]\n> x\n\n${table.replace('|  ', '|  ¦')}\n\nz`,
+  );
+  expect(fromToolbar('> [!TIP]\n> ¦a', 'divider')).toBe('> [!TIP]\n> a\n\n---\n\n¦');
+  expect(made('> [!TIP]\n> ¦', 'divider')).toBe('> [!TIP]\n> \n\n---\n\n¦');
+  // The same typed.
+  expect(afterKeys('> a\n> ¦\n> c', '-', '-', '-')).toBe('> a\n\n---\n\n¦\n\n> c');
+  expect(afterKeys('> a\n> - ¦', '-', '-', '-')).toBe('> a\n\n---\n¦');
+  expect(afterKeys('> [!TIP]\n> a\n> ¦', '-', '-', '-', 'Enter', 'x')).toBe(
+    '> [!TIP]\n> a\n\n---\n\nx¦',
+  );
+});
+
+test('a list asked for on an item changes the item, as its typed marker does', () => {
+  expect(made('- a\n- ¦', 'ordered')).toBe('- a\n1. ¦');
+  expect(made('- a¦b', 'todo')).toBe('- [ ] a¦b');
+  expect(made('- a¦', 'bullet')).toBe('- a¦');
+  expect(made('- a¦', 'heading-2')).toBe('- a\n\n## ¦');
+});
+
+test('three backticks take a language and the text after them', () => {
+  expect(afterKeys('> a\n> ¦b', '`', '`', '`')).toBe('> a\n> ```\n> ¦b\n> ```');
+  expect(afterKeys('1. a\n2. ¦', '`', '`', '`', 'sh', 'Enter')).toBe('1. a\n\n```sh\n¦\n```');
+  expect(afterKeys('> a\n> - ¦', '`', '`', '`', 'sh', 'Enter')).toBe('> a\n>\n> ```sh\n> ¦\n> ```');
+});
+
+test('numbers go on after an item that becomes a bullet, a task or text', () => {
+  expect(afterKeys('1. a\n2. ¦b\n3. c', '-', ' ')).toBe('1. a\n- ¦b\n2. c');
+  expect(afterKeys('1. a\n2. ¦b\n3. c', 'Backspace')).toBe('1. a\n\n¦b\n\n2. c');
+  expect(fromToolbar('1. a\n2. ¦b¦\n3. c', 'todo')).toBe('1. a\n- [ ] ¦b¦\n2. c');
+  expect(afterKeys('1. a\n- ¦b\n2. c', '1', '.', ' ')).toBe('1. a\n2. ¦b\n3. c');
+});

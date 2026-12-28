@@ -290,7 +290,7 @@
         };
         if (this.changeBlock(location, data)) return keepTyped();
         // `- --` is a divider in Markdown, so two dashes on an empty item are escaped.
-        if (data === '-' && /^[ \t]*- -$/.test(old)) {
+        if (data === '-' && /^[ \t>]*- -$/.test(old)) {
           this.replaceRange(base + old.length - 1, base + old.length, '\\--', {
             inputType,
             group: 'type',
@@ -315,7 +315,7 @@
           this.replaceRange(base, base + line.text.length, leading + rule.source, {inputType});
           keepTyped();
           this.setSelection(base + leading.length + rule.caret);
-          if (rule.fence) this.typedFence = {open: location.line, step: this.history.at(-1)};
+          if (rule.fence) this.typeFence();
           if (rule.divider) this.newLine = this.history.at(-1);
           return;
         }
@@ -344,22 +344,14 @@
       const kind = helpers.doc.typedKind(typed + (key === ' ' ? '' : key), key);
       const item = helpers.doc.isList(own?.type);
       const plain = !own || ['paragraph', 'blank', 'continuation'].includes(own.type);
-      if (item && !quoted && shown === typed) {
-        // On an empty item these do what the block menu does.
-        const block = {'```': 'code', '---': 'divider', '|--': 'table'}[typed + key];
-        if (block) this.setBlock(block, {line: index, body: '', caret: 0});
+      // On an empty item, and in a quote or callout, these do what the block menu does.
+      const block = {'```': 'code', '---': 'divider', '|--': 'table'}[typed + key];
+      const alone = shown === typed;
+      if (block && (item ? alone : quoted && plain && (alone || block === 'code'))) {
+        const body = item ? '' : line.block.body.slice(typed.length);
+        this.setBlock(block, {line: index, body, caret: 0});
         if (block === 'divider') this.newLine = this.history.at(-1);
-        if (block) return true;
-      }
-      if (quoted && plain && typed + key === '```') {
-        const {prefix, body} = line.block;
-        const base = this.offsets.prefix(index);
-        const rows = ['```', body.slice(2), '```'].map((row) => prefix + row);
-        this.replaceRange(base, this.lineEnd(index), rows.join('\n'), {
-          inputType: 'insertReplacementText',
-        });
-        this.setSelection(base + rows[0].length + 1 + prefix.length);
-        this.typedFence = {open: index, step: this.history.at(-1)};
+        if (block === 'code') this.typeFence();
         return true;
       }
       if (!kind || !(item || own?.type === 'heading' || (plain && kind === 'todo'))) return false;
@@ -381,6 +373,12 @@
         this.remark(index, mark, 'insertReplacementText');
       });
       return true;
+    }
+
+    // Backticks were typed above the caret, so a name typed next is their language.
+    typeFence() {
+      const {line} = this.offsets.locate(this.selection().start);
+      this.typedFence = {open: line - 1, step: this.history.at(-1)};
     }
 
     // The first thing a person does in a note just opened.
