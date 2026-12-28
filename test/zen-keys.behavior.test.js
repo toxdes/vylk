@@ -350,6 +350,8 @@ test('Enter and Backspace leave a quote in a quote one level at a time', () => {
 
 test('blocks in a quote in a quote stay in it', () => {
   expect(afterKeys('> ¦a', '>', ' ')).toBe('> > ¦a');
+  // Between two lines of a quote it starts there too, and nothing else is quoted.
+  expect(afterKeys('> a\n> ¦\n> b', '>', ' ', 'q')).toBe('> a\n> > q¦\n> b');
   expect(afterKeys('> > ¦a', '[] ')).toBe('> > - [ ] ¦a');
   expect(afterKeys('> > - a\n> > - b¦', 'Tab')).toBe('> > - a\n> >   - b¦');
   expect(afterKeys('> > - a¦b', 'Shift+Enter')).toBe('> > - a\n> >   ¦b');

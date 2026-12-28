@@ -143,11 +143,14 @@
       );
     }
 
-    // A blank line, or in a quote an empty quoted one, next to line `beside`.
+    // A blank line, or in a quote an empty quoted one, next to line `beside`. A deeper
+    // one is an empty quote in that quote.
     spacingRow(index, beside) {
       const block = this.lines[index]?.block;
       if (block?.type === 'blank') return this.lines[index].fence.kind === 'none';
-      return this.sameBox(index, beside) && !block.inner && !block.body.trim();
+      if (!this.sameBox(index, beside) || block.quotes > this.lines[beside].block.quotes)
+        return false;
+      return !block.inner && !block.body.trim();
     }
 
     // One blank line is the space between two blocks. Each further one is an empty
