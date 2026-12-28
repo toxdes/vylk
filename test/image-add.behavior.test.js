@@ -78,6 +78,8 @@ test('a pasted image opens in the editor first, and only Insert adds it', async 
       strip: [],
     }),
   );
+  // Enter adds the image, also from the caption.
+  expect(document.activeElement.id).toBe('image-edit-save');
   await click(document.querySelector('#image-edit-cancel'));
   await until(() => expect(editor.modal.classList).toContain('hidden'));
   expect(source.value).toBe('Pier:');
@@ -89,7 +91,7 @@ test('a pasted image opens in the editor first, and only Insert adds it', async 
   expect(editor.state().hint).toBe('Original quality, 3.9 KB.');
   fill(document.querySelector('#image-edit-alt'), 'The pier');
   await click(document.querySelector('#image-edit-modal input[value="1:1"]'));
-  await click(document.querySelector('#image-edit-save'));
+  press(document.querySelector('#image-edit-alt'), 'Enter');
   await until(() =>
     expect(source.value).toMatch(/^Pier:\n!\[The pier\]\(\/assets\/[a-z2-7]{26}\)$/),
   );

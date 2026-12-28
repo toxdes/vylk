@@ -314,6 +314,7 @@
       };
       show();
       openModal(modal);
+      saveButton.focus();
     }
 
     async function addPlain(entries, insert) {
@@ -501,6 +502,9 @@
       renderState();
     });
     saveButton.addEventListener('click', () => void (session.from ? save() : insertAll()));
+    altInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.isComposing) saveButton.click();
+    });
     $('#image-edit-remove').addEventListener('click', removeCurrent);
     for (const selector of ['#image-edit-close', '#image-edit-cancel'])
       $(selector).addEventListener('click', close);
