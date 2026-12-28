@@ -535,6 +535,22 @@ test('the caret stays where a title and the text below it are joined', () => {
   );
 });
 
+test('Backspace takes an empty item away from above what is nested in it', () => {
+  const note = '- a\n- b¦\n  - c\n  - d';
+  expect(afterKeys(note, 'Enter', 'Backspace', 'Backspace')).toBe(note);
+  expect(afterKeys('- a\n  - z\n- ¦\n  - c', 'Backspace')).toBe('- a\n  - z¦\n  - c');
+  expect(afterKeys('- a\n  - b\n  - ¦\n    - c', 'Backspace')).toBe('- a\n  - b¦\n    - c');
+  expect(afterKeys('9. a\n10. ¦\n    - c\n11. d', 'Backspace')).toBe('9. a¦\n   - c\n10. d');
+  expect(afterKeys('> - a\n>\n> - ¦\n>   - c', 'Backspace')).toBe('> - a¦\n>   - c');
+  expect(afterKeys('- a\n  ```\n  x\n  ```\n- ¦\n  - c', 'Backspace')).toBe(
+    '- a\n  ```\n  x¦\n  ```\n  - c',
+  );
+  expect(afterKeys(note.replace('b¦', '¦'), 'Backspace', 'Ctrl+z')).toBe(note.replace('b¦', '¦'));
+  // With text, or nothing in it, the item loses its mark first.
+  expect(afterKeys('- a\n- ¦b\n  - c', 'Backspace')).toBe('- a\n\n¦b\n\n- c');
+  expect(afterKeys('- a\n- ¦\n- c', 'Backspace')).toBe('- a\n\n¦\n\n- c');
+});
+
 test('rows set in an item that goes move out with it', () => {
   const deep = (item, after = '') => `- a\n  1. b\n     - ${item}\n       - k${after}`;
   const after = '\n     - [x] e\n  2. f\n- g';
@@ -545,8 +561,7 @@ test('rows set in an item that goes move out with it', () => {
   const quoted = '> - a\n>   1. b\n>      - ¦\n>      - e\n>   2. f\n> - g';
   expect(afterKeys(quoted, '# ')).toBe('> - a\n>   1. b\n> # ¦\n> - e\n> 2. f\n> - g');
   // Under an empty line they would be part of the item above.
-  for (const key of ['Enter', 'Backspace'])
-    expect(afterKeys('- a\n- ¦\n  - k\n    - m\n- c', key)).toBe('- a\n\n¦\n\n- k\n  - m\n- c');
+  expect(afterKeys('- a\n- ¦\n  - k\n    - m\n- c', 'Enter')).toBe('- a\n\n¦\n\n- k\n  - m\n- c');
   expect(afterKeys('1. ¦a\n   ```\n   x\n   ```\n   - k', 'Backspace')).toBe(
     '¦a\n```\nx\n```\n- k',
   );

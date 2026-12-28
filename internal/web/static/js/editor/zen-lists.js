@@ -268,6 +268,32 @@
       this.setSelection(base + gap.length + quote.length);
     }
 
+    // Removes an empty item that holds others, which stay as deep in the item before it.
+    dropItem(index, inputType) {
+      const item = this.listItemAt(index);
+      if (!item || item.body.trim()) return false;
+      const before = this.itemBefore(index, item.indent);
+      const rows = this.lines.slice(index + 1, this.itemEnd(index) + 1);
+      if (before < 0 || !rows.some((row) => row.text.slice(quoteOf(row).length).trim()))
+        return false;
+      const delta = this.listItemAt(before).items.at(-1).content - item.items.at(-1).content;
+      const caret = this.selection();
+      global.VylkZenNavigation.moveHorizontal(this, -1, true);
+      const {start} = this.selection();
+      let above = index - 1;
+      while (this.spacingRow(above, index)) above--;
+      const end = this.lineEnd(above);
+      this.replaceRange(
+        end,
+        this.lineEnd(index + rows.length),
+        rows.map((row) => `\n${shift(row, delta)}`).join(''),
+        {inputType},
+      );
+      this.setSelection(Math.min(start, end));
+      this.amendLastStep(caret);
+      return true;
+    }
+
     // Nests or lifts every item the selection touches, each with everything
     // under it, keeping the caret on the same characters.
     indent(selection, direction) {

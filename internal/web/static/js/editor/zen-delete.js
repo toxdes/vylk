@@ -57,6 +57,7 @@
       const inTitle = ['paragraph', 'blank'].includes(block.type) && this.firstInSection(index);
       if (inTitle) return this.joinIntoSummary(index, inputType);
       if (this.dropSpacing(index, -1, inputType)) return;
+      if (this.dropItem(index, inputType)) return;
       if (this.listItemAt(index)?.indent) return this.indent(selection, -1);
       if (block.inner && block.inner.type !== 'continuation')
         return this.remark(index, '', inputType);
