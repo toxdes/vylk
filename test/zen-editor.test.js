@@ -234,12 +234,20 @@ test('Backspace at the first section body line merges it into the title', () => 
   expect(editor.selection().start).toBe('<details open>\n<summary>titlebody'.length);
 });
 
-test('Tab nests list items, and elsewhere Shift+Tab leaves the editor', () => {
+test('Tab nests list items, and in other text Shift+Tab leaves the editor', () => {
   const {editor, key} = createZen('- one\n- two', 11, 11);
   expect(key('Tab').defaultPrevented).toBe(true);
   expect(editor.value).toBe('- one\n  - two');
   key('Tab', {shiftKey: true});
   expect(editor.value).toBe('- one\n- two');
+  // One press too many stays in the item, in a section too.
+  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(true);
+  const section = '<details open>\n<summary>t</summary>\n\n- one\n</details>';
+  editor.setValue(section, section.indexOf('one'), section.indexOf('one'));
+  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(true);
+  expect(editor.selection().start).toBe(section.indexOf('one'));
+  editor.setValue('```math\nx\n```', 9, 9);
+  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(true);
   editor.setValue('text', 4, 4);
   expect(key('Tab').defaultPrevented).toBe(true);
   expect(editor.value).toBe('text');

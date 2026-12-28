@@ -487,9 +487,9 @@
           if (!moved && event.shiftKey) return;
         } else {
           const moved = this.changeLevel(selection, event.shiftKey ? -1 : 1);
-          // Shift+Tab at the top level of a list acts as in prose.
-          const code = rows.some((line) => line.fence.kind === 'inside');
-          if (!moved && event.shiftKey && !code && !this.sectionTab(first, true)) return;
+          // An item at the margin stays there: one press too many does not leave the editor.
+          const prose = moved === null && !rows.some((line) => line.fence.kind === 'inside');
+          if (prose && event.shiftKey && !this.sectionTab(first, true)) return;
         }
         event.preventDefault();
       } else if (
