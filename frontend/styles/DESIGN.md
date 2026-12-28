@@ -52,7 +52,9 @@ Headers and content share a scrolling owner; do not mirror scrollbar gutters on 
 
 Align component bounds through normal flow and shared insets. Center canonical SVG artwork
 inside controls; do not crop view boxes or align individual glyphs to a container edge.
-The editor has one toolbar above both panes, so their content starts on the same row. Do not add
+The editor has one toolbar above both panes, so their content starts on the same row. On a phone it
+is at the bottom: what acts on the note and its current block is on the left, how the note is shown
+on the right. A block's own buttons follow the block menu, so no button changes place. Do not add
 negative margins or positioning offsets to compensate for inconsistent component spacing.
 Positioned overlays, caret geometry, floating labels, safe-area insets, and document
 rhythm retain their own functional constraints. Markdown typography uses em units

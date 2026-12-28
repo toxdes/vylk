@@ -148,12 +148,9 @@
       layer.classList.remove('is-visible');
     }
 
-    // The caret's block. A table keeps its own row and column handles in the
-    // gutter; the docked bar is its path to block actions.
     function caretUnit() {
       const entry = editor.activeLine && editor.lineAt(editor.activeLine);
-      const unit = entry && chromeUnit(entry.index);
-      return unit?.element?.closest?.('.zen-table-scroll') ? null : unit;
+      return entry && chromeUnit(entry.index);
     }
 
     function syncCaret() {

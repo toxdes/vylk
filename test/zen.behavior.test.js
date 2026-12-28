@@ -482,13 +482,111 @@ test('the docked block button opens the actions for the caret block', async () =
   ).toEqual(['Move up', 'Move down', 'Duplicate', 'Delete']);
 });
 
+// A Rich note with the caret in the line that reads `text`, and the bar's button for a label.
+async function richAt(content) {
+  const session = await open(server);
+  const {document} = session;
+  const source = await newNote(document, content);
+  await chooseView(document, 'Rich');
+  const bar = document.querySelector('.edit-actions');
+  return {
+    document,
+    button: (name) => bar.querySelector(`[aria-label="${name}"]:not([hidden])`),
+    caretIn: async (text) => {
+      const lines = [
+        ...document.querySelectorAll('#zen-source-editor :is(td, th, [data-zen-line])'),
+      ];
+      const {firstChild} = lines.find((line) => line.textContent.trim() === text);
+      document.defaultView.getSelection().collapse(firstChild, 1);
+      document.dispatchEvent(new document.defaultView.Event('selectionchange'));
+    },
+    choose: (name) => click(get(document.querySelector('.zen-menu'), 'menuitem', name)),
+    markdown: async () => {
+      await chooseView(document, 'Markdown');
+      return source.value;
+    },
+  };
+}
+
+test('the docked bar has a table button that adds beside the cell with the caret', async () => {
+  const note = await richAt('Text\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |');
+  await note.caretIn('Text');
+  await until(() => expect(note.button('Block actions')).not.toBeNull());
+  await note.caretIn('1');
+  await until(() => expect(note.button('Table actions')).not.toBeNull());
+  await click(note.button('Table actions'));
+  await note.choose('Add row');
+  await note.caretIn('1');
+  await click(note.button('Table actions'));
+  await note.choose('Add column');
+  expect(await note.markdown()).toBe(
+    'Text\n\n| A |  | B |\n| --- | --- | --- |\n| 1 |  | 2 |\n|  |  |  |\n| 3 |  | 4 |',
+  );
+});
+
+test('the docked bar moves a list item a level in and out', async () => {
+  const note = await richAt('Text\n\n- One\n- Two');
+  await note.caretIn('Two');
+  await until(() => expect(note.button('Indent')?.disabled).toBe(false));
+  expect(note.button('Outdent').disabled).toBe(true);
+  await click(note.button('Indent'));
+  await until(() => expect(note.button('Outdent').disabled).toBe(false));
+  expect(note.button('Indent').disabled).toBe(true);
+  await click(note.button('Outdent'));
+  await until(() => expect(note.button('Indent').disabled).toBe(false));
+  await click(note.button('Indent'));
+  await note.caretIn('Text');
+  await until(() => expect(note.button('Indent')).toBeNull());
+  expect(await note.markdown()).toBe('Text\n\n- One\n  - Two');
+});
+
+test('the view menu names the current view and switches views and Zen', async () => {
+  const {document} = await open(server);
+  await newNote(document, 'One');
+  await chooseView(document, 'Rich');
+  const trigger = document.querySelector('[data-view-menu]');
+  const options = () => [...document.querySelectorAll('.zen-menu:not([hidden]) .zen-menu-item')];
+  const label = (option) => option.textContent.trim();
+  const choose = async (name) => {
+    await click(trigger);
+    await click(options().find((option) => label(option) === name));
+  };
+  await click(trigger);
+  expect(options().map(label)).toEqual(['Rich', 'Markdown', 'Preview', 'Zen']);
+  expect(
+    options()
+      .filter((option) => option.ariaChecked === 'true')
+      .map(label),
+  ).toEqual(['Rich']);
+  await click(trigger);
+  expect(options()).toEqual([]);
+  await choose('Preview');
+  await until(() => expect(trigger.ariaLabel).toBe('View: Preview'));
+  await choose('Zen');
+  await until(() =>
+    expect(document.querySelector('#editor').classList.contains('zen-mode')).toBe(true),
+  );
+});
+
+test('by touch the block handle also belongs to the table with the caret', () => {
+  const table = 'One\n\n| A | B |\n| --- | --- |\n| 1 | 2 |';
+  const {editor, window} = createZen(table, 0, 0, {coarse: true});
+  editor.setSelection(table.indexOf('1'));
+  window.document.dispatchEvent(new window.Event('selectionchange'));
+  const handle = window.document.querySelector('[data-zen-block-drag]');
+  expect(handle.dataset.unitLabel).toBe('table');
+  handle.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+  const items = [...window.document.querySelectorAll('.zen-menu-item')];
+  expect(items.map((item) => item.textContent)).toContain('Duplicate');
+});
+
 test('Undo and Redo in the docked bar follow Rich, Markdown and Preview', async () => {
   const session = await open(server);
   const {document} = session;
   const window = document.defaultView;
   await newNote(document, 'One');
   await chooseView(document, 'Rich');
-  const group = document.querySelector('.history-actions');
+  const group = document.querySelector('.edit-actions');
   const [undo, redo] = ['undo', 'redo'].map((name) =>
     group.querySelector(`[data-history=${name}]`),
   );

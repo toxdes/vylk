@@ -10833,6 +10833,23 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   .toast-region:has(~ #editor:not(.hidden, .zen-mode)) {
     bottom: calc(var(--control-touch-size) + var(--space-2-5) + env(safe-area-inset-bottom));
   }
+  /* What changes the note is on the left, how it is shown on the right, in one menu. */
+  #editor:not(.zen-mode) :is(.editor-toolbar-actions, .view-controls) {
+    flex: 1;
+  }
+  #view-controls :is(.view-switch, .zen-toggle) {
+    display: none;
+  }
+  #view-controls .view-menu {
+    display: inline-flex;
+    gap: var(--space-1);
+    margin-inline-start: auto;
+    color: var(--accent);
+  }
+  .view-menu .icon:last-child {
+    --icon-size: var(--icon-size-xs);
+    color: var(--muted);
+  }
   /* Side by side has no room on a phone; its shortcut still applies. */
   .view-control[data-panel='both'] {
     display: none;
@@ -10927,12 +10944,15 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
     content: '';
     inset: calc(-0.5 * (var(--control-touch-size) - var(--doc-checkbox-size)));
   }
-  /* The caret block's actions live in the docked bar on a phone. */
+  /* The bar's table button has these actions; Zen has no bar. */
+  #editor.is-rich:not(.zen-mode) .zen-table-controls {
+    display: none;
+  }
   #editor.is-rich:not(.zen-mode) .rich-block-menu {
     display: inline-flex;
   }
-  /* So are undo and redo, which a touch keyboard has no keys for. */
-  #editor:not(.zen-mode) .history-actions:not([hidden]) {
+  /* Undo and redo, which a touch keyboard has no keys for, and the block's actions. */
+  #editor:not(.zen-mode) .edit-actions:not([hidden]) {
     display: flex;
     gap: calc(var(--icon-button-size) - var(--icon-size-sm));
     margin-inline-end: auto;
@@ -10950,7 +10970,15 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
     padding-block: 0;
   }
 }
+.view-menu,
 .rich-block-menu,
-.history-actions {
+.edit-actions {
   display: none;
+}
+
+/* In the top bar they would push Undo aside in every list; the block menu has them too. */
+@media (width > 40em) {
+  .edit-actions [data-block-action] {
+    display: none;
+  }
 }

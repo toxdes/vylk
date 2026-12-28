@@ -42,6 +42,18 @@
       return true;
     }
 
+    // The bar's table button on a touch screen: rows and columns go beside the caret's cell.
+    openTableMenu(trigger) {
+      const cell = this.currentCell();
+      const line = cell?.line.index ?? this.lineAt(this.activeLine).index;
+      const row = this.visualRow(this.lines[line].block.table.anchor, line) ?? 0;
+      this.tableMenu?.toggle(
+        'table',
+        {line, row, column: cell?.column ?? 0, beside: true},
+        trigger,
+      );
+    }
+
     keyTable(event) {
       const selection = this.selection();
       const collapsed = selection.start === selection.end;

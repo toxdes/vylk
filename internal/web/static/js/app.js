@@ -17,7 +17,7 @@
     },
     window,
   });
-  const historyButtons = window.VylkHistoryButtons.create({
+  const editButtons = window.VylkEditButtons.create({
     document,
     editing: () => panelController?.view() !== 'preview',
     source: editorSource,
@@ -31,7 +31,7 @@
   const setEditorSourceValue = (...args) => {
     zenToolbar?.hide();
     editorSource.setValue(...args);
-    historyButtons.schedule();
+    editButtons.schedule();
   };
   const zenSourceIsActive = editorSource.zenActive;
 
@@ -980,7 +980,7 @@
     if (!markdownChanged) return;
     zenToolbar?.hide();
     editorSource.updateValue(shownContent(savedSnapshot.content));
-    historyButtons.schedule();
+    editButtons.schedule();
     aiController?.rebase();
     requestPreviewRender({announceBusy: true});
   }
@@ -2140,7 +2140,7 @@
       aiController?.close();
       updateAIButton();
       zenToolbar.hide();
-      historyButtons.schedule();
+      editButtons.schedule();
       if (panelController.view() === 'rich') editorSource.resumeZenWriting();
       return syncInteractivePreviewMode();
     },
@@ -2401,7 +2401,7 @@
   });
   function handleEditorSourceInput({length}) {
     editorDocumentLength = length;
-    historyButtons.schedule();
+    editButtons.schedule();
     cancelScheduledZenCaretCenter();
     if (!interactivePreviewSession.mutating()) interactivePreviewSession.clearHistory();
     if (previewDrag?.active()) cancelPreviewDrag({animateReturn: false});
@@ -2765,18 +2765,12 @@
     });
   }
 
-  // The docked bar opens the caret block's actions on a touch screen, where
-  // there is no hover handle to find.
-  document.querySelector('[data-rich-block-menu]')?.addEventListener('click', () => {
-    const editor = editorSource.zenEditor();
-    if (!editor) return;
-    if (!editor.active) editor.focus();
-    editor.openBlockMenu();
-  });
-
   // Escape and then Tab leave the Rich editor for the view switch.
   document.addEventListener('zenleave', () => {
-    document.querySelector('[data-view-switch] .view-control[aria-pressed="true"]')?.focus();
+    const current = document.querySelector('[data-view-switch] .view-control[aria-pressed="true"]');
+    current?.focus();
+    // On a phone the views are in a menu.
+    if (document.activeElement !== current) document.querySelector('[data-view-menu]').focus();
   });
 
   function targetUsesNativeUndo(target) {

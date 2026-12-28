@@ -10,21 +10,15 @@
     function items(unit) {
       const editor = getEditor();
       const {before, after} = editor.neighbours(unit);
-      const depth = editor.listItemAt(unit.first)?.indent;
-      const nests = unit.item && editor.itemBefore(unit.first, depth) >= 0;
-      const indent = [
-        {label: 'Indent', action: 'indent', icon: 'arrow-right', disabled: !nests},
-        {
-          label: 'Outdent',
-          action: 'outdent',
-          icon: 'arrow-left',
-          disabled: !depth,
-        },
+      const steps = unit.item ? editor.indentSteps(unit) : null;
+      const indent = steps && [
+        {label: 'Indent', action: 'indent', icon: 'indent', disabled: !steps.indent},
+        {label: 'Outdent', action: 'outdent', icon: 'outdent', disabled: !steps.outdent},
       ];
       return [
         {label: 'Move up', action: 'move-up', icon: 'arrow-up', disabled: !before},
         {label: 'Move down', action: 'move-down', icon: 'arrow-down', disabled: !after},
-        ...(unit.item ? indent : []),
+        ...(indent || []),
         {label: 'Duplicate', action: 'duplicate', icon: 'copy'},
         {label: 'Delete', action: 'delete', icon: 'trash', danger: true},
       ];

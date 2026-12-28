@@ -396,6 +396,19 @@
       this.announce(message);
     }
 
+    // Whether an item can go a level in, and out.
+    indentSteps(unit) {
+      const depth = this.listItemAt(unit.first)?.indent;
+      return {indent: this.itemBefore(unit.first, depth) >= 0, outdent: depth > 0};
+    }
+
+    // The list item with the caret, or null.
+    caretItem() {
+      const line = this.activeLine && this.lineAt(this.activeLine);
+      const unit = line && units.listItemUnit(this, line.index);
+      return unit?.item ? unit : null;
+    }
+
     // Tab and Shift+Tab, for a phone and for the menu.
     indentUnit(unit, direction) {
       const at = this.offsets.prefix(unit.first);

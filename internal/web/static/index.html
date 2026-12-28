@@ -389,6 +389,18 @@ SOFTWARE.
         <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7" />
         <path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6" />
       </symbol>
+      <symbol id="icon-indent" viewBox="0 0 24 24">
+        <path d="M20 6l-11 0" />
+        <path d="M20 12l-7 0" />
+        <path d="M20 18l-11 0" />
+        <path d="M4 8l4 4l-4 4" />
+      </symbol>
+      <symbol id="icon-outdent" viewBox="0 0 24 24">
+        <path d="M20 6l-7 0" />
+        <path d="M20 12l-9 0" />
+        <path d="M20 18l-7 0" />
+        <path d="M8 8l-4 4l4 4" />
+      </symbol>
       <symbol id="icon-list" viewBox="0 0 24 24">
         <path d="M9 6l11 0" />
         <path d="M9 12l11 0" />
@@ -3418,7 +3430,7 @@ SOFTWARE.
               </button>
             </div>
             <div class="editor-toolbar">
-              <div class="history-actions" role="group" aria-label="History">
+              <div class="edit-actions" role="group" aria-label="Edit">
                 <button
                   type="button"
                   class="view-control"
@@ -3439,6 +3451,36 @@ SOFTWARE.
                 >
                   <svg class="icon" aria-hidden="true"><use href="#icon-redo"></use></svg>
                 </button>
+                <button
+                  type="button"
+                  class="view-control rich-block-menu"
+                  title="Block actions"
+                  aria-label="Block actions"
+                  aria-haspopup="menu"
+                  data-rich-block-menu
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-dots"></use></svg>
+                </button>
+                <button
+                  type="button"
+                  class="view-control"
+                  title="Outdent"
+                  aria-label="Outdent"
+                  data-block-action="outdent"
+                  hidden
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-outdent"></use></svg>
+                </button>
+                <button
+                  type="button"
+                  class="view-control"
+                  title="Indent"
+                  aria-label="Indent"
+                  data-block-action="indent"
+                  hidden
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-indent"></use></svg>
+                </button>
               </div>
               <div class="editor-toolbar-actions">
                 <span
@@ -3458,16 +3500,6 @@ SOFTWARE.
                   >
                     <svg class="icon" aria-hidden="true"><use href="#icon-sparkles"></use></svg>
                   </button>
-                  <button
-                    type="button"
-                    class="view-control rich-block-menu"
-                    title="Block actions"
-                    aria-label="Block actions"
-                    aria-haspopup="menu"
-                    data-rich-block-menu
-                  >
-                    <svg class="icon" aria-hidden="true"><use href="#icon-dots"></use></svg>
-                  </button>
                   <div class="view-switch" role="group" aria-label="View" data-view-switch></div>
                   <button
                     type="button"
@@ -3477,6 +3509,16 @@ SOFTWARE.
                     aria-pressed="false"
                   >
                     <svg class="icon" aria-hidden="true"><use href="#icon-zen"></use></svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="view-control view-menu"
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    data-view-menu
+                  >
+                    <svg class="icon" aria-hidden="true"><use href="#icon-file-text"></use></svg>
+                    <svg class="icon" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
                   </button>
                 </span>
               </div>
@@ -3663,7 +3705,7 @@ SOFTWARE.
     <script src="/js/editor/zen-link-box.js"></script>
     <script src="/js/editor/zen-toolbar.js"></script>
     <script src="/js/editor/source-adapter.js"></script>
-    <script src="/js/editor/history-buttons.js"></script>
+    <script src="/js/editor/edit-buttons.js"></script>
     <script src="/js/editor/zen-overlays.js"></script>
     <script src="/js/editor/caret-controller.js"></script>
     <script src="/js/editor/source-highlight.js"></script>
