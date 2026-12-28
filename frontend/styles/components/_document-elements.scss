@@ -119,13 +119,23 @@
   text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
 }
 
-/* The lists nested in it keep their own look: a line through text does not enter an inline block. */
+/* The lists nested in it keep their own look: a line through text does not enter an inline
+   block or a float. Beside an inline block, the caret at the end of the text would be drawn
+   there, so the editor uses a float. */
 .preview li:has(> input:checked, > p > input:checked) > :is(ul, ol),
 #editor.is-rich .zen-block-todo[data-done='true'] > .zen-list {
   display: inline-block;
   width: 100%;
   color: var(--fg);
   vertical-align: top;
+}
+
+#editor.is-rich .zen-block-todo[data-done='true'] {
+  display: flow-root;
+}
+
+#editor.is-rich .zen-block-todo[data-done='true'] > .zen-list {
+  float: left;
 }
 
 .preview th,

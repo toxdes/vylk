@@ -4897,13 +4897,23 @@ zen-formula {
   text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
 }
 
-/* The lists nested in it keep their own look: a line through text does not enter an inline block. */
+/* The lists nested in it keep their own look: a line through text does not enter an inline
+   block or a float. Beside an inline block, the caret at the end of the text would be drawn
+   there, so the editor uses a float. */
 .preview li:has(> input:checked, > p > input:checked) > :is(ul, ol),
 #editor.is-rich .zen-block-todo[data-done='true'] > .zen-list {
   display: inline-block;
   width: 100%;
   color: var(--fg);
   vertical-align: top;
+}
+
+#editor.is-rich .zen-block-todo[data-done='true'] {
+  display: flow-root;
+}
+
+#editor.is-rich .zen-block-todo[data-done='true'] > .zen-list {
+  float: left;
 }
 
 .preview th,
@@ -7505,10 +7515,9 @@ html.is-zen {
 
 #editor.is-rich .zen-page > * {
   contain: layout;
-  margin-inline-start: calc(
-    var(--zen-details-depth, 0) * var(--doc-space-4) + var(--zen-list-depth, 0) *
-      var(--doc-list-gutter)
-  );
+  --zen-list-inset: calc(var(--zen-list-depth, 0) * var(--doc-list-gutter));
+  --zen-inset: calc(var(--zen-details-depth, 0) * var(--doc-space-4) + var(--zen-list-inset));
+  margin-inline-start: var(--zen-inset);
 }
 
 #editor.is-rich .zen-editor-line.zen-block-heading {
@@ -7912,21 +7921,12 @@ html.is-zen {
    is applied again after them with a more specific selector. */
 #editor.is-rich .zen-page > .zen-list,
 #editor.is-rich .zen-page > .zen-quote-group {
-  margin-inline-start: calc(
-    var(--zen-details-depth, 0) * var(--doc-space-4) + var(--zen-list-depth, 0) *
-      var(--doc-list-gutter)
-  );
+  margin-inline-start: var(--zen-inset);
 }
 
 /* Code text is smaller (`--doc-text-sm`), but its box is set in like the text around it. */
 #editor.is-rich .zen-page > .zen-code-group {
-  margin-inline-start: calc(
-    (
-        var(--zen-details-depth, 0) * var(--doc-space-4) + var(--zen-list-depth, 0) *
-          var(--doc-list-gutter)
-      ) /
-      0.875
-  );
+  margin-inline-start: calc(var(--zen-inset) / 0.875);
 }
 
 /* The box hangs in the list gutter where a bullet's marker sits. */
