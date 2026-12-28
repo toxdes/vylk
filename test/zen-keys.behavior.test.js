@@ -57,10 +57,12 @@ test('a marker typed at the start of any block makes it that block', () => {
   expect(afterKeys('> ¦q', '[] ')).toBe('> - [ ] ¦q');
   expect(afterKeys('> [!TIP]\n> - ¦q', '[] ')).toBe('> [!TIP]\n> - [ ] ¦q');
   expect(afterKeys('> - ¦q\n>   - z', '1. ')).toBe('> 1. ¦q\n>    - z');
-  expect(afterKeys('> - ¦q\n>   - z', '# ')).toBe('> # ¦q\n> - z');
+  expect(afterKeys('> - ¦q\n>   - z', '# ')).toBe('> # ¦q\n>\n> - z');
   expect(afterKeys('- ¦a\n  - b', '1. ')).toBe('1. ¦a\n   - b');
   expect(afterKeys('- a\n  - ¦b', '1. ')).toBe('- a\n  1. ¦b');
   expect(afterKeys('> # ¦q', '### ')).toBe('> ### ¦q');
+  expect(afterKeys('a\n¦b\nc', '# ')).toBe('a\n# ¦b\nc');
+  expect(afterKeys('> a\n> ¦b\n> c', '# ')).toBe('> a\n> # ¦b\n> c');
   expect(afterKeys('# ¦h\n- a', '## ')).toBe('## ¦h\n- a');
   // A later line of an item nests a new one; so does every other marker.
   expect(afterKeys('- a\n  ¦more', '[] ')).toBe('- a\n  - [ ] ¦more');
@@ -561,11 +563,15 @@ test('rows set in an item that goes move out with it', () => {
   expect(afterKeys(deep('¦c', after), '```')).toBe(`- a\n  1. b\n\n\`\`\`\n¦c\n\`\`\`${out}`);
   expect(afterKeys(deep('¦', after), '---')).toBe(`- a\n  1. b\n\n---\n¦${out}`);
   const quoted = '> - a\n>   1. b\n>      - ¦\n>      - e\n>   2. f\n> - g';
-  expect(afterKeys(quoted, '# ')).toBe('> - a\n>   1. b\n> # ¦\n> - e\n> 2. f\n> - g');
+  expect(afterKeys(quoted, '# ')).toBe('> - a\n>   1. b\n>\n> # ¦\n>\n> - e\n> 2. f\n> - g');
   // Under an empty line they would be part of the item above.
   expect(afterKeys('- a\n- ¦\n  - k\n    - m\n- c', 'Enter')).toBe('- a\n\n¦\n\n- k\n  - m\n- c');
   expect(afterKeys('1. ¦a\n   ```\n   x\n   ```\n   - k', 'Backspace')).toBe(
     '¦a\n```\nx\n```\n- k',
+  );
+  // The numbered items below them count from 1, or they would be more of the text.
+  expect(afterKeys('1. a\n2. ¦b\n   more\n3. c\n4. d', 'Backspace')).toBe(
+    '1. a\n\n¦b\nmore\n1. c\n2. d',
   );
   // A deletion over items leaves the rest at the depth that is left.
   expect(afterKeys('x¦\n\n- a\n    - b\n        - c\n- d¦', 'z')).toBe('xz¦');

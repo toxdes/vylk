@@ -134,8 +134,8 @@
       const item = this.listItemAt(index);
       const list = /^(?:[-+*]|\d+[.)]) /.test(mark);
       const level = own?.type === 'heading' && mark.startsWith('#');
-      if (!list && !quote && !level)
-        return this.replaceParagraph(index, mark + body, mark.length, inputType);
+      if (!list && !level && (item || !quote))
+        return this.replaceParagraph(index, mark + body, mark.length, inputType, {quote});
       const moves = item && list;
       const last = moves ? this.itemEnd(index) : index;
       const indent = list ? helpers.doc.indentation(own?.prefix || '') : 0;
@@ -253,19 +253,7 @@
         this.indent({start: at, end: at}, -1);
         return;
       }
-      if (line.block.type !== 'quote') {
-        this.replaceParagraph(index, '', 0, inputType);
-        return;
-      }
-      const above = this.lines[index - 1];
-      const below = this.lines[index + 1];
-      const quote = quoteOf(line);
-      const gap = helpers.doc.continuable(contentOf(above)) ? `${quote.trimEnd()}\n` : '';
-      const joined = this.listItemAt(index + 1) && levelOf(below) === levelOf(line);
-      const after = joined ? `\n${quote.trimEnd()}` : '';
-      const base = this.offsets.prefix(index);
-      this.replaceRange(base, this.lineEnd(index), gap + quote + after, {inputType});
-      this.setSelection(base + gap.length + quote.length);
+      this.replaceParagraph(index, '', 0, inputType, {quote: quoteOf(line)});
     }
 
     // Removes an empty item that holds others, which stay as deep in the item before it.
@@ -436,19 +424,23 @@
       const {line, depth, ordered, emptied} = this.below || {};
       this.below = null;
       if (!line || this.lines[line.index] !== line) return;
-      if (emptied || (itemsOf(line)?.length || 0) < depth) this.moveOut(line, emptied);
+      const lost = emptied || (itemsOf(line)?.length || 0) < depth;
+      const next = lost && this.moveOut(line, emptied);
       const text = ['paragraph', 'continuation', 'quote'];
-      if (!ordered || itemOf(line) || !text.includes(line.block.type)) return;
-      const {index} = line;
-      this.rewriteInStep(new Map([[index, fromOne(line.text)]]));
-      this.listEdit ||= {first: index, last: index, step: this.history.at(-1)};
+      for (const row of [ordered && line, next]) {
+        if (!row || itemOf(row) || !text.includes(row.block.type)) continue;
+        const {index} = row;
+        this.rewriteInStep(new Map([[index, fromOne(row.text)]]));
+        this.listEdit ||= {first: index, last: index, step: this.history.at(-1)};
+        this.listEdit.last = Math.max(this.listEdit.last, index);
+      }
     }
 
     // Moves the rows from `line` on out of an item that is gone. Set in that far, they
     // would be read as code, or, where an empty line took its place, as part of the item
-    // above it.
+    // above it. Returns the row below them.
     moveOut(line, emptied) {
-      if (['inside', 'close'].includes(line.fence.kind)) return;
+      if (['inside', 'close'].includes(line.fence.kind)) return null;
       const level = levelOf(line);
       const column = (row) => helpers.doc.indentation(row.text.slice(quoteOf(row).length));
       const above = this.lines[line.index - 1];
@@ -456,7 +448,8 @@
       let margin = column(line);
       const limit = open.findLast(({content}) => content <= margin)?.content ?? 0;
       const texts = new Map();
-      for (let {index} = line, row; (row = this.lines[index]); index++) {
+      let {index} = line;
+      for (let row; (row = this.lines[index]); index++) {
         if (levelOf(row) !== level) break;
         if (!row.text.slice(quoteOf(row).length).trim()) continue;
         if (column(row) < limit + 2) break;
@@ -464,6 +457,7 @@
         texts.set(row.index, shift(row, limit - margin));
       }
       if (texts.size) this.rewriteInStep(texts);
+      return this.lines[index];
     }
 
     // Numbers the lists around the last edit 1, 2, 3 as they show, as part of

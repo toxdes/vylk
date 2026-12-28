@@ -260,21 +260,33 @@
       this.setSelection(start + (content ? 1 : 0));
     }
 
-    // Replaces line `index` with a paragraph. A blank line keeps it apart from text,
-    // an item or a quote right above, which would take it as one more line. One is
-    // kept before a list too: only a list starting at 1 can follow text directly.
-    // `from` is an earlier line to replace along with it.
-    replaceParagraph(index, text, caret, inputType, from = index) {
-      const base = this.offsets.prefix(from);
-      const above = this.lines[from - 1]?.block;
+    // The blank lines that keep a paragraph in place of lines `first` to `last` apart: from
+    // text, an item or a quote right above, which would take it as one more line, and from
+    // a list, because only one starting at 1 can follow text directly.
+    gapsAround(first, last, quote) {
+      const depth = quote.split('>').length - 1;
+      const [above, below] = [this.lines[first - 1]?.block, this.lines[last + 1]?.block];
       const own = ['paragraph', 'continuation', 'bullet', 'ordered', 'todo'];
-      const joins = own.includes(above?.type) || helpers.doc.continuable(above);
-      const gap = joins ? '\n' : '';
-      const after = helpers.doc.isList(this.lines[index + 1]?.block.type) ? '\n' : '';
-      const emptied = !text && helpers.doc.isList(this.lines[index].block.type);
-      this.replaceRange(base, this.lineEnd(index), gap + text + after, {inputType});
+      const joins =
+        (!depth && own.includes(above?.type)) ||
+        ((above?.quotes || 0) >= depth && helpers.doc.continuable(above));
+      const list = (below?.quotes || 0) === depth && (depth ? below?.inner : below);
+      const row = quote.trimEnd();
+      return {
+        above: joins ? `${row}\n` : '',
+        below: helpers.doc.isList(list?.type) ? `\n${row}` : '',
+      };
+    }
+
+    // Replaces line `index` with a paragraph, in `quote`. `from` is an earlier line to
+    // replace along with it.
+    replaceParagraph(index, text, caret, inputType, {from = index, quote = ''} = {}) {
+      const base = this.offsets.prefix(from);
+      const {above, below} = this.gapsAround(from, index, quote);
+      const emptied = !text && helpers.doc.isList(contentOf(this.lines[index]).type);
+      this.replaceRange(base, this.lineEnd(index), above + quote + text + below, {inputType});
       if (this.below) this.below.emptied = emptied;
-      this.setSelection(base + gap.length + caret);
+      this.setSelection(base + above.length + quote.length + caret);
     }
 
     // Enter in code keeps the indentation. A name typed right after the opening
@@ -464,7 +476,7 @@
       if (empty && atEnd && block.type === 'quote') {
         // Leaving a quote takes the empty quoted lines above along.
         const top = this.emptyFrom(index);
-        this.replaceParagraph(index, '', 0, inputType, top);
+        this.replaceParagraph(index, '', 0, inputType, {from: top});
         return;
       }
       if (fence.kind === 'inside' && this.enterCode(index, selection, inputType)) return;
@@ -619,8 +631,10 @@
       if (typed && this.listItemAt(first))
         return this.insertBlockFromListItem(kind, lines[0], options);
       const quote = outside.has(kind) ? '' : this.quoteAround(lines);
-      // Several lines go into the quote as they are.
-      if (kind === 'quote' && !typed && (quote || last > first)) return this.toggleQuote(selected);
+      // Several lines go into the quote as they are. One line becomes a quote, in a callout too.
+      const {callout, quotes} = lines[0].block;
+      const converts = first === last && (!quote || (callout && quotes === 1));
+      if (kind === 'quote' && !typed && !converts) return this.toggleQuote(selected);
       if (kind === 'table') {
         const body = options.body ?? lines[0].text.slice(bodyStart(lines[0].block));
         const caret = options.caret ?? body.length;
@@ -714,14 +728,25 @@
         source = block.source.replace(/^/gm, around);
         caret = quotedAt({...block, bodyStart: block.bodyStart + at}, around);
       } else {
-        // The empty line between two paragraphs does not become an empty heading.
-        const converted = bodies.map((body) => {
-          const empty = lines.length > 1 && !body.trim() && kind.startsWith('heading-');
+        // An item becomes a paragraph of its own, as Backspace at its start makes it.
+        const isItem = (line) => helpers.doc.isList(contentOf(line).type);
+        const leaves = (line) => !typed && (isItem(line) || this.textInItem(line));
+        const gaps = this.gapsAround(first, last, quote);
+        const row = quote.trimEnd();
+        const converted = bodies.map((body, position) => {
+          let gap = leaves(lines[0]) ? gaps.above : '';
+          if (position) gap = isItem(lines[position]) && bodies[position - 1].trim() && `${row}\n`;
+          // The empty line between two paragraphs does not become an empty heading.
+          const empty = lines.length > 1 && !body.trim();
           const block = helpers.doc.blockSource(empty ? 'paragraph' : kind, body);
-          return block && {source: quote + block.source, bodyStart: quote.length + block.bodyStart};
+          const prefix = (gap || '') + (empty ? row : quote);
+          return (
+            block && {source: prefix + block.source, bodyStart: prefix.length + block.bodyStart}
+          );
         });
         if (converted.some((block) => !block)) return;
-        source = converted.map((block) => block.source).join('\n');
+        const below = leaves(lines.at(-1)) ? gaps.below : '';
+        source = converted.map((block) => block.source).join('\n') + below;
         caret =
           options.caret === undefined ? source.length : converted[0].bodyStart + options.caret;
         if (options.body === undefined) {
@@ -795,12 +820,16 @@
           : this.sameBox(first, index) && this.lines[index].block.body.trim();
       const above = joins(first - 1, 'quote') ? `${outer}\n` : '';
       const below = joins(last + 1, 'quote', 'paragraph', 'continuation') ? `\n${outer}` : '';
-      const column = ({text}) => (text.trim() ? helpers.doc.indentation(text) : Infinity);
-      const margin = Math.min(...lines.map(column));
-      const rows = lines.map((line) => {
-        if (!adds) return helpers.doc.stripQuotePrefixes(line.text, 1);
-        const text = line.text.trimStart();
-        return text ? `> ${' '.repeat(column(line) - margin)}${text}` : '>';
+      const body = ({text}) => (adds && !together ? text : helpers.doc.stripQuotePrefixes(text, 1));
+      // Items go in as far out as the first of them, or they would be read as code.
+      let margin = Infinity;
+      const rows = lines.map(body).map((text) => {
+        if (!adds) return text;
+        const mark = together ? '> >' : '>';
+        if (!text.trim()) return mark;
+        const column = helpers.doc.indentation(text);
+        margin = Math.min(margin, column);
+        return `${mark} ${' '.repeat(column - margin)}${text.trimStart()}`;
       });
       const place = (offset) => {
         const at = this.visibleLocation(offset);

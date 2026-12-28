@@ -120,9 +120,9 @@ test('Backspace at the first body line unwraps the callout', () => {
 
   const list = createZen('> [!NOTE]\n> - item\n> - two', bodyStart);
   list.press('deleteContentBackward');
-  expect(list.editor.value).toBe('> [!NOTE]\n> item\n> - two');
+  expect(list.editor.value).toBe('> [!NOTE]\n> item\n>\n> - two');
   list.press('deleteContentBackward');
-  expect(list.editor.value).toBe('item\n- two');
+  expect(list.editor.value).toBe('item\n\n- two');
 });
 
 test('typing an alert marker becomes a callout once a body line exists', () => {

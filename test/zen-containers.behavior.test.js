@@ -55,6 +55,9 @@ test('the toolbar changes selected lines inside their quote or callout', () => {
   );
   expect(fromToolbar('> ¦a\n> b¦', 'code')).toBe('> ```\n> a\n> b¦\n> ```');
   expect(fromToolbar('> # a¦', 'paragraph')).toBe('> a¦');
+  expect(fromToolbar('> [!TIP]\n> - a\n>   - ¦b\n> - c', 'quote')).toBe(
+    '> [!TIP]\n> - a\n>\n> > ¦b\n>\n> - c',
+  );
   const {editor} = createMarked('> # ¦a');
   expect(editor.textStyle()).toBe('heading-1');
   // Lines of a callout and lines outside it have no block in common.
@@ -82,6 +85,10 @@ test('the quote button quotes several lines as they are, and gives them back', (
   expect(again('- a\n  - ¦b\n    - c¦\n- d')).toBe('- a\n> - ¦b\n>   - c¦\n- d');
   expect(again('¦a\nb¦\nc')).toBe('> ¦a\n> b¦\n\nc');
   expect(again('> x\n- ¦a\n- b¦\n> y')).toBe('> x\n\n> - ¦a\n> - b¦\n\n> y');
+  expect(again('- a\n  - ¦b\n    - c\n- d¦')).toBe('- a\n> - ¦b\n>   - c\n> - d¦');
+  expect(again('> [!TIP]\n> - a\n>   - ¦b\n>     - c¦')).toBe(
+    '> [!TIP]\n> - a\n> > - ¦b\n> >   - c¦',
+  );
   // A quote among them becomes a quote in the quote.
   expect(again('> ¦x\n\n- a¦')).toBe('> > ¦x\n>\n> - a¦');
   expect(again('> > ¦x\n>\n> - a¦')).toBe('> ¦x\n\n- a¦');
@@ -110,6 +117,24 @@ test('a list asked for on an item changes the item, as its typed marker does', (
   expect(made('- a¦b', 'todo')).toBe('- [ ] a¦b');
   expect(made('- a¦', 'bullet')).toBe('- a¦');
   expect(made('- a¦', 'heading-2')).toBe('- a\n\n## ¦');
+});
+
+test('a style takes items out of their list, each to a paragraph of its own', () => {
+  for (const quote of ['', '> ']) {
+    const note = (text) => text.replace(/^/gm, quote).replace(/ +$/gm, '');
+    const style = (marked, kind) => fromToolbar(note(marked), kind);
+    expect(style('- a\n- ¦b\n- c', 'paragraph')).toBe(note('- a\n\n¦b\n\n- c'));
+    expect(style('1. a\n2. ¦b¦\n3. c', 'heading-2')).toBe(note('1. a\n\n## ¦b¦\n\n2. c'));
+    expect(style('- a\n  - ¦b\n    more\n  - c¦\n- d', 'paragraph')).toBe(
+      note('- a\n\n¦b\nmore\n\nc¦\n\n- d'),
+    );
+    expect(style('- ¦a\n\n- b¦', 'heading-1')).toBe(note('# ¦a\n\n# b¦'));
+  }
+  // Nothing is needed beside another quote.
+  expect(fromToolbar('> a\n> > - ¦b\n> > > - c', 'paragraph')).toBe('> a\n> > ¦b\n> > > - c');
+  expect(fromToolbar('- a\n- ¦b\n- c', 'quote')).toBe('- a\n\n> ¦b\n\n- c');
+  expect(fromToolbar('- a\n  ¦b\n- c', 'paragraph')).toBe('- a\n\n¦b\n\n- c');
+  expect(fromToolbar('- a\n  ¦b\n- c', 'heading-2')).toBe('- a\n\n## ¦b\n\n- c');
 });
 
 test('a space after the name of a callout opens it', () => {

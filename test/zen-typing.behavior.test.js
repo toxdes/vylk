@@ -94,7 +94,7 @@ describe('Backspace and Delete at the edge of a line', () => {
     press(back, '```\n|x\n```', '|x');
     press(back, '<details open>\n<summary>|T</summary>\n\nb\n\n</details>\n\nx', '|T\n\nb\n\nx');
     // A list item in a quote loses its marker first.
-    press(back, '> a\n> - |b', '> a\n> |b');
+    press(back, '> a\n> - |b', '> a\n>\n> |b');
   });
 
   test('inside a quote it joins two of its lines', () => {
