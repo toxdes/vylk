@@ -190,6 +190,9 @@
   --surface-hover: color-mix(in srgb, var(--fg) 5%, var(--surface));
   --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--card-bg));
 
+  /* Backs controls and labels that lie on a picture or video. */
+  --surface-on-media: color-mix(in srgb, var(--card-bg) 92%, transparent);
+
   /* Focus is a neutral darker edge with a faint halo. Muted text keeps 4.5:1 on every surface. */
   --focus-border: var(--muted);
   --focus-ring: color-mix(in srgb, var(--fg) 10%, transparent);

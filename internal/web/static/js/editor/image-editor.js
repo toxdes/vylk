@@ -411,6 +411,7 @@
 
     // Dragging the box moves it; dragging a corner or an edge resizes it.
     let drag = null;
+    let drawing = 0;
     box.addEventListener('pointerdown', (event) => {
       event.preventDefault();
       box.setPointerCapture?.(event.pointerId);
@@ -444,11 +445,18 @@
             width,
             height,
           );
-      drawCrop();
+      // A mouse can report several moves before the screen is drawn again.
+      drawing ||= window.requestAnimationFrame(() => {
+        drawing = 0;
+        if (session) drawCrop();
+      });
     });
     const endDrag = () => {
       if (!drag) return;
       drag = null;
+      window.cancelAnimationFrame(drawing);
+      drawing = 0;
+      drawCrop();
       void estimateSaving(true);
     };
     box.addEventListener('pointerup', endDrag);

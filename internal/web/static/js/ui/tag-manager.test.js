@@ -2,6 +2,7 @@ import {beforeAll, expect, test} from 'bun:test';
 import {JSDOM} from 'jsdom';
 
 beforeAll(async () => {
+  await import('./icon.js');
   await import('./tags.js');
   await import('./tag-colors.js');
   await import('./tag-manager.js');

@@ -212,19 +212,25 @@
   color: var(--muted);
 }
 
-.preview .asset-frame[data-status]::after,
-.zen-source-editor .asset-frame[data-status]::after {
-  content: attr(data-status);
+/* A label on a picture or video: its status, its Download button, or a video's name. */
+.asset-frame[data-status]::after,
+.asset-frame > .asset-load,
+.media-label {
   position: absolute;
-  inset-block-end: var(--doc-space-2);
-  inset-inline-start: var(--doc-space-2);
-  padding: var(--doc-space-1) var(--doc-space-2);
+  inset-inline-start: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+  background: var(--surface-on-media);
   color: var(--fg);
   font-family: var(--font);
-  font-size: var(--doc-text-label);
+  font-size: var(--text-xs);
   line-height: var(--leading-tight);
+}
+
+.asset-frame[data-status]::after {
+  content: attr(data-status);
+  inset-block-end: var(--space-2);
 }
 
 /* A picture's caption, on the line below it. */
@@ -242,12 +248,7 @@
 
 .asset-frame > .asset-load,
 .asset-frame > .asset-more {
-  position: absolute;
   z-index: 1;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--card-bg) 92%, transparent);
-  color: var(--fg);
 }
 
 .asset-frame > :is(.asset-load, .asset-more):focus-visible {
@@ -257,11 +258,6 @@
 
 .asset-frame > .asset-load {
   inset-block-end: var(--space-2);
-  inset-inline-start: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  font-family: var(--font);
-  font-size: var(--text-xs);
-  line-height: var(--leading-tight);
 }
 
 .asset-load::before {
@@ -277,13 +273,17 @@
 .asset-frame > .asset-more {
   --icon-size: var(--icon-size-lg);
 
+  position: absolute;
   inset-block-start: var(--space-2);
   inset-inline-end: var(--space-2);
   display: grid;
   width: var(--icon-button-size);
   height: var(--icon-button-size);
   padding: 0;
+  border: 0;
   border-radius: var(--radius-control);
+  background: var(--surface-on-media);
+  color: var(--fg);
   place-items: center;
 }
 

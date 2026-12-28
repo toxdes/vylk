@@ -235,6 +235,15 @@ test('the crop area resizes from its corners and from anywhere along its edges',
   drag('se', 250, 250);
   expect(dimensions()).toBe('150 × 150 pixels');
 
+  // The area and its size follow the pointer before it lets go.
+  const corner = $('#image-edit-crop [data-handle="se"]');
+  corner.dispatchEvent(pointerEvent(window, 'pointerdown', {clientX: 250, clientY: 250}));
+  corner.dispatchEvent(pointerEvent(window, 'pointermove', {clientX: 260, clientY: 240}));
+  await until(() => expect(dimensions()).toBe('160 × 140 pixels'));
+  corner.dispatchEvent(pointerEvent(window, 'pointermove', {clientX: 250, clientY: 250}));
+  corner.dispatchEvent(pointerEvent(window, 'pointerup', {clientX: 250, clientY: 250}));
+  expect(dimensions()).toBe('150 × 150 pixels');
+
   // With a ratio, an edge grows the other side around the middle.
   await click($('#image-edit-modal input[value="1:1"]'));
   drag('e', 300, 0);

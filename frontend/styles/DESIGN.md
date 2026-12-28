@@ -34,7 +34,8 @@ Interface chrome also keeps these rules, outside note and preview text:
 
 - No left-edge border on its own (`vylk/no-edge-border`); quote bars belong to document text.
 - Icon-only buttons stay bare glyphs in every state, with no fill, frame or padding; only their
-  colour changes (`vylk/bare-icon-buttons`).
+  colour changes (`vylk/bare-icon-buttons`). The exception is a control that lies on a picture or video:
+  `--surface-on-media` backs it, so it reads on any image.
 - Single-line controls take a `--control-*` height token, so neighbours line up (`vylk/control-height`).
 - Font size, weight, line height, tracking and focus offsets come from the type scale
   (`vylk/type-tokens`), and colours from colour tokens (`vylk/color-tokens`).

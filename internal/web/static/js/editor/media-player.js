@@ -6,6 +6,9 @@
   // It holds no text, because the Rich editor maps every text node in a line to editable
   // text: labels are attributes that CSS shows.
   const SEEK_SECONDS = 5;
+  // The places the track shows; more would move it by less than a pixel.
+  const STEPS = 1000;
+  const [FASTEST_MS, SLOWEST_MS] = [16, 250];
   const WAVE_MIDDLE = 50;
   const players = new WeakMap();
   // The player used last, paused when another starts.
@@ -23,8 +26,7 @@
   }
 
   const seconds = (value) => (Number.isFinite(value) && value > 0 ? value : 0);
-  const icon = (name) =>
-    `<svg class="icon" aria-hidden="true"><use href="#icon-${name}"></use></svg>`;
+  const icon = (name) => root.VylkIcon.html(name);
 
   // One bar for each level; a silent part, or a sound without a waveform, is a dot.
   function wavePath(peaks) {
@@ -75,11 +77,14 @@
       $('.media-time'),
       $('.media-note'),
     ];
+    // Only the part that shows the progress takes it: the whole player would be styled again.
+    const played = $('.media-wave + .media-wave') || seek;
+    let drawn = '';
     let view = {meta: {}};
     let failed = false;
     // Where to begin, when a place was picked before the file loaded.
     let pending = null;
-    let frame = 0;
+    let ticking = 0;
     let wanted = '';
 
     const duration = () => seconds(media.duration) || seconds(view.meta.duration);
@@ -88,11 +93,15 @@
     function drawTime() {
       const total = duration();
       const at = Math.min(position(), total || Infinity);
-      seek.max = String(total || 1);
-      seek.value = String(at);
-      const share = total ? at / total : 0;
-      element.style.setProperty('--progress', String(share));
-      // The bar moves every frame, the clock once a second.
+      const share = total ? Math.round((at / total) * STEPS) / STEPS : 0;
+      const place = `${share} of ${total}`;
+      if (place !== drawn) {
+        drawn = place;
+        seek.max = String(total || 1);
+        seek.value = String(at);
+        played.style.setProperty('--progress', String(share));
+      }
+      // The clock changes once a second.
       const text = total ? `${clock(at)} / ${clock(total)}` : clock(at);
       if (text === time.dataset.text) return;
       time.dataset.text = text;
@@ -119,13 +128,15 @@
       note.hidden = !text;
       note.dataset.text = text;
       element.classList.toggle('has-note', Boolean(view.note || failed));
-      window.cancelAnimationFrame(frame);
+      window.clearTimeout(ticking);
       if (playing) step();
     }
 
     function step() {
       drawTime();
-      frame = window.requestAnimationFrame(step);
+      // As often as the track moves a step.
+      const wait = (duration() * 1000) / STEPS;
+      ticking = window.setTimeout(step, Math.min(SLOWEST_MS, Math.max(FASTEST_MS, wait)));
     }
 
     function drawSound() {

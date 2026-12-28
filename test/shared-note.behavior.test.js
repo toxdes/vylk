@@ -73,6 +73,64 @@ test.each(['Markdown', 'Rich'])(
   },
 );
 
+test("an edit from another device leaves the reader's place and the files alone in Rich view", async () => {
+  const here = await openApp();
+  const {document} = here;
+  const lines = Array.from({length: 12}, (_, index) => `line ${index}`);
+  const audio = `![talk.ogg](/assets/${'a'.repeat(26)})`;
+  const content = [...lines, audio, 'end'].join('\n\n');
+  const there = await shared(here, content);
+  await chooseView(document, 'Rich');
+  const page = here.app.hooks.zenEditor().element;
+  // Every line is 20 tall in a view of 100.
+  const {Element} = document.defaultView;
+  const measure = Element.prototype.getBoundingClientRect;
+  const drawn = () => [...page.querySelectorAll('[data-zen-line]')];
+  const box = (top, bottom) => ({top, bottom, left: 0, right: 0, width: 0, height: bottom - top});
+  Element.prototype.getBoundingClientRect = function () {
+    if (this === page) return box(0, 100);
+    if (this.matches('.zen-page')) return box(-page.scrollTop, 20 * drawn().length);
+    const at = drawn().indexOf(this);
+    return at < 0
+      ? measure.call(this)
+      : box(at * 20 - page.scrollTop, (at + 1) * 20 - page.scrollTop);
+  };
+  const topOf = (words) =>
+    drawn()
+      .find((line) => line.textContent === words)
+      .getBoundingClientRect().top;
+  const value = () => here.app.hooks.zenEditor().value;
+  const receive = async (next) => {
+    const {documentRevision} = here.app.hooks.zenEditor();
+    await edit(there, next);
+    await until(() => expect(value()).toBe(next));
+    // It is no edit made here, and what still works on the text as it was can tell.
+    expect(here.app.hooks.getState().isDirty).toBe(false);
+    expect(here.app.hooks.zenEditor().documentRevision).toBeGreaterThan(documentRevision);
+  };
+  try {
+    const file = page.querySelector('.asset-frame');
+    expect(file).not.toBeNull();
+    // Opening the view scrolls to the caret a frame later.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    page.scrollTop = 130;
+    const before = topOf('line 5');
+    // Two lines more above the view, then the line at its top goes.
+    await receive(`new\n\n${content}`);
+    expect(topOf('line 5')).toBe(before);
+    await receive(`new\n\n${content.replace('line 3\n\n', '')}`);
+    expect(topOf('line 5')).toBe(before);
+    // The same element, so what it plays goes on.
+    expect(page.querySelector('.asset-frame')).toBe(file);
+    // At its top, the note shows what was added there.
+    page.scrollTop = 0;
+    await receive(`newer\n\n${value()}`);
+    expect(page.scrollTop).toBe(0);
+  } finally {
+    Element.prototype.getBoundingClientRect = measure;
+  }
+});
+
 // A device that takes a while to store a file.
 async function slowDevice() {
   const ready = [];

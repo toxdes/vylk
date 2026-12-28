@@ -85,20 +85,54 @@
       onLengthChange(source.length);
     }
 
-    // The open note as another device changed it: the caret and the scroll position stay.
+    // The lines in view and where they are. What is out of view may not be laid out.
+    function linesInView() {
+      const view = zenElement.getBoundingClientRect();
+      const inView = (element) => {
+        const {top, bottom} = element.getBoundingClientRect();
+        return bottom > view.top && top < view.bottom;
+      };
+      const line = '[data-zen-line]';
+      return [...zenElement.children]
+        .filter(inView)
+        .flatMap((part) => (part.matches(line) ? [part] : [...part.querySelectorAll(line)]))
+        .filter(inView)
+        .map((element) => ({element, top: element.getBoundingClientRect().top}));
+    }
+
+    // The open note as another device changed it: the caret and what is in view stay. Only the
+    // lines that differ are drawn again, so a file that is playing goes on.
     function updateValue(nextValue) {
-      const scroller = zenActive() ? zenElement : textarea;
       const {start, end, direction} = selection();
-      const {scrollTop} = scroller;
       const before = editedText();
-      setValue(nextValue);
-      const moved = window.VylkZenText.movedOffset(before, editedText());
-      if (zenActive()) zenEditor.setSelection(moved(start), moved(end), direction);
-      else textarea.setSelectionRange(moved(start), moved(end), direction);
-      const stay = () => (scroller.scrollTop = scrollTop);
-      stay();
-      // Firefox scrolls a textarea to its caret a moment later.
-      if (scroller === textarea) window.requestAnimationFrame(stay);
+      if (!zenActive()) {
+        const {scrollTop} = textarea;
+        setValue(nextValue);
+        const moved = window.VylkZenText.movedOffset(before, editedText());
+        textarea.setSelectionRange(moved(start), moved(end), direction);
+        const stay = () => (textarea.scrollTop = scrollTop);
+        stay();
+        // Firefox scrolls a textarea to its caret a moment later.
+        window.requestAnimationFrame(stay);
+        return;
+      }
+      // At its top, a note shows what was added there.
+      const lines = zenElement.scrollTop > 0 ? linesInView() : [];
+      const source = String(nextValue ?? '');
+      writingPosition = null;
+      textarea.value = source;
+      zenEditor.resetSession();
+      // Not an edit made here.
+      zenEditor.active = false;
+      forms = window.VylkZenForms?.toRich(source) || null;
+      const text = forms?.text ?? source;
+      const moved = window.VylkZenText.movedOffset(before, text);
+      zenEditor.applyValue(text, moved(start), moved(end), direction);
+      zenEditor.cancelTypingAnchor();
+      zenEditor.active = true;
+      onLengthChange(source.length);
+      const kept = lines.find(({element}) => element.isConnected);
+      if (kept) zenElement.scrollTop += kept.element.getBoundingClientRect().top - kept.top;
     }
 
     function activateZen() {

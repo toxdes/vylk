@@ -376,9 +376,10 @@
     const frame = objectFrame('asset-frame zen-image', offset, end, body);
     const img = document.createElement('img');
     img.alt = token.text || '';
-    img.setAttribute('src', url);
+    // These come first: a picture Chromium has shown before loads as soon as it has an address.
     img.loading = 'lazy';
     img.decoding = 'async';
+    img.setAttribute('src', url);
     img.draggable = false;
     frame.append(img);
     global.VylkAssetView?.decorate(img);

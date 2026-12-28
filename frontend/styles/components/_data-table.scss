@@ -21,6 +21,11 @@
   vertical-align: middle;
 }
 
+/* Stands in for the rows a long list does not draw. */
+.data-table-gap {
+  height: calc(var(--rows) * var(--control-compact-height));
+}
+
 .data-table .is-number {
   font-variant-numeric: tabular-nums;
   text-align: right;

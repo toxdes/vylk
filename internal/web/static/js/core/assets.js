@@ -10,7 +10,11 @@
   // what changed since. One more record, under an ID no file has, keeps the sequence.
   const INDEX = 'index';
   const INDEX_STATE = '#';
+  // The least time between two listings for changes made elsewhere.
+  const FOLLOW_MS = 500;
   const IDLE_TIMEOUT_MS = 60_000;
+  // Thumbnails kept ready to show; the Files table draws at most 122 rows.
+  const MAX_THUMBS = 300;
   const RETRY_MS = [2_000, 10_000, 30_000, 120_000];
 
   class AssetError extends Error {}
@@ -87,7 +91,7 @@
     let uploading = null;
     let retry = 0;
     let retryTimer = null;
-    // Thumbnail object URLs by ID, and images this page already tried to make one for.
+    // Object URLs of the thumbnails shown last, by ID, and images this page already tried to make one for.
     const thumbURLs = new Map();
     const thumbTried = new Set();
     let backfilling = null;
@@ -132,10 +136,9 @@
       });
     }
 
-    function notify(ids) {
-      window.__assetNotify = (window.__assetNotify || 0) + 1;
-      window.__assetNotifyIDs = (window.__assetNotifyIDs || 0) + ids.length;
-      for (const listener of listeners) listener(ids);
+    // `progress` marks a change that is only how much of an upload has been sent.
+    function notify(ids, {progress = false} = {}) {
+      for (const listener of listeners) listener(ids, {progress});
     }
 
     // What a renderer needs: null when the ID is unknown, which renders as a plain image.
@@ -281,7 +284,7 @@
           id: record.id,
           meta: await openMeta(record.id, record.meta, record.epoch),
           size: record.size,
-          progress: 0,
+          percent: 0,
         });
       notify(pending.map((record) => record.id));
       await loadIndex().catch(() => {});
@@ -349,15 +352,17 @@
     function thumbnail(id) {
       const row = server.get(id);
       if (!row?.thumb) return Promise.resolve(null);
-      if (!thumbURLs.has(id))
-        thumbURLs.set(
-          id,
-          loadThumb(id, row.epoch).catch(() => {
-            thumbURLs.delete(id);
-            return null;
-          }),
-        );
-      return thumbURLs.get(id);
+      const url =
+        thumbURLs.get(id) ||
+        loadThumb(id, row.epoch).catch(() => {
+          thumbURLs.delete(id);
+          return null;
+        });
+      // Put last, so the first is the one shown longest ago.
+      thumbURLs.delete(id);
+      thumbURLs.set(id, url);
+      if (thumbURLs.size > MAX_THUMBS) dropThumbURL(thumbURLs.keys().next().value);
+      return url;
     }
 
     async function loadThumb(id, epoch) {
@@ -456,7 +461,8 @@
     // An `assets` event carries the server's latest sequence.
     function onServerChange(latest) {
       if (Number.isSafeInteger(latest) && latest <= sequence) return;
-      // One listing at a time; it also covers the events that arrive while it runs.
+      // One listing at a time, which also covers the events that arrive until the next one:
+      // every file another device adds sends several.
       if (following) {
         behind = true;
         return;
@@ -464,6 +470,7 @@
       behind = false;
       following = refresh()
         .catch(() => {})
+        .then(() => new Promise((resolve) => window.setTimeout(resolve, FOLLOW_MS)))
         .finally(() => {
           following = null;
           if (behind) onServerChange();
@@ -515,7 +522,7 @@
             throw new AssetError('Not enough space on this device to add this file.');
           throw error;
         }
-        local.set(id, {id, meta, size: record.size, progress: 0, fresh: true});
+        local.set(id, {id, meta, size: record.size, percent: 0, fresh: true});
         await queueOperation({
           type: 'asset.create',
           note_id: '__assets__',
@@ -642,8 +649,10 @@
         const result = await send('PATCH', id, offset, record.blob.slice(offset), (sent) => {
           const entry = local.get(id);
           if (!entry) return;
-          entry.progress = (offset + sent) / record.size;
-          notify([id]);
+          const percent = Math.round(((offset + sent) / record.size) * 100);
+          if (percent === entry.percent) return;
+          entry.percent = percent;
+          notify([id], {progress: true});
         });
         if (
           result.status === 204 ||

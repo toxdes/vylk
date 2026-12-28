@@ -34,6 +34,29 @@
   margin-bottom: var(--space-3);
 }
 
+/* On a phone the tabs share the width, and a file's own dialog shows when it was added. */
+@media (max-width: 40em) {
+  .files-toolbar > * {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .files-toolbar .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .files-toolbar .tabs button {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding-inline: var(--space-1-5);
+  }
+
+  .files-table .files-added {
+    display: none;
+  }
+}
+
 .files-table {
   max-height: calc(11 * var(--control-compact-height));
   margin-bottom: var(--space-4);
@@ -71,7 +94,7 @@
   text-decoration: underline;
 }
 
-.files-table td:last-child {
+.files-table td.files-added {
   color: var(--muted);
   white-space: nowrap;
 }

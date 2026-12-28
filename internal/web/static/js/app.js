@@ -781,7 +781,6 @@
       );
   }
 
-  // Inserts links at `at` and returns the caret after them.
   // Stores a new, empty note for a link to point at, and returns its ID at once.
   function createLinkedNote(title) {
     const id = newLocalNoteID();
@@ -811,6 +810,7 @@
     return id;
   }
 
+  // Inserts links at `at` and returns the caret after them.
   function insertLinks(inserted, at) {
     const zenEditor = zenSourceIsActive() ? editorSource.zenEditor() : null;
     if (zenEditor) {
@@ -982,7 +982,6 @@
     editorSource.updateValue(shownContent(savedSnapshot.content));
     historyButtons.schedule();
     aiController?.rebase();
-    previewRenderer?.invalidate();
     requestPreviewRender({announceBusy: true});
   }
 
@@ -3172,8 +3171,8 @@
     // Chromium decides alone; it is also the only engine with this event.
     asksForStorage: !('onbeforeinstallprompt' in window),
     openEncryption: () => openPreferences({section: 'encryption'}),
-    noteTitles: async () =>
-      new Map((await getNoteSummaries()).map((note) => [note.id, note.title])),
+    noteTitles: async (ids) =>
+      new Map((await Promise.all(ids.map(getNoteSummary))).map((note) => [note?.id, note?.title])),
     openNote: (id) => {
       for (const id of ['#file-notes-modal', '#rename-file-modal', '#files-modal'])
         closeModal($(id));

@@ -2,7 +2,7 @@ import {JSDOM} from 'jsdom';
 import {expect, test} from 'vitest';
 import '../internal/web/static/js/ui/data-table.js';
 
-function setup(count, {pageSize = 100, selectable} = {}) {
+function setup(count, {selectable} = {}) {
   const {window} = new JSDOM(
     '<div id="scroller"><table><thead><tr></tr></thead><tbody></tbody></table></div>',
   );
@@ -35,7 +35,6 @@ function setup(count, {pageSize = 100, selectable} = {}) {
     ],
     rowLabel: (row) => row.name,
     sort: {key: 'name', descending: false},
-    pageSize,
     selectable,
     onChange: (selected) => changes.push(selected.map((row) => row.id)),
   });
@@ -46,7 +45,8 @@ function setup(count, {pageSize = 100, selectable} = {}) {
     target.dispatchEvent(
       new window.KeyboardEvent('keydown', {key: name, bubbles: true, cancelable: true, ...init}),
     );
-  const drawn = () => [...body.rows].map((element) => element.dataset.id);
+  const drawn = () =>
+    [...body.rows].map((element) => element.dataset.id).filter((id) => id !== undefined);
   return {window, document, table, body, row, key, drawn, changes};
 }
 
@@ -71,30 +71,81 @@ test('the keyboard moves, extends and toggles the selection, and one row takes T
   expect(row('r2').classList.contains('is-selected')).toBe(true);
 });
 
-test('select all takes the rows not drawn yet, and a long list draws a page at a time', () => {
-  const {document, table, drawn, row, key} = setup(250);
-  expect(drawn()).toHaveLength(100);
+test('select all takes the rows not drawn yet', () => {
+  const {document, table} = setup(250);
   const all = document.querySelector('thead input');
   all.click();
   expect(table.selected()).toHaveLength(250);
   all.click();
   expect(table.selected()).toEqual([]);
+});
+
+test('a long list draws only the rows around the ones in view', () => {
+  const {window, document, table, body, drawn, row, key} = setup(1000);
+  const HEIGHT = 30;
   const scroller = document.querySelector('#scroller');
-  Object.defineProperties(scroller, {
-    clientHeight: {value: 200},
-    scrollHeight: {value: 1000},
-  });
-  scroller.scrollTop = 500;
-  scroller.dispatchEvent(new document.defaultView.Event('scroll'));
-  expect(drawn()).toHaveLength(100);
-  scroller.scrollTop = 700;
-  scroller.dispatchEvent(new document.defaultView.Event('scroll'));
-  expect(drawn()).toHaveLength(200);
-  // Arrowing past the last drawn row draws the next page.
-  row('r199').focus();
-  key(row('r199'), 'ArrowDown');
-  expect(drawn()).toHaveLength(250);
-  expect(document.activeElement).toBe(row('r200'));
+  Object.defineProperty(body, 'offsetHeight', {value: 1000 * HEIGHT});
+  const scrollTo = (index) => {
+    scroller.scrollTop = index * HEIGHT;
+    scroller.dispatchEvent(new window.Event('scroll'));
+  };
+  // Every row is drawn or counted by a gap, in order, and knows its place in the whole list.
+  const covered = () => {
+    let next = 0;
+    for (const element of body.rows) {
+      const {id} = element.dataset;
+      if (id === undefined) next += Number(element.style.getPropertyValue('--rows'));
+      else {
+        expect(id).toBe(`r${next++}`);
+        expect(element.getAttribute('aria-rowindex')).toBe(String(next + 1));
+      }
+    }
+    return next;
+  };
+  expect(document.querySelector('table').getAttribute('aria-rowcount')).toBe('1001');
+  for (const index of [0, 39, 40, 500, 519, 989, 41, 0]) {
+    scrollTo(index);
+    // With some to spare on both sides, for a scroll that is faster than its event.
+    for (let shown = Math.max(0, index - 20); shown < Math.min(1000, index + 30); shown++)
+      expect(row(`r${shown}`)).not.toBeNull();
+    expect(drawn().length).toBeLessThan(125);
+    expect(covered()).toBe(1000);
+  }
+
+  // The focused row stays, so its keys keep working, and the row the arrow reaches is drawn.
+  row('r5').cells[1].click();
+  const focused = row('r5');
+  scrollTo(700);
+  expect(row('r5')).toBe(focused);
+  expect(document.activeElement).toBe(focused);
+  expect(covered()).toBe(1000);
+  key(focused, 'ArrowDown');
+  expect(document.activeElement).toBe(row('r6'));
+  expect(table.selected().map(({id}) => id)).toEqual(['r6']);
+  // The row that takes Tab stays without the focus too.
+  document.activeElement.blur();
+  scrollTo(700);
+  expect(row('r6').tabIndex).toBe(0);
+  row('r705').cells[1].dispatchEvent(
+    new window.MouseEvent('click', {bubbles: true, shiftKey: true}),
+  );
+  expect(table.selected()).toHaveLength(700);
+  scrollTo(0);
+  expect(document.activeElement).toBe(row('r705'));
+  expect(covered()).toBe(1000);
+
+  // A shorter list shows its own rows, not a gap where the old ones were.
+  const list = (count) =>
+    Array.from({length: count}, (_, index) => ({id: `r${index}`, name: `File ${index}`, size: 0}));
+  scrollTo(700);
+  table.setRows(list(3));
+  expect(drawn()).toEqual(['r0', 'r1', 'r2']);
+  // Opened again, the list starts from its first rows.
+  table.setRows(list(1000));
+  scrollTo(700);
+  table.reset();
+  table.setRows(list(1000));
+  expect(row('r20')).not.toBeNull();
 });
 
 test('a header sorts its column, the second click reverses it, and the selection stays', () => {
@@ -158,6 +209,16 @@ test('rows that cannot be selected are passed over by every way of selecting', (
   expect(ids()).toEqual(['r2']);
   key(row('r2'), 'a', {ctrlKey: true});
   expect(ids()).toEqual(['r0', 'r2', 'r4']);
+});
+
+test('a click beside a box works as the box', () => {
+  const {table, row} = setup(3);
+  row('r0').cells[1].click();
+  row('r1').cells[0].click();
+  row('r2').querySelector('input').click();
+  expect(table.selected().map(({id}) => id)).toEqual(['r0', 'r1', 'r2']);
+  row('r1').cells[0].click();
+  expect(table.selected().map(({id}) => id)).toEqual(['r0', 'r2']);
 });
 
 test('with nothing to select, the header box is off', () => {

@@ -6,12 +6,14 @@
   // large image from another device waits behind a Download button until this page asks. Every
   // image and video carries the button that opens the file's menu.
   let service = null;
+  const MAX_PREVIEWS = 200;
   const previews = new Map();
   const requested = new Set();
 
   function preview(hash) {
     if (!hash) return '';
     if (!previews.has(hash)) {
+      if (previews.size >= MAX_PREVIEWS) previews.delete(previews.keys().next().value);
       try {
         previews.set(hash, root.VylkThumbHash.toDataURL(root.VylkThumbHash.fromBase64(hash)));
       } catch (_) {
@@ -30,8 +32,7 @@
   function status(info) {
     if (!info) return '';
     if (info.local) {
-      const percent = Math.round((info.progress || 0) * 100);
-      return percent ? `Uploading ${percent}%` : 'Waiting to upload';
+      return info.percent ? `Uploading ${info.percent}%` : 'Waiting to upload';
     }
     const device = info.uploaderName || 'another device';
     if (info.state === 'pending') return `Uploading from ${device}`;
@@ -48,6 +49,11 @@
     });
     return `Restore available until ${until}.`;
   }
+
+  // One formatter: toLocaleDateString builds its own for every row of a list.
+  const dates = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium'});
+  const formatDate = (time) => dates.format(new Date(time));
+  const addedOn = ({createdAt}) => (createdAt ? `Added ${formatDate(createdAt)}` : '');
 
   // A file's size and type, as far as they are known.
   function describe(info, name) {
@@ -97,7 +103,7 @@
     const element = document.createElement('span');
     element.className = 'asset-notice';
     element.dataset.key = key;
-    element.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#icon-${restorable ? 'alert-triangle' : 'image'}"></use></svg>`;
+    element.innerHTML = root.VylkIcon.html(restorable ? 'alert-triangle' : 'image');
     for (const text of texts) {
       const line = document.createElement('span');
       line.dataset.text = text;
@@ -149,12 +155,7 @@
   }
 
   function menuButton(img, shown) {
-    const button = frameButton(
-      img,
-      'asset-more',
-      '<svg class="icon" aria-hidden="true"><use href="#icon-dots"></use></svg>',
-      shown,
-    );
+    const button = frameButton(img, 'asset-more', root.VylkIcon.html('dots'), shown);
     if (!button) return;
     button.dataset.assetMenu = '';
     button.title = 'File actions';
@@ -211,7 +212,9 @@
       return;
     }
     const placeholder = preview(meta.thumbhash);
-    if (placeholder) img.style.setProperty('--asset-preview', `url("${placeholder}")`);
+    // Behind a see-through picture the preview would show.
+    if (placeholder && !root.VylkThumbHash.hasAlpha(meta.thumbhash))
+      img.style.setProperty('--asset-preview', `url("${placeholder}")`);
     const held = large(info, id);
     const waiting = held || (Boolean(info) && !info.local && info.state !== 'ready');
     const source = waiting ? placeholder || '' : `/assets/${id}`;
@@ -358,10 +361,12 @@
   }
 
   root.VylkAssetView = Object.freeze({
+    addedOn,
     caption,
     connect,
     decorate,
     describe,
+    formatDate,
     hasMenu,
     nameOf,
     open,

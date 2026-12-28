@@ -53,15 +53,7 @@
       return element('span', {className: 'tag-dot', 'aria-hidden': 'true'});
     }
 
-    function icon(name) {
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.setAttribute('class', 'icon');
-      svg.setAttribute('aria-hidden', 'true');
-      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-      use.setAttribute('href', `#icon-${name}`);
-      svg.append(use);
-      return svg;
-    }
+    const icon = (name) => root.VylkIcon.element(document, name);
 
     function colorLabel(id) {
       return palette.find((color) => color.id === id)?.label || 'None';

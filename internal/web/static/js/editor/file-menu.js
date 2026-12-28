@@ -56,10 +56,8 @@
       const waiting = root.VylkAssetView.status(info);
       if (waiting) return [waiting];
       if (!info) return [];
-      const added = info.createdAt
-        ? `Added ${new Date(info.createdAt).toLocaleDateString(undefined, {dateStyle: 'medium'})}`
-        : '';
-      return [root.VylkAssetView.describe(info, name), added].filter(Boolean);
+      const {addedOn, describe} = root.VylkAssetView;
+      return [describe(info, name), addedOn(info)].filter(Boolean);
     }
 
     // Not a link to the file: Chromium sends a download link past the service worker, which

@@ -2,6 +2,7 @@ import {expect, test} from 'bun:test';
 import {JSDOM} from 'jsdom';
 import {createMenu} from './menu.js';
 
+await import('./icon.js');
 await import('../core/back-button.js');
 
 function setup() {

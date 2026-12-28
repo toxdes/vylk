@@ -88,6 +88,8 @@ function service({
       setTimeout: (callback, ms) => (ms < 60_000 ? timers.push(callback) : 0),
       clearTimeout: () => {},
       navigator: {},
+      Blob,
+      URL,
     },
     indexedDB,
     queueOperation: async (operation) => queued.push(operation),
@@ -553,6 +555,56 @@ describe('asset service', () => {
     expect(assets.info(id)).toMatchObject({state: 'ready', local: false});
   });
 
+  test('reports an upload once for each percent sent', async () => {
+    const SIZE = 1000;
+    class SteppingXHR extends fakeXHR(server) {
+      send(body) {
+        for (let sent = 1; body && sent <= SIZE; sent++) this.upload.onprogress({loaded: sent});
+        super.send(body);
+      }
+    }
+    const assets = service({XMLHttpRequest: SteppingXHR});
+    const [markdown] = await assets.addFiles([new File(['x'.repeat(SIZE)], 'a.txt')]);
+    const id = markdown.match(/([a-z2-7]{26})\)$/)[1];
+    const seen = [];
+    assets.subscribe((ids, {progress}) => {
+      if (progress) seen.push(assets.info(ids[0]).percent);
+    });
+    server.announce(id, SIZE);
+    assets.resume();
+    await settle();
+    expect(seen).toEqual(Array.from({length: 100}, (_, index) => index + 1));
+  });
+
+  test('keeps the thumbnails shown last and lets go of older ones', async () => {
+    const ids = Array.from({length: 302}, (_, index) =>
+      `${index}`.padStart(26, 'a').replace(/[0189]/g, (digit) => 'bcde'['0189'.indexOf(digit)]),
+    );
+    expect(new Set(ids).size).toBe(302);
+    const [create, revoke] = [URL.createObjectURL, URL.revokeObjectURL];
+    let made = 0;
+    const revoked = [];
+    URL.createObjectURL = () => `blob:${made++}`;
+    URL.revokeObjectURL = (url) => revoked.push(url);
+    try {
+      const assets = service({
+        assets: ids.map((id) => ({id, state: 'ready', size: 1, meta: {}, notes: [], thumb: true})),
+        fetch: async () => ({ok: true, blob: async () => new Blob(['x'])}),
+      });
+      await assets.refresh();
+      for (const id of ids.slice(0, 300)) await assets.thumbnail(id);
+      // The first is shown again, so the second is now the oldest.
+      expect(await assets.thumbnail(ids[0])).toBe('blob:0');
+      await assets.thumbnail(ids[300]);
+      await assets.thumbnail(ids[301]);
+      expect(revoked).toEqual(['blob:1', 'blob:2']);
+      expect(await assets.thumbnail(ids[0])).toBe('blob:0');
+      expect(await assets.thumbnail(ids[1])).toBe('blob:302');
+    } finally {
+      [URL.createObjectURL, URL.revokeObjectURL] = [create, revoke];
+    }
+  });
+
   test('asks for one listing at a time, and once more for changes that arrive meanwhile', async () => {
     const waiting = [];
     const assets = service({
@@ -564,8 +616,16 @@ describe('asset service', () => {
     expect(waiting).toHaveLength(1);
     waiting.shift()();
     await settle();
+    // More that arrive right after it wait too, for the same next listing.
+    for (let sequence = 6; sequence < 9; sequence++) assets.onServerChange(sequence);
+    await settle();
+    expect(waiting).toHaveLength(0);
+    timers.shift()();
+    await settle();
     expect(waiting).toHaveLength(1);
     waiting.shift()();
+    await settle();
+    timers.shift()();
     await settle();
     expect(waiting).toHaveLength(0);
   });

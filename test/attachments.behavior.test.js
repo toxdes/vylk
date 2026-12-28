@@ -122,22 +122,24 @@ test('a file over the server limit is refused before a link is inserted', async 
   expect(source.value).toBe('x');
 });
 
-test('an image still uploading elsewhere shows its blurred preview at size, then the image', async () => {
+test.each([
+  ['a photo', 'xy3dkq7mzx2vlp5r6yfh4wncte', 255],
+  ['a see-through image', 'xz3dkq7mzx2vlp5r6yfh4wncte', 100],
+])('%s uploading elsewhere shows its blurred preview, then itself', async (_, id, alpha) => {
   const uploader = await openApp();
-  const id = 'xy3dkq7mzx2vlp5r6yfh4wncte';
   // A 4x2 ThumbHash from the client encoder, as the uploading device would send it.
-  const pixels = new Uint8Array(4 * 2 * 4).fill(200);
+  const pixels = Uint8Array.from({length: 4 * 2 * 4}, (_, at) => (at % 4 === 3 ? alpha : 200));
   const thumbhash = uploader.app.window.VylkThumbHash.toBase64(
     uploader.app.window.VylkThumbHash.encode(4, 2, pixels),
   );
   await json(uploader.fetchImpl, '/api/sync/push', {
     method: 'POST',
     body: {
-      device_id: 'device_other',
+      device_id: `device_${alpha}`,
       operations: [
         {
           client_sequence: 1,
-          op_id: 'op-asset',
+          op_id: `op-${id}`,
           type: 'asset.create',
           note_id: '__assets__',
           asset: {
@@ -166,6 +168,9 @@ test('an image still uploading elsewhere shows its blurred preview at size, then
   expect(upload.status).toBe(204);
   await until(() => expect(image().getAttribute('src')).toBe(`/assets/${id}`));
   expect(image().parentElement.dataset.status).toBeUndefined();
+  // The preview stays behind the image while it loads, unless it would show through.
+  const behind = image().style.getPropertyValue('--asset-preview');
+  expect(behind.startsWith('url("data:image/png')).toBe(alpha === 255);
 });
 
 test('an image or file whose upload never finished can be removed from the note', async () => {

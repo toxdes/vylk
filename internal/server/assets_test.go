@@ -852,6 +852,21 @@ func TestTheUnusedFilesPreferenceDeletesFilesUnusedForThirtyDays(t *testing.T) {
 	}
 }
 
+func TestANoteCanLinkAFileTwiceAndAFileTheServerLacks(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	missing := "cd3dkq7mzx2vlp5r6yfh4wncte"
+	c.push(createAsset(testAssetID, 1))
+	c.push(saveNote("note-a", 0, missing, testAssetID, testAssetID))
+	listed := c.list(1)
+	if len(listed.Assets) != 1 || !slices.Equal(listed.Assets[0].Notes, []string{"note-a"}) {
+		t.Fatalf("listed %+v", listed.Assets)
+	}
+	// It may still arrive from the device that added it, so it is not announced as deleted.
+	if len(listed.Deleted) != 0 {
+		t.Fatalf("deleted %v", listed.Deleted)
+	}
+}
+
 func TestAssetListComesInPagesThatCountDeletedFiles(t *testing.T) {
 	c := newAssetClient(t, 1<<20)
 	ids := []string{"aaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbb", "cccccccccccccccccccccccccc"}

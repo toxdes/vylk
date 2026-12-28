@@ -12,7 +12,7 @@ export function createMenu({document, label, items}) {
   trigger.setAttribute('aria-label', label);
   trigger.setAttribute('aria-haspopup', 'menu');
   trigger.setAttribute('aria-expanded', 'false');
-  trigger.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-dots"></use></svg>';
+  trigger.innerHTML = globalThis.VylkIcon.html('dots');
   const list = document.createElement('div');
   list.className = 'menu';
   list.setAttribute('role', 'menu');

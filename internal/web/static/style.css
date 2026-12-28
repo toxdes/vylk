@@ -171,6 +171,8 @@
   --border-strong: color-mix(in srgb, var(--fg) 20%, transparent);
   --surface-hover: color-mix(in srgb, var(--fg) 5%, var(--surface));
   --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--card-bg));
+  /* Backs controls and labels that lie on a picture or video. */
+  --surface-on-media: color-mix(in srgb, var(--card-bg) 92%, transparent);
   /* Focus is a neutral darker edge with a faint halo. Muted text keeps 4.5:1 on every surface. */
   --focus-border: var(--muted);
   --focus-ring: color-mix(in srgb, var(--fg) 10%, transparent);
@@ -1418,6 +1420,11 @@ input[type='range'].slider:disabled {
   padding: 0 var(--space-1-5);
   border-bottom: var(--hairline) solid var(--border);
   vertical-align: middle;
+}
+
+/* Stands in for the rows a long list does not draw. */
+.data-table-gap {
+  height: calc(var(--rows) * var(--control-compact-height));
 }
 
 .data-table .is-number {
@@ -5034,19 +5041,25 @@ zen-formula {
   color: var(--muted);
 }
 
-.preview .asset-frame[data-status]::after,
-.zen-source-editor .asset-frame[data-status]::after {
-  content: attr(data-status);
+/* A label on a picture or video: its status, its Download button, or a video's name. */
+.asset-frame[data-status]::after,
+.asset-frame > .asset-load,
+.media-label {
   position: absolute;
-  inset-block-end: var(--doc-space-2);
-  inset-inline-start: var(--doc-space-2);
-  padding: var(--doc-space-1) var(--doc-space-2);
+  inset-inline-start: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+  background: var(--surface-on-media);
   color: var(--fg);
   font-family: var(--font);
-  font-size: var(--doc-text-label);
+  font-size: var(--text-xs);
   line-height: var(--leading-tight);
+}
+
+.asset-frame[data-status]::after {
+  content: attr(data-status);
+  inset-block-end: var(--space-2);
 }
 
 /* A picture's caption, on the line below it. */
@@ -5064,12 +5077,7 @@ zen-formula {
 
 .asset-frame > .asset-load,
 .asset-frame > .asset-more {
-  position: absolute;
   z-index: 1;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--card-bg) 92%, transparent);
-  color: var(--fg);
 }
 
 .asset-frame > :is(.asset-load, .asset-more):focus-visible {
@@ -5079,11 +5087,6 @@ zen-formula {
 
 .asset-frame > .asset-load {
   inset-block-end: var(--space-2);
-  inset-inline-start: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  font-family: var(--font);
-  font-size: var(--text-xs);
-  line-height: var(--leading-tight);
 }
 
 .asset-load::before {
@@ -5098,13 +5101,17 @@ zen-formula {
    always where nothing hovers. */
 .asset-frame > .asset-more {
   --icon-size: var(--icon-size-lg);
+  position: absolute;
   inset-block-start: var(--space-2);
   inset-inline-end: var(--space-2);
   display: grid;
   width: var(--icon-button-size);
   height: var(--icon-button-size);
   padding: 0;
+  border: 0;
   border-radius: var(--radius-control);
+  background: var(--surface-on-media);
+  color: var(--fg);
   place-items: center;
 }
 
@@ -5373,7 +5380,7 @@ zen-formula {
   inset: auto var(--space-2) var(--space-2);
   padding: 0 var(--space-3);
   border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--card-bg) 92%, transparent);
+  background: var(--surface-on-media);
   transition: opacity var(--control-duration) var(--control-ease);
 }
 
@@ -5398,7 +5405,7 @@ zen-formula {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--card-bg) 92%, transparent);
+  background: var(--surface-on-media);
   color: var(--fg);
   place-items: center;
   translate: -50% -50%;
@@ -5417,21 +5424,15 @@ zen-formula {
 /* The name, with the length and size or a problem below it. Clicks go to the video, and the
    menu button keeps its corner. */
 .media-label {
-  position: absolute;
   inset-block-start: var(--space-2);
-  inset-inline-start: var(--space-2);
   display: grid;
   gap: var(--space-0-5);
   max-width: calc(100% - var(--control-touch-size) - var(--space-4));
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--card-bg) 92%, transparent);
   pointer-events: none;
   transition: opacity var(--control-duration) var(--control-ease);
 }
 
-/* Audio: a row as wide as a file's, whose track is the waveform; the played part takes the
-   accent. Text or another player beside it goes above or below, as in Rich. */
+/* Audio: a row whose track is the waveform; the played part takes the accent. Text or another player beside it goes above or below, as in Rich. */
 .preview .asset-frame.is-media:has(> .is-audio) {
   width: 100%;
 }
@@ -6598,6 +6599,25 @@ zen-formula {
   margin-bottom: var(--space-3);
 }
 
+/* On a phone the tabs share the width, and a file's own dialog shows when it was added. */
+@media (max-width: 40em) {
+  .files-toolbar > * {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .files-toolbar .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .files-toolbar .tabs button {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding-inline: var(--space-1-5);
+  }
+  .files-table .files-added {
+    display: none;
+  }
+}
 .files-table {
   max-height: calc(11 * var(--control-compact-height));
   margin-bottom: var(--space-4);
@@ -6635,7 +6655,7 @@ zen-formula {
   text-decoration: underline;
 }
 
-.files-table td:last-child {
+.files-table td.files-added {
   color: var(--muted);
   white-space: nowrap;
 }

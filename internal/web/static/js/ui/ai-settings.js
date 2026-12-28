@@ -31,12 +31,7 @@ export function create({
     return node;
   }
   function icon(name, parent) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', 'icon');
-    svg.setAttribute('aria-hidden', 'true');
-    const use = document.createElementNS(svg.namespaceURI, 'use');
-    use.setAttribute('href', `#icon-${name}`);
-    svg.append(use);
+    const svg = window.VylkIcon.element(document, name);
     parent.append(svg);
     return svg;
   }

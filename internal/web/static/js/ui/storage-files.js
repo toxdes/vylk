@@ -57,6 +57,8 @@
     const notesModal = $('#file-notes-modal');
     let filter = 'all';
     let detailed = null;
+    // The files as last listed, which filtering and searching reuse.
+    let listed = [];
 
     function renderUsage(files) {
       const bytes = {images: 0, files: 0, unused: 0};
@@ -165,11 +167,9 @@
         {
           key: 'added',
           label: 'Added',
+          className: 'files-added',
           descending: true,
-          cell: (file) =>
-            file.createdAt
-              ? new Date(file.createdAt).toLocaleDateString(undefined, {dateStyle: 'medium'})
-              : '',
+          cell: (file) => (file.createdAt ? root.VylkAssetView.formatDate(file.createdAt) : ''),
           compare: (a, b) => added(a).localeCompare(added(b)) || byName(a, b),
         },
       ],
@@ -248,15 +248,15 @@
       button.textContent = files.length ? `Delete ${plural(files.length, 'file')}` : 'Delete';
     }
 
-    function renderFiles(files) {
+    function renderFiles() {
       for (const button of filesModal.querySelectorAll('[data-filter]')) {
         button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
         button.querySelector('.tabs-count').textContent = String(
-          files.filter(FILTERS[button.dataset.filter]).length,
+          listed.filter(FILTERS[button.dataset.filter]).length,
         );
       }
       const query = $('#files-search').value.trim().toLowerCase();
-      const shown = files.filter(
+      const shown = listed.filter(
         (file) => FILTERS[filter](file) && file.name.toLowerCase().includes(query),
       );
       table.setRows(shown);
@@ -265,25 +265,17 @@
     }
 
     function render() {
-      const files = describe(assets.list());
-      renderUsage(files);
-      if (!filesModal.classList.contains('hidden')) renderFiles(files);
+      listed = describe(assets.list());
+      renderUsage(listed);
+      if (!filesModal.classList.contains('hidden')) renderFiles();
     }
 
-    const icon = (name) => {
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.setAttribute('class', 'icon');
-      svg.setAttribute('aria-hidden', 'true');
-      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-      use.setAttribute('href', `#icon-${name}`);
-      svg.append(use);
-      return svg;
-    };
+    const icon = (name) => root.VylkIcon.element(document, name);
 
     // The file first, then the notes that use it. Titles are read on opening, so a note
     // linked a moment ago shows its own.
     async function showNotes(file, {renames = true} = {}) {
-      const titles = await noteTitles();
+      const titles = await noteTitles(file.notes);
       detailed = file.id;
       $('#file-notes-title').textContent = file.name;
       const art = $('#file-notes-art');
@@ -291,8 +283,9 @@
       showThumb(file, art.firstChild);
       $('#file-notes-size').textContent =
         `${format(file.size)}${file.compressed ? ', compressed' : ''}`;
+      const from = file.uploaderName ? ` from ${file.uploaderName}` : '';
       $('#file-notes-added').textContent = file.createdAt
-        ? `Added ${new Date(file.createdAt).toLocaleDateString(undefined, {dateStyle: 'medium'})}${file.uploaderName ? ` from ${file.uploaderName}` : ''}`
+        ? `${root.VylkAssetView.addedOn(file)}${from}`
         : '';
       const open = $('#file-notes-open');
       open.href = `/assets/${file.id}`;
@@ -367,7 +360,8 @@
       filter = 'all';
       $('#files-search').value = '';
       table.reset();
-      renderFiles(describe(assets.list()));
+      listed = describe(assets.list());
+      renderFiles();
       openModal(filesModal);
     }
 
@@ -388,8 +382,7 @@
       $('#note-attachments-list').replaceChildren(
         ...files.map((file) => {
           const item = document.createElement('li');
-          item.innerHTML = '<svg class="icon" aria-hidden="true"><use></use></svg>';
-          item.querySelector('use').setAttribute('href', `#icon-${fileIcon(file)}`);
+          item.append(icon(fileIcon(file)));
           const link = document.createElement('a');
           link.className = 'scroll-list-name';
           link.href = `/assets/${file.id}`;
@@ -439,16 +432,17 @@
     for (const button of filesModal.querySelectorAll('[data-filter]'))
       button.addEventListener('click', () => {
         filter = button.dataset.filter;
-        render();
+        renderFiles();
       });
-    $('#files-search').addEventListener('input', render);
+    $('#files-search').addEventListener('input', renderFiles);
     $('#files-delete').addEventListener('click', () => void removeFiles(table.selected()));
     $('#files-close').addEventListener('click', () => closeModal(filesModal));
     $('#file-notes-close').addEventListener('click', () => closeModal(notesModal));
     $('#file-notes-rename').addEventListener('click', () => renameFile(detailed));
     // Drawing the usage and the table adds up every file, so it waits until they are shown.
     const hidden = (element) => element.closest('[hidden], .hidden');
-    assets.subscribe(() => {
+    assets.subscribe((ids, {progress}) => {
+      if (progress) return;
       if (!hidden(filesModal) || !hidden($('#prefs-panel-files'))) render();
       const name = detailed && assets.info(detailed)?.meta?.name;
       if (name) $('#file-notes-title').textContent = name;

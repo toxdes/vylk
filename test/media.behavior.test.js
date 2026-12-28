@@ -152,7 +152,8 @@ test('a video and a sound show in place, and load only when they are played', as
   await until(() => expect(audio.querySelector('audio').currentTime).toBe(20));
   seek.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true}));
   await until(() => expect(data(audio, '.media-time')).toBe('0:15 / 0:40'));
-  expect(audio.style.getPropertyValue('--progress')).toBe('0.375');
+  const wave = audio.querySelector('.media-wave + .media-wave');
+  expect(wave.style.getPropertyValue('--progress')).toBe('0.375');
   expect(seek.getAttribute('aria-valuetext')).toBe('0:15 of 0:40');
 
   // One plays at a time. Each file has its own volume, which starts at half.

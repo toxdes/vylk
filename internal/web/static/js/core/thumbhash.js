@@ -254,11 +254,13 @@
     return `data:image/png;base64,${toBase64(png(w, h, rgba))}`;
   }
 
+  // Whether any part of the picture is see-through.
+  const hasAlpha = (text) => Boolean(fromBase64(text)[2] & 0x80);
+
   root.VylkThumbHash = Object.freeze({
-    decode,
     encode,
     fromBase64,
-    png,
+    hasAlpha,
     toBase64,
     toDataURL,
   });

@@ -3,10 +3,12 @@
 
   // A .data-table whose rows can be sorted by column and selected the way a file manager does:
   // a click selects one row, Ctrl or Cmd adds or drops one, Shift adds the run from the last
-  // row picked, and the header box takes every row. Long lists draw a page at a time as they
-  // scroll. Each column is {key, label, cell(row), compare(a, b)}, plus optionally descending
+  // row picked, and the header box takes every row. A long list draws only the rows around the
+  // ones in view, so every row must have the height _data-table.scss gives it. Each column is {key, label, cell(row), compare(a, b)}, plus optionally descending
   // (its first sort), numeric and className. Rows that `selectable(row)` turns down keep a
   // disabled box, and every way of selecting passes over them.
+  const BLOCK = 40;
+
   const classes = (column) =>
     [column.numeric && 'is-number', column.className].filter(Boolean).join(' ');
 
@@ -18,14 +20,14 @@
     rowLabel,
     sort,
     selectable = () => true,
-    pageSize = 100,
     onChange,
   }) {
     const head = table.tHead.rows[0];
     const body = table.tBodies[0];
     let rows = [];
     let sorted = [];
-    let shown = pageSize;
+    // The block of rows in view; the ones before and after it are drawn too.
+    let block = 0;
     let anchor = null;
     const selected = new Set();
 
@@ -95,19 +97,52 @@
       return element;
     }
 
-    // Draws the rows up to the current page. One already drawn stays while its data is the
-    // same, so it keeps its place, its focus and its thumbnail.
+    // One row takes Tab: the last one picked, or the first.
+    const tabRow = () => Math.max(0, indexOf(anchor));
+    const indexOf = (id) => sorted.findIndex((row) => row.id === id);
+
+    // The rows to draw. The row that takes Tab and the one with the focus always are.
+    function wanted() {
+      block = Math.min(block, Math.floor(Math.max(0, sorted.length - 1) / BLOCK));
+      const first = Math.max(0, block - 1) * BLOCK;
+      const last = Math.min(sorted.length, (block + 2) * BLOCK);
+      const indexes = new Set([
+        tabRow(),
+        indexOf(document.activeElement?.closest('tr')?.dataset.id),
+      ]);
+      for (let index = first; index < last; index++) indexes.add(index);
+      return [...indexes].filter((index) => sorted[index]).sort((a, b) => a - b);
+    }
+
+    function gap(count) {
+      const element = document.createElement('tr');
+      element.className = 'data-table-gap';
+      element.setAttribute('aria-hidden', 'true');
+      element.style.setProperty('--rows', String(count));
+      return element;
+    }
+
+    // One already drawn stays while its data is the same, so it keeps its place, its focus and
+    // its thumbnail.
     let drawn = new Map();
-    function render() {
-      order();
+    function draw() {
       const previous = drawn;
       drawn = new Map();
-      for (const row of sorted.slice(0, shown)) {
+      const elements = [];
+      let next = 0;
+      for (const index of wanted()) {
+        const row = sorted[index];
         const data = JSON.stringify(row);
         const old = previous.get(row.id);
-        drawn.set(row.id, old?.data === data ? old : {data, element: rowElement(row)});
+        const entry = old?.data === data ? old : {data, element: rowElement(row)};
+        // The header is the first row.
+        entry.element.setAttribute('aria-rowindex', String(index + 2));
+        drawn.set(row.id, entry);
+        if (index > next) elements.push(gap(index - next));
+        elements.push(entry.element);
+        next = index + 1;
       }
-      const elements = [...drawn.values()].map(({element}) => element);
+      if (next < sorted.length) elements.push(gap(sorted.length - next));
       const kept = new Set(elements);
       for (const element of [...body.rows]) if (!kept.has(element)) element.remove();
       // Only a row out of place moves: moving one drops its focus.
@@ -116,14 +151,19 @@
       paint();
     }
 
+    function render() {
+      order();
+      table.setAttribute('aria-rowcount', String(sorted.length + 1));
+      draw();
+    }
+
     function paint() {
-      // One row takes Tab: the last one picked, or the first.
-      const current = sorted.some((row) => row.id === anchor) ? anchor : sorted[0]?.id;
-      for (const element of body.rows) {
-        const on = selected.has(element.dataset.id);
+      const current = sorted[tabRow()]?.id;
+      for (const [id, {element}] of drawn) {
+        const on = selected.has(id);
         element.classList.toggle('is-selected', on);
         element.cells[0].firstChild.checked = on;
-        element.tabIndex = element.dataset.id === current ? 0 : -1;
+        element.tabIndex = id === current ? 0 : -1;
       }
       const most = rows.filter(selectable).length;
       all.disabled = !most;
@@ -142,8 +182,8 @@
 
     // Picks a row as a click with these keys would.
     function pick(id, {toggle = false, range = false} = {}) {
-      const index = sorted.findIndex((row) => row.id === id);
-      const from = sorted.findIndex((row) => row.id === anchor);
+      const index = indexOf(id);
+      const from = indexOf(anchor);
       if (range && from !== -1) {
         const [low, high] = from < index ? [from, index] : [index, from];
         select(sorted.slice(low, high + 1));
@@ -159,26 +199,24 @@
     }
 
     function focusRow(index) {
-      const target = sorted[Math.max(0, Math.min(sorted.length - 1, index))];
-      if (!target) return null;
-      while (body.rows.length <= sorted.indexOf(target)) more();
-      const element = body.querySelector(`tr[data-id="${target.id}"]`);
-      element?.focus();
+      const at = Math.max(0, Math.min(sorted.length - 1, index));
+      const target = sorted[at];
+      if (!drawn.has(target.id)) show(Math.floor(at / BLOCK));
+      drawn.get(target.id).element.focus();
       return target;
     }
 
-    function more() {
-      if (shown >= sorted.length) return false;
-      shown += pageSize;
-      render();
-      return true;
+    function show(next) {
+      if (next === block) return;
+      block = next;
+      draw();
     }
 
     const interactive = 'a, button, input, select, textarea, label';
     body.addEventListener('click', (event) => {
       const element = event.target.closest('tr');
       if (!element) return;
-      const box = event.target.matches('input[type="checkbox"]');
+      const box = event.target.closest('.is-check');
       if (!box && event.target.closest(interactive)) return;
       pick(element.dataset.id, {
         toggle: box || event.ctrlKey || event.metaKey,
@@ -193,13 +231,12 @@
     body.addEventListener('keydown', (event) => {
       const element = event.target.closest('tr');
       if (!element || event.target !== element) return;
-      const index = sorted.findIndex((row) => row.id === element.dataset.id);
+      const index = indexOf(element.dataset.id);
       const step = {ArrowDown: 1, ArrowUp: -1}[event.key];
       if (step) {
         event.preventDefault();
         const target = focusRow(index + step);
-        if (target && event.shiftKey) pick(target.id, {range: true});
-        else if (target) pick(target.id);
+        pick(target.id, {range: event.shiftKey});
       } else if (event.key === ' ') {
         event.preventDefault();
         pick(element.dataset.id, {toggle: true});
@@ -215,11 +252,8 @@
       setSelection(all.checked ? rows.map((row) => row.id) : []),
     );
     scroller.addEventListener('scroll', () => {
-      if (
-        scroller.scrollTop + scroller.clientHeight >=
-        scroller.scrollHeight - scroller.clientHeight
-      )
-        more();
+      const height = body.offsetHeight / sorted.length;
+      if (height) show(Math.floor(scroller.scrollTop / height / BLOCK));
     });
 
     function setSelection(ids) {
@@ -239,9 +273,9 @@
     }
 
     return {
-      // Starts over from the first page, as when the dialog opens.
+      // Starts over from the first row, as when the dialog opens.
       reset() {
-        shown = pageSize;
+        block = 0;
         anchor = null;
         drawn = new Map();
         selected.clear();

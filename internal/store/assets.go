@@ -199,50 +199,62 @@ func SetNoteAssetRefsTx(tx *sql.Tx, noteID string, ids []string, now string) err
 	if err != nil {
 		return err
 	}
-	next := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		next[id] = true
+	added := without(ids, current)
+	removed := without(current, ids)
+	if len(added)+len(removed) == 0 {
+		return nil
 	}
-	for _, id := range current {
-		if next[id] {
-			delete(next, id)
-			continue
-		}
-		if _, err := tx.Exec("DELETE FROM asset_refs WHERE note_id = ? AND asset_id = ?", noteID, id); err != nil {
-			return err
-		}
-		if err := assetRefsChangedTx(tx, id, now); err != nil {
-			return err
-		}
+	if _, err := tx.Exec("DELETE FROM asset_refs WHERE note_id = ? AND asset_id IN (SELECT value FROM json_each(?))",
+		noteID, jsonList(removed)); err != nil {
+		return err
 	}
-	for id := range next {
-		if _, err := tx.Exec("INSERT INTO asset_refs (note_id, asset_id) VALUES (?, ?)", noteID, id); err != nil {
-			return err
-		}
-		if err := assetRefsChangedTx(tx, id, now); err != nil {
-			return err
-		}
+	if _, err := tx.Exec("INSERT INTO asset_refs (note_id, asset_id) SELECT ?, value FROM json_each(?)",
+		noteID, jsonList(added)); err != nil {
+		return err
 	}
-	return nil
+	changed := jsonList(append(added, removed...))
+	if _, err := tx.Exec(`UPDATE assets SET
+		unreferenced_since = CASE WHEN EXISTS (SELECT 1 FROM asset_refs WHERE asset_id = assets.id)
+			THEN NULL ELSE ? END,
+		delete_after = CASE WHEN EXISTS (SELECT 1 FROM asset_refs WHERE asset_id = assets.id)
+			THEN NULL ELSE delete_after END
+		WHERE id IN (SELECT value FROM json_each(?))`, now, changed); err != nil {
+		return err
+	}
+	// A deleted file that a note still links has no row, and nothing to announce.
+	if _, err := tx.Exec(`DELETE FROM asset_changes WHERE asset_id IN
+		(SELECT id FROM assets WHERE id IN (SELECT value FROM json_each(?)))`, changed); err != nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO asset_changes (asset_id)
+		SELECT id FROM assets WHERE id IN (SELECT value FROM json_each(?))`, changed)
+	return err
 }
 
 func releaseNoteAssetRefsTx(tx *sql.Tx, noteID, now string) error {
 	return SetNoteAssetRefsTx(tx, noteID, nil, now)
 }
 
-func assetRefsChangedTx(tx *sql.Tx, id, now string) error {
-	result, err := tx.Exec(`UPDATE assets SET
-		unreferenced_since = CASE WHEN EXISTS (SELECT 1 FROM asset_refs WHERE asset_id = ?)
-			THEN NULL ELSE COALESCE(unreferenced_since, ?) END,
-		delete_after = CASE WHEN EXISTS (SELECT 1 FROM asset_refs WHERE asset_id = ?) THEN NULL ELSE delete_after END
-		WHERE id = ?`, id, now, id, id)
-	if err != nil {
-		return err
+// without returns the distinct ids that other lacks, in order.
+func without(ids, other []string) []string {
+	skip := make(map[string]bool, len(ids)+len(other))
+	for _, id := range other {
+		skip[id] = true
 	}
-	if changed, err := result.RowsAffected(); err != nil || changed == 0 {
-		return err
+	kept := []string{}
+	for _, id := range ids {
+		if !skip[id] {
+			skip[id] = true
+			kept = append(kept, id)
+		}
 	}
-	return touchAssetTx(tx, id)
+	return kept
+}
+
+// jsonList passes any number of IDs to a statement as one json_each argument.
+func jsonList(ids []string) string {
+	list, _ := json.Marshal(ids) // Strings always marshal.
+	return string(list)
 }
 
 // ScheduleAssetDeletesTx marks the given assets for deletion at deleteAfter, skipping any that
@@ -464,7 +476,7 @@ func abandonUploads(db *sql.DB, condition string, value string) (int, error) {
 		return 0, err
 	}
 	for _, id := range ids {
-		if _, err := tx.Exec("UPDATE assets SET state = 'abandoned' WHERE id = ?", id); err != nil {
+		if _, err := tx.Exec("UPDATE assets SET state = ? WHERE id = ?", AssetAbandoned, id); err != nil {
 			return 0, err
 		}
 		if err := touchAssetTx(tx, id); err != nil {
