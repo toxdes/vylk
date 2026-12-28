@@ -583,3 +583,50 @@ test('the text below the first line of an item follows the rules of the item', (
   expect(afterKeys('1. a\n\n   ¦\n2. c', '# ')).toBe('1. a\n\n# ¦\n\n2. c');
   expect(afterKeys('1. a\n\n   > x¦\n2. c', 'Enter', 'y')).toBe('1. a\n\n   > x\n   > y¦\n2. c');
 });
+
+test('a selection dragged into the space between two blocks ends at the text', () => {
+  const dragged = (marked) => {
+    const zen = createMarked(marked);
+    zen.editor.pointerSelecting = true;
+    zen.window.document.dispatchEvent(new zen.window.Event('pointerup'));
+    return zen;
+  };
+  const ends = (marked, expected, typed) => {
+    const zen = dragged(marked);
+    expect(readMarked(zen)).toBe(expected);
+    expect(afterKeys(expected, 'x')).toBe(typed);
+    expect(afterKeys(marked, 'x')).toBe(typed);
+  };
+  ends('¦one\n¦\ntwo', '¦one¦\n\ntwo', 'x¦\n\ntwo');
+  ends('one\n¦\n# two¦', 'one\n\n# ¦two¦', 'one\n\n# x¦');
+  ends('> ¦one\n>¦\n> two', '> ¦one¦\n>\n> two', '> x¦\n>\n> two');
+  ends('- one\n¦\n  two¦', '- one\n\n  ¦two¦', '- one\n\n  x¦');
+  ends('a\n\n¦one\n\n---\n¦\ntwo', 'a\n\n¦one\n\n---\n¦\ntwo', 'a\n\nx¦\n\ntwo');
+  ends('one\n¦\n---\n\ntwo¦', 'one\n¦\n---\n\ntwo¦', 'one\n\nx¦');
+  ends('one\n\n¦---\n\ntwo¦', 'one\n\n---\n\n¦two¦', 'one\n\n---\n\nx¦');
+  ends('a\n\n¦one\n\n---¦\n\ntwo', 'a\n\n¦one¦\n\n---\n\ntwo', 'a\n\nx¦\n\n---\n\ntwo');
+  const section = (text) => `<details open>\n<summary>${text}\n\n</details>`;
+  ends(
+    section('¦one</summary>\n\n¦two'),
+    section('¦one¦</summary>\n\ntwo'),
+    section('x¦</summary>\n\ntwo'),
+  );
+  const {editor} = createMarked('¦one\n¦\n# two');
+  expect(editor.copySource(editor.selection())).toBe('one');
+  // Further empty lines are lines of their own.
+  expect(readMarked(dragged('¦one\n\n¦\ntwo'))).toBe('¦one\n\n¦\ntwo');
+  expect(readMarked(dragged('one¦\n¦\ntwo'))).toBe('one¦\n\ntwo');
+  expect(readMarked(dragged('¦one\n\n¦two'))).toBe('¦one\n\n¦two');
+});
+
+test('text typed between two paragraphs of a quote is a paragraph of its own', () => {
+  expect(afterKeys('> a\n>¦\n> b', 'x')).toBe('> a\n>\n> x¦\n>\n> b');
+  expect(afterKeys('> - a\n>   - b\n>¦\n>     - c', '# ')).toBe(
+    '> - a\n>   - b\n>\n> # ¦\n>\n> - c',
+  );
+  expect(afterKeys('> a\n> ¦\n> b', 'x')).toBe('> a\n> x¦\n> b');
+});
+
+test('a pipe typed on an item right below text does not make a table', () => {
+  expect(afterKeys('b\n- ¦', '| x')).toBe('b\n- | x¦');
+});

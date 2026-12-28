@@ -119,7 +119,8 @@
   }
 
   function delimiter(text) {
-    if (indented.test(text)) return null;
+    // `- |` is a list item.
+    if (indented.test(text) || /^ *-[ \t]/.test(text)) return null;
     if (!/[|:]/.test(text)) return null;
     const row = splitRow(text);
     if (!row.cells.length) return null;

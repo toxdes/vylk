@@ -165,6 +165,8 @@
         const broken = this.lineBreak && this.lineBreak === this.history.at(-1);
         return (before || after) && !broken ? {at: offset, before, after} : null;
       }
+      if (type === 'quote' && text.endsWith('>') && this.isGap(index))
+        return {at: this.lineEnd(index), before: `\n${text} `, after: `\n${text}`};
       if (opener && this.lines[index + 1]?.fence.kind === 'close')
         return {
           at: this.lineEnd(index),
@@ -922,6 +924,7 @@
     finishPointerSelection() {
       if (!this.pointerSelecting) return;
       this.pointerSelecting = false;
+      global.VylkZenNavigation?.leaveGaps(this);
       this.updateActiveLine();
     }
 

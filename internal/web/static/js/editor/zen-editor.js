@@ -899,12 +899,13 @@
     // The source range covered by a visible selection. Collapsed caret
     // positions use boundary offsets; ranges use exact visible characters.
     visibleSourceRange(start, end) {
+      ({start, end} = global.VylkZenNavigation.trimRange(this, start, end));
       const first = this.visibleLocation(start);
       const last = this.visibleLocation(end);
       const line = this.lines[first.line];
       const base = this.offsets.prefix(first.line);
       const leading = inline.charRange(line.element, first.visible);
-      const from =
+      let from =
         start === end
           ? this.collapsedSource(first)
           : base + (leading?.start ?? inline.sourceFromVisible(line.element, first.visible));
@@ -929,6 +930,9 @@
           while (hidden > 0 && this.hiddenLine(hidden - 1)) hidden--;
           to = Math.min(to, this.offsets.prefix(hidden));
         }
+        // Beside a divider the empty line stays.
+        if (this.isGap(last.line)) to = this.lineEnd(last.line - 1);
+        if (this.isGap(first.line)) from = this.offsets.prefix(first.line + 1);
         return this.tableSourceRange({start: from, end: Math.max(from, to)}, first, last);
       }
       return {start: from, end: Math.max(from, to)};
@@ -1187,6 +1191,7 @@
         this.replaceRange(0, this.length, inserted, options);
         return {start: 0, end: this.length, inserted, caret: inserted.length};
       }
+      ({start, end} = global.VylkZenNavigation.trimRange(this, start, end));
       const range = this.joinedRange(this.visibleSourceRange(start, end), end, inserted);
       // A caption is one line of plain text, where a bracket would end it.
       if (inserted && this.captionAt(range.start, range.end))
@@ -1218,7 +1223,7 @@
     joinedRange(range, end, inserted) {
       const first = this.offsets.locate(range.start);
       const last = this.visibleLocation(end);
-      if (first.line >= last.line || last.visible) return range;
+      if (first.line >= last.line || last.visible || this.isGap(last.line)) return range;
       // Whole lines removed: the next block keeps its form.
       if (!first.offset && !inserted) return range;
       const {block} = this.lines[last.line];

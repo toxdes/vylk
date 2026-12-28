@@ -162,6 +162,15 @@
       return extra || (block.type === 'blank' && this.leaveEmptyLine(index, direction, inputType));
     }
 
+    // The one empty line between two blocks, which shows as the space between them.
+    isGap(index) {
+      return (
+        this.spacingRow(index, index - 1) &&
+        this.filled(index - 1, index) &&
+        this.filled(index + 1, index)
+      );
+    }
+
     filled(index, beside) {
       return Boolean(this.lines[index]) && !this.spacingRow(index, beside);
     }

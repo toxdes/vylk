@@ -498,6 +498,36 @@
     return true;
   }
 
+  // Where an end of a selection belongs when it is on a divider, in the space between two
+  // blocks, or below a section's title: at the text it was dragged over. None of those is
+  // text, and an edit would join what they keep apart. An end in the space beyond a divider
+  // or formula stays, as the selection has no other way to take that block.
+  function withoutGap(editor, offset, direction) {
+    const {line, visible} = editor.visibleLocation(offset);
+    const above = editor.lines[editor.spacingRow(line - 1, line) ? line - 2 : line - 1];
+    const belowTitle = !visible && above?.block.type === 'details-summary';
+    const divider = editor.lines[line].block.type === 'divider';
+    if (!divider && !editor.isGap(line) && !(belowTitle && direction < 0)) return offset;
+    const near = editor.lines[line + direction]?.block;
+    if (!divider && (near.type === 'divider' || near.math)) return offset;
+    const index = nextTextLine(editor, line + direction, direction);
+    if (index === null) return offset;
+    return editor.sourceForVisible(index, direction < 0 ? visibleLength(editor, index) : 0);
+  }
+
+  function trimRange(editor, start, end) {
+    if (editor.offsets.locate(start).line === editor.offsets.locate(end).line) return {start, end};
+    const from = withoutGap(editor, start, 1);
+    return {start: from, end: Math.max(from, withoutGap(editor, end, -1))};
+  }
+
+  function leaveGaps(editor) {
+    const selection = editor.selection();
+    const {start, end} = trimRange(editor, selection.start, selection.end);
+    if (start !== selection.start || end !== selection.end)
+      editor.setSelection(start, end, selection.direction);
+  }
+
   function extendSelection(editor, key) {
     if (editor.composing) return false;
     if (key === 'ArrowUp') return extendVertical(editor, -1);
@@ -679,6 +709,8 @@
     closedBlock,
     filledLine,
     goalColumn,
+    leaveGaps,
+    trimRange,
     moveHorizontal,
     listItemUnit,
     moveVertical,
