@@ -23,7 +23,7 @@ In **Rich** view:
 
 1. Type `@` at the start of a line or after a space. To link in the middle of a word, type `[[` instead.
 2. Type part of the name of a note or a file. With nothing typed, the list shows the notes you edited last.
-3. Press Enter to use the highlighted name, or select another one. To make a new note, select **New note**. If nothing matches, **New note** is highlighted. Press Escape to keep the text as you typed it.
+3. Press Enter to use the highlighted name, or select another one. To make a new note, select **New note**. If nothing matches a name of one word, **New note** is highlighted. For a longer name, select it. Press Escape to keep the text as you typed it.
 
 To give a link a text of your own, or to link to a web page:
 

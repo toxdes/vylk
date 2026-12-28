@@ -164,6 +164,26 @@ test('Enter after a name nobody has creates that note', async () => {
   expect(zen.service.created).toEqual(['noon']);
 });
 
+test('Enter after several words that match nothing ends the line, and creates no note', async () => {
+  let zen = note('|');
+  await type(zen, 'mail @kim today');
+  expect(rows(zen.window)).toEqual(['New note “kim today”']);
+  expect(highlighted(zen.window)).toBeNull();
+  expect(zen.key('Enter').defaultPrevented).toBe(false);
+  expect(zen.service.created).toEqual([]);
+  expect(zen.editor.value).toBe('mail @kim today');
+
+  // It can still be chosen, and brackets always ask for a link.
+  zen = note('|');
+  await type(zen, '@kim today');
+  zen.key('ArrowDown');
+  zen.key('Enter');
+  expect(zen.service.created).toEqual(['kim today']);
+  zen = note('|');
+  await type(zen, '[[kim today');
+  expect(highlighted(zen.window)).toBe('New note “kim today”');
+});
+
 test('text that goes on after an @ stops being a search', async () => {
   let zen = note('|');
   await type(zen, '@home, then');

@@ -58,14 +58,17 @@
       };
     }
 
-    // The rows for a query, or null when the text reads as prose rather than a search.
+    // The rows for a query, or null when the text reads as prose rather than a search. Only
+    // one word after `@`, or any text after `[[`, highlights a new note when nothing else
+    // matches: Enter after "mail @kim today" ends the line.
     function rows({query, brackets}) {
       const {items, exact} = targets.find(query);
       const words = query.trim().split(/\s+/).length;
       if (!items.length && !brackets && (words > MAX_WORDS || /[.,;:!?)](?:\s|$)/.test(query)))
         return null;
+      const index = items.length || brackets || words === 1 ? 0 : -1;
       if (query.trim() && !exact) items.push(targets.createItem(query));
-      return items.length ? {items, index: 0} : null;
+      return items.length ? {items, index} : null;
     }
 
     function show(found) {
