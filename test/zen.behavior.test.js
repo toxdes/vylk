@@ -443,17 +443,17 @@ test('editing a large note keeps untouched line elements', () => {
     '[link](https://example.com)',
     ...Array.from({length: 5000}, (_, index) => `Paragraph ${index}`),
   ];
-  const {editor, element, window} = createZen(lines.join('\n'), 0, 0, {coarse: true});
+  const {editor, element, window} = createZen(lines.join('\n\n'), 0, 0, {coarse: true});
   const untouched = element.querySelectorAll('[data-zen-line]')[4000];
   editor.setSelection(3);
   for (let index = 0; index < 30; index++) editor.replaceSelection('x');
   expect(element.querySelectorAll('[data-zen-line]')[4000]).toBe(untouched);
-  expect(element.querySelectorAll('[data-zen-line]')).toHaveLength(5001);
+  expect(element.querySelectorAll('[data-zen-line]')).toHaveLength(10001);
   editor.setSelection(editor.length);
   for (let i = 0; i < 5; i++) {
     editor.replaceSelection('y');
     window.document.dispatchEvent(new window.Event('selectionchange'));
-    expect(window.document.querySelector('[data-zen-block-drag]').dataset.unitFirst).toBe('5000');
+    expect(window.document.querySelector('[data-zen-block-drag]').dataset.unitFirst).toBe('10000');
   }
 });
 

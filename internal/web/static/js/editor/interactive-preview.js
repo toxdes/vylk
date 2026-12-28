@@ -83,23 +83,22 @@
     if (movingIndex < insertionIndex) insertionIndex--;
     if (insertionIndex === movingIndex) return null;
 
+    // The space between the items stays where it is.
     const start = siblings[0].start;
     const end = siblings[siblings.length - 1].end;
-    const chunks = siblings.map((entry, index) =>
-      source.slice(entry.start, index + 1 < siblings.length ? siblings[index + 1].start : end),
-    );
+    const gaps = [];
+    const chunks = siblings.map((entry, index) => {
+      const chunk = source.slice(entry.start, siblings[index + 1]?.start ?? end);
+      const text = chunk.replace(/\s+$/, '');
+      gaps.push(chunk.slice(text.length));
+      return text;
+    });
     const [chunk] = chunks.splice(movingIndex, 1);
     chunks.splice(insertionIndex, 0, chunk);
-    const trailingNewline = source.slice(start, end).endsWith('\n');
-    for (let index = 0; index < chunks.length - 1; index++) {
-      if (!chunks[index].endsWith('\n')) chunks[index] += '\n';
-    }
-    if (!trailingNewline) chunks[chunks.length - 1] = chunks[chunks.length - 1].replace(/\n$/, '');
-    if (moving.ordered) {
-      const firstNumber = Number((siblings[0].marker.match(/^\d+/) || ['1'])[0]);
-      for (let index = 0; index < chunks.length; index++) {
-        chunks[index] = renumberOrderedChunk(chunks[index], firstNumber + index);
-      }
+    const firstNumber = Number((siblings[0].marker.match(/^\d+/) || ['1'])[0]);
+    for (let index = 0; index < chunks.length; index++) {
+      if (moving.ordered) chunks[index] = renumberOrderedChunk(chunks[index], firstNumber + index);
+      chunks[index] += gaps[index];
     }
     const inserted = chunks.join('');
     if (source.slice(start, end) === inserted) return null;
@@ -120,16 +119,18 @@
     return `${before}\n\n${after}`;
   }
 
-  // Joins two pieces where a list item was cut out or dropped in, keeping the
-  // separation the source had there: one newline inside a list, a blank line
-  // at its edge.
+  // Joins two pieces where a list item was cut out or dropped in, keeping the larger
+  // separation the source had there: one newline inside a list, a blank line at its edge.
   function listJoin(left, right) {
     const before = left.replace(/(?:\r?\n)+$/, '');
     const after = right.replace(/^(?:\r?\n)+/, '');
     if (!before) return after;
     if (!after) return before;
-    const gap = left.slice(before.length) + right.slice(0, right.length - after.length);
-    const breaks = gap.split('\n').length - 1;
+    const count = (gap) => gap.split('\n').length - 1;
+    const breaks = Math.max(
+      count(left.slice(before.length)),
+      count(right.slice(0, right.length - after.length)),
+    );
     return `${before}${'\n'.repeat(Math.max(1, Math.min(2, breaks)))}${after}`;
   }
 
@@ -173,37 +174,52 @@
     const moving = entries.find(
       (entry) => entry.start === movingStart && entry.scope === movingScope,
     );
-    const target = entries.find(
+    let target = entries.find(
       (entry) => entry.start === targetStart && entry.scope === targetScope,
     );
+    // Such a block goes beside the whole item, not into it.
+    while (moving?.outside && target?.parent != null)
+      target = entries.find((entry) => entry.start === target.parent && entry.kind === 'list-item');
     if (!moving || !target || moving === target) return null;
     if (moving.start < target.end && target.start < moving.end) return null;
 
-    if (moving.kind === 'list-item' && target.kind === 'list-item') {
-      const siblings = listSiblings(entries, moving);
-      if (siblings.some((entry) => entry.start === target.start && entry.scope === target.scope)) {
-        return reorderListItems(source, entries, movingStart, targetStart, placement);
-      }
-    }
+    const siblings = moving.kind === 'list-item' ? listSiblings(entries, moving) : [];
+    if (siblings.includes(target))
+      return reorderListItems(source, entries, movingStart, targetStart, placement);
 
-    let chunk = source.slice(moving.start, moving.end).replace(/^(?:\r?\n)+|(?:\r?\n)+$/g, '');
+    const textEnd = (entry) =>
+      entry.start + source.slice(entry.start, entry.end).replace(/\s+$/, '').length;
+    const movingEnd = textEnd(moving);
+    // What is moved goes as deep as what it lands beside.
+    let chunk = reindentListChunk(
+      source.slice(moving.start, movingEnd).replace(/^(?:\r?\n)+/, ''),
+      moving.indent || 0,
+      target.indent || 0,
+    );
     if (!chunk) return null;
-    if (moving.kind === 'list-item') {
-      const targetIndent = target.kind === 'list-item' ? target.indent : 0;
-      chunk = reindentListChunk(chunk, moving.indent, targetIndent);
-    }
+    const number = target.ordered ? Number.parseInt(target.marker, 10) : 0;
+    if (moving.ordered)
+      chunk = renumberOrderedChunk(chunk, placement === 'before' && number ? number : number + 1);
 
     const marker = `\u0000vylk-preview-drop-${Date.now()}-${Math.random()}\u0000`;
-    const insertion = placement === 'after' ? target.end : target.start;
-    if (moving.start <= insertion && insertion <= moving.end) return null;
+    const insertion = placement === 'after' ? textEnd(target) : target.start;
+    if (moving.start <= insertion && insertion <= movingEnd) return null;
     const marked = source.slice(0, insertion) + marker + source.slice(insertion);
     const markerLength = marker.length;
     const adjustedStart = moving.start + (insertion <= moving.start ? markerLength : 0);
-    const adjustedEnd = moving.end + (insertion <= moving.start ? markerLength : 0);
+    const adjustedEnd = movingEnd + (insertion <= moving.start ? markerLength : 0);
     const item = moving.kind === 'list-item';
-    const cut = item ? listJoin : markdownJoin;
     const join = item && target.kind === 'list-item' ? listJoin : markdownJoin;
-    const withoutMoving = cut(marked.slice(0, adjustedStart), marked.slice(adjustedEnd));
+    // The second item of a numbered list takes the number of the first.
+    const first = moving.ordered && siblings.length > 1 && siblings[0] === moving;
+    const rest = marked.slice(adjustedEnd);
+    // In an item, a list or code follows text without a blank line.
+    const tight = moving.parent != null && /^\s*(?:[-+*] |1[.)] |```|~~~)/.test(rest);
+    const cut = item || tight ? listJoin : markdownJoin;
+    const withoutMoving = cut(
+      marked.slice(0, adjustedStart),
+      first ? rest.replace(/^(\s*)\d+(?=[.)])/, `$1${Number.parseInt(moving.marker, 10)}`) : rest,
+    );
     const markerIndex = withoutMoving.indexOf(marker);
     if (markerIndex < 0) return null;
     const before = join(withoutMoving.slice(0, markerIndex), chunk);
@@ -243,6 +259,7 @@
   globalThis.VylkInteractive = {
     listItemRanges,
     listSiblings,
+    renumberOrderedChunk,
     reorderListItems,
     moveMarkdownUnit,
     toggleTask,

@@ -75,20 +75,81 @@
   };
   const unlisted = new Set(['details-open', 'details-close', 'blank', 'callout-open']);
 
+  const listTypes = new Set(['bullet', 'ordered', 'todo']);
+  const isItem = (line) => listTypes.has(line?.block.type);
+  const openItems = (line) => line?.block.items?.length || 0;
+
+  // The last line with text in the item at `index`, with everything in it.
+  function itemLast(editor, index) {
+    const {indent} = editor.lines[index].block;
+    let last = index;
+    for (let next = index + 1; editor.lines[next]; next++) {
+      const line = editor.lines[next];
+      if (isItem(line) ? line.block.indent <= indent : openItems(line) <= indent) break;
+      if (line.block.type !== 'blank') last = next;
+    }
+    return last;
+  }
+
+  // Another marker starts another list.
+  const listMark = ({block}) => block.prefix.match(/[-+*.)]/)?.[0] || '-';
+
+  // The whole list that holds line `index`, with everything in its items.
+  function listUnit(editor, index) {
+    const top = (row) => isItem(editor.lines[row]) && !editor.lines[row].block.indent;
+    let first = index;
+    while (!top(first)) first--;
+    const mark = listMark(editor.lines[first]);
+    for (let row = first - 1; openItems(editor.lines[row]); row--) {
+      if (!top(row)) continue;
+      if (listMark(editor.lines[row]) !== mark) break;
+      first = row;
+    }
+    let last = first;
+    for (let next = first; top(next) && listMark(editor.lines[next]) === mark;) {
+      last = itemLast(editor, next);
+      next = last + 1;
+      while (editor.lines[next]?.block.type === 'blank') next++;
+    }
+    return {first, last, element: unitForLine(editor, first).element, label: 'list', list: true};
+  }
+
+  // A picture on a line of its own is a block, also between lines of text.
+  const isText = (editor, box) =>
+    editor.lines[box?.first]?.block.type === 'paragraph' && !editor.isPicture(box.first);
+
+  // A block in the page: a box, or the lines of one paragraph.
+  function boxUnit(editor, box) {
+    const label = unitLabels[editor.lines[box.first].block.type] || 'paragraph';
+    if (!isText(editor, box)) return {...box, label};
+    const depth = openItems(editor.lines[box.first]);
+    const joins = (index) =>
+      openItems(editor.lines[index]) === depth && isText(editor, unitForLine(editor, index));
+    let {first, last} = box;
+    while (joins(first - 1)) first--;
+    while (joins(last + 1)) last++;
+    return {first, last, element: unitForLine(editor, first).element, label};
+  }
+
   // Moveable blocks. A section's title row stands for the whole section, so the
   // tags never move on their own; its body blocks stay individually moveable.
   function blockUnits(editor) {
     const version = editor.structureVersion;
     if (editor.blockUnitCache?.version === version) return editor.blockUnitCache.units;
     const result = [];
-    for (const unit of units(editor)) {
-      const line = editor.lines[unit.first];
+    let covered = -1;
+    for (const box of units(editor)) {
+      const line = editor.lines[box.first];
       const type = line?.block.type;
-      if (unlisted.has(type)) continue;
+      if (unlisted.has(type) || box.first <= covered) continue;
       if (type === 'details-summary') {
         const section = sectionUnit(editor, line.block.details?.anchor);
         if (section) result.push(section);
-      } else result.push({...unit, label: unitLabels[type] || 'paragraph'});
+        continue;
+      }
+      const unit = openItems(line) ? listUnit(editor, box.first) : boxUnit(editor, box);
+      covered = unit.last;
+      result.push(unit);
     }
     editor.blockUnitCache = {version, units: result};
     return result;
@@ -100,33 +161,32 @@
     const box = unitForLine(editor, index);
     const type = editor.lines[box?.first]?.block.type;
     if (box && !unlisted.has(type) && type !== 'details-summary')
-      return {...box, label: unitLabels[type] || 'paragraph'};
+      return isItem(editor.lines[box.first]) ? listUnit(editor, index) : boxUnit(editor, box);
     let found = null;
     for (const unit of blockUnits(editor)) {
-      if (index < unit.first || index > unit.last) continue;
+      if (unit.list || index < unit.first || index > unit.last) continue;
       if (!found || unit.last - unit.first <= found.last - found.first) found = unit;
     }
     return found;
   }
 
-  const listTypes = new Set(['bullet', 'ordered', 'todo']);
+  // The innermost item that holds a line, with everything in it. Each item drags and takes
+  // block actions on its own, as a list is a run of independent items.
+  function itemUnit(editor, index) {
+    const depth = openItems(editor.lines[index]);
+    if (!depth || editor.lines[index].block.type === 'blank') return null;
+    let first = index;
+    while (!isItem(editor.lines[first]) || editor.lines[first].block.indent !== depth - 1) first--;
+    const {type} = editor.lines[first].block;
+    const last = itemLast(editor, first);
+    const label = type === 'todo' ? 'task' : 'list item';
+    return {first, last, element: editor.lines[first].element, label, item: true};
+  }
 
-  // A list line with the lines nested under it. Each item drags and takes block
-  // actions on its own, as a list is a run of independent items.
+  // The item whose own text a line is, not a block below that text.
   function listItemUnit(editor, index) {
-    const block = editor.lines[index]?.block;
-    if (!listTypes.has(block?.type)) return null;
     const box = unitForLine(editor, index);
-    if (!box?.element?.classList?.contains('zen-list')) return null;
-    let last = index;
-    while (last < box.last) {
-      const next = editor.lines[last + 1].block;
-      if (listTypes.has(next.type) && next.indent <= block.indent) break;
-      last++;
-    }
-    while (last > index && editor.lines[last].block.type === 'blank') last--;
-    const label = block.type === 'todo' ? 'task' : 'list item';
-    return {first: index, last, element: editor.lines[index].element, label, item: true};
+    return isItem(editor.lines[box?.first]) ? itemUnit(editor, index) : null;
   }
 
   function editableType(editor, unit) {
@@ -712,7 +772,11 @@
     leaveGaps,
     trimRange,
     moveHorizontal,
+    itemUnit,
+    listUnit,
+    unitForLine,
     listItemUnit,
+    listMark,
     moveVertical,
     nextTextLine,
     placeInCell,

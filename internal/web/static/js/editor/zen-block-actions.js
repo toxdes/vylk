@@ -41,9 +41,9 @@
     return alone ? image : null;
   }
 
-  // A list item acts on its own; other blocks act whole.
+  // In a list the item acts, from any line in it; other blocks act whole.
   function unitAtLine(editor, index) {
-    return navigation().listItemUnit(editor, index) || editor.blockUnitAt(index);
+    return navigation().itemUnit(editor, index) || editor.blockUnitAt(index);
   }
 
   function caretUnit(editor) {
@@ -57,15 +57,45 @@
     return list && list.first === unit.first && list.last === unit.last ? list : unit;
   }
 
+  // The boxes a unit covers. A list's items share its box, so they stand for themselves.
+  function unitBoxes(editor, unit) {
+    const boxes = [];
+    for (let index = unit.first; index <= unit.last; index++) {
+      const box = navigation().unitForLine(editor, index)?.element;
+      const {element} = editor.lines[index];
+      const shown = box?.classList.contains('zen-list') ? element : box;
+      if (shown && !editor.hiddenLine(index) && !boxes.at(-1)?.contains(shown)) boxes.push(shown);
+    }
+    return boxes;
+  }
+
+  // Blocks that stand beside a list item, never in it.
+  const outside = new Set(['heading', 'table', 'callout', 'quote', 'divider', 'section']);
+
+  // A paragraph of several lines measures from its first to its last.
+  function linesEntry(editor, unit) {
+    const [first, last] = [unit.first, unit.last].map((index) => editor.lines[index].element);
+    const rect = () => {
+      const {top, left, right} = first.getBoundingClientRect();
+      const {bottom} = last.getBoundingClientRect();
+      return {top, bottom, left, right, height: bottom - top};
+    };
+    return {afterElement: last, rect};
+  }
+
   function blockEntry(editor, unit) {
     return {
       ...unitRange(editor, unit),
+      first: unit.first,
+      last: unit.last,
       kind: 'block',
       scope: 'rich',
       indent: 0,
       parent: null,
       element: unit.element || editor.lines[unit.first].element,
+      ...(unit.label === 'paragraph' && unit.last > unit.first && linesEntry(editor, unit)),
       label: unit.label,
+      outside: outside.has(unit.label),
     };
   }
 
@@ -79,58 +109,100 @@
     return {top: rect.top, bottom, left: rect.left, right: rect.right, height: bottom - rect.top};
   }
 
-  // The items of one list, in the shape the shared Markdown mover reads.
-  function listEntries(editor, unit) {
-    const range = unitRange(editor, unit);
-    const lineAt = new Map();
-    for (let index = unit.first; index <= unit.last; index++)
-      lineAt.set(editor.offsets.prefix(index), index);
-    const items = global.VylkInteractive.listItemRanges(
-      editor.source.slice(range.start, range.end),
-      range.start,
-      `rich-list:${range.start}`,
-    );
-    return items.flatMap((item) => {
-      const index = lineAt.get(item.start);
-      const own = index === undefined ? null : navigation().listItemUnit(editor, index);
-      if (!own) return [];
-      // Nested items render inside their parent's element; keep only the outermost.
-      const elements = [];
-      for (let line = own.first; line <= own.last; line++) {
-        const element = editor.lines[line].element;
-        if (!editor.hiddenLine(line) && !elements.some((outer) => outer.contains(element)))
-          elements.push(element);
+  // The blocks in lines `first` to `last`, `depth` items deep. A list has `items`, and an
+  // item has the `blocks` below its text.
+  function blocksIn(editor, first, last, depth = 0) {
+    const nav = navigation();
+    const blocks = [];
+    for (let index = first; index <= last; index++) {
+      const line = editor.lines[index];
+      if (line.block.type === 'blank') continue;
+      const item = nav.listItemUnit(editor, index);
+      if (!item) {
+        const unit = nav.blockUnitForLine(editor, index);
+        blocks.push(unit);
+        index = unit.last;
+        continue;
       }
-      return [
+      const mark = nav.listMark(line);
+      if (blocks.at(-1)?.mark !== mark) blocks.push({first: index, mark, items: [], label: 'list'});
+      let text = index;
+      while (text < item.last && nav.listItemUnit(editor, text + 1)?.first === index) text++;
+      blocks.at(-1).last = index = item.last;
+      const {indent, content} = line.block.items[depth];
+      const ordered = line.block.type === 'ordered';
+      const inside = blocksIn(editor, text + 1, item.last, depth + 1);
+      blocks.at(-1).items.push({...item, indent, content, ordered, blocks: inside});
+    }
+    return blocks;
+  }
+
+  const holds = (line) => (unit) => unit.first <= line && line <= unit.last;
+
+  // The items and blocks beside each other around a line in a list, from the innermost out.
+  function levelsAt(editor, line) {
+    if (!navigation().itemUnit(editor, line)) return [];
+    const list = navigation().listUnit(editor, line);
+    const levels = [];
+    for (let blocks = blocksIn(editor, list.first, list.last); blocks;) {
+      const items = blocks.find(holds(line))?.items;
+      levels.unshift(...(items ? [items, blocks] : [blocks]));
+      blocks = items?.find(holds(line)).blocks;
+    }
+    return levels.slice(0, -1);
+  }
+
+  // Everything in a list that drags, in the shape the shared Markdown mover reads.
+  function listEntries(editor, blocks, item = null) {
+    const parent = item && editor.offsets.prefix(item.first);
+    return blocks.flatMap((block) => {
+      const entry = blockEntry(editor, block);
+      if (!block.items)
+        return [{...entry, dragElements: unitBoxes(editor, block), indent: item.content, parent}];
+      return block.items.flatMap((own) => [
         {
-          ...item,
-          element: own.element,
+          ...blockEntry(editor, own),
+          kind: 'list-item',
+          scope: `rich-list:${entry.start}`,
+          indent: own.indent,
+          ordered: own.ordered,
+          marker: editor.lines[own.first].text.match(/\d+[.)]|[-+*]/)?.[0] || '-',
+          parent,
           afterElement: editor.lines[own.last].element,
           rect: () => ownLineRect(own.element),
-          dragElements: elements,
-          shell: unit.element,
-          label: own.label,
+          dragElements: unitBoxes(editor, own),
+          shell: navigation().unitForLine(editor, own.first).element,
         },
-      ];
+        ...listEntries(editor, own.blocks, own),
+      ]);
     });
   }
 
+  // Whether the block at line `below` stays a block of its own right below line `above`,
+  // without a blank line between them.
+  function standsAlone(editor, above, below) {
+    if (!editor.lines[above] || !editor.lines[below]) return true;
+    const {type, prefix} = editor.lines[below].block;
+    if (['heading', 'code', 'bullet', 'todo'].includes(type)) return true;
+    if (type === 'ordered') return Number.parseInt(prefix, 10) === 1;
+    const text = (index) => editor.lines[index].block.type === 'paragraph';
+    const picture = editor.isPicture(above) || editor.isPicture(below);
+    return picture && text(above) && text(below);
+  }
+
   // Removing a block takes the smaller of the gaps beside it along, so its neighbours
-  // stay as far apart as they were. Without a gap, only a picture's go together.
-  function removalRange(editor, unit, range) {
+  // stay as far apart as they were.
+  function removalRange(editor, unit) {
     const blank = (index) => editor.lines[index]?.text.trim() === '';
-    let first = unit.first;
-    let last = unit.last;
+    let {first, last} = unit;
     while (blank(first - 1)) first--;
     while (blank(last + 1)) last++;
-    const after = editor.lines[last + 1];
     const start = first ? editor.lineEnd(first - 1) : 0;
-    if (!after) return {start, end: range.end, replacement: ''};
-    const end = editor.offsets.prefix(last + 1);
-    if (!first) return {start, end, replacement: ''};
-    const least = soleImage(editor, unit.first) ? 0 : 1;
+    if (!editor.lines[last + 1]) return {start, end: unitRange(editor, unit).end, replacement: ''};
+    if (!first) return {start, end: editor.offsets.prefix(last + 1), replacement: ''};
+    const least = unit.item || standsAlone(editor, first - 1, last + 1) ? 0 : 1;
     const gap = Math.max(least, unit.first - first, last - unit.last);
-    return {start, end, replacement: '\n'.repeat(gap + 1)};
+    return {start, end: editor.lineEnd(last), replacement: '\n'.repeat(gap)};
   }
 
   // Block moves, duplication and deletion, and node selection of structural
@@ -144,73 +216,61 @@
       return navigation().blockUnits(this);
     }
 
-    // Drag entries: whole blocks, except that a list offers its items.
+    isPicture(index) {
+      return Boolean(soleImage(this, index));
+    }
+
+    // Drag entries: whole blocks, except that a list offers its items and what is in them.
     blockEntries() {
       return this.blockUnits().flatMap((unit) => {
-        if (unit.element?.classList?.contains('zen-list')) return listEntries(this, unit);
-        const entry = blockEntry(this, unit);
-        entry.dragElements = navigation()
-          .units(this)
-          .filter((box) => overlaps(box, unit) && box.element?.getBoundingClientRect?.().height)
-          .map((box) => box.element);
-        return [entry];
+        if (unit.list) return listEntries(this, blocksIn(this, unit.first, unit.last));
+        return [{...blockEntry(this, unit), dragElements: unitBoxes(this, unit)}];
       });
     }
 
-    listItemEntries(unit) {
-      const entries = this.blockEntries();
-      const start = this.offsets.prefix(unit.first);
-      const entry = entries.find(
-        (candidate) => candidate.kind === 'list-item' && candidate.start === start,
-      );
-      if (!entry) return null;
-      const siblings = global.VylkInteractive.listSiblings(entries, entry);
-      return {entries, entry, siblings, index: siblings.indexOf(entry)};
+    // Whether a unit has a block to move past on either side, for the block menu.
+    neighbours(unit) {
+      const run = this.coveredRun(unit, unit);
+      const beside = (index) => Boolean(run && (run.entries[index] || run.section));
+      return {before: beside(run?.from - 1), after: beside(run?.to + 1)};
     }
 
-    // Whether an item has a sibling to move past, for the block menu.
-    listItemNeighbours(unit) {
-      const found = this.listItemEntries(unit);
-      if (!found) return {before: false, after: false};
-      return {before: found.index > 0, after: found.index < found.siblings.length - 1};
-    }
-
-    // The neighbouring items of one list, or the blocks, that `range` covers:
-    // `entries[from]` to `entries[to]`, out of `all` entries of that kind.
-    coveredRun({start, end}) {
-      const covers = (entries, all) => {
-        const from = entries.findIndex((entry) => entry.start <= start && start <= entry.end);
-        const to = entries.findLastIndex((entry) => entry.start <= end);
-        return from >= 0 && end <= entries[to].end ? {all, entries, from, to} : null;
+    // The neighbouring items of one list, or blocks, that lines `first` to `last` cover:
+    // `entries[from]` to `entries[to]`. A block inside an item counts only as `unit`.
+    coveredRun({first, last}, unit = null) {
+      const blank = (index) => this.lines[index].block.type === 'blank';
+      while (first < last && blank(first)) first++;
+      while (last > first && blank(last)) last--;
+      if (blank(first)) return null;
+      const covers = (entries) => {
+        const from = entries.findIndex(holds(first));
+        const to = entries.findLastIndex((entry) => entry.first <= last);
+        return from >= 0 && last <= entries[to].last ? {entries, from, to} : null;
       };
-      const item = navigation().listItemUnit(this, this.offsets.locate(start).line);
-      const list = item && this.listItemEntries(item);
-      for (let entry = list?.entry; entry;) {
-        const {parent, scope} = entry;
-        const run = covers(global.VylkInteractive.listSiblings(list.entries, entry), list.entries);
-        const whole = parent === null && run?.from === 0 && run.to === run.entries.length - 1;
-        if (run && !whole) return run;
-        entry = list.entries.find((outer) => outer.start === parent && outer.scope === scope);
+      // All items of a list act as the list, which moves past blocks.
+      let whole = Boolean(unit && !unit.item);
+      for (const entries of levelsAt(this, first)) {
+        const run = covers(entries);
+        const all = run && run.to - run.from === entries.length - 1;
+        if (run && (entries[0].item ? !all : whole)) return run;
+        whole = Boolean(run);
       }
       // Blocks inside a section are neighbours of each other, not of the section.
-      const blocks = this.blockUnits().map((unit) => blockEntry(this, unit));
-      const holds = (outer, entry) =>
+      const blocks = this.blockUnits().map((entry) => blockEntry(this, entry));
+      const within = (outer, entry) =>
         outer !== entry && outer.start <= entry.start && entry.end <= outer.end;
-      const sections = blocks.filter((outer) => blocks.some((entry) => holds(outer, entry)));
-      const sectionOf = (entry) => sections.findLast((outer) => holds(outer, entry)) || null;
+      const sections = blocks.filter((outer) => blocks.some((entry) => within(outer, entry)));
+      const sectionOf = (entry) => sections.findLast((outer) => within(outer, entry)) || null;
       for (const section of [...sections.toReversed(), null]) {
-        const level = blocks.filter((entry) => sectionOf(entry) === section);
-        const run = covers(level, blocks);
+        const run = covers(blocks.filter((entry) => sectionOf(entry) === section));
         if (run) return {...run, section};
       }
       return null;
     }
 
     // The first or last blocks of a section step out of it.
-    leaveSection({entries, from, to, section}, direction) {
+    leaveSection({section}, {start, end}, direction) {
       const {source} = this;
-      const {start} = entries[from];
-      const {end} = entries[to];
       const chunk = source.slice(start, end);
       const below = source.slice(end, section.end).replace(/^\n+/, '');
       const inside = source.slice(section.start, start) + below;
@@ -232,7 +292,8 @@
       const inserted = before === '' || before.endsWith('\n') ? closers : `\n${closers}`;
       this.replaceRange(before.length, before.length, inserted, {record: false});
       this.setSelection(selection.start, selection.end);
-      const done = action(unit ? this.blockUnitAt(unit.first) : caretUnit(this));
+      const section = unit?.label === 'section';
+      const done = action(section ? this.blockUnitAt(unit.first) : unit || caretUnit(this));
       if (!done) {
         this.replaceRange(before.length, this.length, '', {record: false});
         this.setSelection(selection.start, selection.end);
@@ -248,28 +309,44 @@
       return done;
     }
 
-    // Puts the neighbour of a run on its other side. Returns where the run now starts.
-    passNeighbour({all, entries, from, to}, neighbour, direction) {
-      const top = entries[from];
-      const edge = entries[direction < 0 ? to : from];
-      const change = global.VylkInteractive.moveMarkdownUnit(
-        this.source,
-        all,
-        neighbour.start,
-        neighbour.scope,
-        edge.start,
-        edge.scope,
-        direction < 0 ? 'after' : 'before',
-      );
-      if (!change) return null;
-      const length = entries[to].end - top.start;
-      const diff = helpers.doc.changedRange(this.source, change.source);
-      this.replaceRange(diff.start, diff.end, diff.inserted, {inputType: 'insertReplacementText'});
-      if (top.kind === 'list-item')
-        return global.VylkInteractive.listSiblings(this.blockEntries(), top)[from + direction]
-          .start;
-      const {destination} = change;
-      return direction < 0 ? destination - 2 - length : destination + change.length + 2;
+    // Puts the neighbour of a run on its other side, with the space between them where it
+    // was. Numbers stay in place too. Returns where the run now starts.
+    passNeighbour({entries, from, to}, direction) {
+      const parts = entries.slice(direction < 0 ? from - 1 : from, direction < 0 ? to + 1 : to + 2);
+      const {first} = parts[0];
+      const {last} = parts.at(-1);
+      const text = (part) => {
+        const {start, end} = unitRange(this, part);
+        return this.textBetween(start, end);
+      };
+      const number = (part) => Number.parseInt(this.lines[part.first].block.prefix, 10);
+      const numbers = parts.map((part) => part.ordered && number(part));
+      const order = [...parts];
+      if (direction < 0) order.push(order.shift());
+      else order.unshift(order.pop());
+      const gap = (above, below, lines) => {
+        const alone = below.item || standsAlone(this, above.last, below.first);
+        return '\n'.repeat(Math.max(alone ? 1 : 2, lines));
+      };
+      const blank = (index) => this.lines[index]?.block.type === 'blank';
+      const starts = [];
+      let inserted = first && !blank(first - 1) ? gap({last: first - 1}, order[0], 1).slice(1) : '';
+      order.forEach((part, index) => {
+        if (index) {
+          const above = parts[index - 1];
+          inserted += gap(order[index - 1], part, parts[index].first - above.last);
+        }
+        starts.push(inserted.length);
+        const own = text(part);
+        inserted += part.ordered
+          ? global.VylkInteractive.renumberOrderedChunk(own, numbers[index])
+          : own;
+      });
+      if (!parts[0].item && this.lines[last + 1] && !blank(last + 1))
+        inserted += gap(order.at(-1), {first: last + 1}, 1).slice(1);
+      const {start, end} = unitRange(this, {first, last});
+      this.replaceRange(start, end, inserted, {inputType: 'insertReplacementText'});
+      return start + starts[direction < 0 ? 0 : 1];
     }
 
     // Moves the selected blocks or items, or `unit`, one step: the neighbour goes to
@@ -277,19 +354,25 @@
     moveBlock(direction, unit = null) {
       const {start, end, direction: selected} = this.selection();
       return this.withClosedSections(unit, (moving) => {
-        const range = unit ? unitRange(this, moving) : {start, end};
-        const run = this.coveredRun(range);
+        const [from, to] = [start, end].map((offset) => this.visibleLocation(offset));
+        const run = this.coveredRun(unit ? moving : {first: from.line, last: to.line}, unit);
         if (!run) return false;
         const top = run.entries[run.from];
-        const length = run.entries[run.to].end - top.start;
+        const {first} = top;
+        const {last} = run.entries[run.to];
         const neighbour = run.entries[direction < 0 ? run.from - 1 : run.to + 1];
         let at = null;
-        if (neighbour) at = this.passNeighbour(run, neighbour, direction);
-        else if (run.section) at = this.leaveSection(run, direction);
+        if (neighbour) at = this.passNeighbour(run, direction);
+        else if (run.section) {
+          const range = unitRange(this, {first, last});
+          at = this.leaveSection(run, range, direction);
+        }
         if (at === null) return false;
-        const place = (offset) => at + Math.min(length, offset - top.start);
-        if (unit) this.setSelection(at);
-        else this.setSelection(place(start), place(end), selected);
+        const {line} = this.offsets.locate(at);
+        const place = (caret) => this.sourceForVisible(line + caret.line - first, caret.visible);
+        const inside = from.line >= first && to.line <= last;
+        if (inside) this.setSelection(place(from), place(to), selected);
+        else this.setSelection(at);
         this.announce(run.from === run.to ? `Moved ${top.label || 'block'}` : 'Moved blocks');
         return true;
       });
@@ -317,21 +400,12 @@
     deleteBlock(unit = null) {
       const source = wholeList(this, unit || caretUnit(this));
       if (!source) return false;
-      if (source.item) {
-        let {start, end} = unitRange(this, source);
-        if (source.last + 1 < this.lines.length) end += 1;
-        else start = Math.max(0, start - 1);
-        this.replaceRange(start, end, '', {inputType: 'deleteContentBackward'});
-        this.setSelection(Math.min(start, this.length));
-        this.announce(`Deleted ${source.label}`);
-        return true;
-      }
-      this.removeUnit(source, unitRange(this, source), `Deleted ${source.label || 'block'}`);
+      this.removeUnit(source, `Deleted ${source.label || 'block'}`);
       return true;
     }
 
-    removeUnit(unit, range, message) {
-      const removal = removalRange(this, unit, range);
+    removeUnit(unit, message) {
+      const removal = removalRange(this, unit);
       this.replaceRange(removal.start, removal.end, removal.replacement, {
         inputType: 'deleteContentBackward',
       });
@@ -366,7 +440,9 @@
 
     openBlockMenu(trigger = null, line = null) {
       const index = line ?? this.visibleLocation(this.selection().start).line;
-      const unit = wholeList(this, unitAtLine(this, index));
+      const own =
+        line !== null && (navigation().listItemUnit(this, line) || this.blockUnitAt(line));
+      const unit = wholeList(this, own || unitAtLine(this, index));
       if (!unit) return false;
       this.blockMenu?.open(unit, trigger);
       return true;

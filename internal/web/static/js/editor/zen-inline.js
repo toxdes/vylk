@@ -790,6 +790,8 @@
         const block = itemOf(item, quoted);
         if (!block || item.block.quotes !== first.block.quotes) break;
         const depth = block.indent || 0;
+        // An item further out than the first starts a list of its own.
+        if (depth < indent) break;
         while (stack.length > 1 && stack.at(-1).indent > depth) stack.pop();
         const top = stack.at(-1);
         if (depth > top.indent && previousItem) nest(block, item.element, previousItem);

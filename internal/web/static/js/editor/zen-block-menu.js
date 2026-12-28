@@ -9,22 +9,16 @@
 
     function items(unit) {
       const editor = getEditor();
-      const navigation = global.VylkZenNavigation;
-      const list = navigation?.blockUnits(editor) || [];
-      const moving = list.find((entry) => entry.first === unit.first) || unit;
-      const {before, after} = unit.item
-        ? editor.listItemNeighbours(unit)
-        : {
-            before: list.some((entry) => entry.last < moving.first),
-            after: list.some((entry) => entry.first > moving.last),
-          };
+      const {before, after} = editor.neighbours(unit);
+      const depth = editor.listItemAt(unit.first)?.indent;
+      const nests = unit.item && editor.itemBefore(unit.first, depth) >= 0;
       const indent = [
-        {label: 'Indent', action: 'indent', icon: 'arrow-right', disabled: !before},
+        {label: 'Indent', action: 'indent', icon: 'arrow-right', disabled: !nests},
         {
           label: 'Outdent',
           action: 'outdent',
           icon: 'arrow-left',
-          disabled: !editor.listItemAt(unit.first)?.indent,
+          disabled: !depth,
         },
       ];
       return [
