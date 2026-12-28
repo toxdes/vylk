@@ -332,8 +332,11 @@ html.is-zen {
 
 // Off-screen pages of blocks skip layout and paint, so an edit lays out only what is
 // near the viewport. A skipped page keeps its last rendered height. Each block keeps
-// its margins to itself.
+// its margins to itself. A page cuts off what is outside its padding, so that holds the
+// long numbers that hang out of a list.
 #editor.is-rich .zen-page {
+  margin-inline-start: calc(-1 * var(--space-8));
+  padding-inline-start: var(--space-8);
   content-visibility: auto;
   contain-intrinsic-block-size: auto 100em;
 }

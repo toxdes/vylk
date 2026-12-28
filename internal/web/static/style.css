@@ -7509,6 +7509,8 @@ html.is-zen {
 }
 
 #editor.is-rich .zen-page {
+  margin-inline-start: calc(-1 * var(--space-8));
+  padding-inline-start: var(--space-8);
   content-visibility: auto;
   contain-intrinsic-block-size: auto 100em;
 }
