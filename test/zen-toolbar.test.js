@@ -103,6 +103,30 @@ test('a new link wraps plain text or whole format tokens', () => {
   expect(editor.value).toBe('[**Docs**](/docs)');
 });
 
+test('a new link takes only the selected text out of formatted text', () => {
+  const linked = (marked) => {
+    const [before, text, after] = marked.split('¦');
+    const open = () =>
+      withToolbar(before + text + after, before.length, before.length + text.length);
+    const {editor, toolbar, type, window} = open();
+    toolbar.format('link');
+    submitLink(window, '/d');
+    type('!');
+    const pasted = open();
+    pasted.editor.pasteLink(pasted.editor.selection(), 'https://a.test');
+    pasted.type('!');
+    expect(pasted.editor.value).toBe(editor.value.replace('/d', 'https://a.test'));
+    return editor.value;
+  };
+  expect(linked('**bold ¦old¦ text** x')).toBe('**bold [old](/d)! text** x');
+  expect(linked('a **b *c ¦d¦ e* f**')).toBe('a **b *c [d](/d)! e* f**');
+  expect(linked('a ¦b **bo¦ld** x')).toBe('a [b **bo**](/d)!**ld** x');
+  expect(linked('a **bo¦ld** x¦ y')).toBe('a **bo**[**ld** x](/d)! y');
+  // Between the link and other text, a mark would show.
+  expect(linked('x**¦bold¦ old**')).toBe('x[**bold**](/d)! **old**');
+  expect(linked('**20 ¦min¦**.')).toBe('**20** [**min**](/d)!.');
+});
+
 test('block buttons convert the selected lines', () => {
   const {editor, toolbar} = withToolbar('item', 0, 0);
   toolbar.format('bullet');

@@ -399,10 +399,9 @@
         (span) => span.kind === 'codespan' && from < span.contentEnd && to > span.contentStart,
       );
       if (inCode) return false;
-      // The link wraps whole format tokens, as the toolbar's link does.
-      const {start, end} = this.expandVisibleRange(from, to);
-      const link = `[${this.textBetween(start, end)}](${helpers.links.destination(href)})`;
-      this.replaceRange(start, end, link, {inputType: 'insertFromPaste'});
+      const {start, end, before, label, after} = this.linkOver(from, to);
+      const link = `${before}[${label}](${helpers.links.destination(href)})`;
+      this.replaceRange(start, end, link + after, {inputType: 'insertFromPaste'});
       this.setSelection(start + link.length);
       return true;
     }

@@ -233,22 +233,18 @@
     function write({editor, selection, link, value, text}, target, typed, inserts) {
       const rawStart = link?.start ?? selection.start;
       const rawEnd = link?.end ?? selection.end;
-      // A new link wraps whole format tokens: selecting "Docs" in "**Docs**"
-      // links "**Docs**". An existing link keeps its bounds.
       const place = inserts ? editor.typingPlace(rawStart) : rawStart;
-      const {start, end} =
-        link || inserts
-          ? {start: place, end: inserts ? place : rawEnd}
-          : editor.expandVisibleRange(rawStart, rawEnd);
+      const over = link || inserts ? null : editor.linkOver(rawStart, rawEnd);
+      const {start, end} = over || {start: place, end: inserts ? place : rawEnd};
       const inCell = editor.lines[editor.offsets.locate(start).line].block.type === 'table';
-      const written = escapeLabel(typed);
+      const plain = escapeLabel(typed);
       // Unchanged text keeps the source label so its inline formatting stays.
       const label =
         typed === text
-          ? value.slice(link ? link.labelStart : start, link ? link.labelEnd : end)
+          ? (over?.label ?? value.slice(link ? link.labelStart : start, link ? link.labelEnd : end))
           : inCell
-            ? written.replace(/\|/g, '\\|')
-            : written;
+            ? plain.replace(/\|/g, '\\|')
+            : plain;
       const title = link
         ? value
             .slice(link.labelEnd, link.end)
@@ -259,13 +255,15 @@
         onUnsupported('This link has a title. Edit it in Markdown.');
         return;
       }
-      const insertion = target
+      const written = target
         ? `[${label}](${global.VylkMarkdownLinks.destination(target.href)}${title})`
         : label;
+      const insertion = (over?.before || '') + written;
       hide();
       onClose();
-      if (insertion !== value.slice(start, end))
-        editor.replaceRange(start, end, insertion, {inputType: 'insertReplacementText'});
+      const source = insertion + (over?.after || '');
+      if (source !== value.slice(start, end))
+        editor.replaceRange(start, end, source, {inputType: 'insertReplacementText'});
       // The caret lands after the link, so typing goes on in plain text.
       const after = start + insertion.length;
       restore(editor, {start: after, end: after});

@@ -147,26 +147,39 @@
       );
     }
 
-    // The source range of a visible selection, expanded to include whole
-    // format wrappers. Link creation needs the wrapper, not the visible text.
-    expandVisibleRange(start, end) {
-      const range = this.visibleSourceRange(start, end);
-      const first = this.offsets.locate(range.start).line;
-      const last = this.offsets.locate(range.end).line;
-      let from = range.start;
-      let to = range.end;
-      for (let index = first; index <= last; index++) {
-        const base = this.offsets.prefix(index);
-        for (const span of helpers.inline.spans(this.lines[index].element)) {
-          const spanStart = base + span.start;
-          const spanEnd = base + span.end;
-          if (spanEnd > from && spanStart < to) {
-            from = Math.min(from, spanStart);
-            to = Math.max(to, spanEnd);
-          }
-        }
+    // A link over the selected text: the source it replaces, its label, and what to write
+    // before and after it. Marks around more than the selection stay around the link, those
+    // on just that text go in the label, and marks the selection ends in are split.
+    linkOver(from, to) {
+      const read = (left, right) => this.textBetween(left, right);
+      let {start, end} = this.visibleSourceRange(from, to);
+      const spans = this.inlineSpans(start, end).filter(
+        (span) => span.end > start && span.start < end,
+      );
+      for (const span of [...spans].reverse()) {
+        const splits = ['strong', 'em', 'del', 'underline'].includes(span.kind);
+        if (splits && (start > span.contentStart || end < span.contentEnd)) continue;
+        start = Math.min(start, span.start);
+        end = Math.max(end, span.end);
       }
-      return {start: from, end: to};
+      // Between other text and the link's bracket, a mark would show as text.
+      const filled = (at) => /\S/.test(this.textBetween(at, at + 1));
+      const around = (span) =>
+        span.contentStart <= start &&
+        span.contentEnd >= end &&
+        !(span.contentStart === start && span.start > 0 && filled(span.start - 1)) &&
+        !(span.contentEnd === end && filled(span.end));
+      const split = spans.filter((span) => !around(span));
+      const first = Math.min(start, ...split.map((span) => span.start));
+      const last = Math.max(end, ...split.map((span) => span.end));
+      const part = (left, right) => helpers.inline.fragment(read, split, left, right);
+      return {
+        start: first,
+        end: last,
+        before: part(first, start),
+        label: part(start, end),
+        after: part(end, last),
+      };
     }
 
     // Inline code on or off. Taking it off part of a code span leaves the rest as code.
