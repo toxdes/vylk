@@ -2,6 +2,7 @@
   'use strict';
 
   const inline = global.VylkZenInline;
+  const box = global.VylkZenLine;
   function renderCell(element, source, start, end, block) {
     const state = inline.createState(source, block);
     Object.assign(state, {bodyStart: start, end, after: start});
@@ -67,7 +68,7 @@
         if (header || index === 0) {
           const label = header ? 'Column actions' : 'Row actions';
           const data = {zenTableMenu: header ? 'column' : 'row', column: String(index)};
-          const button = inline.iconButton('zen-table-cell-menu', label, 'dots', data, {
+          const button = box.iconButton('zen-table-cell-menu', label, 'dots', data, {
             'aria-haspopup': 'menu',
             'aria-expanded': 'false',
           });
@@ -158,7 +159,7 @@
       '<div class="zen-table-frame"><table class="zen-table"><tbody></tbody></table>' +
       '<div class="zen-table-controls" role="group" aria-label="Table controls"></div></div>';
     const button = (className, action, label, icon, attributes) =>
-      inline.iconButton(className, label, icon, {zenTableAction: action}, attributes);
+      box.iconButton(className, label, icon, {zenTableAction: action}, attributes);
     wrapper.querySelector('.zen-table-controls').append(
       button('zen-table-actions', 'table-menu', 'Table actions', 'dots', {
         'aria-haspopup': 'menu',
@@ -226,7 +227,7 @@
     const first = allLines[index];
     const anchor = first.block.table.anchor;
     const root = tableContainer(first, used);
-    inline.setDepth(root, inline.depthOf(first.block));
+    box.setDepth(root, box.depthOf(first.block));
     const members = [];
     let cursor = index;
     let rows = 0;

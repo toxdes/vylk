@@ -93,7 +93,7 @@
     function ensureEdit(editor, anchor) {
       const element = editor.lines[anchor]?.element;
       if (!element || element.querySelector(':scope > .zen-math-edit')) return;
-      const button = global.VylkZenInline.iconButton('zen-math-edit', 'Edit formula', 'edit');
+      const button = global.VylkZenLine.iconButton('zen-math-edit', 'Edit formula', 'edit');
       button.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();

@@ -2,6 +2,8 @@
   'use strict';
 
   const doc = global.VylkZenDocument;
+  const places = global.VylkZenPlaces;
+  const markdown = global.VylkZenMarkdown;
   const navigation = global.VylkZenNavigation;
   const {fromOne, itemOf, itemsAt, joinList, levelOf, markerWidth, quoteOf, shift} =
     global.VylkZenListModel;
@@ -74,7 +76,7 @@
       for (let next = index + 1; next < this.lines.length; next++) {
         const line = this.lines[next];
         const inside =
-          itemsAt(line, level).length > indent && doc.sameItems(own.block, line.block, level);
+          itemsAt(line, level).length > indent && places.sameItems(own.block, line.block, level);
         if (!inside || (levelOf(line) === level && itemOf(line)?.indent <= indent)) break;
         last = next;
       }
@@ -126,7 +128,7 @@
       // At the start of an item a line break has no line to end; it acts as Enter.
       if (soft && (empty || visible)) {
         // A second break on an empty line would end the item in Markdown.
-        if (!empty) this.replaceVisibleRange(at, at, doc.lineBreak(line.block), {inputType});
+        if (!empty) this.replaceVisibleRange(at, at, markdown.lineBreak(line.block), {inputType});
         return true;
       }
       const next = this.nextItem(index);
@@ -146,7 +148,7 @@
         this.leaveItem(index, inputType);
       } else if (visible === 0) {
         // The text keeps its own marker, tick and nested items.
-        const above = `${quote}${doc.emptyItem(block)}\n`;
+        const above = `${quote}${markdown.emptyItem(block)}\n`;
         this.replaceRange(base, base, above, {inputType});
         this.setSelection(base + above.length + quote.length + block.prefix.length);
       } else {
@@ -165,11 +167,11 @@
         !row.text.slice(quoteOf(row, levelOf(line)).length).trim() ||
         contentOf(row).type === 'continuation';
       while (below <= last && ownText(this.lines[below])) below++;
-      if (below > last) return doc.continuation(line.block);
+      if (below > last) return markdown.continuation(line.block);
       const item = this.listItemAt(owner);
       const nested = this.listItemAt(below) || item;
       const {content} = item.items.at(-1);
-      return quoteOf(line) + ' '.repeat(content) + doc.emptyItem(nested).trimStart();
+      return quoteOf(line) + ' '.repeat(content) + markdown.emptyItem(nested).trimStart();
     }
 
     // Starts a new item at `at`. At the end of a line, the item's next line
@@ -190,7 +192,7 @@
         this.indent({start: at, end: at}, -1);
         return;
       }
-      this.replaceParagraph(index, '', 0, inputType, {frame: doc.holder(line.block)});
+      this.replaceParagraph(index, '', 0, inputType, {frame: places.holder(line.block)});
     }
 
     // Removes an empty item that holds others, which stay as deep in the item before it.
@@ -231,13 +233,13 @@
       const body = line.text.slice(quoteOf(line).length + own.prefix.length).trimStart();
       const item = this.listItemAt(index);
       const list = /^(?:[-+*]|\d+[.)]) /.test(mark);
-      const frame = doc.holder(line.block);
+      const frame = places.holder(line.block);
       const alone = item || !mark || (mark === '> ' && !line.block.quotes);
       if (!list && alone)
         return this.replaceParagraph(index, mark + body, mark.length, inputType, {frame});
       const moves = item && list;
       const last = moves ? this.itemEnd(index) : index;
-      const indent = list ? doc.indentation(own.prefix) : 0;
+      const indent = list ? places.indentation(own.prefix) : 0;
       const delta = moves ? indent + markerWidth(mark) - item.items.at(-1).content : 0;
       const start = (list ? quoteOf(line) + ' '.repeat(indent) : frame) + mark;
       const level = levelOf(line);

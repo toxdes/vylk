@@ -6,6 +6,9 @@
   // that starts a list item on the line below its marker, and links with their address in them.
   // The note stays as written until its first edit (see `source-adapter.js`).
 
+  const doc = global.VylkZenDocument;
+  const places = global.VylkZenPlaces;
+
   const underline = /^ {0,3}(=+|-{2,})[ \t]*$/;
   const marker = /^[ \t]*(?:[-+*]|\d{1,9}[.)])(?=[ \t])/;
   const delimiter = /^[ \t>]*(?=.*\|)\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-*:?[ \t]*)*$/;
@@ -24,8 +27,7 @@
 
   // Reads a note line by line like the editor, and writes its lines in the forms Rich edits.
   class Reader {
-    constructor(source, doc) {
-      this.doc = doc;
+    constructor(source) {
       this.rows = source.split('\n');
       this.lines = [];
       // The source line of each written line, and how far its text moved to the right. A
@@ -38,16 +40,10 @@
     }
 
     write(text, row, moved = 0) {
-      const {doc, last} = this;
-      const index = this.lines.length;
-      const next = this.rows[row + 1] ?? null;
-      const fence = doc.fenceState(text, last?.fence.next, last?.block);
-      const details = doc.detailsState(text, fence, last?.details, index, next, last?.block);
-      const callout = doc.calloutState(text, fence, last?.block, index, next);
-      const table = doc.tableState(text, fence, last?.table, index, next, last?.block);
-      const math = doc.mathState(fence, last?.math, index);
-      const block = doc.describe(text, fence, last?.block, details, callout, table, math);
-      this.lines.push({text, fence, details, callout, table, math, block});
+      const {last} = this;
+      const state = doc.readState(text, last, this.lines.length, this.rows[row + 1]);
+      const block = doc.describe(text, state.fence, last?.block, state);
+      this.lines.push({text, ...state, block});
       this.origins.push({row, moved});
     }
 
@@ -59,26 +55,26 @@
 
     // Whether the last written line is text that a line below would go on.
     inText() {
-      return Boolean(this.last) && this.doc.textLine(this.last);
+      return Boolean(this.last) && doc.textLine(this.last);
     }
 
     // Whether a line is in the same quotes and items as the last written line.
     beside(text) {
       const {block} = this.last;
-      const place = this.doc.placeOf(text, block);
-      return place.levels.length === block.levels.length && this.doc.sameItems(place, block);
+      const place = places.placeOf(text, block);
+      return place.levels.length === block.levels.length && places.sameItems(place, block);
     }
 
     // The place of a line in the note: its source before and after the marks that hold it.
     split(text) {
-      const {start} = this.doc.placeOf(text, this.last?.block);
+      const {start} = places.placeOf(text, this.last?.block);
       return [text.slice(0, start), text.slice(start)];
     }
 
     read() {
       for (let row = 0; row < this.rows.length; row++) {
         const text = this.rows[row];
-        const fence = this.doc.fenceState(text, this.last?.fence.next, this.last?.block);
+        const fence = doc.fenceState(text, this.last?.fence.next, this.last?.block);
         if (fence.kind !== 'none' && !fence.item) this.write(text, row);
         else if (!this.heading(text))
           row = this.math(row) ?? this.code(row) ?? this.item(text, row);
@@ -171,7 +167,7 @@
     // A block on the line of a list marker goes below it, and is read there as a line of its
     // own. Returns the last row that is read.
     item(text, row) {
-      const {marks} = this.doc.placeOf(text, this.last?.block);
+      const {marks} = places.placeOf(text, this.last?.block);
       const own = text.slice(marks);
       const mark = own.match(marker)?.[0];
       this.write(text, row);
@@ -254,7 +250,7 @@
   function convert(source, links) {
     const linked = Object.keys(links).length > 0 && source.includes('[');
     if (!linked && !others.some((form) => form.test(source))) return null;
-    const {lines, origins} = new Reader(source, global.VylkZenDocument).read();
+    const {lines, origins} = new Reader(source).read();
     const written = lines.map(({text, fence}) =>
       linked && fence.kind === 'none' ? withAddresses(text, links) : {text, edits: []},
     );
@@ -319,11 +315,11 @@
     if (gone(last)) while (lines.length > 1 && !lines.at(-1).text.trim()) lines.pop();
     const text = lines.map((line) => line.text).join('\n');
     if (reading(text) !== reading(source, null, blocks)) return null;
-    return {source, text, ...places(source, text, lines)};
+    return {source, text, ...offsets(source, text, lines)};
   }
 
   // Where an offset in the note is in Rich, and back.
-  function places(source, text, origins) {
+  function offsets(source, text, origins) {
     // A column of a line before or after its links got their addresses.
     const after = (column, edits) => {
       let shift = 0;

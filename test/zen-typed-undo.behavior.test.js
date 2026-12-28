@@ -122,3 +122,11 @@ test('plain typing stays one undo step', () => {
     expect(editor.value).toBe('');
   }
 });
+
+test('a note replaced from another view right after an edit is not changed further', () => {
+  const {editor} = createZen('- a\n\n  p\n- b\n\nq', 16);
+  editor.replaceRange(0, 9, '');
+  editor.applyValue('x\n\nq');
+  editor.settle();
+  expect(editor.value).toBe('x\n\nq');
+});

@@ -2,9 +2,21 @@
   'use strict';
 
   const doc = global.VylkZenDocument;
+  const places = global.VylkZenPlaces;
+  const markdown = global.VylkZenMarkdown;
   const inline = global.VylkZenInline;
   const model = global.VylkZenTableModel;
   const {bodyStart, contentOf} = doc;
+
+  // Lines Enter does nothing in.
+  const unbroken = new Set([
+    'table',
+    'details-open',
+    'details-close',
+    'callout',
+    'math-open',
+    'math-close',
+  ]);
 
   // Enter: a new line, item or paragraph, or the way out of a block.
   class Enter {
@@ -43,23 +55,13 @@
       const inputType = soft ? 'insertLineBreak' : 'insertParagraph';
       const start = this.pastWhole(selection.start);
       selection = {...selection, start, end: start};
-      const location = this.visibleLocation(selection.start);
-      const index = location.line;
+      const {line: index, visible} = this.visibleLocation(start);
       const line = this.lines[index];
       const {block, fence} = line;
-      const base = this.offsets.prefix(index);
-      if (!soft && this.enterTyped(index, location.visible)) return;
+      if (!soft && this.enterTyped(index, visible)) return;
       // A summary is inline-only: Enter and Shift+Enter both start the body.
       if (block.type === 'details-summary') return this.enterSummary(index);
-      if (block.type === 'table') return;
-      if (
-        block.type === 'details-open' ||
-        block.type === 'details-close' ||
-        block.type === 'callout' ||
-        block.type === 'math-open' ||
-        block.type === 'math-close'
-      )
-        return;
+      if (unbroken.has(block.type)) return;
       if (block.details?.anchor >= 0 && this.sectionTail(index)) return this.exitSection(index);
       if (fence.item) {
         // The code goes on below its opening backticks.
@@ -67,70 +69,83 @@
         this.replaceRange(end, end, `\n${doc.codePrefix(fence.next)}`, {inputType});
         return;
       }
-      if (this.enterItem(index, location.visible, soft, inputType)) return;
-      const empty = !block.body.trim();
-      const own = contentOf(line);
+      if (this.enterItem(index, visible, soft, inputType)) return;
+      if (!contentOf(line).body?.trim() && this.enterEmpty(index, inputType)) return;
+      // A line break keeps the next line in the same paragraph or quote.
+      if (soft) {
+        this.replaceVisibleRange(start, start, markdown.lineBreak(block), {inputType});
+        this.lineBreak = this.history.at(-1);
+        return;
+      }
+      if (
+        !block.body.trim() &&
+        visible === inline.visibleLength(line.element) &&
+        this.enterEmptyQuote(index, start, inputType)
+      )
+        return;
+      if (fence.kind === 'inside' && this.enterCode(index, selection, inputType)) return;
+      this.newParagraph(index, visible, start, inputType);
+    }
+
+    // Enter on an empty line of an item or an empty heading. Returns whether it was one.
+    enterEmpty(index, inputType) {
+      const line = this.lines[index];
+      const {type} = contentOf(line);
       // An empty paragraph of an item becomes the next item.
-      if (!own.body?.trim() && own.type === 'paragraph' && this.textInItem(line)) {
+      if (type === 'paragraph' && this.textInItem(line)) {
         const next = this.nextItem(index, this.itemAround(index));
         const top = this.spacingRow(index - 1, index) ? index - 1 : index;
         const from = this.offsets.prefix(top);
         this.replaceRange(from, this.lineEnd(index), next, {inputType});
         this.goOn(from + next.length);
-        return;
+        return true;
       }
-      // Enter on an empty heading makes it a paragraph, as on an empty list item.
-      if (own.type === 'heading' && !own.body.trim()) {
-        this.replaceParagraph(index, '', 0, inputType, {frame: doc.holder(block)});
-        return;
+      // An empty heading becomes a paragraph, as an empty list item does.
+      if (type !== 'heading') return false;
+      this.replaceParagraph(index, '', 0, inputType, {frame: places.holder(line.block)});
+      return true;
+    }
+
+    // The same in a quote or callout, which its last empty line leaves.
+    enterEmptyQuote(index, start, inputType) {
+      const {block} = this.lines[index];
+      if (block.callout && !block.callout.header && block.quotes === 1) {
+        if (this.calloutTail(index)) this.exitCallout(index, inputType);
+        else this.replaceVisibleRange(start, start, `\n${places.frame(block)}`, {inputType});
+        return true;
       }
-      // A line break keeps the next line in the same paragraph or quote.
-      if (soft) {
-        const lineBreak = doc.lineBreak(block);
-        this.replaceVisibleRange(selection.start, selection.start, lineBreak, {inputType});
-        this.lineBreak = this.history.at(-1);
-        return;
-      }
-      const atEnd = location.visible === inline.visibleLength(line.element);
-      if (empty && atEnd && block.callout && !block.callout.header && block.quotes === 1) {
-        if (this.calloutTail(index)) return this.exitCallout(index, inputType);
-        const next = `\n${doc.frame(block)}`;
-        this.replaceVisibleRange(selection.start, selection.start, next, {inputType});
-        return;
-      }
-      if (empty && atEnd && block.type === 'quote') {
-        // Leaving a quote takes the empty quoted lines above along.
-        const from = this.emptyFrom(index);
-        const frame = doc.frame(block, block.quotes - 1);
-        this.replaceParagraph(index, '', 0, inputType, {from, frame});
-        return;
-      }
-      if (fence.kind === 'inside' && this.enterCode(index, selection, inputType)) return;
-      // At the start of a heading, a new paragraph opens above it.
-      if (!location.visible && !empty && own.type === 'heading') {
-        const above = `${doc.holder(block)}\n`;
-        this.replaceRange(base, base, above, {inputType});
-        this.setSelection(base + above.length + bodyStart(block));
-        return;
+      if (block.type !== 'quote') return false;
+      // Leaving a quote takes the empty quoted lines above along.
+      const from = this.emptyFrom(index);
+      const frame = places.frame(block, block.quotes - 1);
+      this.replaceParagraph(index, '', 0, inputType, {from, frame});
+      return true;
+    }
+
+    newParagraph(index, visible, start, inputType) {
+      const {block} = this.lines[index];
+      const base = this.offsets.prefix(index);
+      const empty = !block.body.trim();
+      if (!visible && !empty) {
+        // At the start of a heading, a new paragraph opens above it.
+        if (contentOf(this.lines[index]).type === 'heading') {
+          const above = `${places.holder(block)}\n`;
+          this.replaceRange(base, base, above, {inputType});
+          this.setSelection(base + above.length + bodyStart(block));
+          return;
+        }
+        // After a line break the text is on a line of its own already.
+        if (block.type === 'paragraph' && this.lines[index - 1]?.block.type === 'paragraph')
+          return this.replaceRange(base, base, '\n', {inputType});
       }
       // A paragraph needs a blank line before the next one: a single newline
       // would be a soft break in the saved Markdown and in Preview. Lists,
       // quotes and code continue with their own prefix instead.
-      const owner = block.type === 'continuation' ? block.owner : block;
-      const prefix = doc.continuation(block);
-      // After a line break the text is on a line of its own already.
-      if (!location.visible && !empty && block.type === 'paragraph') {
-        const broken = this.lines[index - 1]?.block.type === 'paragraph';
-        if (broken) return this.replaceRange(base, base, '\n', {inputType});
-      }
-      const breakSource = prefix
-        ? `\n${prefix}`
-        : ['paragraph', 'heading'].includes(owner?.type) && !empty
-          ? `\n\n${doc.holder(block)}`
-          : '\n';
-      this.replaceVisibleRange(selection.start, selection.start, breakSource, {
-        inputType,
-      });
+      const {type} = block.type === 'continuation' ? block.owner : block;
+      const prefix = markdown.continuation(block);
+      const apart = !empty && ['paragraph', 'heading'].includes(type);
+      const source = !prefix && apart ? `\n\n${places.holder(block)}` : `\n${prefix}`;
+      this.replaceVisibleRange(start, start, source, {inputType});
     }
 
     // Enter after `$$` starts a formula, and after a row typed with its pipes a table.
@@ -148,12 +163,12 @@
       }
       const cells = plain && model.typedRow(text.slice(bodyStart(block)));
       if (!cells) return false;
-      const frame = doc.holder(block);
+      const frame = places.holder(block);
       const base = this.offsets.prefix(index);
       const before = this.textAbove(index, frame) ? '\n' : '';
       const after = this.lines[index + 1]?.text === '' ? '' : '\n';
       const table = before + model.canonicalTable([cells, []]) + after;
-      const {source} = doc.framed(table, before.length, frame);
+      const {source} = places.framed(table, before.length, frame);
       this.replaceRange(base, this.lineEnd(index), source, {inputType: 'insertReplacementText'});
       return this.cellCaret(index + before.length + 2, 0);
     }
@@ -164,7 +179,7 @@
       const base = this.offsets.prefix(from);
       const {above, below} = this.gapsAround(from, index, frame);
       const {block} = this.lines[index];
-      const item = !text && doc.isList(contentOf(this.lines[index]).type);
+      const item = !text && places.isList(contentOf(this.lines[index]).type);
       this.replaceRange(base, this.lineEnd(index), above + frame + text + below, {inputType});
       if (this.below) this.below.emptied = item ? block.levels.length - 1 : -1;
       this.setSelection(base + above.length + frame.length + caret);

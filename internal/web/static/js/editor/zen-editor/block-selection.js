@@ -1,8 +1,8 @@
 (function (global) {
   'use strict';
 
-  const navigation = global.VylkZenNavigation;
-  const {overlaps, unitRange} = navigation;
+  const units = global.VylkZenUnits;
+  const {overlaps, unitRange} = global.VylkZenUnits;
 
   const outlined = new Set(['table', 'math-open', 'divider']);
 
@@ -22,10 +22,10 @@
     // remove it without the caret ever sitting inside its hidden syntax.
     selectNodeUnit(unit, {quiet = false} = {}) {
       if (!unit) return false;
-      const label = navigation.selectableLabel(this, unit) || unit.label || 'Block';
-      const boxes = navigation.units(this).filter((box) => overlaps(box, unit));
+      const label = units.selectableLabel(this, unit) || unit.label || 'Block';
+      const boxes = units.units(this).filter((box) => overlaps(box, unit));
       const inside = boxes.length === 1 && boxes[0].last - boxes[0].first > unit.last - unit.first;
-      const elements = (inside ? navigation.stops(this) : boxes)
+      const elements = (inside ? units.stops(this) : boxes)
         .filter((box) => box.element && overlaps(box, unit))
         .map((box) => box.element);
       this.clearNodeSelection();
@@ -71,11 +71,11 @@
       if (selection.start !== selection.end) {
         const from = this.visibleLocation(selection.start).line;
         const to = this.visibleLocation(selection.end).line;
-        for (const unit of navigation.stops(this)) {
+        for (const unit of units.stops(this)) {
           if (unit.last < from) continue;
           if (unit.first > to) break;
           if (!outlined.has(this.lines[unit.first]?.block.type)) continue;
-          let {start, end} = navigation.sourceRange(this, unit.first, unit.last);
+          let {start, end} = units.sourceRange(this, unit.first, unit.last);
           // A table's row pipes are hidden, so its edges are the first and last cells.
           const first = this.lines[unit.first].state?.cells?.[0];
           const last = this.lines[unit.last].state?.cells?.at(-1);
@@ -121,7 +121,7 @@
         near?.fence.kind === 'none' && plainTypes.has(near.block.type) && !near.block.callout;
       if (!near || (plain && !this.hiddenLine(probe))) return null;
       // In an item or a quote its tables, code and dividers are blocks of their own.
-      const stop = (index) => navigation.stopForLine(this, index);
+      const stop = (index) => units.stopForLine(this, index);
       const quoted = (index) => this.lines[index].block.quotes > 0;
       const current = stop(line) || {first: line, last: line};
       if (line !== (direction < 0 ? current.first : current.last)) return null;
@@ -139,12 +139,12 @@
         const closer = direction < 0 && block.type === 'details-close';
         if (!closer && this.hiddenLine(cursor)) continue;
         const unit = closer
-          ? navigation.sectionUnit(this, block.details?.anchor)
+          ? units.sectionUnit(this, block.details?.anchor)
           : quoted(cursor) && (!block.callout || this.sameBox(cursor, line))
             ? stop(cursor)
             : this.blockUnitAt(cursor);
         if (!unit || overlaps(unit, current)) return null;
-        if (!closer && !navigation.selectableLabel(this, unit)) return null;
+        if (!closer && !units.selectableLabel(this, unit)) return null;
         return {unit, separated};
       }
       return null;

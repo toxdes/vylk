@@ -1,7 +1,102 @@
 (function (global) {
   'use strict';
 
-  const doc = global.VylkZenDocument;
+  // Listed A to Z. Commands without a Zen DOM model stay visible but disabled,
+  // marked Soon; placeholder Markdown would falsely present them as working
+  // insertions. `hidden` rows appear only in search results.
+  const slashItems = [
+    {
+      label: 'Heading 1',
+      match: 'heading h1',
+      icon: 'h1',
+      block: 'heading-1',
+    },
+    {
+      label: 'Heading 2',
+      match: 'heading h2',
+      icon: 'h2',
+      block: 'heading-2',
+    },
+    {
+      label: 'Heading 3',
+      match: 'heading h3',
+      icon: 'h3',
+      block: 'heading-3',
+    },
+    {
+      label: 'Heading 4',
+      match: 'heading h4',
+      icon: 'h4',
+      block: 'heading-4',
+      hidden: true,
+    },
+    {
+      label: 'Bulleted list',
+      match: 'bulleted list unordered ul bullets',
+      icon: 'list',
+      block: 'bullet',
+    },
+    {
+      label: 'Numbered list',
+      match: 'numbered list ordered ol',
+      icon: 'list-ordered',
+      block: 'ordered',
+    },
+    {
+      label: 'Checklist',
+      match: 'todo check checklist task list',
+      icon: 'check-square',
+      block: 'todo',
+    },
+    {label: 'Insert media…', match: 'insert media', icon: 'image'},
+    {
+      label: 'Attach files…',
+      match: 'attach files upload image photo picture video audio',
+      icon: 'cloud-upload',
+      action: 'attach-files',
+    },
+    {
+      label: 'Quote',
+      match: 'quote blockquote',
+      icon: 'quote',
+      block: 'quote',
+    },
+    {
+      label: 'Callout',
+      match: 'callout note tip important warning caution',
+      icon: 'info-circle',
+      block: 'callout',
+    },
+    {
+      label: 'Collapsible section',
+      match: 'collapsible section toggle collapse',
+      icon: 'chevron-right',
+      block: 'collapsible',
+    },
+    {
+      label: 'Code block',
+      match: 'code block pre',
+      icon: 'code-block',
+      block: 'code',
+    },
+    {label: 'Table', match: 'table grid', icon: 'table', block: 'table'},
+    {
+      label: 'Divider',
+      match: 'divider hr rule horizontal line',
+      icon: 'minus',
+      block: 'divider',
+    },
+    {label: 'Date', match: 'date time', icon: 'tag'},
+    {label: 'Diagram', match: 'diagram media mermaid', icon: 'image'},
+    {
+      label: 'LaTeX math block',
+      match: 'latex math block quote formula equation',
+      icon: 'code',
+      block: 'math',
+    },
+    {label: 'Page', match: 'page table', icon: 'layout-grid', hidden: true},
+  ].sort((a, b) => a.label.localeCompare(b.label));
+
   function create({document, window, getEditor}) {
     let dismissed = null;
 
@@ -15,11 +110,10 @@
     });
 
     function matches(query) {
-      const all = doc.slashItems();
-      if (!query) return result(all.filter((item) => !item.hidden));
+      if (!query) return result(slashItems.filter((item) => !item.hidden));
       const full = query.toLowerCase().trim();
       const tokens = full.split(/\s+/).filter(Boolean);
-      const scored = all.map((item, index) => {
+      const scored = slashItems.map((item, index) => {
         const words = item.match.split(/\s+/);
         let score = 0;
         let prefix = false;
@@ -105,6 +199,7 @@
       if (!editor) return close();
       if (item.action) {
         dropQuery(state);
+        editor.settle();
         const detail = {action: item.action};
         editor.element.dispatchEvent(
           new window.CustomEvent('zen-slash-action', {bubbles: true, detail}),
@@ -140,5 +235,5 @@
     };
   }
 
-  global.VylkZenSlash = {create};
+  global.VylkZenSlash = {create, items: slashItems};
 })(typeof window !== 'undefined' ? window : globalThis);

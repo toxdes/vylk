@@ -1,13 +1,14 @@
 (function (global) {
   'use strict';
 
-  const doc = global.VylkZenDocument;
-  const navigation = global.VylkZenNavigation;
-  const {unitRange} = navigation;
+  const zenText = global.VylkZenText;
+  const places = global.VylkZenPlaces;
+  const units = global.VylkZenUnits;
+  const {unitRange} = global.VylkZenUnits;
 
   // In a list the item acts, from any line in it; other blocks act whole.
   function unitAtLine(editor, index) {
-    return navigation.itemUnit(editor, index) || editor.blockUnitAt(index);
+    return units.itemUnit(editor, index) || editor.blockUnitAt(index);
   }
 
   function caretUnit(editor) {
@@ -25,7 +26,7 @@
   function unitBoxes(editor, unit) {
     const boxes = [];
     for (let index = unit.first; index <= unit.last; index++) {
-      const box = navigation.unitForLine(editor, index)?.element;
+      const box = units.unitForLine(editor, index)?.element;
       const {element} = editor.lines[index];
       const shown = box?.classList.contains('zen-list') ? element : box;
       if (shown && !editor.hiddenLine(index) && !boxes.at(-1)?.contains(shown)) boxes.push(shown);
@@ -76,9 +77,9 @@
     for (let index = first; index <= last; index++) {
       const line = editor.lines[index];
       if (line.block.type === 'blank') continue;
-      const item = navigation.listItemUnit(editor, index);
+      const item = units.listItemUnit(editor, index);
       if (!item) {
-        const unit = navigation.blockUnitForLine(editor, index);
+        const unit = units.blockUnitForLine(editor, index);
         const {body} = unit;
         blocks.push(
           body ? {...unit, blocks: blocksIn(editor, body.first, body.last, depth)} : unit,
@@ -86,10 +87,10 @@
         index = unit.last;
         continue;
       }
-      const mark = navigation.listMark(line);
+      const mark = units.listMark(line);
       if (blocks.at(-1)?.mark !== mark) blocks.push({first: index, mark, items: [], label: 'list'});
       let text = index;
-      while (text < item.last && navigation.listItemUnit(editor, text + 1)?.first === index) text++;
+      while (text < item.last && units.listItemUnit(editor, text + 1)?.first === index) text++;
       blocks.at(-1).last = index = item.last;
       const {indent, content} = line.block.items[depth];
       const ordered = line.block.type === 'ordered';
@@ -104,8 +105,8 @@
   // The items and blocks beside each other around a line in a list, from the innermost out,
   // with the section they are the blocks of.
   function levelsAt(editor, line) {
-    if (!navigation.itemUnit(editor, line)) return [];
-    const list = navigation.listUnit(editor, line);
+    if (!units.itemUnit(editor, line)) return [];
+    const list = units.listUnit(editor, line);
     const levels = [];
     let blocks = blocksIn(editor, list.first, list.last);
     for (let section = null; blocks;) {
@@ -140,7 +141,7 @@
           afterElement: editor.lines[own.last].element,
           rect: () => ownLineRect(own.element),
           dragElements: unitBoxes(editor, own),
-          shell: navigation.unitForLine(editor, own.first).element,
+          shell: units.unitForLine(editor, own.first).element,
         },
         ...listEntries(editor, own.blocks, own),
       ]);
@@ -167,7 +168,7 @@
     const inQuote = block.quotes && block.type !== 'quote';
     const beside = (index) =>
       editor.lines[index] && (!inQuote || editor.sameBox(index, unit.first));
-    const blank = (index) => beside(index) && doc.emptyRow(editor.lines[index]);
+    const blank = (index) => beside(index) && places.emptyRow(editor.lines[index]);
     let {first, last} = unit;
     while (blank(first - 1)) first--;
     while (blank(last + 1)) last++;
@@ -177,7 +178,7 @@
       return {start: editor.offsets.prefix(first), end: end + 1, replacement: ''};
     // A callout keeps a line to type on.
     if (inQuote && !beside(last + 1) && editor.lines[first - 1]?.block.callout?.header)
-      return {start, end, replacement: `\n${doc.frame(block, block.quotes, false)}`};
+      return {start, end, replacement: `\n${places.frame(block, block.quotes, false)}`};
     if (inQuote && !beside(last + 1) && beside(first - 1)) return {start, end, replacement: ''};
     if (!editor.lines[last + 1]) return {start, end: unitRange(editor, unit).end, replacement: ''};
     if (!first) return {start, end: editor.offsets.prefix(last + 1), replacement: ''};
@@ -186,7 +187,7 @@
     // The next item stays right below the item the block was in.
     const frame = editor.frameBelow(unit.first);
     if (!unit.item && !unit.list && frame && !editor.textBelow(last, frame)) gap = 0;
-    const row = inQuote ? doc.frame(block, block.quotes, false).trimEnd() : '';
+    const row = inQuote ? places.frame(block, block.quotes, false).trimEnd() : '';
     return {start, end, replacement: `\n${row}`.repeat(gap)};
   }
 
@@ -194,11 +195,11 @@
   // handle.
   class BlockActions {
     blockUnitAt(index) {
-      return navigation.blockUnitForLine(this, index);
+      return units.blockUnitForLine(this, index);
     }
 
     blockUnits() {
-      return navigation.blockUnits(this);
+      return units.blockUnits(this);
     }
 
     // Drag entries: whole blocks, except that a list offers its items and what is in them.
@@ -281,7 +282,7 @@
         this.setSelection(selection.start, selection.end);
         return done;
       }
-      const diff = doc.changedRange(before, this.source);
+      const diff = zenText.changedRange(before, this.source);
       Object.assign(this.history.at(-1), {
         start: diff.start,
         removed: before.slice(diff.start, diff.end),
@@ -422,7 +423,7 @@
 
     openBlockMenu(trigger = null, line = null) {
       const index = line ?? this.visibleLocation(this.selection().start).line;
-      const own = line !== null && (navigation.listItemUnit(this, line) || this.blockUnitAt(line));
+      const own = line !== null && (units.listItemUnit(this, line) || this.blockUnitAt(line));
       const unit = wholeList(this, own || unitAtLine(this, index));
       if (!unit) return false;
       this.blockMenu?.open(unit, trigger);

@@ -8,6 +8,17 @@
   // The caret and the selection: offsets in the source, places on the screen, and the way
   // from one to the other.
   class Caret {
+    onSelectionChange() {
+      this.leaveTodoBox();
+      this.updateActiveLine();
+      this.element.toggleAttribute('data-zen-range', !global.getSelection().isCollapsed);
+      this.syncPicture();
+      this.syncFormula();
+      if (this.noteSelected && !this.coversNote(this.selection())) this.noteSelected = null;
+      this.leaveDraft();
+      this.syncRangeSelection();
+    }
+
     selection() {
       const selection = global.getSelection?.();
       if (
@@ -93,6 +104,20 @@
       return Math.min(this.length, base + mapped);
     }
 
+    // Where to look for the caret of a line that shows none of its text: below it (1), above
+    // it (-1), or both in turn.
+    awayFrom({index, block}) {
+      const {type, table, closer} = block;
+      if (['callout', 'details-open', 'math-open'].includes(type)) return [1];
+      if (type === 'details-close') return [-1];
+      const hidden =
+        type === 'math-close' ||
+        (type === 'code' && closer) ||
+        ['delimiter', 'widths'].includes(table?.row);
+      if (hidden) return [1, -1];
+      return this.codeOpenerRow(index) ? [1] : [];
+    }
+
     domPoint(offset) {
       const location = this.offsets.locate(Math.max(0, Math.min(this.length, offset)));
       const line = this.lines[location.line];
@@ -103,54 +128,13 @@
         const summary = this.lines[details.collapsedSummary];
         if (summary) return this.domPointForVisible(summary, inline.visibleLength(summary.element));
       }
-      if (
-        line?.block.type === 'details-open' ||
-        line?.block.type === 'callout' ||
-        line?.block.type === 'math-open' ||
-        this.codeOpenerRow(location.line)
-      ) {
-        const next = this.nearestVisibleLine(location.line + 1, 1);
-        if (next >= 0) return this.domPointForVisible(this.lines[next], 0);
-      }
-      if (line?.block.type === 'math-close') {
-        const next = this.nearestVisibleLine(location.line + 1, 1);
-        if (next >= 0) return this.domPointForVisible(this.lines[next], 0);
-        const previous = this.nearestVisibleLine(location.line - 1, -1);
-        if (previous >= 0)
+      for (const direction of this.awayFrom(line)) {
+        const beside = this.lines[this.nearestVisibleLine(location.line + direction, direction)];
+        if (beside)
           return this.domPointForVisible(
-            this.lines[previous],
-            inline.visibleLength(this.lines[previous].element),
+            beside,
+            direction > 0 ? 0 : inline.visibleLength(beside.element),
           );
-      }
-      // A code closing fence is hidden; its offset belongs after the block.
-      if (line?.block.type === 'code' && line.block.closer) {
-        const next = this.nearestVisibleLine(location.line + 1, 1);
-        if (next >= 0) return this.domPointForVisible(this.lines[next], 0);
-        const previous = this.nearestVisibleLine(location.line - 1, -1);
-        if (previous >= 0)
-          return this.domPointForVisible(
-            this.lines[previous],
-            inline.visibleLength(this.lines[previous].element),
-          );
-      }
-      if (line?.block.type === 'details-close') {
-        const previous = this.nearestVisibleLine(location.line - 1, -1);
-        if (previous >= 0)
-          return this.domPointForVisible(
-            this.lines[previous],
-            inline.visibleLength(this.lines[previous].element),
-          );
-      }
-      if (['delimiter', 'widths'].includes(line?.block.table?.row)) {
-        const next = this.nearestVisibleLine(location.line + 1, 1);
-        if (next >= 0) return this.domPointForVisible(this.lines[next], 0);
-        const previous = this.nearestVisibleLine(location.line - 1, -1);
-        if (previous >= 0)
-          return this.domPointForVisible(
-            this.lines[previous],
-            inline.visibleLength(this.lines[previous].element),
-          );
-        return {node: line.element, offset: 0};
       }
       const visible = inline.visibleFromSource(line.element, location.offset);
       // The end of a cell and the start of the next are the same place in the row's text.
@@ -182,7 +166,7 @@
       this.updateActiveLine();
       this.syncPicture();
       this.syncFormula();
-      this.syncRangeSelection?.();
+      this.syncRangeSelection();
     }
 
     // Each selection write makes the browser update the whole selection,

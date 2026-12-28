@@ -2,6 +2,7 @@
   'use strict';
 
   const doc = global.VylkZenDocument;
+  const places = global.VylkZenPlaces;
   const {bodyStart} = doc;
 
   const sectionRow = (line) =>
@@ -151,7 +152,7 @@
       // The canonical blank first body line is the new body: reuse it instead of
       // adding another blank, even when later body lines carry content.
       const first = this.lines[range.summary + 1];
-      const frame = doc.frame(this.lines[index].block);
+      const frame = places.frame(this.lines[index].block);
       if (range.summary + 1 < range.close && first && !first.text.trim()) {
         this.rewriteLine(range.summary + 1, frame, 'insertParagraph');
         this.setSelection(this.lineEnd(range.summary + 1));
@@ -170,7 +171,7 @@
       let first = index;
       while (first > range.summary + 1 && !this.lines[first - 1].text.trim()) first--;
       // Leaving a section without a closer writes the closer it was missing.
-      const frame = doc.frame(this.lines[range.summary].block);
+      const frame = places.frame(this.lines[range.summary].block);
       const closer = `\n\n${range.closed ? this.lines[range.close].text : `${frame}</details>`}`;
       const from = this.lineEnd(first - 1);
       const {gap, caret} = this.paragraphBelow(range.close, frame);
@@ -241,7 +242,7 @@
       if (row >= range.close) return;
       const line = this.lines[row];
       const text =
-        ['paragraph', 'heading'].includes(line.block.type) || doc.isList(line.block.type);
+        ['paragraph', 'heading'].includes(line.block.type) || places.isList(line.block.type);
       if (text) return this.mergeIntoSummary(range, line, inputType);
       this.selectNodeUnit(this.blockUnitAt(row));
     }

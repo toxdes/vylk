@@ -113,6 +113,7 @@
       else if (action === 'remove') {
         editor.replaceRange(file.start, file.end, '', {inputType: 'deleteContent'});
         editor.setSelection(file.start);
+        editor.settle();
         editor.announce('File removed from the note');
       }
     }

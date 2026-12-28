@@ -2,6 +2,7 @@
   'use strict';
 
   const inline = global.VylkZenInline;
+  const marks = global.VylkZenMarks;
   const model = global.VylkZenTableModel;
   const {cellPoint} = global.VylkZenTable;
   const {multiCell, rangeRect} = model;
@@ -26,8 +27,8 @@
       global.getSelection?.()?.setBaseAndExtent(point.node, point.offset, point.node, point.offset);
       const source = this.cellOffset({line: this.lines[lineIndex], cell, visible: local});
       this.lastSelection = {start: source, end: source, direction: 'forward'};
-      this.updateActiveLine?.();
-      this.syncFormula?.();
+      this.updateActiveLine();
+      this.syncFormula();
       return true;
     }
 
@@ -214,7 +215,7 @@
           start: from,
           end: to,
           inserted: escaped,
-        } = inline.visibleEdit(source, from, to, escaped, cell.state.spans));
+        } = marks.visibleEdit(source, from, to, escaped, cell.state.spans));
       }
       const typing = inputType === 'insertText';
       const run = this.typingRun();
@@ -267,7 +268,7 @@
       const base = this.offsets.prefix(line.index);
       const read = (from, to) => this.textBetween(base + from, base + to);
       const visible = this.visibleOffsetInCell(cell, range.start);
-      const {active, ...change} = inline.visibleEdit(
+      const {active, ...change} = marks.visibleEdit(
         read,
         range.start,
         range.end,
@@ -327,7 +328,7 @@
         direction: 'forward',
       };
       this.clearTableRange();
-      this.updateActiveLine?.();
+      this.updateActiveLine();
     }
 
     selectTable(anchor) {

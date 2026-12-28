@@ -8,7 +8,7 @@
   function create({document, editor, window}) {
     const stage = editor.element.closest('.editor-source-wrap') || editor.element.parentElement;
     if (!stage) return null;
-    const nav = global.VylkZenNavigation;
+    const units = global.VylkZenUnits;
     const layer = document.createElement('div');
     layer.className = 'zen-block-gutter';
     layer.innerHTML = `<button type="button" class="zen-block-drag" data-zen-block-drag tabindex="-1"
@@ -34,7 +34,7 @@
     function chromeUnit(index) {
       const type = editor.lines[index]?.block.type;
       if (type === undefined || type === 'blank') return null;
-      return nav.listItemUnit(editor, index) || nav.blockUnitForLine(editor, index);
+      return units.listItemUnit(editor, index) || units.blockUnitForLine(editor, index);
     }
 
     // A table's box holds its controls too, which reach over the blocks around it.
@@ -45,7 +45,7 @@
     // a handful of rects instead of one per block. A hidden box or a spacing line takes
     // the rect of the next block, which keeps the order intact.
     function unitAtPoint(y) {
-      const boxes = nav.units(editor);
+      const boxes = units.units(editor);
       const shownFrom = (index, step) => {
         for (let next = index; boxes[next]; next += step) {
           if (editor.lines[boxes[next].first].block.type === 'blank') continue;
@@ -135,7 +135,7 @@
     function show(unit) {
       current = unit;
       if (unit) {
-        handle.dataset.unitStart = String(nav.sourceRange(editor, unit.first, unit.last).start);
+        handle.dataset.unitStart = String(units.sourceRange(editor, unit.first, unit.last).start);
         handle.dataset.unitFirst = String(unit.first);
         handle.dataset.unitLabel = unit.label || 'block';
       }

@@ -360,3 +360,18 @@ test('a block that goes next to a quote takes the empty line it was asked for on
   const section = '<details open>\n<summary>¦</summary>\n\n</details>';
   expect(chosen('> a\n>\n> ¦', 'Collapsible')).toBe(`> a\n\n${section}`);
 });
+
+test('a block asked for in front of list markup in an item takes that text', () => {
+  const ask = (name, note) => afterKeys(note, ...`/${name}`, 'Enter');
+  expect(ask('Divider', '- ¦- b')).toBe('---\n\n- ¦b');
+  expect(ask('Quote', '- a\n- ¦1. b\n- c')).toBe('- a\n\n> 1. ¦b\n\n- c');
+  expect(ask('Collapsible', '- ¦- b')).toBe(
+    '<details open>\n<summary>¦- b</summary>\n\n</details>',
+  );
+});
+
+test('a callout asked for in one with only empty lines goes below it', () => {
+  expect(afterKeys('> [!NOTE]\n> \n> ¦', ...'/Callout', 'Enter')).toBe(
+    '> [!NOTE]\n> \n\n> [!NOTE]\n> ¦',
+  );
+});

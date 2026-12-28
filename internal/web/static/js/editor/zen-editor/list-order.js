@@ -2,6 +2,8 @@
   'use strict';
 
   const doc = global.VylkZenDocument;
+  const zenText = global.VylkZenText;
+  const places = global.VylkZenPlaces;
   const {fromOne, itemOf, itemsAt, levelOf, quoteOf, shift} = global.VylkZenListModel;
   const {contentOf} = doc;
 
@@ -171,7 +173,7 @@
     // its text does. Returns the line as it is then.
     closeUp(line) {
       let top = line.index - 1;
-      while (top > 0 && doc.emptyRow(this.lines[top])) top--;
+      while (top > 0 && places.emptyRow(this.lines[top])) top--;
       const item = this.listItemAt(top);
       if (!item || !doc.bare(item) || top === line.index - 1) return line;
       const texts = new Map([[line.index, line.text]]);
@@ -192,10 +194,10 @@
       const level = levelOf(line);
       const nested = itemOf(below);
       const caret = this.offsets.locate(this.selection().start).line;
-      if (doc.emptyRow(below)) {
+      if (places.emptyRow(below)) {
         if (caret !== index + 1) return;
       } else {
-        const alike = levelOf(below) === level && doc.sameItems(line.block, below.block, level);
+        const alike = levelOf(below) === level && places.sameItems(line.block, below.block, level);
         const moved = kind === 'item' && nested?.indent === item.indent;
         if (!alike || !(nested ? moved : this.textInItem(below))) return;
       }
@@ -218,7 +220,7 @@
     moveOut(line, level, emptied) {
       if (['inside', 'close'].includes(line.fence.kind)) return null;
       const own = (row) => row.text.slice(quoteOf(row, level).length);
-      const column = (row) => doc.indentation(own(row));
+      const column = (row) => places.indentation(own(row));
       let margin = column(line);
       let {index} = line;
       // The empty lines of a quote go with what is in it, however they read now.
@@ -244,7 +246,7 @@
     numberList(index, level, edit, texts) {
       const {block} = this.lines[index];
       const member = (line) =>
-        line && itemsAt(line, level).length && doc.sameItems(block, line.block, level);
+        line && itemsAt(line, level).length && places.sameItems(block, line.block, level);
       let from = index;
       while (member(this.lines[from - 1])) from--;
       let to = index;
@@ -261,7 +263,7 @@
         const item = levelOf(line) === quotes && itemOf(line);
         if (!item) {
           const literal = line.block.type === 'blank';
-          const column = doc.indentation(line.text.slice(quoteOf(line, quotes).length));
+          const column = places.indentation(line.text.slice(quoteOf(line, quotes).length));
           const delta = literal ? 0 : shiftAt(column);
           if (delta) texts.set(index, shift(line, delta, quotes));
           continue;
@@ -321,7 +323,7 @@
       );
       const at = ({line, back}) => Math.max(this.offsets.prefix(line), this.lineEnd(line) - back);
       this.setSelection(at(start), at(end), selection.direction);
-      const {start: from, end: to, inserted} = doc.changedRange(before, this.source);
+      const {start: from, end: to, inserted} = zenText.changedRange(before, this.source);
       Object.assign(step, {start: from, removed: before.slice(from, to), inserted});
     }
   }

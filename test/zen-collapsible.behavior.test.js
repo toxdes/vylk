@@ -401,3 +401,8 @@ test('a section moved above a block without a blank line gets one', () => {
     'p\n\n<details open>\n<summary>s¦</summary>\n\nx\n\n</details>\n\n# h',
   );
 });
+
+test('Enter over a selection without text to delete still breaks the line', () => {
+  const above = '<details open>\n<summary>s</summary>\n\nx\n\n</details>\n[l](https://a.b)';
+  expect(afterKeys(`${above}¦\n---¦`, 'Enter')).toBe(`${above}\n\n¦\n---`);
+});

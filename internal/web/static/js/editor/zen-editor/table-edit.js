@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  const doc = global.VylkZenDocument;
+  const places = global.VylkZenPlaces;
   const inline = global.VylkZenInline;
   const model = global.VylkZenTableModel;
   const {applyWidths} = global.VylkZenTable;
@@ -79,7 +79,7 @@
 
     // The quotes and item a table is in, as the source its rows start with.
     tableFrame({header}) {
-      return doc.frame(this.lines[header].block);
+      return places.frame(this.lines[header].block);
     }
 
     replaceTableLines(first, last, text, inputType = 'insertReplacementText') {
@@ -91,7 +91,7 @@
       const range = this.tableRange(anchor);
       if (!range) return;
       const table = model.canonicalTable(data.rows, data.aligns, data.widths);
-      const {source} = doc.framed(table, 0, this.tableFrame(range));
+      const {source} = places.framed(table, 0, this.tableFrame(range));
       this.replaceTableLines(range.header, range.end, source, inputType);
     }
 
@@ -399,7 +399,9 @@
     tableMenuAction(action, target) {
       const anchor = this.lines[target.line]?.block.table?.anchor;
       const [method, ...args] = menuActions[action]?.(target) || [];
-      if (anchor !== undefined && method) this[method](anchor, ...args);
+      if (anchor === undefined || !method) return;
+      this[method](anchor, ...args);
+      this.settle();
     }
 
     insertTableAtSelection(payload) {
@@ -415,11 +417,11 @@
       const after = lastLine.text
         .slice(inline.sourceFromVisible(lastLine.element, last.visible))
         .trimStart();
-      const frame = doc.holder(firstLine.block);
+      const frame = places.holder(firstLine.block);
       const text = Boolean(firstLine.text.slice(body, at).trim());
       const lead = text ? '\n\n' : this.textAbove(first.line, frame) ? '\n' : '';
       const table = model.canonicalTable(payload.rows, payload.aligns);
-      const {source, caret} = doc.framed(
+      const {source, caret} = places.framed(
         `${lead}${table}\n${after ? `\n${after}` : ''}`,
         lead.length + 2,
         frame,

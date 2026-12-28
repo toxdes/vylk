@@ -2,9 +2,11 @@
   'use strict';
 
   const doc = global.VylkZenDocument;
+  const places = global.VylkZenPlaces;
   const inline = global.VylkZenInline;
+  const marks = global.VylkZenMarks;
   const navigation = global.VylkZenNavigation;
-  const {FenwickTree} = doc;
+  const {FenwickTree} = global.VylkZenText;
 
   // Changes to the source. Every edit goes through `replaceRange`.
   class Edit {
@@ -35,14 +37,40 @@
       return parts.join('\n');
     }
 
+    // Puts new lines in the place of `old`, which start at line `first`.
+    replaceLines(first, old, texts) {
+      const after = this.lines[first + old.length]?.text;
+      let previous = this.lines[first - 1];
+      const lines = texts.map((text, index) => {
+        previous = this.createLine(text, first + index, previous, texts[index + 1] ?? after);
+        return previous;
+      });
+      // Detach replaced elements, with what grouping nested in them, so no
+      // stale node survives the regroup.
+      for (const line of old) line.element.remove();
+      this.lines.splice(first, old.length, ...lines);
+      const moved = first + lines.length;
+      const shift = doc.lineShift(first + old.length, lines.length - old.length);
+      for (let index = moved; index < this.lines.length; index++) {
+        const line = this.lines[index];
+        line.index = index;
+        shift(line);
+      }
+      // `through` keeps the first line after the new block, so an unchanged line
+      // before it does not end the walk before that line is checked.
+      this.refresh({from: first, through: moved, regroup: [first, moved - 1]});
+      this.offsets = new FenwickTree(this.lines.map((line) => line.text.length + 1));
+    }
+
     replaceRange(start, end, inserted, options = {}) {
-      const {inputType = 'insertText', record = true, group = null, draft = false} = options;
+      const {inputType = 'insertText', group = null, draft = false} = options;
       this.clearNodeSelection();
-      const selectionBefore = record ? this.selection() : null;
       const safeStart = Math.max(0, Math.min(this.length, start));
       const safeEnd = Math.max(safeStart, Math.min(this.length, end));
       const replacement = String(inserted ?? '');
       const removed = this.textBetween(safeStart, safeEnd);
+      const record = options.record !== false && Boolean(removed || replacement);
+      const selectionBefore = record ? this.selection() : null;
       const first = this.offsets.locate(safeStart);
       const last = this.offsets.locate(safeEnd);
       const combined =
@@ -63,45 +91,8 @@
       const caret = safeStart + replacement.length;
       const oldType = oldLines[0].block.type;
       const countChanged = nextTexts.length !== oldLines.length;
-      if (countChanged) {
-        let previous = this.lines[first.line - 1];
-        const after = this.lines[first.line + oldLines.length]?.text;
-        const newLines = nextTexts.map((text, index) => {
-          previous = this.createLine(
-            text,
-            first.line + index,
-            previous?.fence.next,
-            previous?.block,
-            previous?.details,
-            index + 1 < nextTexts.length ? nextTexts[index + 1] : after,
-            previous?.table,
-            previous?.math,
-          );
-          return previous;
-        });
-        // Detach replaced elements, with what grouping nested in them, so no
-        // stale node survives the regroup.
-        for (const line of oldLines) line.element.remove();
-        this.lines.splice(first.line, oldLines.length, ...newLines);
-        const moved = first.line + newLines.length;
-        const shift = doc.lineShift(
-          first.line + oldLines.length,
-          newLines.length - oldLines.length,
-        );
-        for (let index = moved; index < this.lines.length; index++) {
-          const line = this.lines[index];
-          line.index = index;
-          shift(line);
-        }
-        // `through` keeps the first line after the new block, so an unchanged line
-        // before it does not end the walk before that line is checked.
-        this.refresh({
-          from: first.line,
-          through: moved,
-          regroup: [first.line, first.line + newLines.length - 1],
-        });
-        this.offsets = new FenwickTree(this.lines.map((line) => line.text.length + 1));
-      } else {
+      if (countChanged) this.replaceLines(first.line, oldLines, nextTexts);
+      else {
         oldLines.forEach((line, index) => {
           line.text = nextTexts[index];
           this.offsets.set(line.index, line.text.length + 1);
@@ -111,7 +102,7 @@
       this.cachedValue = null;
       this.element.classList.toggle('is-empty', this.length === 0);
       this.setSelection(caret, caret);
-      if (record && (removed || replacement))
+      if (record)
         this.recordChange({
           start: safeStart,
           removed,
@@ -142,8 +133,6 @@
       this.replaceVisibleRange(selection.start, selection.end, inserted, {inputType});
     }
 
-    // Edits are expressed in visible offsets, then converted to source ranges.
-    // `visibleEdit` closes and reopens wrappers a line break splits.
     // The image whose caption holds the range, or null.
     captionAt(start, end = start) {
       return (
@@ -157,6 +146,8 @@
       );
     }
 
+    // Edits are expressed in visible offsets, then converted to source ranges.
+    // `visibleEdit` closes and reopens wrappers a line break splits.
     replaceVisibleRange(start, end, inserted, options = {}) {
       // Replacing the whole note starts a new document instead of keeping the
       // first block's hidden prefix.
@@ -172,7 +163,7 @@
       range.start = this.wholeSection(range);
       const sections = start === end ? null : this.cutSections(range);
       const spans = this.inlineSpans(range.start, range.end);
-      const change = inline.visibleEdit(
+      const change = marks.visibleEdit(
         (from, to) => this.textBetween(from, to),
         range.start,
         range.end,
@@ -211,7 +202,7 @@
       const {table} = this.lines[first.line].block;
       if (table && range.start === this.lineEnd(first.line) && first.line < last.line) {
         let below = first.line + 1;
-        while (below < last.line && doc.emptyRow(this.lines[below])) below++;
+        while (below < last.line && places.emptyRow(this.lines[below])) below++;
         const whole = this.hiddenLine(below) || this.lines[below].block.type === 'divider';
         const start = whole ? this.offsets.prefix(below) : this.sourceForVisible(below, 0);
         return this.joinedRange({start, end: Math.max(start, range.end)}, end, inserted);
@@ -256,13 +247,13 @@
       if (!closes && !opens) return {text: ''};
       // What is left of the last line stays in its quotes and item.
       const rest = this.lines[last];
-      const frame = opens ? doc.codePrefix(rest.fence.next) : doc.holder(rest.block);
+      const frame = opens ? doc.codePrefix(rest.fence.next) : places.holder(rest.block);
       const gap = this.sameBox(first, last) ? frame.trimEnd() : '';
       const rows = [''];
       if (closes) rows.push(closer.text);
       const next = this.lines[last + 1];
       if (!opens && next && end === this.lineEnd(last)) {
-        if (!doc.emptyRow(next)) rows.push(gap);
+        if (!places.emptyRow(next)) rows.push(gap);
         return {text: rows.join('\n')};
       }
       rows.push(gap);

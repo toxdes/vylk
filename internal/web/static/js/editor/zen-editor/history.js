@@ -143,8 +143,10 @@
     // Runs a command that takes several edits as one undo step.
     inOneStep(command) {
       const before = this.history.length;
+      const selectionBefore = this.selection();
       command();
       const {history} = this;
+      if (history.length > before) history[before].selectionBefore = selectionBefore;
       while (history.length > before + 1) {
         const last = history.pop();
         const step = history.at(-1);

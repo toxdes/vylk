@@ -1,9 +1,8 @@
 (function (global) {
   'use strict';
 
-  const doc = global.VylkZenDocument;
   const inline = global.VylkZenInline;
-  const {changedRange} = doc;
+  const {changedRange} = global.VylkZenText;
   const {cellPoint} = global.VylkZenTable;
 
   // Edits the browser makes itself, such as those of an input method: read from the page and
@@ -40,7 +39,7 @@
     // The model is not touched while the browser edits natively, so line
     // states still describe the DOM as it was before the edit.
     captureRegion(selection, inputType) {
-      const cell = this.currentCell?.();
+      const cell = this.currentCell();
       return {
         selection,
         inputType,

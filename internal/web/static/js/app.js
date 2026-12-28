@@ -802,6 +802,7 @@
       const text = before + inserted.join('\n') + after;
       if (captioned) zenEditor.replaceRange(start, end, text, {inputType: 'insertFromPaste'});
       else zenEditor.replaceSelection(text, 'insertFromPaste');
+      zenEditor.settle();
       // Text typed next goes below a file that has a line of its own.
       const line = zenEditor.visibleLocation(zenEditor.selection().start).line;
       if (zenEditor.lines[line].text === inserted.at(-1)) zenEditor.startParagraphBelow(line);
@@ -2682,11 +2683,12 @@
   function applyRichBlockMove(source, transaction) {
     const editor = editorSource.zenEditor();
     if (!editor?.active || source === editor.value) return false;
-    const change = window.VylkZenDocument.changedRange(editor.value, source);
+    const change = window.VylkZenText.changedRange(editor.value, source);
     editor.replaceRange(change.start, change.end, change.inserted, {
       inputType: 'insertReplacementText',
     });
     editor.setSelection(Math.max(0, Math.min(editor.length, transaction?.caret ?? change.start)));
+    editor.settle();
     editor.announce(`Moved ${transaction?.entry?.label || 'block'}`);
     return true;
   }
@@ -3194,8 +3196,10 @@
   function removeAsset({id, element}) {
     const frame = element?.closest('#zen-source-editor .zen-image');
     const zenEditor = frame && zenSourceIsActive() ? editorSource.zenEditor() : null;
-    if (zenEditor?.selectImage(frame)) zenEditor.deleteNodeSelection();
-    else changeSourceText((text) => window.VylkAssetLinks.unlink(text, id));
+    if (zenEditor?.selectImage(frame)) {
+      zenEditor.deleteNodeSelection();
+      zenEditor.settle();
+    } else changeSourceText((text) => window.VylkAssetLinks.unlink(text, id));
   }
 
   function captionAsset({id, element, caption}) {

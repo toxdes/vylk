@@ -3,7 +3,7 @@
 
   const inline = global.VylkZenInline;
   const navigation = global.VylkZenNavigation;
-  const {unitRange} = navigation;
+  const {unitRange} = global.VylkZenUnits;
 
   // The rendered images in a line, with their Markdown's offsets in the document.
   function lineImages(editor, index) {

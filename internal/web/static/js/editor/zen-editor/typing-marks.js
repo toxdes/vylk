@@ -3,17 +3,9 @@
 
   const doc = global.VylkZenDocument;
   const inline = global.VylkZenInline;
+  const {pendingKinds, withTyped} = global.VylkZenTypedMarks;
   const {escapeMarkdown} = global.VylkZenEscapes;
-  const {changedRange} = doc;
-
-  // Wrapper marks come first: emphasis may wrap code, never the reverse.
-  const pendingKinds = ['codespan', 'underline', 'strong', 'em', 'del'];
-
-  // Marks written as literal wrappers rather than through the emphasis engine.
-  const wrappers = {codespan: ['`', '`'], underline: ['<u>', '</u>']};
-
-  // Emphasis that cannot close right after whitespace; code spans and <u> can.
-  const closesOnText = ['strong', 'em', 'del'];
+  const {changedRange} = global.VylkZenText;
 
   // Formatting turned on at the caret, for the text typed next.
   class TypingMarks {
@@ -61,7 +53,7 @@
       const {line: index, visible: at} = this.visibleLocation(offset);
       const line = this.lines[index];
       const base = this.offsets.prefix(index);
-      const cell = line.block.table && this.currentCell?.();
+      const cell = line.block.table && this.currentCell();
       const state = cell ? cell.cell.state : line.state;
       const visible = cell ? cell.visible : at;
       if (!state?.runs) return offset;
@@ -144,7 +136,7 @@
         return false;
       const location = this.offsets.locate(pending.offset);
       const line = this.lines[location.line];
-      const cell = line.block.table && this.currentCell?.();
+      const cell = line.block.table && this.currentCell();
       // A cell's `start` is its first letter, past the marks before it.
       const {segmentStart = 0, segmentEnd} = cell?.cell || {};
       const base = this.offsets.prefix(location.line) + segmentStart;
@@ -155,7 +147,7 @@
         cell
           ? {...doc.describe('', {kind: 'none'}), type: 'paragraph'}
           : doc.describe(source, line.fence, this.lines[line.index - 1]?.block);
-      const result = this.pendingSource(
+      const result = withTyped(
         {text: area, describe},
         pending.offset - base,
         typed,
@@ -199,109 +191,12 @@
       const marked = active?.size && /\S/.test(text) && caret === this.selection().start;
       const describe = () => ({...doc.describe('', {kind: 'none'}), type: 'paragraph'});
       const typed = !marked || active.has('codespan') ? text : escapeMarkdown(text);
-      const result = marked && this.pendingSource({text: '', describe}, 0, typed, active);
+      const result = marked && withTyped({text: '', describe}, 0, typed, active);
       write(result?.source ?? text);
       if (!result) return;
       const {line, cell, visible} = this.currentCell();
       const offset = this.offsets.prefix(line.index) + inline.charAt(cell.state, visible - 1).end;
       this.pendingFormats = {caret: this.selection().start, offset, active, raw: false};
-    }
-
-    // The line source with `typed` inserted at `offset` carrying exactly the
-    // `active` marks, and the inserted text's end. Null when Markdown cannot
-    // express it.
-    pendingSource(line, offset, typed, active) {
-      if (active.has('codespan') && typed.includes('`')) return null;
-      const blank = !/\S/.test(typed);
-      let source = line.text.slice(0, offset) + typed + line.text.slice(offset);
-      let start = offset;
-      let end = offset + typed.length;
-      const element = document.createElement('div');
-      const spans = () => {
-        inline.render(element, source, {
-          block: line.describe(source),
-        });
-        return inline.spans(element);
-      };
-      // `**a **` is not bold: emphasis cannot close after whitespace. A blank
-      // typed at the end of a continuing run goes past its closers, and the
-      // next text pulls them back over it, so the run grows as one.
-      const flanked = (span) => active.has(span.kind) && closesOnText.includes(span.kind);
-      if (blank) {
-        const source0 = source.slice(0, offset) + source.slice(end);
-        source = source0;
-        let after = offset;
-        for (let span; (span = spans().find((s) => flanked(s) && s.contentEnd === after));)
-          after = span.end;
-        source = source0.slice(0, after) + typed + source0.slice(after);
-        start = after;
-        end = after + typed.length;
-      } else {
-        const gap = /\s+$/.exec(source.slice(0, start))?.[0].length ?? 0;
-        for (let span; gap && (span = spans().find((s) => flanked(s) && s.end === start - gap));) {
-          const closer = source.slice(span.contentEnd, span.end);
-          source =
-            source.slice(0, span.contentEnd) +
-            source.slice(span.end, end) +
-            closer +
-            source.slice(end);
-          start -= closer.length;
-          end -= closer.length;
-        }
-      }
-      // Text at the end of a run leaves it past its closing syntax, and past that
-      // of the marks nested in it. In the middle a wrapper is split around it.
-      const leaving = () =>
-        spans().find((span) => {
-          const wrapper = wrappers[span.kind];
-          if (active.has(span.kind) || !(blank || wrapper)) return false;
-          return (
-            pendingKinds.includes(span.kind) && start >= span.contentStart && end <= span.contentEnd
-          );
-        });
-      for (let span; (span = leaving());) {
-        let close = end;
-        for (let inner; close < span.contentEnd;) {
-          inner = spans().find(
-            (entry) => entry.contentEnd === close && entry.end <= span.contentEnd,
-          );
-          if (!inner) break;
-          close = inner.end;
-        }
-        if (close === span.contentEnd) {
-          source =
-            source.slice(0, start) + source.slice(end, span.end) + typed + source.slice(span.end);
-          start = span.end - typed.length;
-          end = span.end;
-        } else if (blank) break;
-        else {
-          const [open, shut] = [
-            source.slice(span.start, span.contentStart),
-            source.slice(span.contentEnd, span.end),
-          ];
-          source = source.slice(0, start) + shut + typed + open + source.slice(end);
-          start += shut.length;
-          end += shut.length;
-        }
-      }
-      for (const kind of pendingKinds) {
-        const inside = spans().some(
-          (span) => span.kind === kind && start >= span.contentStart && end <= span.contentEnd,
-        );
-        // Whitespace never opens a mark: `** hello**` would not be bold.
-        if (inside === active.has(kind) || blank) continue;
-        const wrapper = wrappers[kind];
-        if (wrapper) {
-          source = source.slice(0, start) + wrapper[0] + typed + wrapper[1] + source.slice(end);
-          start += wrapper[0].length;
-          end += wrapper[0].length;
-        } else {
-          const change = inline.formatSelection([{element, source, start, end}], kind);
-          if (!change || change.unsupported) return null;
-          ({value: source, start, end} = change);
-        }
-      }
-      return {source, end};
     }
   }
 

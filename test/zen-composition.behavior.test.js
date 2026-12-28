@@ -346,7 +346,7 @@ test('a dragged block moves to the drop line in one undo step', async () => {
   const entries = () => editor.blockEntries();
   window.VylkPreviewDragController.create({
     applySource(source, transaction) {
-      const change = window.VylkZenDocument.changedRange(editor.value, source);
+      const change = window.VylkZenText.changedRange(editor.value, source);
       editor.replaceRange(change.start, change.end, change.inserted);
       editor.setSelection(transaction.caret);
     },

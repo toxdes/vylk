@@ -2,6 +2,7 @@
   'use strict';
 
   const doc = global.VylkZenDocument;
+  const places = global.VylkZenPlaces;
   const navigation = global.VylkZenNavigation;
   const {bodyStart, contentOf} = doc;
 
@@ -48,10 +49,10 @@
       const {block} = below;
       const level = line.block.levels.length - 1;
       const inside = block.levels[level]?.length > item.indent;
-      if (!inside || !doc.sameItems(line.block, block, level)) return '';
+      if (!inside || !places.sameItems(line.block, block, level)) return '';
       const own = block.levels.length > level + 1 ? block : block.inner || block;
       if (own.type === 'heading') return `h${own.level}`;
-      if (doc.isList(own.type)) return own.indent > item.indent ? 'item' : '';
+      if (places.isList(own.type)) return own.indent > item.indent ? 'item' : '';
       if (block.type === 'code' || block.type === 'table' || block.type === 'divider')
         return block.levels.length > level + 1 ? 'block' : block.type;
       return ['paragraph', 'continuation'].includes(own.type) ? '' : 'block';
@@ -114,7 +115,7 @@
       if (block?.type === 'blank') return this.lines[index].fence.kind === 'none';
       if (!this.sameBox(index, beside) || block.quotes > this.lines[beside].block.quotes)
         return false;
-      return !block.inner && doc.emptyRow(this.lines[index]);
+      return !block.inner && places.emptyRow(this.lines[index]);
     }
 
     // The one empty line between two blocks, which shows as the space between them.
@@ -174,7 +175,7 @@
     // block asked for there goes next to that quote.
     emptyRows(index) {
       let [first, last] = [index, index];
-      const empty = (row) => this.sameBox(row, index) && doc.emptyRow(this.lines[row]);
+      const empty = (row) => this.sameBox(row, index) && places.emptyRow(this.lines[row]);
       while (empty(first - 1)) first--;
       while (empty(last + 1)) last++;
       return {first, last};
@@ -189,8 +190,8 @@
       if (!line || line.block.levels.length <= depth) return false;
       const items = line.block.levels[depth];
       const starts = line.block.levels.length === depth + 1 && this.listItemAt(index + 1);
-      if (starts && items.at(-1).indent < doc.inset(frame)) return false;
-      return Boolean(line.text.slice(doc.quotePart(line.text, depth).length).trim());
+      if (starts && items.at(-1).indent < places.inset(frame)) return false;
+      return Boolean(line.text.slice(places.quotePart(line.text, depth).length).trim());
     }
 
     // Whether the line above `index` has text in the quotes that `frame` tells of.
@@ -201,15 +202,16 @@
       if (depth && line.block.callout?.header) return false;
       // What an item without text holds starts right below it.
       const item = this.listItemAt(index - 1);
-      if (item && !item.body.trim() && item.items.at(-1).content <= doc.inset(frame)) return false;
-      return Boolean(line.text.slice(doc.quotePart(line.text, depth).length).trim());
+      if (item && !item.body.trim() && item.items.at(-1).content <= places.inset(frame))
+        return false;
+      return Boolean(line.text.slice(places.quotePart(line.text, depth).length).trim());
     }
 
     // The last line of the text that line `index` is in, with its line breaks.
     textEnd(index) {
       const {type} = contentOf(this.lines[index]);
       const text = type === 'paragraph' ? type : 'continuation';
-      if (text !== type && !doc.isList(type)) return index;
+      if (text !== type && !places.isList(type)) return index;
       const {quotes} = this.lines[index].block;
       const joins = (line) =>
         line &&
@@ -254,7 +256,7 @@
     frameBelow(index) {
       const {block} = this.lines[index];
       const quote = ['quote', 'callout'].includes(block.type);
-      return quote ? doc.frame(block, 0) : doc.holder(block);
+      return quote ? places.frame(block, 0) : places.holder(block);
     }
 
     removeRow(index, inputType) {

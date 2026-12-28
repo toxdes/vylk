@@ -2,12 +2,14 @@
   'use strict';
 
   const doc = global.VylkZenDocument;
+  const places = global.VylkZenPlaces;
   const inline = global.VylkZenInline;
+  const groups = global.VylkZenGroups;
 
   // What `groupLines` reads from a line. While it is unchanged, a
   // re-rendered line can take the old element's place in its container.
   const groupKey = (block) =>
-    `${block.type}\u0000${doc.itemsKey(block)}\u0000${block.details?.depth || 0}\u0000${
+    `${block.type}\u0000${places.itemsKey(block)}\u0000${block.details?.depth || 0}\u0000${
       block.details?.hidden ? 1 : 0
     }\u0000${block.callout?.anchor ?? ''}\u0000${block.callout?.kind || ''}\u0000${
       block.callout?.header ? 1 : 0
@@ -27,7 +29,7 @@
 
   // A CRLF note keeps its `\r` bytes; block grammar sees the line without it.
   function lineSource(text) {
-    return text.endsWith('\r') ? text.slice(0, -1) : text;
+    return text?.endsWith('\r') ? text.slice(0, -1) : text;
   }
 
   // Lines: what each one is, its element, and which of them show.
@@ -38,7 +40,7 @@
     // state carries open/hidden/depth, which decide grouping and layout. The
     // callout state carries its kind and header row. Which lines these belong to is
     // compared apart (`doc.placesKey`), because those numbers move with the lines.
-    lineSignature(text, fence, details, context, callout = null, table = null, math = null) {
+    lineSignature(text, {fence, details, callout, table, math}, context) {
       const next = fence.next ? `${fence.next.marker}\u0000${fence.next.contents}` : '';
       const section =
         details && (details.depth || details.hidden || details.anchor >= 0 || details.firstBody)
@@ -53,47 +55,22 @@
           )}\u0000${table.cells.length}`
         : '';
       const above = context?.inner || context;
-      const bare = doc.isList(above?.type) && doc.bare(above) ? 1 : 0;
+      const bare = places.isList(above?.type) && doc.bare(above) ? 1 : 0;
       const formula = math ? `${math.role}\u0000${math.depth}` : '';
       return `${text}\u0000${fence.kind}\u0000${fence.language || ''}\u0000${next}\u0000${takes(
         context,
-      )}${takes(context?.inner)}${bare}${doc.itemsKey(context)}\u0000${section}\u0000${alert}\u0000${cells}\u0000${formula}`;
+      )}${takes(context?.inner)}${bare}${places.itemsKey(context)}\u0000${section}\u0000${alert}\u0000${cells}\u0000${formula}`;
     }
 
     // Each source line owns one editable element. Containers that group
     // consecutive lines are assembled separately by `refresh`.
-    createLine(
-      text,
-      index,
-      previousFence,
-      context,
-      previousDetails,
-      nextText,
-      previousTable,
-      previousMath,
-    ) {
-      const sourceText = lineSource(text);
-      const next = typeof nextText === 'string' ? lineSource(nextText) : nextText;
-      const fence = doc.fenceState(sourceText, previousFence, context);
-      const details = doc.detailsState(sourceText, fence, previousDetails, index, next, context);
-      const callout = doc.calloutState(sourceText, fence, context, index, next);
-      const table = doc.tableState(sourceText, fence, previousTable, index, next, context);
-      const math = doc.mathState(fence, previousMath, index);
-      const block = doc.describe(sourceText, fence, context, details, callout, table, math);
+    createLine(text, index, previous, nextText) {
+      const source = lineSource(text);
+      const state = doc.readState(source, previous, index, lineSource(nextText));
+      const block = doc.describe(source, state.fence, previous?.block, state);
       const built = inline.build(text, block);
-      const line = {
-        text,
-        index,
-        element: built.element,
-        state: built.state,
-        block,
-        fence,
-        details,
-        callout,
-        table,
-        math,
-        signature: this.lineSignature(text, fence, details, context, callout, table, math),
-      };
+      const signature = this.lineSignature(text, state, previous?.block);
+      const line = {text, index, ...built, block, ...state, signature};
       this.lineOf.set(built.element, line);
       return line;
     }
@@ -127,39 +104,23 @@
       for (let index = from; index < this.lines.length; index++) {
         visited = index;
         const line = this.lines[index];
-        const sourceText = lineSource(line.text);
-        const next = this.lines[index + 1] ? lineSource(this.lines[index + 1].text) : undefined;
+        const source = lineSource(line.text);
         const context = previous?.block;
-        const fence = doc.fenceState(sourceText, previous?.fence.next, context);
-        const details = doc.detailsState(
-          sourceText,
-          fence,
-          previous?.details,
+        const state = doc.readState(
+          source,
+          previous,
           index,
-          next,
-          context,
+          lineSource(this.lines[index + 1]?.text),
         );
-        const previousTable = previous?.table;
-        const callout = doc.calloutState(sourceText, fence, context, index, next);
-        const table = doc.tableState(sourceText, fence, previousTable, index, next, context);
-        const math = doc.mathState(fence, previous?.math, index);
+        const signature = this.lineSignature(line.text, state, context);
         previous = line;
-        const signature = this.lineSignature(
-          line.text,
-          fence,
-          details,
-          context,
-          callout,
-          table,
-          math,
-        );
-        line.fence = fence;
-        const places = doc.placesKey({details, callout, table, math});
-        if (!force && line.signature === signature && doc.placesKey(line) === places) {
+        line.fence = state.fence;
+        const same = line.signature === signature && doc.placesKey(line) === doc.placesKey(state);
+        if (!force && same) {
           if (index >= through) break;
           continue;
         }
-        const block = doc.describe(sourceText, fence, context, details, callout, table, math);
+        const block = doc.describe(source, state.fence, context, state);
         if (groupKey(block) !== groupKey(line.block)) {
           low = Math.min(low, index);
           high = Math.max(high, index);
@@ -167,13 +128,9 @@
         const oldElement = line.element;
         this.renderLine(line, block);
         if (line.element !== oldElement) this.structureVersion++;
-        line.details = details;
-        line.callout = callout;
-        line.table = table;
-        line.math = math;
-        line.signature = signature;
+        Object.assign(line, state, {signature});
       }
-      if (low <= high) inline.regroup(this.element, this.lines, low, high);
+      if (low <= high) groups.regroup(this.element, this.lines, low, high);
       // A changed line can change the gap of the blank line before or after it.
       const gapFrom = Math.max(0, Math.min(from, regroup?.[0] ?? from) - 1);
       const gapTo = Math.min(this.lines.length - 1, Math.max(visited, regroup?.[1] ?? through) + 1);

@@ -12,7 +12,7 @@ function made(marked, kind, menu = true) {
   const zen = createMarked(marked);
   const {editor, window} = zen;
   if (menu) {
-    const {label} = window.VylkZenDocument.slashItems().find(({block}) => block === kind);
+    const {label} = window.VylkZenSlash.items.find(({block}) => block === kind);
     const apart = /[^\s>-]¦/.test(marked) ? ' ' : '';
     zen.type(`${apart}/${label}`);
   }

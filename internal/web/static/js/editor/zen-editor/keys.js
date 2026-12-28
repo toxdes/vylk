@@ -3,11 +3,49 @@
 
   const navigation = global.VylkZenNavigation;
 
-  const formatShortcuts = {
-    u: 'underline',
-    '`': 'codespan',
-    x: 'del',
-    e: 'codespan',
+  const caretKeys = new Set(
+    'ArrowUp ArrowDown ArrowLeft ArrowRight Home End PageUp PageDown'.split(' '),
+  );
+  const modifiers = new Set(['Shift', 'Control', 'Alt', 'Meta']);
+
+  // The keys pressed together, as `Mod+Shift+z`. `Mod` is Ctrl or Cmd.
+  function chordOf({key = '', ctrlKey, metaKey, altKey, shiftKey}) {
+    const mod = (ctrlKey || metaKey) && 'Mod';
+    const name = key.length === 1 ? key.toLowerCase() : key;
+    return [mod, altKey && 'Alt', shiftKey && 'Shift', name].filter(Boolean).join('+');
+  }
+
+  const format = (kind) => (editor) => void editor.applyFormat(kind);
+
+  // What the keys do. One that returns false leaves them to the browser.
+  const commands = {
+    // Alt+Shift+Left/Right stays word selection on macOS.
+    'Alt+Shift+ArrowUp': (editor) => editor.moveSelected(-1),
+    'Alt+Shift+ArrowDown': (editor) => editor.moveSelected(1),
+    'Alt+F10': (editor) => void editor.openBlockMenu(),
+    Escape: (editor) => editor.escapeEditor(),
+    'Mod+z': (editor) => editor.undo(),
+    'Mod+Shift+z': (editor) => editor.redo(),
+    'Mod+y': (editor) => editor.redo(),
+    'Mod+Home': (editor) => editor.goTo(editor.noteStart()),
+    'Mod+End': (editor) => editor.goTo(editor.noteEnd()),
+    // The browser's own Select all stops short when a table ends the note.
+    'Mod+a': (editor) => void editor.selectNote(),
+    'Mod+Enter': (editor) => editor.toggleTodos(),
+    Tab: (editor) => editor.tab(1),
+    'Shift+Tab': (editor) => editor.tab(-1),
+    // The same levels without the moves Tab makes elsewhere, where the key is the browser's.
+    'Mod+]': (editor, {metaKey}) => !metaKey && editor.changeLevel(editor.selection(), 1) !== null,
+    'Mod+[': (editor, {metaKey}) => !metaKey && editor.changeLevel(editor.selection(), -1) !== null,
+    'Mod+u': format('underline'),
+    'Mod+`': format('codespan'),
+    'Mod+Shift+e': format('codespan'),
+    'Mod+Shift+x': format('del'),
+    'Mod+e'(editor) {
+      const {start, end} = editor.selection();
+      if (start === end) return false;
+      editor.applyFormat('codespan');
+    },
   };
 
   // What keys do before the browser sees them.
@@ -17,22 +55,12 @@
       if (!this.active || this.composing || event.isComposing || event.keyCode === 229) return;
       this.touch();
       this.leaveTodoBox();
-      const shiftArrowKey =
-        event.shiftKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey &&
-        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key);
-      const modifierOnly = ['Shift', 'Control', 'Alt', 'Meta'].includes(event.key);
-      // A plain vertical run keeps the pixel column that started it, so five
+      const chord = chordOf(event);
+      const modifierOnly = modifiers.has(event.key);
+      // A vertical run keeps the pixel column that started it, so five
       // presses down and five back return to the exact caret.
-      const verticalArrow =
-        !event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.shiftKey &&
-        (event.key === 'ArrowUp' || event.key === 'ArrowDown');
-      if (!shiftArrowKey && !modifierOnly && !verticalArrow) this.selectionGoalX = null;
+      const keepsColumn = /^(?:ArrowUp|ArrowDown|Shift\+Arrow\w+)$/.test(chord);
+      if (!modifierOnly && !keepsColumn) this.selectionGoalX = null;
       for (const list of [this.slash, this.mention])
         if (list?.isOpen() && list.onKey(event)) return;
       const leaves = this.escaped && event.key === 'Tab';
@@ -43,124 +71,58 @@
         this.element.dispatchEvent(new global.CustomEvent('zenleave', {bubbles: true}));
         return;
       }
-      if (this.keyTable?.(event)) return;
-      if (this.keyFormula?.(event)) return;
-      if (this.blockArrow?.(event)) return;
-      if (this.shiftArrow?.(event)) return;
-      if (this.math?.key?.(event)) return;
-      const mod = event.ctrlKey || event.metaKey;
-      // Alt+Shift+Left/Right stays word selection on macOS.
-      if (event.altKey && event.shiftKey && !mod && /^Arrow(Up|Down)$/.test(event.key)) {
-        event.preventDefault();
-        this.clearNodeSelection();
-        this.moveBlock(event.key === 'ArrowUp' ? -1 : 1);
-        return;
-      }
-      if (event.altKey && !mod && !event.shiftKey && event.key === 'F10') {
-        event.preventDefault();
-        this.openBlockMenu();
-        return;
-      }
       if (
-        event.key === 'Escape' &&
-        !mod &&
-        !event.altKey &&
-        !event.shiftKey &&
-        this.escapeEditor()
-      ) {
-        event.preventDefault();
+        this.keyTable(event) ||
+        this.keyFormula(event) ||
+        this.blockArrow(event) ||
+        this.shiftArrow(event) ||
+        this.math?.key(event)
+      )
         return;
-      }
-      if (
-        [
-          'ArrowUp',
-          'ArrowDown',
-          'ArrowLeft',
-          'ArrowRight',
-          'Home',
-          'End',
-          'PageUp',
-          'PageDown',
-        ].includes(event.key)
-      ) {
+      if (chord === 'Mod+Shift+v') this.pastePlain = true;
+      if (Object.hasOwn(commands, chord)) {
+        if (commands[chord](this, event) !== false) event.preventDefault();
+      } else if (caretKeys.has(event.key)) {
         if (event.key.startsWith('Page')) this.clearNodeSelection();
-        this.pendingFormats = null;
-        this.typingGroup = null;
-        this.typedIndent = null;
-        this.cancelTypingAnchor();
+        this.leavePlace();
       }
-      if (mod && event.shiftKey && event.key.toLowerCase() === 'v') this.pastePlain = true;
-      if (mod && event.key.toLowerCase() === 'z') {
-        event.preventDefault();
-        if (event.shiftKey) this.redo();
-        else this.undo();
-      } else if (mod && event.key.toLowerCase() === 'y') {
-        event.preventDefault();
-        this.redo();
-      } else if (
-        mod &&
-        !event.altKey &&
-        !event.shiftKey &&
-        (event.key === 'Home' || event.key === 'End')
-      ) {
-        event.preventDefault();
-        this.clearNodeSelection();
-        this.setSelection(event.key === 'Home' ? this.noteStart() : this.noteEnd());
-        this.scheduleTypingAnchor();
-      } else if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a') {
-        // The browser's own Select all stops short when a table ends the note.
-        event.preventDefault();
-        this.selectNote();
-      } else if (mod && !event.altKey && !event.shiftKey && event.key === 'Enter') {
-        if (this.toggleTodos()) event.preventDefault();
-      } else if (event.key === 'Tab' && !mod && !event.altKey) {
-        // Tab never moves the focus: only Escape and then Tab leaves the editor. Lists
-        // indent, code indents with spaces, a section title steps into its body and the
-        // body steps back. Tables handle Tab before this branch.
-        const selection = this.selection();
-        const first = this.offsets.locate(selection.start).line;
-        const last = this.offsets.locate(selection.end).line;
-        const rows = this.lines.slice(first, last + 1);
-        const sectionRow = (line) =>
-          ['details-open', 'details-summary', 'details-close'].includes(line.block.type);
-        if (rows.some(sectionRow)) {
-          if (first === last) this.sectionTab(first, event.shiftKey);
-        } else {
-          const moved = this.changeLevel(selection, event.shiftKey ? -1 : 1);
-          const prose = moved === null && !rows.some((line) => line.fence.kind === 'inside');
-          if (prose && event.shiftKey) this.sectionTab(first, true);
-        }
-        event.preventDefault();
-      } else if (
-        event.ctrlKey &&
-        !(event.metaKey || event.altKey || event.shiftKey) &&
-        (event.key === ']' || event.key === '[')
-      ) {
-        // The same levels without the moves Tab makes elsewhere, where the key is the browser's.
-        if (this.changeLevel(this.selection(), event.key === ']' ? 1 : -1) !== null)
-          event.preventDefault();
-      } else if (mod && !event.altKey) {
-        const key = event.key.toLowerCase();
-        const kind = formatShortcuts[key];
-        // Ctrl+Shift+U belongs to Attach files; only unshifted U and backtick
-        // are formatting aliases. E and X require the shift modifier.
-        const allowed =
-          key === 'u' || key === '`'
-            ? !event.shiftKey
-            : key === 'x' || key === 'e'
-              ? event.shiftKey
-              : false;
-        if (kind && allowed) {
-          event.preventDefault();
-          this.applyFormat(kind);
-        } else if (key === 'e' && !event.shiftKey) {
-          const selection = this.selection();
-          if (selection.start !== selection.end) {
-            event.preventDefault();
-            this.applyFormat('codespan');
-          }
-        }
+    }
+
+    // The caret goes elsewhere, so what is typed next has nothing to do with the last.
+    leavePlace() {
+      this.pendingFormats = null;
+      this.typingGroup = null;
+      this.typedIndent = null;
+      this.cancelTypingAnchor();
+    }
+
+    moveSelected(direction) {
+      this.clearNodeSelection();
+      this.moveBlock(direction);
+    }
+
+    goTo(offset) {
+      this.leavePlace();
+      this.clearNodeSelection();
+      this.setSelection(offset);
+      this.scheduleTypingAnchor();
+    }
+
+    // Tab never moves the focus: only Escape and then Tab leaves the editor. Lists
+    // indent, code indents with spaces, a section title steps into its body and the
+    // body steps back. Tables handle Tab before this.
+    tab(direction) {
+      const selection = this.selection();
+      const first = this.offsets.locate(selection.start).line;
+      const last = this.offsets.locate(selection.end).line;
+      const rows = this.lines.slice(first, last + 1);
+      if (rows.some(({block}) => block.type.startsWith('details-'))) {
+        if (first === last) this.sectionTab(first, direction < 0);
+        return;
       }
+      const moved = this.changeLevel(selection, direction);
+      const prose = moved === null && !rows.some((line) => line.fence.kind === 'inside');
+      if (prose && direction < 0) this.sectionTab(first, true);
     }
 
     onKeyUp(event) {

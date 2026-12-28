@@ -1,9 +1,9 @@
 (function (global) {
   'use strict';
 
-  const doc = global.VylkZenDocument;
   const inline = global.VylkZenInline;
-  const {changedRange} = doc;
+  const marks = global.VylkZenMarks;
+  const {changedRange} = global.VylkZenText;
   const {codeSpan} = global.VylkZenEscapes;
 
   // Bold, links and other formatting of the selected text.
@@ -43,7 +43,7 @@
     }
 
     inlineFormatStates(start, end) {
-      if (start !== end) return inline.formatStates(this.formatAreas(start, end));
+      if (start !== end) return marks.formatStates(this.formatAreas(start, end));
       const pending = this.pendingFormats;
       if (pending?.caret === start)
         return Object.fromEntries([...pending.active].map((kind) => [kind, true]));
@@ -88,7 +88,7 @@
     // where the selected text is after it.
     formatChange(areas, kind) {
       const parts = areas
-        .map((area) => ({area, has: inline.formatStates([area])[kind]}))
+        .map((area) => ({area, has: marks.formatStates([area])[kind]}))
         .filter(({has}) => has !== undefined);
       if (!parts.length) return null;
       const removing = parts.every(({has}) => has === true);
@@ -117,7 +117,7 @@
     }
 
     markEdit(area, kind) {
-      const result = inline.formatSelection([area], kind);
+      const result = marks.formatSelection([area], kind);
       if (!result || result.unsupported) return null;
       return {
         ...changedRange(area.source, result.value),
@@ -129,7 +129,7 @@
     // Turns a format on or off for the selection, or for the text typed next.
     applyFormat(kind) {
       const {start, end, direction} = this.selection();
-      const range = this.selectedCellRange?.();
+      const range = this.selectedCellRange();
       if (start === end && !range) return this.togglePendingFormat(kind);
       const areas = range
         ? this.selectedCells().map(({line, cell}) => this.formatArea(line, cell.start, cell.end))
@@ -228,7 +228,7 @@
       const split = spans.filter((span) => !around(span));
       const first = Math.min(start, ...split.map((span) => span.start));
       const last = Math.max(end, ...split.map((span) => span.end));
-      const part = (left, right) => inline.fragment(read, split, left, right);
+      const part = (left, right) => marks.fragment(read, split, left, right);
       return {
         start: first,
         end: last,

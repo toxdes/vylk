@@ -59,7 +59,7 @@
       } else {
         const step = {ArrowLeft: -1, ArrowRight: 1}[key];
         if (!step || shiftKey || !selection.isCollapsed || !this.openFormula) return false;
-        const cell = this.currentCell?.();
+        const cell = this.currentCell();
         const {line, visible} = cell || this.visibleLocation(this.selection().start);
         const index = cell ? line.index : line;
         const state = cell ? cell.cell.state : this.lines[index].state;

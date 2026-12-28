@@ -2,6 +2,7 @@
   'use strict';
 
   const doc = global.VylkZenDocument;
+  const markdown = global.VylkZenMarkdown;
 
   // Code blocks.
   class Code {
@@ -29,10 +30,10 @@
       const typed = this.typedFence?.open === open && this.typedFence.step === this.history.at(-1);
       const only = index === open + 1 && close === index + 1;
       const name = line.block.body.trim().toLowerCase();
-      if (only && this.typedFence?.open === open && (typed || doc.isLanguage(name))) {
+      if (only && this.typedFence?.open === open && (typed || markdown.isLanguage(name))) {
         this.typedFence = null;
         if (!name) return true;
-        if (doc.isLanguage(name)) {
+        if (markdown.isLanguage(name)) {
           const fence = this.lines[open].text + name;
           const start = this.offsets.prefix(open);
           this.replaceRange(start, this.lineEnd(index), `${fence}\n${line.block.prefix}`, {

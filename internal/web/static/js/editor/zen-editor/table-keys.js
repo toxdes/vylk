@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  const doc = global.VylkZenDocument;
+  const places = global.VylkZenPlaces;
   const inline = global.VylkZenInline;
   const model = global.VylkZenTableModel;
   const navigation = global.VylkZenNavigation;
@@ -210,7 +210,7 @@
       const frame = this.tableFrame(range);
       if (frame) {
         const [first, second] = [1, 2].map((step) => this.lines[range.end + step]);
-        const there = [first, second].every((row) => row && doc.emptyRow(row));
+        const there = [first, second].every((row) => row && places.emptyRow(row));
         const {gap, caret} = this.paragraphBelow(range.end, frame);
         const ready = there && second.text === frame;
         if (from < end || !ready)

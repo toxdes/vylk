@@ -2,8 +2,11 @@
   'use strict';
 
   const doc = global.VylkZenDocument;
+  const places = global.VylkZenPlaces;
   const inline = global.VylkZenInline;
-  const {bodyStart, graphemeBoundary} = doc;
+  const marks = global.VylkZenMarks;
+  const {bodyStart} = doc;
+  const {graphemeBoundary} = global.VylkZenText;
 
   // Backspace and Delete. Inside a line they remove what shows. At a line's edge one press
   // joins the text on both sides, a block that is not text is selected first and removed by
@@ -15,7 +18,7 @@
     deleteBackward(selection, byWord = false) {
       const inputType = byWord ? 'deleteWordBackward' : 'deleteContentBackward';
       if (
-        this.selectionTouchesTable?.(selection) &&
+        this.selectionTouchesTable(selection) &&
         this.beforeInputTable(inputType, selection, null)
       )
         return;
@@ -56,7 +59,7 @@
       const own = block.type === 'quote' ? block.inner : block;
       if (fence.kind === 'none' && own?.prefix && own.type !== 'continuation') {
         // A heading becomes text, and text leaves its item.
-        const frame = doc.holder(block, own.type === 'paragraph');
+        const frame = places.holder(block, own.type === 'paragraph');
         const text = line.text.slice(bodyStart(block));
         return this.replaceParagraph(index, text, 0, inputType, {frame});
       }
@@ -73,7 +76,7 @@
     deleteForward(selection, byWord = false) {
       const inputType = byWord ? 'deleteWordForward' : 'deleteContentForward';
       if (
-        this.selectionTouchesTable?.(selection) &&
+        this.selectionTouchesTable(selection) &&
         this.beforeInputTable(inputType, selection, null)
       )
         return;
@@ -129,7 +132,7 @@
       const body = this.offsets.prefix(right) + bodyStart(last.block);
       let cut = this.lineEnd(left);
       let resume = body;
-      const seam = inline.mergedSeam(
+      const seam = marks.mergedSeam(
         (from, to) => this.textBetween(from, to),
         this.inlineSpans(cut),
         cut,

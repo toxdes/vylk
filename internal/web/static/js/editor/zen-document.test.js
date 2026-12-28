@@ -2,6 +2,7 @@ import {expect, test} from 'bun:test';
 
 await import('./zen-callout-types.js');
 await import('./zen-table-model.js');
+await import('./zen-places.js');
 await import('./zen-document.js');
 
 const doc = globalThis.VylkZenDocument;
@@ -34,55 +35,6 @@ test('fence state keeps code literal until a matching closer', () => {
   expect(doc.fenceState('**stars**', open.next).kind).toBe('inside');
   expect(doc.fenceState('```', open.next).kind).toBe('close');
   expect(doc.fenceState('~~~', doc.fenceState('~~~', null).next).kind).toBe('close');
-});
-
-test('input rules fire on the third delimiter and close code fences', () => {
-  expect(doc.inputRule('-', '-', '')).toBeNull();
-  expect(doc.inputRule('--', '-', 'after')).toEqual({
-    source: '---\n\nafter',
-    caret: 5,
-    divider: true,
-  });
-  expect(doc.inputRule('``', '`', 'code')).toEqual({
-    source: '```\ncode\n```',
-    caret: 4,
-    fence: true,
-  });
-  expect(doc.inputRule('a-', '-', '')).toBeNull();
-  expect(doc.inputRule('--', '-', '', true)).toBeNull();
-  expect(doc.inputRule('**', '*', '')).toBeNull();
-  expect(doc.inputRule('#', ' ', '')).toBeNull();
-});
-
-test('Enter continues lists, quotes, and code blocks', () => {
-  expect(doc.continuation(doc.describe('- item', none))).toBe('- ');
-  expect(doc.continuation(doc.describe('2. item', none))).toBe('3. ');
-  expect(doc.continuation(doc.describe('> - item', none))).toBe('> - ');
-  expect(doc.continuation(doc.describe('- [ ] task', none))).toBe('- [ ] ');
-  expect(doc.continuation(doc.describe('# Title', none))).toBe('');
-});
-
-test('a line break keeps the next line in the item or quote', () => {
-  expect(doc.lineBreak(doc.describe('text', none))).toBe('\n');
-  expect(doc.lineBreak(doc.describe('- item', none))).toBe('\n  ');
-  expect(doc.lineBreak(doc.describe('10. item', none))).toBe('\n    ');
-  expect(doc.lineBreak(doc.describe('> text', none))).toBe('\n> ');
-  expect(doc.lineBreak(doc.describe('> - item', none))).toBe('\n>   ');
-});
-
-test('block sources put the body after the block syntax', () => {
-  expect(doc.blockSource('heading-2', 'Title')).toEqual({source: '## Title', bodyStart: 3});
-  expect(doc.blockSource('todo', 'task')).toEqual({source: '- [ ] task', bodyStart: 6});
-  expect(doc.blockSource('paragraph', 'text')).toEqual({source: 'text', bodyStart: 0});
-  expect(doc.blockSource('code', 'x')).toEqual({source: '```\nx\n```', bodyStart: 4});
-  expect(doc.blockSource('table', 'x')).toEqual({
-    source: '| x |  |\n| --- | --- |\n|  |  |\n|  |  |',
-    bodyStart: 2,
-  });
-  expect(doc.blockSource('table', '')).toEqual({
-    source: '|  |  |\n| --- | --- |\n|  |  |\n|  |  |',
-    bodyStart: 2,
-  });
 });
 
 test('a plain line after a list item or quote with text continues it', () => {
@@ -168,21 +120,6 @@ test('nested sections carry depth and a closed ancestor hides its body', () => {
   expect(outerClose).toMatchObject({kind: 'close', depth: 0, anchor: 0, hidden: true});
 });
 
-test('+++ sections convert to canonical Markdown', () => {
-  expect(doc.expandCollapsibleFences('+++ One\n\nBody\n\n+++')).toBe(
-    '<details open>\n<summary>One</summary>\n\nBody\n\n</details>',
-  );
-  expect(doc.expandCollapsibleFences('+++ Outer\n\n+++ Inner\n\nx\n\n+++\n\n+++')).toBe(
-    '<details open>\n<summary>Outer</summary>\n\n<details open>\n<summary>Inner</summary>\n\nx\n\n</details>\n\n</details>',
-  );
-  expect(doc.expandCollapsibleFences('```\n+++ kept\n+++\n```')).toBe('```\n+++ kept\n+++\n```');
-  expect(doc.expandCollapsibleFences('no fences')).toBe('no fences');
-  expect(doc.expandCollapsibleFences('+++ Open\n\nx')).toBe(
-    '<details open>\n<summary>Open</summary>\n\nx\n</details>',
-  );
-  expect(doc.expandCollapsibleFences('+++\n+++')).toBe('+++\n+++');
-});
-
 test('a callout needs a blockquote start and a quoted body line', () => {
   const header = doc.calloutState('> [!NOTE]', none, null, 0, '> Body');
   expect(header).toEqual({anchor: 0, kind: 'NOTE', header: true});
@@ -195,11 +132,11 @@ test('a callout needs a blockquote start and a quoted body line', () => {
     header: true,
   });
 
-  const headerBlock = doc.describe('> [!NOTE]', none, null, null, header);
+  const headerBlock = doc.describe('> [!NOTE]', none, null, {callout: header});
   expect(headerBlock).toMatchObject({type: 'callout', body: '', callout: {kind: 'NOTE'}});
   const body = doc.calloutState('> Body', none, headerBlock, 1, '> Next');
   expect(body).toEqual({anchor: 0, kind: 'NOTE', header: false});
-  expect(doc.describe('> Body', none, headerBlock, null, body)).toMatchObject({
+  expect(doc.describe('> Body', none, headerBlock, {callout: body})).toMatchObject({
     type: 'quote',
     prefix: '> ',
     body: 'Body',
@@ -208,30 +145,33 @@ test('a callout needs a blockquote start and a quoted body line', () => {
 
   const quote = doc.describe('> plain', none);
   expect(doc.calloutState('> [!NOTE]', none, quote, 1, '> body')).toBeNull();
-  const lazy = doc.calloutState('lazy', none, doc.describe('> Body', none, null, null, body), 2);
+  const lazy = doc.calloutState(
+    'lazy',
+    none,
+    doc.describe('> Body', none, null, {callout: body}),
+    2,
+  );
   expect(lazy).toMatchObject({anchor: 0, header: false});
   expect(
-    doc.describe('lazy', none, doc.describe('> Body', none, null, null, body), null, lazy),
+    doc.describe('lazy', none, doc.describe('> Body', none, null, {callout: body}), {
+      callout: lazy,
+    }),
   ).toMatchObject({type: 'continuation', callout: {anchor: 0}});
-  const emptyBody = doc.describe('>', none, null, null, {anchor: 0, kind: 'NOTE', header: false});
+  const emptyBody = doc.describe('>', none, null, {
+    callout: {anchor: 0, kind: 'NOTE', header: false},
+  });
   expect(doc.calloutState('plain', none, emptyBody, 2)).toBeNull();
-  expect(doc.calloutState('', none, doc.describe('> Body', none, null, null, body), 2)).toBeNull();
+  expect(
+    doc.calloutState('', none, doc.describe('> Body', none, null, {callout: body}), 2),
+  ).toBeNull();
 
   const fenced = doc.fenceState('```', null);
   expect(doc.calloutState('> [!NOTE]', fenced, null, 0, '> Body')).toBeNull();
 });
 
-test('a bare > is a quoted blank line and callouts build canonical Markdown', () => {
+test('a bare > is a quoted blank line', () => {
   expect(doc.describe('>', none)).toMatchObject({type: 'quote', prefix: '>', body: ''});
   expect(doc.describe('>text', none)).toMatchObject({type: 'paragraph'});
-  expect(doc.blockSource('callout', 'Body')).toEqual({
-    source: '> [!NOTE]\n> Body',
-    bodyStart: '> [!NOTE]\n> '.length,
-  });
-  expect(doc.blockSource('callout', '')).toEqual({
-    source: '> [!NOTE]\n> ',
-    bodyStart: '> [!NOTE]\n> '.length,
-  });
 });
 
 test('a GFM table needs a matching delimiter row and inherits its alignment', () => {
@@ -242,7 +182,7 @@ test('a GFM table needs a matching delimiter row and inherits its alignment', ()
   const body = doc.tableState('| API | Done |', none, delimiter, 2, '');
   expect(body).toMatchObject({anchor: 0, row: 'body', columns: 2, aligns: [null, 'center']});
   expect(doc.tableState('| a | b |', none, null, 0, '| --- |')).toBeNull();
-  expect(doc.describe('| a | b |', none, null, null, null, header)).toMatchObject({
+  expect(doc.describe('| a | b |', none, null, {table: header})).toMatchObject({
     type: 'table',
     tag: 'tr',
     table: {row: 'header'},
@@ -255,14 +195,14 @@ test('a math fence carries one anchor across opener, body and closer', () => {
   expect(open).toMatchObject({kind: 'open', language: 'math'});
   const opener = doc.mathState(open, null, 0);
   expect(opener).toMatchObject({anchor: 0, role: 'open', depth: 0});
-  expect(doc.describe('```math', open, null, null, null, null, opener)).toMatchObject({
+  expect(doc.describe('```math', open, null, {math: opener})).toMatchObject({
     type: 'math-open',
     prefix: '```math',
     math: {anchor: 0, role: 'open'},
   });
   const body = doc.mathState(doc.fenceState('E = mc^2', open.next), opener, 1);
   expect(body).toMatchObject({anchor: 0, role: 'body'});
-  expect(doc.describe('E = mc^2', none, null, null, null, null, body)).toMatchObject({
+  expect(doc.describe('E = mc^2', none, null, {math: body})).toMatchObject({
     type: 'math',
     prefix: '',
     body: 'E = mc^2',
@@ -270,20 +210,6 @@ test('a math fence carries one anchor across opener, body and closer', () => {
   const close = doc.mathState(doc.fenceState('```', open.next), body, 2);
   expect(close).toMatchObject({anchor: 0, role: 'close'});
   expect(doc.mathState(doc.fenceState('plain', close.next), close, 3)).toBeNull();
-});
-
-test('$$ blocks convert on paste and never inline', () => {
-  expect(doc.expandMathFences('$$E = mc^2$$')).toBe('```math\nE = mc^2\n```');
-  expect(doc.expandMathFences('$$ E = mc^2 $$')).toBe('```math\nE = mc^2\n```');
-  expect(doc.expandMathFences('$$\nE = mc^2\n$$')).toBe('```math\nE = mc^2\n```');
-  expect(doc.expandMathFences('$$\na+b\nc+d\n$$')).toBe('```math\na+b\nc+d\n```');
-  expect(doc.expandMathFences('$$\n\nE\n\n$$')).toBe('```math\nE\n```');
-  expect(doc.expandMathFences('$$\nE = mc^2')).toBe('$$\nE = mc^2');
-  expect(doc.expandMathFences('a $$x$$ b')).toBe('a $$x$$ b');
-  expect(doc.expandMathFences('```\n$$x$$\n```')).toBe('```\n$$x$$\n```');
-  expect(doc.expandMathFences('~~~\n$$\nx\n$$\n~~~')).toBe('~~~\n$$\nx\n$$\n~~~');
-  expect(doc.expandMathFences('$$\na\n$$\n\n$$\nb\n$$')).toBe('```math\na\n```\n\n```math\nb\n```');
-  expect(doc.expandMathFences('no math')).toBe('no math');
 });
 
 test('a blank line takes the gap its neighbours name', () => {

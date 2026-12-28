@@ -686,3 +686,13 @@ test('the selected text of a cell is that cell alone, also right after formattin
     expect(readMarked(createMarked(placed))).toBe(placed);
   }
 });
+
+test('a table command that moves a row next to text is one undo step', () => {
+  const quoted = '> | b | c |\n> | --- | --- |\n> | d | f |\n> | - | - |\np';
+  const {editor, element, window, key} = createZen(quoted, 4);
+  element.querySelector('.zen-table-header [data-zen-table-menu="column"]').click();
+  window.document.querySelector('.zen-menu [data-menu-action="sort-asc"]').click();
+  expect(editor.value).toBe('> | b | c |\n> | --- | --- |\n> | - | - |\n> | d | f |\n\np');
+  key('z', {ctrlKey: true});
+  expect(editor.value).toBe(quoted);
+});

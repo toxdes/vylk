@@ -205,8 +205,6 @@ test('Shift+ArrowDown from above a table lands in a real table cell', () => {
   });
   place(editor, '<summary>Closed section</summary>', 'end');
   editor.selectionGoalX = 150;
-  const window = editor.element.ownerDocument.defaultView;
-  expect(window.VylkZenNavigation.columnAtX(editor, header.index, 150)).toBe(1);
   key('ArrowDown', {shiftKey: true});
   expect(focusLine(editor).type).toBe('table');
   expect(editor.currentCell()?.column).toBe(1);

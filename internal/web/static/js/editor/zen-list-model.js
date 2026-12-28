@@ -4,13 +4,12 @@
   // Lists as text: markers, margins and the items a line is in.
 
   const doc = global.VylkZenDocument;
+  const places = global.VylkZenPlaces;
   const {contentOf} = doc;
-
-  const listKinds = new Set(['bullet', 'ordered', 'todo']);
 
   function itemOf(line) {
     const block = contentOf(line);
-    return block && listKinds.has(block.type) ? block : null;
+    return block && places.isList(block.type) ? block : null;
   }
 
   // How many quotes a line is in. Lists in different quotes are different lists.
@@ -20,7 +19,7 @@
   const itemsAt = (line, level = levelOf(line)) => line.block.levels[level] || [];
 
   // The source of a line before what it holds in those quotes.
-  const quoteOf = (line, level = levelOf(line)) => doc.quotePart(line.text, level);
+  const quoteOf = (line, level = levelOf(line)) => places.quotePart(line.text, level);
 
   // The dash or number of an item. `[ ]` without a dash counts as if it had one.
   const markerOf = (item) => item.prefix.match(/^\s*([-+*]|\d+[.)])/)?.[1] || '-';
@@ -48,7 +47,7 @@
     const prefix = quoteOf(line, level);
     const text = line.text.slice(prefix.length);
     if (!delta || !text.trim()) return line.text;
-    const indent = Math.max(0, doc.indentation(text) + delta);
+    const indent = Math.max(0, places.indentation(text) + delta);
     return prefix + ' '.repeat(indent) + text.trimStart();
   }
 
@@ -79,7 +78,6 @@
     itemsAt,
     joinList,
     levelOf,
-    listKinds,
     markerOf,
     markerWidth,
     quoteOf,

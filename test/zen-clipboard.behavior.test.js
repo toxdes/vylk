@@ -243,3 +243,24 @@ test('formatted text turned into Markdown renders as the same formatted text', (
     expect(same(html(toMarkdown(window.document, copied, true)))).toBe(same(copied));
   }
 });
+
+test.each([
+  // As a block of its own, also below text.
+  ['|', '$$E = mc^2$$', '```math\nE = mc^2\n```'],
+  ['a|', ' $$ x $$ ', 'a\n\n```math\nx\n```'],
+  ['|', '$$\na\n$$\n\n$$\nb\n$$', '```math\na\n```\n\n```math\nb\n```'],
+  [
+    '|',
+    '+++ s\nh\n===\n$$x$$\n+++',
+    '<details open>\n<summary>s</summary>\n# h\n```math\nx\n```\n</details>',
+  ],
+  ['|', 'h\r\n===\r\nb', '# h\nb'],
+  ['|', 'a\n\n    b\n    c', 'a\n\n```\nb\nc\n```'],
+  // As text.
+  ['|', 'a $$x$$ b', 'a $$x$$ b'],
+  ['|', '$$\nx', '$$\nx'],
+  ['|', '~~~\n$$\nx\n$$\n~~~', '~~~\n$$\nx\n$$\n~~~'],
+  ['a |', '    b', 'a     b'],
+])('plain text pasted at %j: %j', (source, text, expected) => {
+  expect(pasted('', source, text)).toBe(expected);
+});

@@ -2,25 +2,29 @@
   'use strict';
 
   const doc = global.VylkZenDocument;
+  const places = global.VylkZenPlaces;
+  const markdown = global.VylkZenMarkdown;
   const inline = global.VylkZenInline;
+  const marks = global.VylkZenMarks;
   const links = global.VylkMarkdownLinks;
   const forms = global.VylkZenForms;
   const {toHTML, toMarkdown} = global.VylkZenClipboard;
   const {contentOf} = doc;
-  const {itemOf, listKinds, quoteOf, writeItems} = global.VylkZenListModel;
+  const {itemOf, quoteOf, writeItems} = global.VylkZenListModel;
 
   // Copy, cut and paste.
   class Clipboard {
     onPaste(event) {
       if (!this.active) return;
       this.selectionGoalX = null;
-      if (this.pasteTable?.(event)) return;
+      if (this.pasteTable(event)) return;
       const {clipboardData} = event;
       if (!clipboardData) return;
       event.preventDefault();
       if (this.nodeSelection) this.leaveNodeSelection();
       const types = Array.from(clipboardData.types || []);
-      const text = types.includes('text/plain') ? clipboardData.getData('text/plain') : '';
+      const plainText = types.includes('text/plain') ? clipboardData.getData('text/plain') : '';
+      const text = plainText.replace(/\r\n?/g, '\n');
       const html = types.includes('text/html') ? clipboardData.getData('text/html') : '';
       const selection = this.selection();
       const plain = this.pastePlain;
@@ -30,11 +34,11 @@
       const inCode = line.fence.kind !== 'none';
       const converted =
         plain || inCode ? null : toMarkdown(this.element.ownerDocument, html, !text);
-      if (inCode) return this.pasteMarkdown(selection, text.replace(/\r\n?/g, '\n'));
-      const markdown = converted ?? this.pastedText(text);
-      const block = markdown.includes('\n') || !inline.visibleText(line.element);
-      const form = block && forms.toRich(markdown);
-      this.pasteMarkdown(selection, form ? form.text : markdown);
+      if (inCode) return this.pasteMarkdown(selection, text);
+      const pasted = converted ?? markdown.expandCollapsibleFences(text);
+      const block = /\n|^ *\$\$.+\$\$ *$/.test(pasted) || !inline.visibleText(line.element);
+      const form = block && forms.toRich(pasted);
+      this.pasteMarkdown(selection, form ? form.text : pasted);
     }
 
     // A cell is one line, so only formatted text of one line keeps its formatting.
@@ -61,11 +65,6 @@
       this.replaceRange(start, end, link + after, {inputType: 'insertFromPaste'});
       this.setSelection(start + link.length);
       return true;
-    }
-
-    pastedText(text) {
-      const normalized = doc.normalizePastedBlocks(text.replace(/\r\n?/g, '\n'));
-      return doc.expandMathFences(doc.expandCollapsibleFences(normalized));
     }
 
     pasteMarkdown(selection, text) {
@@ -119,7 +118,7 @@
       const {block, fence} = this.lines[line];
       const inCode = this.inCode(line);
       if (this.coversNote(selection) || (!inCode && !text.includes('\n'))) return text;
-      const prefix = inCode ? doc.codePrefix(fence.next) : doc.holder(block);
+      const prefix = inCode ? doc.codePrefix(fence.next) : places.holder(block);
       if (!prefix) return text;
       const rows = text.replace(/\n(?=(\n?))/g, (_, blank) =>
         blank ? `\n${prefix.trimEnd()}` : `\n${prefix}`,
@@ -189,7 +188,7 @@
       const above = own.body.trim() !== '';
       // An item that holds others keeps them and starts with the block.
       const holds = item && !items && !above && this.itemEnd(index) > index;
-      const frame = holds ? doc.frame(line.block) : doc.holder(line.block);
+      const frame = holds ? places.frame(line.block) : places.holder(line.block);
       const blank = frame.trimEnd();
       const rows = text
         .trimEnd()
@@ -219,7 +218,7 @@
         context = doc.describe(row, {kind: 'none'}, context);
         if (context.type !== 'blank') rows.push({...context, row});
       }
-      const simple = ['paragraph', 'continuation', ...listKinds];
+      const simple = ['paragraph', 'continuation', 'bullet', 'ordered', 'todo'];
       return rows.length && rows.every((block) => simple.includes(block.type)) ? rows : null;
     }
 
@@ -244,7 +243,7 @@
         checked: item.checked,
       };
       const rows = pasted.map((block) =>
-        listKinds.has(block.type)
+        places.isList(block.type)
           ? {
               kind: block.type,
               depth: item.indent + block.indent,
@@ -254,7 +253,7 @@
           : {...own, checked: false, depth: item.indent, body: block.row.trim()},
       );
       // The first line goes on the caret's item, unless it is an item itself.
-      if (head.trim() && listKinds.has(pasted[0].type))
+      if (head.trim() && places.isList(pasted[0].type))
         rows.unshift({...own, depth: item.indent, body: head.trimEnd()});
       else if (head.trim()) rows[0] = {...own, depth: item.indent, body: head + rows[0].body};
       const outer = item.items.slice(0, -1).map((entry) => entry.content);
@@ -276,7 +275,7 @@
           ['image', 'link'].includes(span.kind) &&
           (start > span.contentStart || end < span.contentEnd),
       }));
-      return inline.fragment((from, to) => this.textBetween(from, to), spans, start, end);
+      return marks.fragment((from, to) => this.textBetween(from, to), spans, start, end);
     }
 
     // The Markdown of a selection. One that goes on past its first line takes that
@@ -303,7 +302,7 @@
     }
 
     selectedTable() {
-      const range = this.tableRangeSelection || this.rangeFromNative?.();
+      const range = this.tableRangeSelection || this.rangeFromNative();
       const several =
         this.tableRangeSelection ||
         range?.anchorRow !== range?.headRow ||
