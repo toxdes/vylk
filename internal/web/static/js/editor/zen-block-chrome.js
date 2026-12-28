@@ -112,7 +112,7 @@
       const stageRect = stage.getBoundingClientRect();
       const line = lineHeight() || rect.height;
       const glyph = handle.offsetHeight || rect.height;
-      const top = rect.top - stageRect.top + Math.max(0, (Math.min(rect.height, line) - glyph) / 2);
+      const top = rect.top - stageRect.top + (Math.min(rect.height, line) - glyph) / 2;
       layer.style.setProperty('--zen-chrome-top', `${top}px`);
       // A list item's marker or to-do box hangs in its list's gutter; the handle sits outside it.
       // On a touch screen it keeps to the page margin, clear of a nested to-do's wide hit area.
