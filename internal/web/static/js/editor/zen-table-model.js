@@ -351,6 +351,18 @@
     return {rows, aligns};
   }
 
+  const multiCell = (range) =>
+    Boolean(range && (range.anchorRow !== range.headRow || range.anchorCol !== range.headCol));
+
+  function rangeRect(range) {
+    return {
+      firstRow: Math.min(range.anchorRow, range.headRow),
+      lastRow: Math.max(range.anchorRow, range.headRow),
+      firstColumn: Math.min(range.anchorCol, range.headCol),
+      lastColumn: Math.max(range.anchorCol, range.headCol),
+    };
+  }
+
   root.VylkZenTableModel = Object.freeze({
     splitRow,
     marker,
@@ -370,5 +382,7 @@
     parseMarkdownTable,
     parseTSV,
     parseHTMLTable,
+    multiCell,
+    rangeRect,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,6 +1,8 @@
 (function (global) {
   'use strict';
 
+  const {blockEscapes, inlineEscapes, wholeMark} = global.VylkZenEscapes;
+
   // A pause this long starts a new undo step.
   const pause = 500;
 
@@ -23,44 +25,8 @@
     };
   }
 
-  // What starts a block, at the end of the text typed so far.
-  const blockMark = /(^|[\s>])(-{3}|[-+*>]|#{1,6}|\d{1,9}[.)]|\[[ xX]?\])[ \t]*$/;
-  const wholeMark = /(?:\*{3}|_{3}|`{3})$/;
-
-  // The offsets where backslashes keep the mark that ends `text` as typed, or null.
-  function blockEscapes(text) {
-    const whole = wholeMark.exec(text);
-    if (whole) return [0, 1, 2].map((offset) => whole.index + offset);
-    const match = blockMark.exec(text);
-    if (!match) return null;
-    const [, lead, mark] = match;
-    const start = match.index + lead.length;
-    return [/^\d/.test(mark) ? start + mark.length - 1 : start];
-  }
-
-  // The same for the inline marks around what the character at `typed` completed.
-  function inlineEscapes(spans, typed) {
-    const escapes = new Set();
-    let outer = null;
-    for (const {kind, start, contentStart, contentEnd, end} of spans) {
-      const inMark =
-        (typed >= start && typed < contentStart) || (typed >= contentEnd && typed < end);
-      // The marks of `***both***` are one run.
-      const inRun = outer?.contentStart === start && outer.contentEnd === end;
-      if (!inMark && !inRun) continue;
-      if (['strong', 'em', 'del', 'codespan', 'math'].includes(kind)) {
-        for (let offset = start; offset < contentStart; offset++) escapes.add(offset);
-        for (let offset = contentEnd; offset < end; offset++) escapes.add(offset);
-        outer = {contentStart, contentEnd};
-      } else if (kind === 'underline') escapes.add(start).add(contentEnd);
-      else escapes.add(kind === 'image' ? start + 1 : start);
-    }
-    return escapes.size ? [...escapes].sort((left, right) => left - right) : null;
-  }
-
   // Undo steps, and the empty paragraph that is not saved until it has text.
-  // `attach` copies these onto the editor prototype.
-  class HistoryMethods {
+  class History {
     // A run of typing, or of deleting, is one step until a pause.
     recordChange({group, ...step}) {
       const now = global.performance.now();
@@ -292,11 +258,5 @@
     }
   }
 
-  global.VylkZenHistory = {
-    blockEscapes,
-    attach(prototype) {
-      for (const name of Object.getOwnPropertyNames(HistoryMethods.prototype))
-        if (name !== 'constructor') prototype[name] = HistoryMethods.prototype[name];
-    },
-  };
+  global.VylkZenEditor.add(History);
 })(typeof window !== 'undefined' ? window : globalThis);

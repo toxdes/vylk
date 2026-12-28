@@ -209,9 +209,11 @@
   // The smallest moveable block that owns a line, so a table inside a section
   // moves on its own and a section title moves the section.
   function blockUnitForLine(editor, index) {
+    const {type: own, details} = editor.lines[index].block;
+    if (own.startsWith('details-')) return sectionUnit(editor, details.anchor);
     const box = unitForLine(editor, index);
     const type = editor.lines[box?.first]?.block.type;
-    if (box && !unlisted.has(type) && type !== 'details-summary')
+    if (box && !unlisted.has(type))
       return isItem(editor.lines[box.first]) ? listUnit(editor, index) : boxUnit(editor, box);
     let found = null;
     for (const unit of blockUnits(editor)) {
@@ -265,7 +267,8 @@
     if (!range) return null;
     const last = Math.min(range.close, editor.lines.length - 1);
     const element = editor.lines[range.summary]?.element || null;
-    return {first: range.anchor, last, element, label: 'section'};
+    const body = {first: range.summary + 1, last: range.close - 1};
+    return {first: range.anchor, last, element, label: 'section', body};
   }
 
   // A caret in the first or last visual line of `element`. The caret box is shorter
@@ -804,6 +807,9 @@
     return true;
   }
 
+  const unitRange = (editor, unit) => sourceRange(editor, unit.first, unit.last);
+  const overlaps = (a, b) => a.first <= b.last && b.first <= a.last;
+
   global.VylkZenNavigation = {
     atCellEdge,
     blockUnitForLine,
@@ -834,6 +840,8 @@
     snapFocus,
     sourceRange,
     stepOffPicture,
+    overlaps,
+    unitRange,
     units,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

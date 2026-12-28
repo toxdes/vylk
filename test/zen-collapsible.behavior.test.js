@@ -1,5 +1,5 @@
 import {expect, test} from 'vitest';
-import {createZen, checkEdits} from './zen-fixture.js';
+import {afterKeys, checkEdits, createMarked, createZen, readMarked} from './zen-fixture.js';
 
 const section =
   '<details open>\n<summary>My section</summary>\n\nBody line one\n\nBody line two\n</details>';
@@ -316,4 +316,88 @@ test('sections, tables and formulas still work after a line is added or removed 
   editor.setSelection(editor.value.indexOf(' |\n\nEnd'));
   key('Tab');
   expect(editor.value).toContain('| c | d |\n|  |  |');
+});
+
+const inItem = (body, after = '\n- c') =>
+  `- a\n\n  <details open>\n  <summary>s</summary>\n\n${body}\n\n  </details>${after}`;
+
+test('what is typed on an empty line of a section in an item stays in it', () => {
+  expect(afterKeys(inItem('¦'), 'x')).toBe(inItem('  x¦'));
+  expect(afterKeys(inItem('  p\n¦\n  q'), 'x')).toBe(inItem('  p\n\n  x¦\n\n  q'));
+  expect(afterKeys(inItem('¦'), '- ', 'x')).toBe(inItem('  - x¦'));
+});
+
+test('the items of a section in an item are not nested in that item', () => {
+  expect(afterKeys(inItem('  - x¦'), 'Shift+Tab')).toBe(inItem('  - x¦'));
+  expect(afterKeys(inItem('  - ¦x'), 'Backspace')).toBe(inItem('  ¦x'));
+  expect(afterKeys(inItem('  - x\n  - ¦\n  - z'), 'Enter')).toBe(inItem('  - x\n\n  ¦\n\n  - z'));
+  expect(afterKeys(inItem('  - x', '\n  - y¦'), 'Tab')).toBe(inItem('  - x', '\n  - y¦'));
+  expect(afterKeys(inItem('  * x', '\n- y¦'), 'Tab')).toBe(inItem('  * x', '\n  - y¦'));
+});
+
+test('a section in an item keeps its place when its title or a selection goes', () => {
+  expect(afterKeys(inItem('  x').replace('>s', '>¦s'), 'Backspace')).toBe(
+    '- a\n\n  ¦s\n\n  x\n- c',
+  );
+  expect(afterKeys(inItem('  x¦x', '\n\n  y¦y'), 'Backspace')).toBe(inItem('  x¦y', ''));
+  expect(
+    afterKeys(
+      '- a¦\n  - b\n\n    <details open>\n    <summary>s</summary>\n\n    ¦x\n\n    y\n\n    </details>',
+      'x',
+    ),
+  ).toBe('- ax¦\n\n  x\n\n  y');
+});
+
+test('blocks move in a section in an item, and out of it at its edge', () => {
+  const move = (note, direction) => {
+    const zen = createMarked(note);
+    zen.editor.moveBlock(direction);
+    return readMarked(zen);
+  };
+  expect(move(inItem('  - x\n  - y¦'), -1)).toBe(inItem('  - y¦\n  - x'));
+  expect(move(inItem('  p\n\n  q¦'), -1)).toBe(inItem('  q¦\n\n  p'));
+  expect(move(inItem('  p\n\n  q¦'), 1)).toBe(inItem('  p', '\n\n  q¦\n- c'));
+});
+
+test('everything drags in a note with a section in an item', () => {
+  const {editor, window} = createZen(inItem('  p\n\n  q', '\n- c\n\nd'));
+  const entries = editor.blockEntries();
+  const at = (text) => entries.find((entry) => editor.value.startsWith(text, entry.start));
+  const drop = (text, target) =>
+    window.VylkInteractive.moveMarkdownUnit(
+      editor.value,
+      entries,
+      at(text).start,
+      at(text).scope,
+      at(target).start,
+      at(target).scope,
+      'before',
+    ).source;
+  expect(drop('d', '- a')).toBe(`d\n\n${inItem('  p\n\n  q')}`);
+  expect(drop('  q', '  p')).toBe(inItem('  q\n\n  p', '\n- c\n\nd'));
+});
+
+test('code in a section stays code when a selection from it goes past the section', () => {
+  const code = '```\nx¦y\n```';
+  expect(
+    afterKeys(
+      `<details open>\n<summary>s</summary>\n\n${code}\n\n</details>\n\np¦q\n\nr`,
+      'Delete',
+    ),
+  ).toBe('<details open>\n<summary>s</summary>\n\n```\nx¦\n```\n\nq\n\n</details>\n\nr');
+});
+
+test('a list in a section does not keep its layout in a quote', () => {
+  const {editor, html} = createZen('<details open>\n<summary>s</summary>\n\n- a\n\n</details>');
+  const at = editor.value.indexOf('- a');
+  editor.replaceRange(at, at, '> ');
+  expect(html()).toBe(createZen(editor.value).html());
+});
+
+test('a section moved above a block without a blank line gets one', () => {
+  const zen = createMarked('<details open>\n<summary>s¦</summary>\n\nx\n\n</details>\n\np\n# h');
+  zen.editor.moveBlock(1);
+  expect(readMarked(zen)).toBe(
+    'p\n\n<details open>\n<summary>s¦</summary>\n\nx\n\n</details>\n\n# h',
+  );
 });

@@ -785,12 +785,11 @@
       const first = allLines[index];
       const {type, indent = 0} = itemOf(first, quoted);
       const root = listContainer(type, itemOf(first, quoted), false, first.element, used);
-      if (quoted) global.VylkZenBlocks.clearDetails(root);
       children.set(root, []);
       const stack = [{indent, list: root, family: family(type), owner: null}];
       const nest = (block, element, owner) => {
         const nested = listContainer(block.type, block, true, element, used, owner);
-        global.VylkZenBlocks.clearDetails(nested);
+        clearDetails(nested);
         children.set(nested, []);
         tail(owner).push(nested);
         stack.push({indent: block.indent || 0, list: nested, family: family(block.type), owner});
@@ -867,7 +866,6 @@
       while (held.parentNode && held.parentNode.className !== className) held = held.parentNode;
       const anchor = held.parentNode ? held : first.element;
       const root = container('blockquote', className, anchor, used);
-      if (level > 1) global.VylkZenBlocks.clearDetails(root);
       setDepth(root, depthOf(first.block, level - 1));
       const members = [];
       children.set(root, members);
@@ -882,6 +880,7 @@
         else if (block.type === 'math-open') run = mathGroup(cursor);
         else if (block.type === 'table') run = tableGroup(cursor);
         else if (itemOf(allLines[cursor], true)) run = list(cursor, true);
+        if (run) clearDetails(run.root);
         members.push(run ? run.root : element);
         cursor = run ? run.cursor : attach(element, cursor + 1);
       }
@@ -934,7 +933,7 @@
       reconcile(owner, desired, own < 0 ? owner.childNodes.length : own);
     }
     for (const [group, desired] of children) reconcile(group, desired);
-    boxes.forEach((box, position) => global.VylkZenBlocks.applyDetails(box, boxLines[position]));
+    boxes.forEach((box, position) => applyDetails(box, boxLines[position]));
     return boxes;
   }
 
@@ -1522,6 +1521,45 @@
   // The element matching `selector` at or around a DOM node, text nodes included.
   function closest(node, selector) {
     return (node?.nodeType === 1 ? node : node?.parentElement)?.closest?.(selector) ?? null;
+  }
+
+  // Nested containers inherit their parent box's section, so a node reused
+  // from a top-level box must drop that box's layout state.
+  function clearDetails(box) {
+    applyDetails(box, null);
+  }
+
+  // Each box is laid out at its section's nesting depth and hidden with the
+  // section. A line inside a group never changes section without changing group.
+  function applyDetails(box, line) {
+    const details = line?.block?.details;
+    const callout = line?.block?.callout;
+    // A line element that left its section is morphed to the new block, so only
+    // shared containers can keep stale layout state. Skipping fresh plain line
+    // boxes keeps the ordinary-note path cheap.
+    if (!details && !callout && box.hasAttribute('data-zen-line')) return;
+    const depth = String(details?.depth || 0);
+    // A new box has no style attribute. Reading the CSSOM for every box in an
+    // ordinary note is a measurable cost, so only touched boxes are inspected.
+    if (depth !== '0') {
+      if (box.style.getPropertyValue('--zen-details-depth') !== depth)
+        box.style.setProperty('--zen-details-depth', depth);
+    } else if (
+      box.hasAttribute('style') &&
+      box.style.getPropertyValue('--zen-details-depth') !== ''
+    ) {
+      box.style.removeProperty('--zen-details-depth');
+      if (!box.style.cssText) box.removeAttribute('style');
+    }
+    const hidden = Boolean(details?.hidden);
+    if (box.classList.contains('zen-details-hidden') !== hidden)
+      box.classList.toggle('zen-details-hidden', hidden);
+    const kind = callout ? callout.kind.toLowerCase() : '';
+    if (kind) {
+      if (box.dataset.callout !== kind) box.dataset.callout = kind;
+    } else if (box.dataset.callout !== undefined) {
+      delete box.dataset.callout;
+    }
   }
 
   global.VylkZenInline = {

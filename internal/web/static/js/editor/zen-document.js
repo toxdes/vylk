@@ -169,7 +169,7 @@
     const items = itemsOf(block);
     const empty = block.type === 'blank' || (!own && !block.body.trim());
     if (out || isList(own?.type)) contents[contents.length - 1] = textColumn(items.slice(0, -1));
-    else if (empty) contents[contents.length - 1] = 0;
+    else if (empty) contents[contents.length - 1] = block.details?.column || 0;
     return frameOf(contents);
   }
 
@@ -266,6 +266,7 @@
     summaryLine: -1,
     collapsedSummary: -1,
     firstBody: false,
+    column: 0,
   });
 
   // `<details>` sections are structural only when a `<summary>` line follows the
@@ -294,6 +295,7 @@
       summaryLine: section?.summary ?? -1,
       collapsedSummary: collapsed(entries),
       firstBody: kind === 'none' && section?.summary >= 0 && index === section.summary + 1,
+      column: section?.column || 0,
       ...values,
     });
     if (fence && fence.kind !== 'none') return plain('none', stack);
@@ -317,7 +319,13 @@
     if (combined || opener) {
       const match = combined || opener;
       const open = Boolean(match[3]);
-      const entry = {open, line: index, summary: combined ? index : -1, expectSummary: !combined};
+      const entry = {
+        open,
+        line: index,
+        summary: combined ? index : -1,
+        expectSummary: !combined,
+        column: columns(inset),
+      };
       const next = [...stack, entry];
       return {
         stack: next,
@@ -1108,12 +1116,25 @@
     {label: 'Page', match: 'page table', icon: 'layout-grid', hidden: true},
   ].sort((a, b) => a.label.localeCompare(b.label));
 
+  // What a line is inside its quote.
+  function contentOf(line) {
+    const block = line?.block;
+    return block?.type === 'quote' ? block.inner || {type: 'paragraph', prefix: ''} : block;
+  }
+
+  // Source length of the syntax before a line's inline body.
+  function bodyStart(block) {
+    return block.prefix.length + (block.inner?.prefix.length || 0);
+  }
+
   global.VylkZenDocument = {
     changedRange,
     graphemeBoundary,
     isLanguage,
     FenwickTree,
     describe,
+    contentOf,
+    bodyStart,
     detailsState,
     calloutState,
     calloutMarker: calloutMarkerMatch,

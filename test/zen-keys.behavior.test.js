@@ -660,6 +660,7 @@ test('text typed between two paragraphs of a quote is a paragraph of its own', (
   expect(afterKeys('> - a\n>   - b\n>¦\n>     - c', '# ')).toBe(
     '> - a\n>   - b\n>\n> # ¦\n>\n> - c',
   );
+  expect(afterKeys('> a\n>¦\n> b', ' ', 'x')).toBe('> a\n>\n>  x¦\n>\n> b');
   expect(afterKeys('> a\n> ¦\n> b', 'x')).toBe('> a\n> x¦\n> b');
 });
 

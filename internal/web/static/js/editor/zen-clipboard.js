@@ -1,10 +1,8 @@
 (function (global) {
   'use strict';
 
-  // The clipboard. Copying puts Markdown and formatted text on it. Pasting turns
-  // formatted text from other programs into Markdown, and Vylk's own copies paste
-  // from their Markdown.
-  let helpers = null;
+  const links = global.VylkMarkdownLinks;
+  const model = global.VylkZenTableModel;
   const ownCopy = 'data-vylk-copy';
 
   const ignored = new Set(
@@ -69,7 +67,7 @@
     const next = {...marks};
     if (tagMarks[node.tagName]) next[tagMarks[node.tagName]] = true;
     if (node.tagName === 'A') {
-      const href = helpers.links.safeHref(node.getAttribute('href'));
+      const href = links.safeHref(node.getAttribute('href'));
       if (href && !href.startsWith('#')) next.href = href;
     }
     const {fontWeight, fontStyle, textDecoration, textDecorationLine} = node.style || {};
@@ -93,10 +91,10 @@
     if (/mso-list:\s*ignore/i.test(node.getAttribute('style') || '')) return runs;
     if (node.tagName === 'BR') runs.push({text: '\n', marks: {}});
     else if (node.tagName === 'IMG') {
-      const src = helpers.links.safeHref(node.getAttribute('src'));
+      const src = links.safeHref(node.getAttribute('src'));
       const alt = escapeText(node.getAttribute('alt') || '').replace(/[[\]\n]/g, ' ');
       if (/^https?:/i.test(src || ''))
-        runs.push({raw: `![${alt}](${helpers.links.destination(src)})`, marks});
+        runs.push({raw: `![${alt}](${links.destination(src)})`, marks});
     } else {
       const inner = marksOf(node, marks);
       for (const child of node.childNodes) runsOf(child, inner, runs);
@@ -130,7 +128,7 @@
       const inner = key === 'code' ? writeCode(text.trim()) : writeRuns(group, rest).trim();
       let written = inner;
       if (key === 'href' && !(inner === value && /^https?:/i.test(value)))
-        written = `[${inner.replace(/(?<!\\)[[\]](?![(])/g, '\\$&')}](${helpers.links.destination(value)})`;
+        written = `[${inner.replace(/(?<!\\)[[\]](?![(])/g, '\\$&')}](${links.destination(value)})`;
       else if (wrappers[key]) written = wrappers[key].join(inner);
       result += before + written + after;
     }
@@ -182,7 +180,7 @@
         .join('\n\n');
     const width = Math.max(...rows.map((row) => row.length));
     for (const row of rows) while (row.length < width) row.push('');
-    return helpers.table.canonicalTable(rows, []);
+    return model.canonicalTable(rows, []);
   }
 
   function checkboxOf(item) {
@@ -351,260 +349,16 @@
     const html = new Marked({gfm: true, renderer}).parse(markdown);
     const {body} = new document.defaultView.DOMParser().parseFromString(html, 'text/html');
     for (const link of body.querySelectorAll('a[href]'))
-      if (!helpers.links.safeHref(link.getAttribute('href'))) link.removeAttribute('href');
+      if (!links.safeHref(link.getAttribute('href'))) link.removeAttribute('href');
     // A file of the note is not reachable from outside it.
     for (const image of body.querySelectorAll('img'))
       if (!/^https?:/i.test(image.getAttribute('src'))) image.replaceWith(image.alt);
     return `<div ${ownCopy}>${body.innerHTML.trim()}</div>`;
   }
 
-  class ClipboardMethods {
-    onPaste(event) {
-      if (!this.active) return;
-      this.selectionGoalX = null;
-      if (this.pasteTable?.(event)) return;
-      const {clipboardData} = event;
-      if (!clipboardData) return;
-      event.preventDefault();
-      if (this.nodeSelection) this.leaveNodeSelection();
-      const types = Array.from(clipboardData.types || []);
-      const text = types.includes('text/plain') ? clipboardData.getData('text/plain') : '';
-      const html = types.includes('text/html') ? clipboardData.getData('text/html') : '';
-      const selection = this.selection();
-      const plain = this.pastePlain;
-      this.pastePlain = false;
-      if (!plain && this.pasteLink(selection, text)) return;
-      const line = this.lines[this.visibleLocation(selection.start).line];
-      const inCode = line.fence.kind !== 'none';
-      const converted =
-        plain || inCode ? null : toMarkdown(this.element.ownerDocument, html, !text);
-      if (inCode) return this.pasteMarkdown(selection, text.replace(/\r\n?/g, '\n'));
-      const markdown = converted ?? this.pastedText(text);
-      const block = markdown.includes('\n') || !helpers.inline.visibleText(line.element);
-      const form = block && global.VylkZenForms.toRich(markdown);
-      this.pasteMarkdown(selection, form ? form.text : markdown);
-    }
-
-    // A cell is one line, so only formatted text of one line keeps its formatting.
-    cellPaste({clipboardData}) {
-      const text = clipboardData?.getData('text/plain') ?? '';
-      const html = this.pastePlain ? '' : clipboardData?.getData('text/html');
-      this.pastePlain = false;
-      const converted = toMarkdown(this.element.ownerDocument, html);
-      return converted && !converted.includes('\n') ? converted : text.replace(/\n+$/, '');
-    }
-
-    // An address pasted over text links that text.
-    pasteLink(selection, text) {
-      const href = helpers.links.inputHref(text);
-      const {start: from, end: to} = selection;
-      if (!href || from === to || !this.canLinkSelection(from, to) || this.linkAt(from, to))
-        return false;
-      const inCode = this.inlineSpans(from, to).some(
-        (span) => span.kind === 'codespan' && from < span.contentEnd && to > span.contentStart,
-      );
-      if (inCode) return false;
-      const {start, end, before, label, after} = this.linkOver(from, to);
-      const link = `${before}[${label}](${helpers.links.destination(href)})`;
-      this.replaceRange(start, end, link + after, {inputType: 'insertFromPaste'});
-      this.setSelection(start + link.length);
-      return true;
-    }
-
-    pastedText(text) {
-      const {doc} = helpers;
-      const normalized = doc.normalizePastedBlocks(text.replace(/\r\n?/g, '\n'));
-      return doc.expandMathFences(doc.expandCollapsibleFences(normalized));
-    }
-
-    pasteMarkdown(selection, text) {
-      if (!text) return;
-      const inputType = 'insertFromPaste';
-      const {line} = this.visibleLocation(selection.start);
-      // Quoted text joins the quote it is put in.
-      if (
-        this.inQuote(line) &&
-        !this.coversNote(selection) &&
-        /^(?:[^\n]*)(?:\n>[^\n]*)+\n*$/.test(text)
-      )
-        text = text.replace(/^> ?/gm, '');
-      if (this.pasteOver(selection, text)) return;
-      const {before, after} = this.pastedGaps(selection, text);
-      const from = selection;
-      const row = this.lines[line];
-      const empty = this.textInItem(row) && !(row.block.inner || row.block).body.trim();
-      // Items pasted on the empty next line of an item come after that item.
-      if (empty && before && /^\s*(?:[-+*]|\d+[.)])[ \t]/.test(text))
-        return this.inOneStep(() => {
-          this.replaceRange(this.lineEnd(line - 1), selection.end, '', {inputType});
-          this.pasteMarkdown(this.selection(), text);
-        });
-      const shown = helpers.inline.visibleText(row.element).length;
-      const to = this.visibleLocation(selection.end);
-      const whole = !this.visibleLocation(selection.start).visible && to.visible === shown;
-      const items = text.includes('\n') || (whole && to.line === line);
-      text = this.withoutOuterBlanks(selection, text, before, after);
-      const inserted = this.held(selection, before + text + after);
-      const tail = after && this.held(from, after).length;
-      // The empty line of an item it is put on becomes the blank line above a block.
-      if (before && empty) {
-        const start = this.offsets.prefix(line) + row.text.trimEnd().length;
-        this.replaceRange(start, selection.end, inserted, {inputType});
-        this.setSelection(start + inserted.length);
-        return this.amendLastStep(from);
-      }
-      if (this.insertOwnParagraph(selection, inserted, inputType)) return;
-      if (items && this.pasteItems(from, text)) return;
-      const change = this.replaceVisibleRange(selection.start, selection.end, inserted, {
-        inputType,
-      });
-      if (after) this.setSelection(change.caret - tail);
-    }
-
-    // Text as the block it goes into writes it: its lines keep the `> ` or the
-    // indentation that holds them there.
-    held(selection, text) {
-      const {line} = this.visibleLocation(selection.start);
-      const {block, fence} = this.lines[line];
-      const inCode = this.inCode(line);
-      if (this.coversNote(selection) || (!inCode && !text.includes('\n'))) return text;
-      const prefix = inCode ? helpers.doc.codePrefix(fence.next) : helpers.doc.holder(block);
-      if (!prefix) return text;
-      const rows = text.replace(/\n(?=(\n?))/g, (_, blank) =>
-        blank ? `\n${prefix.trimEnd()}` : `\n${prefix}`,
-      );
-      return (inCode ? prefix.slice(block.prefix.length) : '') + rows;
-    }
-
-    // The blank lines a copy starts or ends with, such as the rest of the line it began on,
-    // mean nothing on an empty line or around a block.
-    withoutOuterBlanks(selection, text, before, after) {
-      const from = this.visibleLocation(selection.start);
-      const to = this.visibleLocation(selection.end);
-      if (!text.trim() || this.inCode(from.line)) return text;
-      const visible = ({line}) => helpers.inline.visibleText(this.lines[line].element);
-      if (before || !visible(from).slice(0, from.visible).trim())
-        text = text.replace(/^(?:[ \t]*\n)+/, '');
-      if (after || !visible(to).slice(to.visible).trim()) text = text.replace(/(?:\n[ \t]*)+$/, '');
-      return text;
-    }
-
-    inCode(index) {
-      return this.lines[index].fence.kind === 'inside';
-    }
-
-    inQuote(index) {
-      const {type, callout} = this.lines[index].block;
-      return type === 'quote' || Boolean(callout && !callout.header);
-    }
-
-    // The blank lines that keep a pasted block apart from the text around it. A
-    // paragraph joins that text instead.
-    pastedGaps(selection, text) {
-      const none = {before: '', after: ''};
-      const from = this.visibleLocation(selection.start);
-      const to = this.visibleLocation(selection.end);
-      const line = this.lines[from.line];
-      if (!text.includes('\n') && !/^#{1,6} /.test(text)) return none;
-      if (line.fence.kind !== 'none') return none;
-      const tokens = (global.marked?.lexer?.(text, {gfm: true}) || []).filter(
-        (token) => token.type !== 'space',
-      );
-      const joins = (token) => !token || token.type === 'paragraph' || token.type === 'text';
-      const visible = (location) => helpers.inline.visibleText(this.lines[location.line].element);
-      const gaps = {...none};
-      if (!joins(tokens[0])) {
-        const listed = tokens[0].type === 'list' && this.listItemAt(from.line);
-        if (visible(from).slice(0, from.visible).trim()) gaps.before = listed ? '\n' : '\n\n';
-        else if (this.lines[from.line - 1]?.text.replace(/^[ \t>]+$/, '')) gaps.before = '\n';
-      }
-      if (!joins(tokens.at(-1)) && visible(to).slice(to.visible).trim()) gaps.after = '\n\n';
-      return gaps;
-    }
-
-    // Part of a link or of an image's caption copies as its text.
-    copyRange(start, end) {
-      const spans = this.inlineSpans(start, end).map((span) => ({
-        ...span,
-        bare:
-          ['image', 'link'].includes(span.kind) &&
-          (start > span.contentStart || end < span.contentEnd),
-      }));
-      return helpers.inline.fragment((from, to) => this.textBetween(from, to), spans, start, end);
-    }
-
-    // The Markdown of a selection. One that goes on past its first line takes that
-    // line whole, with the marker that makes it an item, a heading or a quote.
-    copySource({start, end}) {
-      if (this.coversNote({start, end})) return this.source;
-      const range = this.visibleSourceRange(start, end);
-      const first = this.visibleLocation(start);
-      const {block} = this.lines[first.line];
-      // Code and nested items leave the quote or the item around them behind.
-      if (this.inCode(first.line) && this.inCode(this.visibleLocation(end).line)) {
-        const {prefix} = block;
-        return this.copyRange(range.start, range.end).replace(/\n[^\n]*/g, (row) =>
-          row.startsWith(prefix, 1) ? `\n${row.slice(1 + prefix.length)}` : row,
-        );
-      }
-      const marker = block.prefix.length + (block.inner?.prefix.length || 0);
-      const whole =
-        marker && !first.visible && block.type !== 'table' && this.lineEnd(first.line) < range.end;
-      const lead = whole ? this.lines[first.line].text.slice(0, marker) : '';
-      const text = lead + this.copyRange(range.start, range.end);
-      const outer = block.items ? lead.match(/^ */)[0].length : 0;
-      return outer ? text.replace(new RegExp(`^ {1,${outer}}`, 'gm'), '') : text;
-    }
-
-    selectedTable() {
-      const range = this.tableRangeSelection || this.rangeFromNative?.();
-      const several =
-        this.tableRangeSelection ||
-        range?.anchorRow !== range?.headRow ||
-        range?.anchorCol !== range?.headCol;
-      return range && several ? range : null;
-    }
-
-    onCopy(event) {
-      if (!this.active) return;
-      const cells = this.selectedTable();
-      if (cells && this.copyTable(event, cells)) return event.preventDefault();
-      const selection = this.selection();
-      if (selection.start === selection.end) return;
-      event.preventDefault();
-      const text = this.copySource(selection);
-      const inside = (offset) => this.inCode(this.visibleLocation(offset).line);
-      const code =
-        inside(selection.start) && inside(selection.end) && !/^(?:`{3,}|~{3,})/m.test(text);
-      event.clipboardData?.setData('text/plain', text);
-      const html = toHTML(this.element.ownerDocument, text, code);
-      if (html) event.clipboardData?.setData('text/html', html);
-    }
-
-    onCut(event) {
-      if (!this.active) return;
-      const cells = this.selectedTable();
-      if (cells) {
-        this.copyTable(event, cells);
-        event.preventDefault();
-        this.clearSelectedCells(cells);
-        return;
-      }
-      const selection = this.selection();
-      if (selection.start === selection.end) return;
-      this.onCopy(event);
-      this.replaceVisibleRange(selection.start, selection.end, '', {inputType: 'deleteByCut'});
-    }
-  }
-
   global.VylkZenClipboard = {
     cellMarkdown,
     toHTML,
     toMarkdown,
-    attach(prototype, injected) {
-      helpers = injected;
-      for (const name of Object.getOwnPropertyNames(ClipboardMethods.prototype))
-        if (name !== 'constructor') prototype[name] = ClipboardMethods.prototype[name];
-    },
   };
 })(typeof window !== 'undefined' ? window : globalThis);
