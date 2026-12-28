@@ -340,7 +340,10 @@ html.is-zen {
 
 #editor.is-rich .zen-page > * {
   contain: layout;
-  margin-inline-start: calc(var(--zen-details-depth, 0) * var(--doc-space-4));
+  margin-inline-start: calc(
+    var(--zen-details-depth, 0) * var(--doc-space-4) + var(--zen-list-depth, 0) *
+      var(--doc-list-gutter)
+  );
 }
 
 #editor.is-rich .zen-editor-line.zen-block-heading {
@@ -349,11 +352,6 @@ html.is-zen {
 
 #editor.is-rich .zen-quote-group {
   margin: 0;
-}
-
-#editor.is-rich .zen-quote-group .zen-editor-line {
-  border-inline-start: 0;
-  padding-inline-start: 0;
 }
 
 /* Code reads like Preview's framed block; the language shows on hover. */
@@ -755,12 +753,21 @@ html.is-zen {
 /* List, quote and code containers reset their margins, so the section indent
    is applied again after them with a more specific selector. */
 #editor.is-rich .zen-page > .zen-list,
-#editor.is-rich .zen-page > .zen-quote-group,
-#editor.is-rich .zen-page > .zen-code-group {
-  --zen-list-inset: calc(var(--zen-list-depth, 0) * var(--doc-list-gutter));
-
+#editor.is-rich .zen-page > .zen-quote-group {
   margin-inline-start: calc(
-    var(--zen-details-depth, 0) * var(--doc-space-4) + var(--zen-list-inset)
+    var(--zen-details-depth, 0) * var(--doc-space-4) + var(--zen-list-depth, 0) *
+      var(--doc-list-gutter)
+  );
+}
+
+/* Code text is smaller (`--doc-text-sm`), but its box is set in like the text around it. */
+#editor.is-rich .zen-page > .zen-code-group {
+  margin-inline-start: calc(
+    (
+        var(--zen-details-depth, 0) * var(--doc-space-4) + var(--zen-list-depth, 0) *
+          var(--doc-list-gutter)
+      ) /
+      0.875
   );
 }
 

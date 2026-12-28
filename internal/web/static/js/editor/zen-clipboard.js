@@ -416,14 +416,46 @@
     pasteMarkdown(selection, text) {
       if (!text) return;
       const inputType = 'insertFromPaste';
+      const {line} = this.visibleLocation(selection.start);
+      // Quoted text joins the quote it is put in.
+      if (
+        this.inQuote(line) &&
+        !this.coversNote(selection) &&
+        /^(?:[^\n]*)(?:\n>[^\n]*)+\n*$/.test(text)
+      )
+        text = text.replace(/^> ?/gm, '');
       const {before, after} = this.pastedGaps(selection, text);
-      const inserted = before + text + after;
+      const inserted = this.held(selection, before + text + after);
       if (this.insertOwnParagraph(selection, inserted, inputType)) return;
       if (this.pasteItems(selection, text)) return;
       const change = this.replaceVisibleRange(selection.start, selection.end, inserted, {
         inputType,
       });
-      if (after) this.setSelection(change.caret - after.length);
+      if (after) this.setSelection(change.caret - this.held(selection, after).length);
+    }
+
+    // Text as the block it goes into writes it: its lines keep the `> ` or the
+    // indentation that holds them there.
+    held(selection, text) {
+      const {line} = this.visibleLocation(selection.start);
+      const {block, fence} = this.lines[line];
+      const inCode = this.inCode(line);
+      if (this.coversNote(selection) || (!inCode && !text.includes('\n'))) return text;
+      let prefix = this.inQuote(line) || block.type === 'paragraph' ? block.prefix : '';
+      if (inCode) prefix = helpers.doc.codePrefix(fence);
+      if (!prefix) return text;
+      const blank = prefix.trim() ? '' : '(?!\n)';
+      const rows = text.replace(new RegExp(`\n${blank}`, 'g'), `\n${prefix}`);
+      return (inCode ? prefix.slice(block.prefix.length) : '') + rows;
+    }
+
+    inCode(index) {
+      return this.lines[index].fence.kind === 'inside';
+    }
+
+    inQuote(index) {
+      const {type, callout} = this.lines[index].block;
+      return type === 'quote' || Boolean(callout && !callout.header);
     }
 
     // The blank lines that keep a pasted block apart from the text around it. A
@@ -443,7 +475,7 @@
       const gaps = {...none};
       if (!joins(tokens[0])) {
         if (visible(from).slice(0, from.visible).trim()) gaps.before = '\n\n';
-        else if (this.lines[from.line - 1]?.text.trim()) gaps.before = '\n';
+        else if (this.lines[from.line - 1]?.text.replace(/^[ \t>]+$/, '')) gaps.before = '\n';
       }
       if (!joins(tokens.at(-1)) && visible(to).slice(to.visible).trim()) gaps.after = '\n\n';
       return gaps;
@@ -467,11 +499,20 @@
       const range = this.visibleSourceRange(start, end);
       const first = this.visibleLocation(start);
       const {block} = this.lines[first.line];
+      // Code and nested items leave the quote or the item around them behind.
+      if (this.inCode(first.line) && this.inCode(this.visibleLocation(end).line)) {
+        const {prefix} = block;
+        return this.copyRange(range.start, range.end).replace(/\n[^\n]*/g, (row) =>
+          row.startsWith(prefix, 1) ? `\n${row.slice(1 + prefix.length)}` : row,
+        );
+      }
       const marker = block.prefix.length + (block.inner?.prefix.length || 0);
       const whole =
         marker && !first.visible && block.type !== 'table' && this.lineEnd(first.line) < range.end;
       const lead = whole ? this.lines[first.line].text.slice(0, marker) : '';
-      return lead + this.copyRange(range.start, range.end);
+      const text = lead + this.copyRange(range.start, range.end);
+      const outer = block.items ? lead.match(/^ */)[0].length : 0;
+      return outer ? text.replace(new RegExp(`^ {1,${outer}}`, 'gm'), '') : text;
     }
 
     selectedTable() {
@@ -491,11 +532,9 @@
       if (selection.start === selection.end) return;
       event.preventDefault();
       const text = this.copySource(selection);
-      const [first, last] = [selection.start, selection.end].map(
-        (offset) => this.lines[this.visibleLocation(offset).line],
-      );
-      const inside = (line) => line.fence.kind === 'inside';
-      const code = inside(first) && inside(last) && !/^(?:`{3,}|~{3,})/m.test(text);
+      const inside = (offset) => this.inCode(this.visibleLocation(offset).line);
+      const code =
+        inside(selection.start) && inside(selection.end) && !/^(?:`{3,}|~{3,})/m.test(text);
       event.clipboardData?.setData('text/plain', text);
       const html = toHTML(this.element.ownerDocument, text, code);
       if (html) event.clipboardData?.setData('text/html', html);

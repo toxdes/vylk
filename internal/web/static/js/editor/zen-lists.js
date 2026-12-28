@@ -198,9 +198,8 @@
 
     // The syntax of the item Enter starts below line `index`. An item keeps what is nested
     // in it, so there the new one is the first of those.
-    nextItem(index) {
-      const line = this.lines[index];
-      const owner = this.itemLine(index);
+    nextItem(index, owner = this.itemLine(index)) {
+      const line = this.lines[owner];
       const last = this.itemEnd(owner);
       let below = index + 1;
       const ownText = (row) =>
@@ -517,6 +516,7 @@
       const line = this.lines[start.line];
       const item = itemOf(line);
       if (!item || start.line !== end.line || !text.trim().includes('\n')) return false;
+      if (/^\s*(?:`{3}|~{3}|\$\$)/m.test(text)) return false;
       const pasted = [];
       let context = null;
       for (const row of text.split('\n')) {

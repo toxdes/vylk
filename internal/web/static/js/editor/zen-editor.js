@@ -10,7 +10,7 @@
   // What `groupLines` reads from a line. While it is unchanged, a
   // re-rendered line can take the old element's place in its container.
   const groupKey = (block) =>
-    `${block.type}\u0000${block.indent || 0}\u0000${block.details?.depth || 0}\u0000${
+    `${block.type}\u0000${block.items?.length || 0}\u0000${block.details?.depth || 0}\u0000${
       block.details?.hidden ? 1 : 0
     }\u0000${block.callout?.anchor ?? ''}\u0000${block.callout?.kind || ''}\u0000${
       block.callout?.header ? 1 : 0
@@ -301,7 +301,9 @@
     // callout state carries its kind and header row. Which lines these belong to is
     // compared apart (`doc.placesKey`), because those numbers move with the lines.
     lineSignature(text, fence, details, context, callout = null, table = null, math = null) {
-      const next = fence.next ? `${fence.next.marker}\u0000${fence.next.depth}` : '';
+      const next = fence.next
+        ? `${fence.next.marker}\u0000${fence.next.depth}\u0000${fence.next.column || 0}`
+        : '';
       const section =
         details && (details.depth || details.hidden || details.anchor >= 0 || details.firstBody)
           ? `${details.kind}\u0000${details.open ? 1 : 0}\u0000${details.depth}\u0000${
@@ -334,7 +336,7 @@
     ) {
       const sourceText = lineSource(text);
       const next = typeof nextText === 'string' ? lineSource(nextText) : nextText;
-      const fence = doc.fenceState(sourceText, previousFence);
+      const fence = doc.fenceState(sourceText, previousFence, context);
       const details = doc.detailsState(sourceText, fence, previousDetails, index, next);
       const callout = doc.calloutState(sourceText, fence, context, index, next);
       const table = doc.tableState(sourceText, fence, previousTable, index, next, context);
@@ -420,9 +422,9 @@
         const line = this.lines[index];
         const sourceText = lineSource(line.text);
         const next = this.lines[index + 1] ? lineSource(this.lines[index + 1].text) : undefined;
-        const fence = doc.fenceState(sourceText, previous?.fence.next);
-        const details = doc.detailsState(sourceText, fence, previous?.details, index, next);
         const context = previous?.block;
+        const fence = doc.fenceState(sourceText, previous?.fence.next, context);
+        const details = doc.detailsState(sourceText, fence, previous?.details, index, next);
         const previousTable = previous?.table;
         const callout = doc.calloutState(sourceText, fence, context, index, next);
         const table = doc.tableState(sourceText, fence, previousTable, index, next, context);

@@ -408,6 +408,7 @@
     element.setAttribute('data-zen-line', '');
     const {level} = block.inner || block;
     if (level) element.classList.add('zen-block-heading', `zen-md-h${level}`);
+    if (block.type === 'paragraph' && block.items) setDepth(element, block.items.length);
     if (block.type === 'code') {
       element.classList.add('zen-code-line');
       if (block.opener) {
@@ -593,6 +594,8 @@
       !block.details &&
       !prior.callout &&
       !block.callout &&
+      !prior.prefix &&
+      !block.prefix &&
       previous.childNodes.length === 1 &&
       previous.firstChild.nodeType === 3 &&
       source &&
@@ -700,6 +703,15 @@
     if (element.dataset[name] !== value) element.dataset[name] = value;
   }
 
+  // Sets a box in as deep as the list item it belongs to.
+  function setDepth(box, depth) {
+    if (depth) box.style.setProperty('--zen-list-depth', depth);
+    else if (box.hasAttribute('style')) {
+      box.style.removeProperty('--zen-list-depth');
+      if (!box.style.cssText) box.removeAttribute('style');
+    }
+  }
+
   function listContainer(type, block, nested, first, used, owner = null) {
     const list = container(
       type === 'ordered' ? 'ol' : 'ul',
@@ -710,11 +722,7 @@
     );
     setData(list, 'indent', String(block.indent || 0));
     // After a blank line a nested item starts a box of its own, set in as deep.
-    if (!nested && block.indent) list.style.setProperty('--zen-list-depth', block.indent);
-    else if (list.hasAttribute('style')) {
-      list.style.removeProperty('--zen-list-depth');
-      if (!list.style.cssText) list.removeAttribute('style');
-    }
+    setDepth(list, nested ? 0 : block.indent);
     if (type === 'ordered') {
       const start = Number.parseInt(block.prefix, 10) || 1;
       if (start === 1) list.removeAttribute('start');
@@ -801,6 +809,7 @@
       const first = allLines[index];
       const anchor = first.block.callout?.anchor ?? null;
       const root = container('pre', 'zen-code-group', first.element, used);
+      setDepth(root, first.block.items?.length);
       const members = [];
       children.set(root, members);
       let cursor = index;
@@ -816,6 +825,7 @@
       const first = allLines[index];
       const anchor = first.block.math.anchor;
       const root = container('div', 'zen-math', first.element, used);
+      setDepth(root, first.block.items?.length);
       const members = [];
       children.set(root, members);
       let cursor = index;
@@ -1517,6 +1527,7 @@
     renderBody,
     appendCaretAnchor,
     textPoint,
+    setDepth,
     iconButton,
     skip,
     boundary,

@@ -275,33 +275,35 @@
       const base = this.offsets.prefix(index);
       const typed = this.typedFence?.open === open && this.typedFence.step === this.history.at(-1);
       const only = index === open + 1 && close === index + 1;
-      const name = line.text.trim().toLowerCase();
+      const name = line.block.body.trim().toLowerCase();
       if (only && this.typedFence?.open === open && (typed || helpers.doc.isLanguage(name))) {
         this.typedFence = null;
         if (!name) return true;
         if (helpers.doc.isLanguage(name)) {
           const fence = this.lines[open].text + name;
-          this.replaceRange(this.offsets.prefix(open), this.lineEnd(index), `${fence}\n`, {
+          const start = this.offsets.prefix(open);
+          this.replaceRange(start, this.lineEnd(index), `${fence}\n${line.block.prefix}`, {
             inputType,
           });
           return true;
         }
       }
-      const spare = (row) => row > open && !this.lines[row].text.trim();
+      const spare = (row) => row > open && !this.lines[row].block.body.trim();
       const last = close < 0 ? this.lines.length : close;
       // A formula has no blank lines, so there the first one leaves.
       const math = line.block.type === 'math';
       if (spare(index) && (math || spare(index - 1)) && index === last - 1) {
-        const marker = close < 0 ? line.fence.next?.marker || '```' : this.lines[close].text;
+        const marker =
+          close < 0 ? line.block.prefix + line.fence.next.marker : this.lines[close].text;
         // An emptied block keeps one line to type on.
         const top = math ? index : index - 1;
         const kept = top === open + 1 ? '\n' : '';
         const from = this.lineEnd(top - 1);
         const to = close < 0 ? this.length : this.lineEnd(close);
-        const {gap, caret} = this.paragraphBelow(close < 0 ? this.lines.length : close);
+        const {gap, caret} = this.belowCode(open, close < 0 ? this.lines.length : close);
         const closed = `${kept}\n${marker}`;
         this.replaceRange(from, to, closed + gap, {inputType});
-        this.setSelection(from + closed.length + caret);
+        this.goOn(from + closed.length + caret);
         return true;
       }
       const quote = line.block.prefix;
@@ -316,7 +318,7 @@
     // a new paragraph below. Code after them stays in a block of its own.
     closeCode(index, inputType) {
       const {open, close} = this.codeBlock(index);
-      const {marker} = this.lines[index].fence.next;
+      const marker = this.lines[index].block.prefix + this.lines[index].fence.next.marker;
       const last = close < 0 ? this.lines.length : close;
       const rest = this.lines.slice(index + 1, last).map((line) => line.text);
       while (rest.length && !rest[0].trim()) rest.shift();
@@ -324,11 +326,31 @@
       const to = close < 0 ? this.length : this.lineEnd(close);
       // An emptied block keeps one line to type on.
       const closed = `${index === open + 1 ? '\n' : ''}\n${marker}`;
-      const {gap, caret} = rest.length ? {gap: '\n\n', caret: 2} : this.paragraphBelow(last);
+      const {gap, caret} = rest.length ? {gap: '\n\n', caret: 2} : this.belowCode(open, last);
       const after = rest.length ? ['\n', this.lines[open].text, ...rest, marker].join('\n') : '';
       this.replaceRange(from, to, closed + gap + after, {inputType});
-      this.setSelection(from + closed.length + caret);
+      this.goOn(from + closed.length + caret);
       this.newLine = this.history.at(-1);
+    }
+
+    // Puts the caret on the line an edit opened, which can be an item to number.
+    goOn(caret) {
+      this.setSelection(caret);
+      const {line} = this.offsets.locate(caret);
+      this.listEdit = {first: line, last: line, step: this.history.at(-1)};
+    }
+
+    // What to insert to go on below a code block or a formula: a paragraph, or the next item
+    // of the list or line of the quote that holds it.
+    belowCode(open, close) {
+      const {next, item} = this.lines[open].fence;
+      let gap = next.depth ? `\n${this.lines[open].text.match(/^[ \t>]*/)[0]}` : '';
+      if (next.column) {
+        let owner = open;
+        while (!item && this.listItemAt(owner)?.items.at(-1).content !== next.column) owner--;
+        gap = `\n${this.nextItem(close, owner)}`;
+      }
+      return gap ? {gap, caret: gap.length} : this.paragraphBelow(close);
     }
 
     // The line breaks that open an empty paragraph below line `index`, with a blank
@@ -392,6 +414,12 @@
       )
         return;
       if (block.details?.anchor >= 0 && this.sectionTail(index)) return this.exitSection(index);
+      if (fence.item) {
+        // The code goes on below its opening backticks.
+        const end = this.lineEnd(index);
+        this.replaceRange(end, end, `\n${helpers.doc.codePrefix(fence.next)}`, {inputType});
+        return;
+      }
       if (this.enterItem(index, location.visible, soft, inputType)) return;
       const empty = !block.body.trim();
       // Enter on an empty heading makes it a paragraph, as on an empty list item.
@@ -434,7 +462,7 @@
       const breakSource = prefix
         ? `\n${prefix}`
         : ['paragraph', 'heading'].includes(owner?.type) && !empty
-          ? '\n\n'
+          ? `\n\n${owner.type === 'paragraph' ? owner.prefix : ''}`
           : '\n';
       this.replaceVisibleRange(selection.start, selection.start, breakSource, {
         inputType,

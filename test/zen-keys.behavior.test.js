@@ -201,3 +201,89 @@ test('a mark removed right below text leaves a paragraph of its own', () => {
   expect(afterKeys('x\n# ¦a', 'Backspace')).toBe('x\n\n¦a');
   expect(afterKeys('x\n- ¦', 'Enter')).toBe('x\n\n¦');
 });
+
+test('code in a list item belongs to that item', () => {
+  const code = (body) => `1. a\n   \`\`\`js\n${body}\n   \`\`\`\n2. b`;
+  expect(afterKeys(code('   x¦'), 'Enter')).toBe(code('   x\n   ¦'));
+  expect(afterKeys(code('   x\n   \n   ¦'), 'Enter')).toBe(
+    `${code('   x').slice(0, -5)}\n2. ¦\n3. b`,
+  );
+  expect(afterKeys(code('   x\n   ``¦'), '`')).toBe(`${code('   x').slice(0, -5)}\n2. ¦\n3. b`);
+  expect(afterKeys(code('   x\n¦\n   y'), 'z')).toBe(code('   x\n   z¦\n   y'));
+  expect(afterKeys('- ```js¦\n  x\n  ```', 'Enter')).toBe('- ```js\n  ¦\n  x\n  ```');
+  expect(afterKeys('- ```\n  x¦\n  ```', 'Enter', 'Enter', 'Enter')).toBe('- ```\n  x\n  ```\n- ¦');
+  expect(afterKeys('- a\n\n  ```math\n  x¦\n  ```', 'Enter', 'Enter')).toBe(
+    '- a\n\n  ```math\n  x\n  ```\n- ¦',
+  );
+  expect(afterKeys('- a\n  ```¦\n  ```', 'x')).toBe('- a\n  ```\n  x¦\n  ```');
+  // The item takes its code along, and Backspace leaves the code's text in the item.
+  expect(afterKeys('- a\n- b¦\n  ```\n  x\n  ```', 'Tab')).toBe(
+    '- a\n  - b¦\n    ```\n    x\n    ```',
+  );
+  expect(afterKeys('- a\n  ```\n  ¦x\n  ```', 'Backspace')).toBe('- a\n  ¦x');
+});
+
+test('code ends with its item, and is set in like it', () => {
+  const zen = createZen('- a\n  - ```\n    x\n- b\n\nc');
+  expect(zen.editor.lines.map(({block}) => block.type)).toEqual([
+    'bullet',
+    'bullet',
+    'code',
+    'bullet',
+    'blank',
+    'paragraph',
+  ]);
+  const [, after] = createZen('- ```\nb').editor.lines;
+  expect(after.block.type).toBe('paragraph');
+  const depth = (marked, selector) =>
+    createMarked(marked).element.querySelector(selector).style.getPropertyValue('--zen-list-depth');
+  expect(depth('- a\n  - b\n\n    ```\n    x¦\n    ```', '.zen-code-group')).toBe('2');
+  expect(depth('- a\n\n  ```math\n  x¦\n  ```', '.zen-math')).toBe('1');
+  expect(depth('- a\n\n  x¦', '.zen-block-paragraph')).toBe('1');
+  expect(depth('```\nx¦\n```', '.zen-code-group')).toBe('');
+});
+
+test('a paragraph of an item stays in it', () => {
+  expect(afterKeys('- a\n\n  b¦c', 'Enter')).toBe('- a\n\n  b\n\n  ¦c');
+  expect(afterKeys('- a\n\n  b¦c', 'Shift+Enter')).toBe('- a\n\n  b\n  ¦c');
+});
+
+test('three backticks in a quote or callout make code there', () => {
+  expect(afterKeys('> ¦', '```', 'js', 'Enter', 'x', 'Enter', '```', 'y')).toBe(
+    '> ```js\n> x\n> ```\n> y¦',
+  );
+  expect(afterKeys('> [!TIP]\n> ¦', '```', 'x')).toBe('> [!TIP]\n> ```\n> x¦\n> ```');
+  expect(afterKeys('> ```\n> x¦\n> ```', 'Enter', 'Enter', 'Enter')).toBe('> ```\n> x\n> ```\n> ¦');
+  expect(afterKeys('> ```¦\n> ```', 'x')).toBe('> ```\n> x¦\n> ```');
+});
+
+test('pasted lines stay in the quote, the item or the code they are put in', () => {
+  const pasted = (marked, text) => {
+    const zen = createMarked(marked);
+    zen.paste(text);
+    const after = readMarked(zen);
+    expect(zen.html()).toBe(createZen(zen.editor.source).html());
+    zen.editor.undo();
+    expect(readMarked(zen)).toBe(marked);
+    return after;
+  };
+  expect(pasted('> a¦', 'x\ny\n\nz')).toBe('> ax\n> y\n> \n> z¦');
+  expect(pasted('> a¦b', 'x\n> y')).toBe('> ax\n> y¦b');
+  expect(pasted('> a¦b', '- x\n- y')).toBe('> a\n> \n> - x\n> - y¦\n> \n> b');
+  expect(pasted('> [!NOTE]\n> a¦', 'x\ny')).toBe('> [!NOTE]\n> ax\n> y¦');
+  expect(pasted('> a\n> \n> ¦', '# T')).toBe('> a\n> \n> # T¦');
+  expect(pasted('- a\n\n  b¦', 'x\ny')).toBe('- a\n\n  bx\n  y¦');
+  expect(pasted('- a\n  ```\n¦\n  ```', 'x\n\n  y')).toBe('- a\n  ```\n  x\n\n    y¦\n  ```');
+  expect(pasted('> ```\n> x¦\n> ```', 'p\n\nq')).toBe('> ```\n> xp\n> \n> q¦\n> ```');
+  // Code between pasted lines makes no items.
+  expect(pasted('> - a¦', 'x\n\n```\ny\n```')).toBe('> - ax\n> \n> ```\n> y¦\n> ```');
+  expect(pasted('> ¦a¦', 'x\ny')).toBe('> x\n> y¦');
+});
+
+test('a copy leaves the quote or the item around it behind', () => {
+  const copied = (marked) => createMarked(marked).copy().text;
+  expect(copied('- a\n  ```\n  x¦y\n\n    z\n  w¦\n  ```')).toBe('y\n\n  z\nw');
+  expect(copied('t\n\n> ```\n> ¦x\n> y¦\n> ```')).toBe('x\ny');
+  expect(copied('- a\n  - ¦b\n    - c\n- d¦')).toBe('- b\n  - c\n- d');
+  expect(copied('1. a\n   1. ¦b\n   2. c¦')).toBe('1. b\n2. c');
+});

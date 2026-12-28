@@ -149,10 +149,15 @@
     // the fences of a code block without lines. Null for ordinary text.
     ownParagraph(offset) {
       const {line: index, offset: local} = this.offsets.locate(offset);
-      const {type, opener} = this.lines[index].block;
+      const {block, fence} = this.lines[index];
+      const {type, opener} = block;
       const beside = (step) => (this.lines[index + step]?.text.trim() ? '\n' : '');
       if (opener && this.lines[index + 1]?.fence.kind === 'close')
-        return {at: this.lineEnd(index), before: '\n', after: ''};
+        return {
+          at: this.lineEnd(index),
+          before: `\n${helpers.doc.codePrefix(fence.next)}`,
+          after: '',
+        };
       if (type === 'divider' && (index || local))
         return {at: this.lineEnd(index), before: '\n\n', after: beside(1)};
       if (local || !['table', 'callout', 'details-open', 'divider'].includes(type)) return null;
@@ -189,7 +194,10 @@
         this.element.dispatchEvent(new Event('zendropunsupported', {bubbles: true}));
         return;
       }
-      const moved = this.copyRange(source.start, source.end);
+      const moved = this.held(
+        {start: target, end: target},
+        this.copyRange(source.start, source.end),
+      );
       const start = Math.min(target, removal.start);
       const end = Math.max(target, removal.end);
       const between = this.textBetween(start, end);
@@ -291,7 +299,8 @@
         }
         const {fence} = line;
         const closers = [fence.next?.marker, line.block.type === 'math' && '$$'];
-        if (fence.kind === 'inside' && closers.includes((old + data).trim()))
+        const code = old.slice(line.block.prefix.length) + data;
+        if (fence.kind === 'inside' && closers.includes(code.trim()))
           return this.closeCode(location.line, inputType);
         const rule = helpers.doc.inputRule(
           line.text.slice(0, local),
@@ -313,7 +322,8 @@
       }
       const {line: index} = this.offsets.locate(selection.start);
       const old = this.lines[index].text;
-      const change = this.replaceVisibleRange(selection.start, selection.end, data, {
+      const text = this.held(selection, data);
+      const change = this.replaceVisibleRange(selection.start, selection.end, text, {
         inputType,
         group: inputType === 'insertText' ? 'type' : null,
       });
@@ -340,6 +350,17 @@
         if (block) this.setBlock(block, {line: index, body: '', caret: 0});
         if (block === 'divider') this.newLine = this.history.at(-1);
         if (block) return true;
+      }
+      if (quoted && plain && typed + key === '```') {
+        const {prefix, body} = line.block;
+        const base = this.offsets.prefix(index);
+        const rows = ['```', body.slice(2), '```'].map((row) => prefix + row);
+        this.replaceRange(base, this.lineEnd(index), rows.join('\n'), {
+          inputType: 'insertReplacementText',
+        });
+        this.setSelection(base + rows[0].length + 1 + prefix.length);
+        this.typedFence = {open: index, step: this.history.at(-1)};
+        return true;
       }
       if (!kind || !(item || own?.type === 'heading' || (plain && kind === 'todo'))) return false;
       this.inOneStep(() => {

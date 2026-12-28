@@ -122,27 +122,50 @@
   // Fences stay open across lines until a matching closer at the same quote
   // depth. A top-level fence contains every line until its closer, even one
   // that starts with a quote marker; only a fence inside a quote ends when its
-  // quote does. `next` is the open-fence state handed to the following line.
-  function fenceState(text, previous) {
+  // quote does. In a list item a fence is set in to the item's text, at `column`, and ends
+  // with the item. `next` is the open-fence state handed to the following line.
+  function fenceState(text, previous, context = null) {
     const depth = quoteDepth(text);
-    if (previous && (previous.depth === 0 || depth >= previous.depth)) {
-      const body = previous.depth ? stripQuotePrefixes(text, previous.depth) : text;
+    const left = previous?.column && text.trim() && indentation(text) < previous.column;
+    if (previous && !left && (previous.depth === 0 || depth >= previous.depth)) {
+      const {language, column} = previous;
+      const body = text.slice(fencePrefix(text, previous).length);
       const closing = body.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/)?.[1];
       if (
         closing?.[0] === previous.marker[0] &&
         closing.length >= previous.marker.length &&
         depth === previous.depth
       )
-        return {kind: 'close', next: null, language: previous.language, depth};
-      return {kind: 'inside', next: previous, language: previous.language, depth: previous.depth};
+        return {kind: 'close', next: null, language, depth, column};
+      return {kind: 'inside', next: previous, language, depth: previous.depth, column};
     }
-    const body = stripQuotePrefixes(text);
-    const match = body.match(fence);
-    if (!match || (match[1][0] === '`' && match[2].includes('`')))
-      return {kind: 'none', next: null};
+    if (!text.includes('```') && !text.includes('~~~')) return noFence;
+    const items = depth ? noItems : openItems(context?.items || noItems, indentation(text));
+    let column = items.at(-1)?.content || 0;
+    let match = text.slice(fencePrefix(text, {depth, column}).length).match(fence);
+    // The marker of an item can stand on the same line. That line stays an item.
+    const marker = !match && !depth && text.match(itemMarker)?.[0];
+    if (marker) {
+      column = columns(marker);
+      match = text.slice(marker.length).match(fence);
+    }
+    if (!match || (match[1][0] === '`' && match[2].includes('`'))) return noFence;
     const language = match[2].trim() || 'Plaintext';
-    return {kind: 'open', language, next: {marker: match[1], depth, language}};
+    const next = {marker: match[1], depth, language, column};
+    return {kind: 'open', language, next, item: Boolean(marker)};
   }
+
+  const noFence = Object.freeze({kind: 'none', next: null});
+  const itemMarker = /^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]{1,4}(?=[`~])/;
+
+  // What keeps a line of code in its quote or list item. It is hidden, like the marker.
+  function fencePrefix(text, {depth, column}) {
+    if (depth) return quotePrefixAtDepth(text, depth);
+    return column ? leadingColumns(text, column) : '';
+  }
+
+  // The same for a new line of that code.
+  const codePrefix = ({depth, column}) => '> '.repeat(depth) || ' '.repeat(column);
 
   // Most lines carry no section markup. Returning one shared state keeps the
   // hot refresh path free of regex work and allocations.
@@ -270,6 +293,13 @@
 
   const indentation = (text) => columns(text.match(/^[ \t]*/)[0]);
 
+  // The indentation of `text`, up to `width` columns.
+  function leadingColumns(text, width) {
+    let end = 0;
+    while (/[ \t]/.test(text[end] || '') && columns(text.slice(0, end + 1)) <= width) end++;
+    return text.slice(0, end);
+  }
+
   // Where a list item's marker and text start. A box belongs to the text, and a
   // `[ ]` without a dash counts as if it had one.
   function itemColumns(source) {
@@ -324,7 +354,7 @@
   // `context` is the previous line's block; it decides lazy continuations and
   // how deep a list item nests.
   function describeBase(source, fence, context = null) {
-    if (fence.kind === 'open')
+    if (fence.kind === 'open' && !fence.item)
       return {
         type: 'code',
         tag: 'pre',
@@ -334,9 +364,7 @@
         opener: true,
       };
     if (fence.kind === 'inside') {
-      // A fence inside a quote keeps its `> ` prefixes in the source but hides
-      // them, like every other quoted line, so the code reads as code.
-      const prefix = fence.depth ? quotePrefixAtDepth(source, fence.depth) : '';
+      const prefix = fencePrefix(source, fence);
       return {
         type: 'code',
         tag: 'pre',
@@ -405,7 +433,10 @@
         owner,
       };
     }
-    return {type: 'paragraph', tag: 'p', prefix: '', body: source};
+    // After a blank line, text set in to an item is one more paragraph of that item.
+    const within = context?.items && openItems(context.items, indentation(source)).at(-1);
+    const prefix = within ? leadingColumns(source, within.content) : '';
+    return {type: 'paragraph', tag: 'p', prefix, body: source.slice(prefix.length)};
   }
 
   function describe(
@@ -438,7 +469,7 @@
     else if (math?.role === 'open')
       block = {type: 'math-open', tag: 'div', prefix: source, body: '', math};
     else if (math?.role === 'body') {
-      const prefix = math.depth ? quotePrefixAtDepth(source, math.depth) : '';
+      const prefix = fencePrefix(source, fence);
       block = {type: 'math', tag: 'div', prefix, body: source.slice(prefix.length), math};
     } else if (math?.role === 'close')
       block = {type: 'math-close', tag: 'div', prefix: source, body: '', math};
@@ -448,6 +479,8 @@
     if (details && (details.depth || details.hidden || details.anchor >= 0 || details.firstBody))
       block.details = details;
     if (callout && !callout.header) block.callout = callout;
+    // An item that starts with code has no text for a later line to continue.
+    if (fence.item) block.code = true;
     if (!isList(block.type)) {
       const items = itemsAfter(source, block, fence, context);
       if (items.length) block.items = items;
@@ -495,7 +528,6 @@
 
   // A fence whose info string is `math` is a math block: the opener, every body
   // line and the closer carry the same anchor so grouping can rebuild one box.
-  // `depth` is the quote depth, whose prefix stays hidden in the Rich source.
   function isMathFence(language) {
     return /^math$/i.test(String(language ?? '').trim());
   }
@@ -530,7 +562,8 @@
   // separated from a list or quote by a blank line to stand on its own.
   function continuable(block) {
     const owner = block?.type === 'continuation' ? block.owner : block;
-    return Boolean(owner && (isList(owner.type) || owner.type === 'quote') && block.body.trim());
+    const holds = owner && !block.code && (isList(owner.type) || owner.type === 'quote');
+    return Boolean(holds && block.body.trim());
   }
 
   // Whether `block` is an item, or a line of one, that is still empty. Text at
@@ -566,6 +599,7 @@
   // The source of a line break inside a block: the next line starts with what
   // keeps it in the same item or quote.
   function lineBreak(block) {
+    if (block.type === 'paragraph') return `\n${block.prefix}`;
     const quoted = block.type === 'quote';
     const items = quoted ? block.inner && block.innerItems : block.items;
     const inItem = quoted || isList((block.owner || block).type);
@@ -903,6 +937,7 @@
     tableState,
     mathState,
     fenceState,
+    codePrefix,
     isList,
     blankGap,
     continuable,

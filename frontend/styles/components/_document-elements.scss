@@ -81,8 +81,7 @@
 }
 
 .preview blockquote,
-#editor.is-rich .zen-quote-group,
-#editor.is-rich .zen-editor-line.zen-block-quote:not(.zen-block-heading) {
+#editor.is-rich .zen-quote-group {
   padding-inline-start: var(--doc-space-3);
   border-inline-start: var(--doc-quote-bar) solid var(--doc-quote-tone);
   color: var(--muted);

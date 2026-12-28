@@ -255,6 +255,7 @@
     const first = allLines[index];
     const anchor = first.block.table.anchor;
     const root = tableContainer(first, used);
+    inline.setDepth(root, first.block.items?.length);
     const members = [];
     let cursor = index;
     let rows = 0;
