@@ -20,7 +20,8 @@
 }
 
 .icon-toolbar button[aria-pressed='true'],
-.icon-toolbar button[aria-pressed='mixed'] {
+.icon-toolbar button[aria-pressed='mixed'],
+.icon-toolbar button.is-active {
   color: var(--accent);
 }
 

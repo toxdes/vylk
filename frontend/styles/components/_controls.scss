@@ -274,7 +274,7 @@ textarea,
       .zen-controls > button,
       .icon-toolbar button,
       .prefs-back
-    ):enabled:hover[aria-pressed='true'] {
+    ):enabled:hover:is([aria-pressed='true'], .is-active) {
     color: var(--accent-hover);
   }
 }
@@ -305,6 +305,6 @@ textarea,
     .zen-controls > button,
     .icon-toolbar button,
     .prefs-back
-  ):enabled:active[aria-pressed='true'] {
+  ):enabled:active:is([aria-pressed='true'], .is-active) {
   color: var(--accent-active);
 }

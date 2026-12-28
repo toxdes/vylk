@@ -224,6 +224,8 @@
         if (button.dataset.zenFormat === 'link') {
           button.disabled = !editor.canLinkSelection(offsets.start, offsets.end);
           button.setAttribute('aria-label', link ? 'Edit link' : 'Link');
+          // Not `aria-pressed`: the button edits the link, it does not take it off.
+          button.classList.toggle('is-active', Boolean(link));
           button.title = button.disabled
             ? 'Select text on one line, outside other links'
             : link

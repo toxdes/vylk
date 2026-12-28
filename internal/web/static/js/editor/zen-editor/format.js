@@ -238,9 +238,12 @@
       };
     }
 
+    // The link a caret or the whole of a selection is in.
     linkAt(start, end = start) {
+      if (this.offsets.locate(end).line !== this.offsets.locate(start).line) return null;
+      // The ends of a selected bold link can lie outside its marks.
+      if (start !== end) ({start, end} = this.visibleSourceRange(start, end));
       const first = this.offsets.locate(start);
-      if (this.offsets.locate(end).line !== first.line) return null;
       const base = this.offsets.prefix(first.line);
       const link = inline
         .links(this.lines[first.line].element)

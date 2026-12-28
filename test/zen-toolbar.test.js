@@ -270,6 +270,35 @@ test('the selection toolbar formats, undoes, and edits or removes a link', async
   expect(editor.value).toBe('Hello world');
 });
 
+test('the link button is highlighted for a selection inside one link', async () => {
+  const link = async (source, text) => {
+    const start = source.indexOf(text);
+    const {window} = withToolbar(source, start, start + text.length);
+    const button = (await shown(window)).querySelector('[data-zen-format="link"]');
+    return [button.title, button.classList.contains('is-active')];
+  };
+  const edit = ['Edit link', true];
+  expect(await link('[text](/a) b', 'text')).toEqual(edit);
+  expect(await link('[text](/a) b', 'ex')).toEqual(edit);
+  expect(await link('**[text](/a)** b', 'text')).toEqual(edit);
+  expect(await link('**[text](/a)** b', '**[text](/a)**')).toEqual(edit);
+  expect(await link('[**text**](/a) b', 'text')).toEqual(edit);
+  expect(await link('| [text](/a) | b |\n| --- | --- |\n| c | d |', 'text')).toEqual(edit);
+  expect(await link('[text](/a) b', 'b')).toEqual(['Link', false]);
+  const across = 'Select text on one line, outside other links';
+  expect(await link('[text](/a) b', '[text](/a) b')).toEqual([across, false]);
+  expect(await link('[a](/a)[b](/b)', '[a](/a)[b](/b)')).toEqual([across, false]);
+});
+
+test('the link button edits a bold link and keeps it bold', async () => {
+  const {editor, window} = withToolbar('**[text](/a)** b', 3, 7);
+  await click(get(await shown(window), 'button', 'Edit link'));
+  expect(get(window.document, 'combobox', LINK).value).toBe('/a');
+  fill(get(window.document, 'combobox', LINK), '/c');
+  await click(get(window.document, 'button', 'Apply link'));
+  expect(editor.value).toBe('**[text](/c)** b');
+});
+
 test('the link editor takes multi-word text and keeps it on save', async () => {
   const {editor, window} = withToolbar('[Hello](https://example.com) world');
   await clickLink(window);
