@@ -116,8 +116,8 @@ test('Enter at the end of a line starts an item with the lines below it', () => 
 });
 
 test('Shift+Tab takes the items below along as nested ones', () => {
-  becomes('- a\n  1. |b\n  2. c', shiftTab, '- a\n1. |b\n   1. c');
-  becomes('- a\n  1. |b\n\n  2. c', shiftTab, '- a\n1. |b\n\n   1. c');
+  becomes('- a\n  1. |b\n  2. c', shiftTab, '- a\n- |b\n  1. c');
+  becomes('- a\n  1. |b\n\n  2. c', shiftTab, '- a\n- |b\n\n  1. c');
 });
 
 test('a nested number starts at the text of its parent and counts from 1', () => {

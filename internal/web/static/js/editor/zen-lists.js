@@ -18,6 +18,23 @@
 
   const quoteOf = (line) => (line.block.type === 'quote' ? line.block.prefix : '');
 
+  // The dash or number of an item. `[ ]` without a dash counts as if it had one.
+  const markerOf = (item) => item.prefix.match(/^\s*([-+*]|\d+[.)])/)?.[1] || '-';
+
+  // The item at the start of `text` with the dash or number of `like`, the item it now
+  // follows. A box is content: only an empty item gains or loses one.
+  function joinList(text, item, like) {
+    const box = item.type === 'todo';
+    if (box && item.body.trim() && like.type === 'ordered') return text;
+    const marker = markerOf(like);
+    const rest = text.trimStart().replace(/^(?:[-+*]|\d+[.)])[ \t]*/, '');
+    if (item.body.trim()) return `${marker} ${rest}`;
+    return `${marker} ${like.type === 'todo' ? '[ ] ' : ''}`;
+  }
+
+  // From the start of a marker to the item's text.
+  const markerWidth = (text) => text.match(/^(?:[-+*]|\d+[.)])/)[0].length + 1;
+
   // Moves a line sideways by `delta` columns, behind any quote prefix.
   function shift(line, delta) {
     const prefix = quoteOf(line);
@@ -101,6 +118,24 @@
       return -1;
     }
 
+    // The line of the item that holds the item at `index`.
+    parentLine(index) {
+      const {indent} = this.listItemAt(index);
+      do index--;
+      while (index >= 0 && !(this.listItemAt(index)?.indent < indent));
+      return index;
+    }
+
+    // The last item directly in the item at `index`, or null.
+    lastNested(index) {
+      const {indent} = this.listItemAt(index);
+      for (let line = this.itemEnd(index); line > index; line--) {
+        const item = this.listItemAt(line);
+        if (item?.indent === indent + 1) return item;
+      }
+      return null;
+    }
+
     // Enter and Shift+Enter in a list item. Returns whether it handled them.
     enterItem(index, visible, soft, inputType) {
       const line = this.lines[index];
@@ -117,8 +152,8 @@
           this.replaceVisibleRange(at, at, helpers.doc.lineBreak(line.block), {inputType});
         return true;
       }
+      const next = this.nextItem(index);
       if (block.type === 'continuation') {
-        const next = helpers.doc.continuation(line.block);
         if (empty) {
           this.replaceRange(base, this.textAfter(index), next, {inputType});
           this.setSelection(base + next.length);
@@ -134,9 +169,26 @@
         this.replaceRange(base, base, above, {inputType});
         this.setSelection(base + above.length + quote.length + block.prefix.length);
       } else {
-        this.splitItem(index, at, helpers.doc.continuation(line.block), inputType);
+        this.splitItem(index, at, next, inputType);
       }
       return true;
+    }
+
+    // The syntax of the item Enter starts below line `index`. An item keeps what is nested
+    // in it, so there the new one is the first of those.
+    nextItem(index) {
+      const line = this.lines[index];
+      const owner = this.itemLine(index);
+      const last = this.itemEnd(owner);
+      let below = index + 1;
+      const ownText = (row) =>
+        !row.text.slice(quoteOf(row).length).trim() || contentOf(row)?.type === 'continuation';
+      while (below <= last && ownText(this.lines[below])) below++;
+      if (below > last) return helpers.doc.continuation(line.block);
+      const item = this.listItemAt(owner);
+      const nested = this.listItemAt(below) || item;
+      const {content} = item.items.at(-1);
+      return quoteOf(line) + ' '.repeat(content) + helpers.doc.emptyItem(nested).trimStart();
     }
 
     // Where the text of the item's next line starts, or the end of this line
@@ -194,16 +246,29 @@
         end = this.itemEnd(index);
         const own = item.items.at(-1).indent;
         let target = null;
+        let like = null;
         if (direction > 0) {
           const before = this.itemBefore(index, item.indent);
           // Items selected together stay siblings.
-          if (before >= 0)
-            target = targets.get(before) ?? itemOf(this.lines[before]).items.at(-1).content;
-        } else if (item.indent) target = item.items.at(-2).indent;
+          if (before >= 0) {
+            target = targets.get(before)?.indent ?? this.listItemAt(before).items.at(-1).content;
+            like = targets.get(before) ? null : this.lastNested(before);
+          }
+        } else if (item.indent) {
+          target = item.items.at(-2).indent;
+          like = this.listItemAt(this.parentLine(index));
+        }
         if (target === null) continue;
-        targets.set(index, target);
-        for (let line = index; line <= end; line++)
-          texts.set(line, shift(this.lines[line], target - own));
+        const quote = quoteOf(this.lines[index]);
+        const text = shift(this.lines[index], target - own).slice(quote.length);
+        const joined = like ? joinList(text, item, like) : text.trimStart();
+        const moved = quote + ' '.repeat(target) + joined;
+        const content = target + markerWidth(joined);
+        targets.set(index, {indent: target, content});
+        texts.set(index, moved);
+        const delta = content - item.items.at(-1).content;
+        for (let line = index + 1; line <= end; line++)
+          texts.set(line, shift(this.lines[line], delta));
       }
       if (!texts.size) return false;
       // Items that followed the last lifted one are nested in it now.
@@ -215,9 +280,8 @@
         line++
       ) {
         const sibling = this.listItemAt(line).items.at(-1).indent;
-        const own = items.at(-1);
         const last = this.itemEnd(line);
-        const delta = targets.get(lifted) + own.content - own.indent - sibling;
+        const delta = targets.get(lifted).content - sibling;
         for (; line <= last; line++) texts.set(line, shift(this.lines[line], delta));
         line--;
       }
