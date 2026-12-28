@@ -475,25 +475,24 @@
         const rows = this.lines.slice(first, last + 1);
         const sectionRow = (line) =>
           ['details-open', 'details-summary', 'details-close'].includes(line.block.type);
-        const listRow = (line) =>
-          helpers.doc.isList(line.block.type) || helpers.doc.isList(line.block.inner?.type);
         if (rows.some(sectionRow)) {
           const moved = first === last && this.sectionTab(first, event.shiftKey);
           if (!moved && event.shiftKey) return;
-        } else if (rows.some(listRow)) {
-          // Shift+Tab at the top level outdents as far as it can, then acts as in prose.
-          const indented = this.indent(selection, event.shiftKey ? -1 : 1);
-          if (!indented && event.shiftKey && !this.sectionTab(first, true)) return;
-        } else if (
-          rows.some((line) => line.block.type === 'code' || line.fence.kind !== 'none') &&
-          !rows.some((line) => line.block.type === 'math')
-        ) {
-          if (event.shiftKey) this.outdentCode(selection);
-          else this.replaceSelection('  ');
-        } else if (event.shiftKey && !this.sectionTab(first, true)) {
-          return;
+        } else {
+          const moved = this.changeLevel(selection, event.shiftKey ? -1 : 1);
+          // Shift+Tab at the top level of a list acts as in prose.
+          const code = rows.some((line) => line.fence.kind === 'inside');
+          if (!moved && event.shiftKey && !code && !this.sectionTab(first, true)) return;
         }
         event.preventDefault();
+      } else if (
+        event.ctrlKey &&
+        !(event.metaKey || event.altKey || event.shiftKey) &&
+        (event.key === ']' || event.key === '[')
+      ) {
+        // The same levels without the moves Tab makes elsewhere, where the key is the browser's.
+        if (this.changeLevel(this.selection(), event.key === ']' ? 1 : -1) !== null)
+          event.preventDefault();
       } else if (mod && !event.altKey) {
         const key = event.key.toLowerCase();
         const kind = formatShortcuts[key];
@@ -589,18 +588,49 @@
       return true;
     }
 
-    // Shift+Tab in code removes up to two leading spaces from the caret line.
-    outdentCode(selection) {
-      const location = this.visibleLocation(selection.start);
-      const line = this.lines[location.line];
-      if (line.fence.kind === 'open' || line.fence.kind === 'close') return false;
-      const base = this.offsets.prefix(location.line);
-      const leading = line.text.match(/^ {1,2}/)?.[0].length || 0;
-      if (!leading) return false;
-      this.replaceRange(base, base + leading, '', {inputType: 'deleteContentBackward'});
-      this.setSelection(
-        Math.max(base, selection.start - Math.min(leading, selection.start - base)),
-      );
+    // Moves the selected list items a level in or out, or the selected lines of code by two
+    // spaces. Returns whether anything moved, and null where there is neither.
+    changeLevel(selection, direction) {
+      const first = this.offsets.locate(selection.start).line;
+      const last = this.offsets.locate(selection.end).line;
+      const rows = this.lines.slice(first, last + 1);
+      const {isList} = helpers.doc;
+      if (rows.some(({block}) => isList(block.type) || isList(block.inner?.type)))
+        return this.indent(selection, direction);
+      const code = ({block, fence}) => block.type === 'code' || fence.kind !== 'none';
+      if (!rows.some(code) || rows.some(({block}) => block.type === 'math')) return null;
+      if (direction > 0 && selection.start === selection.end) {
+        this.replaceSelection('  ');
+        return true;
+      }
+      return this.shiftCode(selection, direction);
+    }
+
+    shiftCode(selection, direction) {
+      const from = this.visibleLocation(selection.start);
+      const to = this.visibleLocation(selection.end);
+      const moved = new Map();
+      for (let index = from.line; index <= to.line; index++) {
+        const {block, fence, text} = this.lines[index];
+        const code = text.slice(block.prefix.length);
+        if (fence.kind !== 'inside' || !code.trim()) continue;
+        const next = direction > 0 ? `  ${code}` : code.replace(/^ {1,2}/, '');
+        if (next !== code) moved.set(index, next.length - code.length);
+      }
+      if (!moved.size) return false;
+      const rows = this.lines.slice(from.line, to.line + 1).map(({block, text, index}) => {
+        const by = moved.get(index) || 0;
+        const {length} = block.prefix;
+        return (
+          text.slice(0, length) + ' '.repeat(Math.max(0, by)) + text.slice(length - Math.min(0, by))
+        );
+      });
+      this.replaceRange(this.offsets.prefix(from.line), this.lineEnd(to.line), rows.join('\n'), {
+        inputType: 'insertReplacementText',
+      });
+      const place = ({line, visible}) =>
+        this.sourceForVisible(line, visible && Math.max(0, visible + (moved.get(line) || 0)));
+      this.setSelection(place(from), place(to), selection.direction);
       return true;
     }
 

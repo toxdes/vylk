@@ -161,3 +161,29 @@ test('typing over selected cells puts the text in the first one', () => {
   pressKeys(cleared, ['Shift+ArrowRight', 'Enter']);
   expect(readMarked(cleared)).toBe(table('|  ¦|  |'));
 });
+
+test('Tab moves the selected lines of code, and only a caret gets spaces', () => {
+  const code = (body) => `\`\`\`\n${body}\n\`\`\``;
+  expect(afterKeys(code('a¦a\n\nb¦b'), 'Tab')).toBe(code('  a¦a\n\n  b¦b'));
+  expect(afterKeys(code('a¦a¦'), 'Tab')).toBe(code('  a¦a¦'));
+  expect(afterKeys(code('a¦'), 'Tab')).toBe(code('a  ¦'));
+  expect(afterKeys(code('   a¦a\n b¦b'), 'Shift+Tab')).toBe(code(' a¦a\nb¦b'));
+  expect(afterKeys('> ```\n> a¦a\n> b¦\n> ```', 'Tab')).toBe('> ```\n>   a¦a\n>   b¦\n> ```');
+  expect(afterKeys('> ```\n>   a¦\n> ```', 'Shift+Tab')).toBe('> ```\n> a¦\n> ```');
+  // A selection from the start of a line still holds all of it.
+  expect(afterKeys(code('¦a\nb¦'), 'Tab')).toBe(code('¦  a\n  b¦'));
+  expect(afterKeys('```math\na¦\n```', 'Tab')).toBe('```math\na¦\n```');
+});
+
+test('Ctrl+] and Ctrl+[ change the level of items and code, and leave other text alone', () => {
+  expect(afterKeys('- a\n- b¦', 'Ctrl+]')).toBe('- a\n  - b¦');
+  expect(afterKeys('> - a\n>   - b¦', 'Ctrl+[')).toBe('> - a\n> - b¦');
+  expect(afterKeys('```\na¦\n```', 'Ctrl+]')).toBe('```\na  ¦\n```');
+  const pressed = (marked, key, init = {ctrlKey: true}) =>
+    createMarked(marked).key(key, init).defaultPrevented;
+  expect(pressed('- a¦', '[')).toBe(true);
+  expect(pressed('a¦', '[')).toBe(false);
+  expect(pressed('- a¦', '[', {ctrlKey: true, metaKey: true})).toBe(false);
+  expect(pressed('- a¦', '[', {metaKey: true})).toBe(false);
+  expect(pressed(table('| c¦ | d |'), ']')).toBe(false);
+});
