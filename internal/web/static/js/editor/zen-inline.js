@@ -17,6 +17,7 @@
     link: 'a',
   };
   const inlineSyntax = /[*_~`[\\<$]|:\/\/|www\./;
+  const {SHOW_TEXT = 4, FILTER_ACCEPT = 1, FILTER_SKIP = 3} = global.NodeFilter || {};
   const listTypes = ['bullet', 'ordered', 'todo'];
   // Stands for a picture in a line's visible text, so that the caret, selections and
   // edits treat it as one character.
@@ -205,10 +206,10 @@
       }
       const target = underline?.element || parent;
       // `<br>` is the only raw HTML the editor renders: a cell needs a visible
-      // line break and GFM has no other spelling for one.
+      // line break and GFM has no other spelling for one. It is one character, so the
+      // caret has a place on each side.
       if (token.type === 'html' && /^<br\s*\/?>$/i.test(token.raw)) {
-        target.append(document.createElement('br'));
-        skip(state, offset, offset + token.raw.length);
+        character(state, target, '\n', offset, token.raw.length);
         offset += token.raw.length;
         continue;
       }
@@ -358,12 +359,35 @@
   // An empty line holds a zero-width character so the native caret lives in a
   // text node and takes the text line's box. At an element offset before the
   // `<br>`, Chrome puts the caret on the next line box instead.
-  function appendCaretAnchor(element) {
+  function caretAnchor() {
     const anchor = document.createElement('span');
     anchor.dataset.zenCaret = '';
     anchor.setAttribute('aria-hidden', 'true');
     anchor.textContent = '\u200b';
-    element.append(anchor, document.createElement('br'));
+    return anchor;
+  }
+
+  function appendCaretAnchor(element) {
+    element.append(caretAnchor(), document.createElement('br'));
+  }
+
+  // The DOM place of a visible position in the text nodes that `own` accepts, or null.
+  // No caret shows right after a picture or a line break, so the text that follows one
+  // takes it.
+  function textPoint(element, visible, own) {
+    let remaining = visible;
+    let place = null;
+    const walker = document.createTreeWalker(element, SHOW_TEXT, {
+      acceptNode: (node) => (own(node) ? FILTER_ACCEPT : FILTER_SKIP),
+    });
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const {data} = node;
+      if (remaining === data.length && (data === PICTURE || data === '\n'))
+        place = {node, offset: remaining};
+      else if (remaining <= data.length) return {node, offset: remaining};
+      remaining -= data.length;
+    }
+    return place;
   }
 
   // A non-editable icon button inside a line.
@@ -541,6 +565,8 @@
       source,
       new Map(state.links.map((link) => [link.start, link])),
     );
+    // A break at the end draws no line of its own for the caret.
+    if (state.text.endsWith('\n')) element.append(caretAnchor());
     return true;
   }
 
@@ -1490,6 +1516,7 @@
     createState,
     renderBody,
     appendCaretAnchor,
+    textPoint,
     iconButton,
     skip,
     boundary,

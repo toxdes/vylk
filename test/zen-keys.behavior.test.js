@@ -127,3 +127,37 @@ test('Enter right after a typed divider adds no second line', () => {
   expect(afterKeys('- a\n- ¦', '---', 'Enter', 'x')).toBe('- a\n\n---\nx¦');
   expect(afterKeys('¦', '---', 'Enter', 'Enter', 'x')).toBe('---\n\n\nx¦');
 });
+
+test('a line break in a cell has a place on both sides, as in other text', () => {
+  const cell = (text) => table('| c | d |', `| ${text} |  |`);
+  expect(afterKeys(cell('one¦<br>two'), 'x')).toBe(cell('onex¦<br>two'));
+  expect(afterKeys(cell('one<br>¦<br>two'), 'x')).toBe(cell('one<br>x¦<br>two'));
+  expect(afterKeys(cell('one<br>¦two'), 'Backspace')).toBe(cell('one¦two'));
+  expect(afterKeys(cell('one¦<br>two'), 'Delete')).toBe(cell('one¦two'));
+  expect(afterKeys(cell('one<br>¦two'), 'Ctrl+Backspace')).toBe(cell('one¦two'));
+  expect(afterKeys(cell('one¦<br>two'), 'Ctrl+Delete')).toBe(cell('one¦two'));
+  expect(afterKeys(cell('on¦e<br>tw¦o'), 'x')).toBe(cell('onx¦o'));
+  const next = createMarked(cell('one<br>¦two'));
+  expect(next.window.getSelection().focusNode.data).toBe('two');
+  // A paragraph can hold one too, and one at the end shows a line for the caret.
+  expect(afterKeys('one<br>¦two', 'Backspace')).toBe('one¦two');
+  expect(afterKeys('one<br>¦', 'x')).toBe('one<br>x¦');
+});
+
+test('typing over selected cells puts the text in the first one', () => {
+  const zen = createMarked(table('| c¦ | d |'));
+  pressKeys(zen, ['Shift+ArrowRight', 'New']);
+  expect(readMarked(zen)).toBe(table('| New¦ |  |'));
+  pressKeys(zen, ['Ctrl+z']);
+  expect(zen.editor.value).toBe(table('| c | d |'));
+  // Text selected in one cell goes on to whole cells.
+  const text = createMarked(table('| ¦c¦ | d |', '| e | f |'));
+  pressKeys(text, ['Shift+ArrowDown', 'Backspace']);
+  expect(text.editor.value).toBe(table('|  | d |', '|  | f |'));
+  const last = createMarked(`${table('| ¦c¦ | d |')}\n\ne`);
+  pressKeys(last, ['Shift+ArrowDown', 'Backspace']);
+  expect(last.editor.value).toBe(`${table('|  | d |')}\n\ne`);
+  const cleared = createMarked(table('| c¦ | d |'));
+  pressKeys(cleared, ['Shift+ArrowRight', 'Enter']);
+  expect(readMarked(cleared)).toBe(table('|  ¦|  |'));
+});

@@ -3,8 +3,6 @@
 
   const model = global.VylkZenTableModel;
   const inline = global.VylkZenInline;
-  const {SHOW_TEXT = 4, FILTER_ACCEPT = 1, FILTER_SKIP = 3} = global.NodeFilter || {};
-  const TEXT_NODE = 3;
   const END = Number.MAX_SAFE_INTEGER;
   const entities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
   const escapeHTML = (value) => String(value || '').replace(/[&<>"']/g, (char) => entities[char]);
@@ -95,10 +93,6 @@
         if (header) element_.setAttribute('scope', 'col');
         if (table.aligns[index]) element_.dataset.align = table.aligns[index];
         cell = renderCell(element_, source, sourceCell?.start ?? at, sourceCell?.end ?? at, block);
-        // A trailing break draws no line of its own; a zero-width anchor gives the
-        // caret one, as an empty Rich line has.
-        if (sourceCell?.raw.trim() && element_.lastChild?.nodeName === 'BR')
-          element_.append('\u200b');
         if (header || index === 0) {
           const label = header ? 'Column actions' : 'Row actions';
           const data = {zenTableMenu: header ? 'column' : 'row', column: String(index)};
@@ -173,43 +167,10 @@
     return cells.find((cell) => visible <= cell.visibleEnd) || cells.at(-1);
   }
 
-  const trailingBreak = /<br\s*\/?>$/i;
-  const leadingBreak = /^<br\s*\/?>/i;
-
-  // Whether the DOM point sits right before a `<br>` in its cell. A break takes
-  // no visible character, so this is what tells its two sides apart.
-  function beforeBreak(cellElement, node, offset) {
-    let next;
-    if (node.nodeType === TEXT_NODE && offset < node.data.length) return false;
-    if (node.nodeType !== TEXT_NODE && node.childNodes[offset]) next = node.childNodes[offset];
-    else {
-      next = node;
-      while (next && next !== cellElement && !next.nextSibling) next = next.parentNode;
-      next = next && next !== cellElement ? next.nextSibling : null;
-    }
-    while (next?.firstChild) next = next.firstChild;
-    return next?.nodeName === 'BR';
-  }
-
-  // `after` picks the start of the next text over the end of this one: a `<br>`
-  // between them takes no visible character, so both name the same position.
-  function cellPoint(cell, visible, after = false) {
-    let remaining = Math.max(0, Math.min(cell.visibleEnd, visible) - cell.visibleStart);
-    const walker = document.createTreeWalker(cell.element, SHOW_TEXT, {
-      acceptNode: (node) =>
-        node.parentElement?.closest?.('.zen-table-cell') === cell.element
-          ? FILTER_ACCEPT
-          : FILTER_SKIP,
-    });
-    let last = null;
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (last) return {node, offset: 0};
-      if (remaining < node.data.length || (remaining === node.data.length && !after))
-        return {node, offset: remaining};
-      if (remaining === node.data.length) last = {node, offset: remaining};
-      remaining -= node.data.length;
-    }
-    return last || {node: cell.element, offset: 0};
+  function cellPoint(cell, visible) {
+    const local = Math.max(0, Math.min(cell.visibleEnd, visible) - cell.visibleStart);
+    const own = (node) => inline.closest(node, '.zen-table-cell') === cell.element;
+    return inline.textPoint(cell.element, local, own) || {node: cell.element, offset: 0};
   }
 
   // The scroll box is the top-level block. It owns the table and its add-row,
@@ -425,21 +386,13 @@
       if (rows.length) this.replaceTableLines(rows[0], rows.at(-1), texts.join('\n'));
     }
 
-    // The source offset of a visible position in a cell, on the chosen side of a break.
-    cellSource(lineIndex, cell, visible, onBreak = false) {
-      const at = inline.boundary(cell.state, visible) ?? cell.start;
-      const before = this.lines[lineIndex].text.slice(cell.start, at).match(trailingBreak);
-      return onBreak && before ? at - before[0].length : at;
-    }
-
-    cellCaret(lineIndex, column, visible = 0, onBreak = false) {
+    cellCaret(lineIndex, column, visible = 0) {
       this.tablePendingSpace = null;
       const cell = this.lines[lineIndex]?.state.cells?.[column];
       if (!cell) return false;
       const local = Math.max(0, Math.min(cell.visibleEnd - cell.visibleStart, visible));
-      const at = this.cellSource(lineIndex, cell, local, onBreak);
-      const afterBreak = trailingBreak.test(this.lines[lineIndex].text.slice(cell.start, at));
-      const point = cellPoint(cell, cell.visibleStart + local, afterBreak);
+      const at = inline.boundary(cell.state, local) ?? cell.start;
+      const point = cellPoint(cell, cell.visibleStart + local);
       global.getSelection?.()?.setBaseAndExtent(point.node, point.offset, point.node, point.offset);
       const source = this.offsets.prefix(lineIndex) + at;
       this.lastSelection = {start: source, end: source, direction: 'forward'};
@@ -465,8 +418,7 @@
         visible = range.toString().replaceAll('​', '').length;
       } catch (_) {}
       visible = Math.min(cell.visibleEnd - cell.visibleStart, visible);
-      const onBreak = beforeBreak(cellElement, node, offset);
-      return {line, cell, element: cellElement, column, visible, onBreak};
+      return {line, cell, element: cellElement, column, visible};
     }
 
     cellAtLine(line, column) {
@@ -577,7 +529,7 @@
     replaceInCell(cellInfo, text, inputType) {
       const {cell, line, column} = cellInfo;
       const base = this.offsets.prefix(line.index);
-      const moveTo = (visible) => this.cellCaret(line.index, column, visible, cellInfo.onBreak);
+      const moveTo = (visible) => this.cellCaret(line.index, column, visible);
       if (this.tableRangeSelection) this.clearTableRange();
       if (!cell.state.visible) {
         if (/^[^\S\n]+$/.test(text)) return true;
@@ -590,7 +542,7 @@
             ? [0, line.text.length, model.canonicalRow(cells)]
             : [cell.segmentStart, cell.segmentEnd, ` ${escaped} `];
           this.replaceRange(base + from, base + to, inserted, {inputType});
-          moveTo(text.replace(/\n/g, '').length);
+          moveTo(text.length);
         });
         return true;
       }
@@ -609,7 +561,7 @@
       const inserted = pending ? ' '.repeat(pending.count) + text : text;
       this.tablePendingSpace = null;
       let escaped = model.escapeCell(inserted);
-      const caret = base + this.cellSource(line.index, cell, at, cellInfo.onBreak);
+      const caret = base + (inline.boundary(cell.state, at) ?? cell.start);
       const place = collapsed ? this.placeTyping({start: caret, end: caret}) : this.selection();
       if (this.insertWithPendingFormats(place, escaped, inputType, inserted.length)) return true;
       let from = collapsed ? place.start - base : selection.start;
@@ -631,14 +583,13 @@
         group: typing ? 'type' : null,
       });
       if (typing && collapsed) this.checkTyped(run, line.index, old, from + escaped.length - 1);
-      moveTo(at + inserted.replace(/\n/g, '').length);
+      moveTo(at + inserted.length);
       if (collapsed) this.keepPlace(base + from + escaped.length);
       return true;
     }
 
     deleteInCell(cellInfo, byWord, forward) {
-      const {cell, line, column} = cellInfo;
-      const base = this.offsets.prefix(line.index);
+      const {cell} = cellInfo;
       const inputType = `delete${byWord ? 'Word' : 'Content'}${forward ? 'Forward' : 'Backward'}`;
       const total = cell.visibleEnd - cell.visibleStart;
       const selection = this.selectionInCell(cellInfo);
@@ -653,26 +604,14 @@
         this.tablePendingSpace = null;
         return true;
       }
-      // A line break in the cell is `<br>` in the source; Backspace after it or
-      // Delete before it removes the break, not the letter beyond it.
-      const caretSource = this.cellSource(line.index, cell, local, cellInfo.onBreak);
-      const text = line.text;
-      const brk = forward
-        ? text.slice(caretSource, cell.end).match(leadingBreak)
-        : text.slice(cell.start, caretSource).match(trailingBreak);
-      if (brk && !byWord) {
-        const from = forward ? caretSource : caretSource - brk[0].length;
-        this.replaceRange(base + from, base + from + brk[0].length, '', {inputType});
-        return this.cellCaret(line.index, column, local);
-      }
       if (forward ? local >= total : local <= 0) return true;
       let from = forward ? local : local - 1;
       let to = from + 1;
       if (byWord) {
         const text = cell.state.text;
         const word = forward
-          ? text.slice(local).match(/^\s*\S+/)?.[0]
-          : text.slice(0, local).match(/\S+\s*$/)?.[0];
+          ? text.slice(local).match(/^(?:\n|[^\S\n]*\S+)/)?.[0]
+          : text.slice(0, local).match(/(?:\n|\S+[^\S\n]*)$/)?.[0];
         if (word && forward) to = local + word.length;
         else if (word) from = local - word.length;
       }
@@ -683,7 +622,7 @@
       return this.removeInCell(cellInfo, {start, end}, inputType);
     }
 
-    removeInCell({cell, line, column, onBreak}, range, inputType) {
+    removeInCell({cell, line, column}, range, inputType) {
       const base = this.offsets.prefix(line.index);
       const read = (from, to) => this.textBetween(base + from, base + to);
       const visible = this.visibleOffsetInCell(cell, range.start);
@@ -702,7 +641,7 @@
       inserted = inserted.slice(0, inserted.length - own);
       start -= held - own;
       this.replaceRange(base + start, base + change.end, inserted, {inputType});
-      this.cellCaret(line.index, column, visible, onBreak);
+      this.cellCaret(line.index, column, visible);
       if (held) this.tablePendingSpace = {line: line.index, column, count: held};
       const offset = base + change.caret - held;
       if (active) this.pendingFormats = {caret: this.selection().start, offset, active, raw: true};
@@ -739,7 +678,7 @@
       return true;
     }
 
-    // Empties the selected cells and writes `text` into the head cell.
+    // Empties the selected cells and writes `text` into the first one.
     replaceSelectionWith(range, text, inputType) {
       const rect = rangeRect(range);
       const data = this.tableData(range.anchorTable);
@@ -747,11 +686,12 @@
       for (let row = rect.firstRow; row <= rect.lastRow; row++)
         for (let column = rect.firstColumn; column <= rect.lastColumn; column++)
           if (data.rows[row]) data.rows[row][column] = '';
-      const {head} = range;
-      const headRow = data.rows[this.visualRow(range.anchorTable, head.line.index)];
-      if (headRow && text) headRow[head.column] = model.escapeCell(text);
+      const {firstRow, firstColumn} = rect;
+      if (text) data.rows[firstRow][firstColumn] = model.escapeCell(text);
       this.writeTable(range.anchorTable, data, inputType);
-      return this.cellCaret(head.line.index, head.column, text.replace(/\n/g, '').length);
+      // What is typed next belongs to the same undo step.
+      if (inputType === 'insertText') this.typingGroup = 'type';
+      return this.cellCaret(this.rowLine(range.anchorTable, firstRow), firstColumn, text.length);
     }
 
     clearSelectedCells(range) {
@@ -803,20 +743,6 @@
       return true;
     }
 
-    enterTable(anchor, visualRow, edge, x = null) {
-      this.typingGroup = null;
-      const lineIndex = this.rowLine(anchor, visualRow);
-      if (lineIndex === null) return false;
-      const columns = this.lines[lineIndex].block.table.columns;
-      const measured = global.VylkZenNavigation?.columnAtX(this, this.rowLine(anchor, 0), x);
-      const memory = this.tableColumnMemory;
-      const column = Math.min(
-        columns - 1,
-        Math.max(0, measured ?? (memory?.anchor === anchor ? memory.column : 0)),
-      );
-      return this.cellCaret(lineIndex, column, edge === 'end' ? END : 0);
-    }
-
     leaveTable(lineIndex, direction, edge = null) {
       const step = direction === 'up' ? -1 : 1;
       if (this.navigateBlock(step, edge ? {force: true, edge} : {force: true})) return true;
@@ -827,7 +753,7 @@
       return true;
     }
 
-    moveCell(lineIndex, column, direction) {
+    moveCell(lineIndex, column, direction, visible = direction === 'left' ? END : 0) {
       const table = this.lines[lineIndex]?.block.table;
       if (!table) return false;
       const {anchor, columns} = table;
@@ -835,18 +761,20 @@
       const rows = this.tableBodyRows(anchor);
       this.tableColumnMemory = {anchor, column};
       if (direction === 'left') {
-        if (column > 0) return this.cellCaret(lineIndex, column - 1, END);
-        if (row > 0) return this.cellCaret(this.rowLine(anchor, row - 1), columns - 1, END);
+        if (column > 0) return this.cellCaret(lineIndex, column - 1, visible);
+        if (row > 0) return this.cellCaret(this.rowLine(anchor, row - 1), columns - 1, visible);
         return this.leaveTable(lineIndex, 'up', 'end');
       }
       if (direction === 'right') {
-        if (column < columns - 1) return this.cellCaret(lineIndex, column + 1, 0);
-        if (row < rows) return this.cellCaret(this.rowLine(anchor, row + 1), 0, 0);
+        if (column < columns - 1) return this.cellCaret(lineIndex, column + 1, visible);
+        if (row < rows) return this.cellCaret(this.rowLine(anchor, row + 1), 0, visible);
         return this.leaveTable(lineIndex, 'down', 'start');
       }
-      const next = direction === 'down' ? row + 1 : row - 1;
+      const step = direction === 'down' ? 1 : -1;
+      const next = row + step;
       if (next < 0 || next > rows) return this.leaveTable(lineIndex, direction);
-      return this.cellCaret(this.rowLine(anchor, next), column, direction === 'down' ? 0 : END);
+      const {goalColumn, placeInCell} = global.VylkZenNavigation;
+      return placeInCell(this, this.rowLine(anchor, next), column, step, goalColumn(this));
     }
 
     moveRowBy(anchor, lineIndex, direction) {
@@ -1178,20 +1106,7 @@
         return result;
       };
       const cell = this.currentCell();
-      if (!cell) {
-        // Entering a table vertically keeps the caret's horizontal goal column.
-        if (!collapsed || !plain || event.shiftKey) return false;
-        const index = this.visibleLocation(selection.start).line;
-        const below = this.lines[index + 1]?.block.table;
-        const above = this.lines[index - 1]?.block.table;
-        if (event.key === 'ArrowDown' && below?.row === 'header')
-          return handled(this.enterTable(below.anchor, 0, 'start', this.caretRect()?.left) || true);
-        if (event.key === 'ArrowUp' && above) {
-          const row = this.tableBodyRows(above.anchor);
-          return handled(this.enterTable(above.anchor, row, 'end', this.caretRect()?.left) || true);
-        }
-        return false;
-      }
+      if (!cell) return false;
       const {anchor, columns} = cell.line.block.table;
       const row = this.visualRow(anchor, cell.line.index);
       const total = cell.cell.visibleEnd - cell.cell.visibleStart;
@@ -1210,10 +1125,10 @@
         this.resetTableRange();
         if (event.shiftKey)
           return cell.column > 0 || row > 0
-            ? this.moveCell(cell.line.index, cell.column, 'left')
+            ? this.moveCell(cell.line.index, cell.column, 'left', END)
             : true;
         if (cell.column < columns - 1 || row < this.tableBodyRows(anchor))
-          return this.moveCell(cell.line.index, cell.column, 'right');
+          return this.moveCell(cell.line.index, cell.column, 'right', END);
         return this.tableAddRow(anchor);
       }
       const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown';
@@ -1226,22 +1141,24 @@
         );
       }
       if (!plain) return false;
-      if (event.key === 'Home' || event.key === 'End') {
-        this.resetTableRange();
-        return handled(
-          this.cellCaret(cell.line.index, cell.column, event.key === 'Home' ? 0 : total),
-        );
-      }
       const edge =
         vertical ||
         (event.key === 'ArrowLeft' && cell.visible === 0) ||
         (event.key === 'ArrowRight' && cell.visible === total);
       if (!edge) return false;
+      // Up and Down go through the lines of a cell before they leave it.
+      if (vertical && !this.tableRangeSelection) {
+        const {atCellEdge, goalColumn} = global.VylkZenNavigation;
+        goalColumn(this);
+        if (!atCellEdge(this, cell.element, event.key === 'ArrowUp' ? -1 : 1)) return false;
+      }
       if (event.shiftKey) {
         // A selection that began outside the table keeps that anchor; this
         // press starts the cell range and a later press extends it.
-        const outside = !this.tableRangeSelection && !collapsed;
-        if (outside && this.rangeFromNative()) return false;
+        const text = !this.tableRangeSelection && !collapsed;
+        const inside = text && this.rangeFromNative();
+        if (inside && multiCell(inside)) return false;
+        const outside = text && !inside;
         const from = selection.direction === 'backward' ? selection.end : selection.start;
         return handled(this.extendTableRange(event.key, outside ? from : null));
       }
@@ -1306,7 +1223,7 @@
       const enter = type === 'insertParagraph' || type === 'insertLineBreak';
       if (multiCell(range)) {
         if (type.startsWith('delete')) return this.clearSelectedCells(range);
-        const text = enter ? '\n' : data;
+        const text = enter ? '' : data;
         if (type.startsWith('insert') && typeof text === 'string')
           this.replaceSelectionWith(range, text, type);
         return type.startsWith('insert');
@@ -1323,7 +1240,7 @@
     enterInCell(cellInfo, inputType) {
       const {cell, line, column, visible} = cellInfo;
       const base = this.offsets.prefix(line.index);
-      const point = base + this.cellSource(line.index, cell, visible, cellInfo.onBreak);
+      const point = base + (inline.boundary(cell.state, visible) ?? cell.start);
       const empty = !line.text.slice(cell.segmentStart, cell.segmentEnd).trim();
       if (inputType === 'insertParagraph' && this.fillRow(cellInfo, inputType)) return true;
       // In the last row, Enter on an empty cell or a second Enter at a cell's
@@ -1336,7 +1253,7 @@
       }
       if (cell.visibleEnd === cell.visibleStart && empty) return true;
       this.replaceRange(point, point, '<br>', {inputType});
-      return this.cellCaret(line.index, column, visible);
+      return this.cellCaret(line.index, column, visible + 1);
     }
 
     // Enter after a row typed with its pipes into an empty one gives each cell its text

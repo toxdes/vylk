@@ -335,7 +335,7 @@
       if (!before) return offset;
       let place = before.end;
       let end = place;
-      // Past other hidden text, such as an image's address or a cell's `<br>`.
+      // Past other hidden text, such as an image's address.
       const beside = (span) => span.start === place || span.contentEnd === place;
       if (offset > base + place && !state.spans.some(beside)) return offset;
       // Innermost first: the ends of nested marks follow each other.

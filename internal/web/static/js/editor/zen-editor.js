@@ -6,7 +6,6 @@
   const tableModule = global.VylkZenTable;
   const {changedRange, graphemeBoundary, FenwickTree} = doc;
   const pendingParagraph = {type: 'paragraph'};
-  const {SHOW_TEXT = 4, FILTER_ACCEPT = 1, FILTER_SKIP = 3} = global.NodeFilter || {};
 
   // What `groupLines` reads from a line. While it is unchanged, a
   // re-rendered line can take the old element's place in its container.
@@ -765,19 +764,7 @@
       const cell = line.block.table ? tableModule.cellAtVisible(line.element, visible) : null;
       if (cell) return tableModule.cellPoint(cell, visible);
       const own = (node) => node.parentElement.closest('[data-zen-line]') === line.element;
-      let remaining = visible;
-      const walker = document.createTreeWalker(line.element, SHOW_TEXT, {
-        acceptNode: (node) => (own(node) ? FILTER_ACCEPT : FILTER_SKIP),
-      });
-      let node;
-      let place = null;
-      while ((node = walker.nextNode())) {
-        // No caret shows right after a picture, so text that follows it takes the caret.
-        if (remaining === node.data.length && node.data === inline.PICTURE)
-          place = {node, offset: remaining};
-        else if (remaining <= node.data.length) return {node, offset: remaining};
-        remaining -= node.data.length;
-      }
+      const place = inline.textPoint(line.element, visible, own);
       if (place) return place;
       const placeholder = [...line.element.querySelectorAll('br')].find(own);
       return placeholder
@@ -970,6 +957,10 @@
       const range = document.createRange();
       range.setStart(node, offset);
       range.collapse(true);
+      const [caret] = range.getClientRects?.() || [];
+      if (caret) return caret;
+      // Before a line break Chrome gives no box for a caret, only for the break.
+      if (node.data?.[offset] === '\n') range.setEnd(node, offset + 1);
       const lineElement = inline.closest(node, '[data-zen-line]');
       return range.getClientRects?.()[0] || lineElement?.getBoundingClientRect() || null;
     }

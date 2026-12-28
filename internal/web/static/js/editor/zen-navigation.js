@@ -157,13 +157,11 @@
     return {first: range.anchor, last, element, label: 'section'};
   }
 
-  // A caret in the line's first or last visual line. The caret box is shorter
+  // A caret in the first or last visual line of `element`. The caret box is shorter
   // than its line box, so half a line is the tolerance; geometry is unavailable
   // in tests and before layout, and there is nothing below or above to reach then.
-  function atVisualEdge(editor, lineIndex, direction) {
+  function atVisualEdge(editor, element, direction, rect = element?.getBoundingClientRect?.()) {
     const caret = editor.caretRect();
-    const element = editor.lines[lineIndex]?.element;
-    const rect = element?.getBoundingClientRect?.();
     if (!caret || !rect || !rect.height) return true;
     const lineHeight =
       Number.parseFloat(global.getComputedStyle?.(element).lineHeight) ||
@@ -178,9 +176,16 @@
     return Math.round(editor.caretRect()?.left ?? NaN);
   }
 
-  function visibleAt(editor, lineIndex, x, direction) {
+  // The same in a table cell, whose text can be shorter than its row.
+  function atCellEdge(editor, cell, direction) {
+    const contents = cell.ownerDocument.createRange();
+    contents.selectNodeContents(cell);
+    return atVisualEdge(editor, cell, direction, contents.getBoundingClientRect?.());
+  }
+
+  // The place in the first or last visual line of `element` that is nearest to `x`.
+  function pointAt(element, x, direction) {
     if (!Number.isFinite(x)) return null;
-    const element = editor.lines[lineIndex].element;
     const doc = element.ownerDocument;
     // The caret must be placed on the block's text line, not on padding or
     // line-height around it: a tall heading's element box can put a point
@@ -198,8 +203,14 @@
     // A popover over the line (the selection toolbar) hides it from hit
     // testing; measure the line's own text instead.
     if (node && !element.contains(node)) ({node, offset} = nearestTextPoint(element, x, y));
-    if (!node) return null;
-    const source = editor.pointOffset(node, offset);
+    return node && {node, offset};
+  }
+
+  function visibleAt(editor, lineIndex, x, direction) {
+    const {element} = editor.lines[lineIndex];
+    const point = pointAt(element, x, direction);
+    if (!point) return null;
+    const source = editor.pointOffset(point.node, point.offset);
     const local = source - editor.offsets.prefix(lineIndex);
     const visible = global.VylkZenInline.visibleFromSource(element, Math.max(0, local));
     return Math.max(0, Math.min(global.VylkZenInline.visibleLength(element), visible));
@@ -390,7 +401,7 @@
     if (!editable.length) return false;
     const edge = direction < 0 ? editable[0] : editable[editable.length - 1];
     if (location.line !== edge) return false;
-    if (!atVisualEdge(editor, location.line, direction)) return false;
+    if (!atVisualEdge(editor, editor.lines[location.line].element, direction)) return false;
     const target = nextRangeUnit(editor, current, direction);
     // No visible block past this edge: clamp instead of letting native
     // movement put the focus on a trailing/leading spacing line.
@@ -504,8 +515,15 @@
     const remembered = memory?.anchor === table.anchor ? memory.column : 0;
     const column =
       columnAtX(editor, lines[0], x) ?? Math.max(0, Math.min(table.columns - 1, remembered));
-    const line = direction < 0 ? lines.at(-1) : lines[0];
-    return editor.cellCaret(line, column, direction < 0 ? Number.MAX_SAFE_INTEGER : 0);
+    return placeInCell(editor, direction < 0 ? lines.at(-1) : lines[0], column, direction, x);
+  }
+
+  function placeInCell(editor, index, column, direction, x) {
+    const element = editor.lines[index].state.cells?.[column]?.element;
+    const point = element && pointAt(element, x, direction);
+    const hit = point && editor.cellAtPoint(point.node, point.offset);
+    const edge = direction < 0 ? Number.MAX_SAFE_INTEGER : 0;
+    return editor.cellCaret(index, column, hit?.visible ?? edge);
   }
 
   function placeInLine(editor, unit, direction, x) {
@@ -553,11 +571,14 @@
     if (!editable.length) return false;
     const edge = direction < 0 ? editable[0] : editable[editable.length - 1];
     if (location.line !== edge) return false;
-    if (!options.force && !atVisualEdge(editor, location.line, direction)) return false;
+    // The column is that of the first press, also when the browser makes the first moves.
+    const goal = options.edge ? null : goalColumn(editor);
+    const {element} = editor.lines[location.line];
+    if (!options.force && !atVisualEdge(editor, element, direction)) return false;
     // An image that starts a line is a stop of its own, above its caption.
     const above = direction < 0 && !options.force && editor.leadingImage(location.line);
     if (above) return editor.selectImage(above.frame);
-    const x = options.edge ? null : (options.x ?? goalColumn(editor));
+    const x = options.x ?? goal;
     let target = nextUnit(editor, current, direction);
     // A divider is a stop by itself: the next press steps past it.
     while (target && selectableLabel(editor, target) === 'Divider') {
@@ -648,6 +669,7 @@
   }
 
   global.VylkZenNavigation = {
+    atCellEdge,
     blockUnitForLine,
     blockUnits,
     columnAtX,
@@ -656,10 +678,12 @@
     extendToBound,
     closedBlock,
     filledLine,
+    goalColumn,
     moveHorizontal,
     listItemUnit,
     moveVertical,
     nextTextLine,
+    placeInCell,
     revealFocus,
     sectionUnit,
     selectableLabel,

@@ -176,6 +176,8 @@ const inputTypes = {
   'Shift+Enter': 'insertLineBreak',
   Backspace: 'deleteContentBackward',
   Delete: 'deleteContentForward',
+  'Ctrl+Backspace': 'deleteWordBackward',
+  'Ctrl+Delete': 'deleteWordForward',
 };
 
 const keyName =

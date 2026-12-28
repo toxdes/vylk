@@ -108,12 +108,13 @@ test('typing |-- inserts the same table and undo restores the typed trigger', ()
 test('Tab moves row-major, appends a row in the last cell and clamps at the start', () => {
   const {editor, key} = createZen('| a | b |\n| --- | --- |\n| c | d |', 2, 2);
   expect(caret(editor)).toEqual([0, 0, 0]);
+  // The caret goes after the text, ready to add to it, in both directions.
   key('Tab');
-  expect(caret(editor)).toEqual([0, 1, 0]);
+  expect(caret(editor)).toEqual([0, 1, 1]);
   key('Tab');
-  expect(caret(editor)).toEqual([2, 0, 0]);
+  expect(caret(editor)).toEqual([2, 0, 1]);
   key('Tab');
-  expect(caret(editor)).toEqual([2, 1, 0]);
+  expect(caret(editor)).toEqual([2, 1, 1]);
   key('Tab');
   expect(editor.value).toBe('| a | b |\n| --- | --- |\n| c | d |\n|  |  |');
   expect(caret(editor)).toEqual([3, 0, 0]);
@@ -135,13 +136,13 @@ test('Enter inserts <br> in the cell and typing a pipe stores the escape', () =>
   press('insertParagraph');
   type('Y');
   expect(editor.value).toBe('| aX<br>Y | b |\n| --- | --- |\n| c | d |');
-  expect(cell(element, 0, 0).querySelector('br')).not.toBeNull();
+  expect(cell(element, 0, 0).textContent).toMatch(/^aX\nY/);
   press('insertLineBreak');
   type('Z');
   expect(editor.value).toBe('| aX<br>Y<br>Z | b |\n| --- | --- |\n| c | d |');
   type('|');
   expect(editor.value).toBe('| aX<br>Y<br>Z\\| | b |\n| --- | --- |\n| c | d |');
-  expect(editor.lines[0].state.cells[0].state.text).toBe('aXYZ|');
+  expect(editor.lines[0].state.cells[0].state.text).toBe('aX\nY\nZ|');
   editor.undo();
   expect(editor.value).toBe('| aX<br>Y<br> | b |\n| --- | --- |\n| c | d |');
 });
@@ -253,12 +254,6 @@ test('arrows move between cells, out of the table and remember the column', () =
   key('ArrowDown');
   window.document.dispatchEvent(new window.Event('selectionchange'));
   expect(caret(editor)).toEqual([0, 0, 0]);
-
-  editor.cellCaret(2, 1, 0);
-  key('Home');
-  expect(caret(editor)).toEqual([2, 1, 0]);
-  key('End');
-  expect(caret(editor)).toEqual([2, 1, 4]);
 });
 
 test('Shift+Arrow selects cells, and typing or Backspace works on the range', () => {
@@ -276,7 +271,7 @@ test('Shift+Arrow selects cells, and typing or Backspace works on the range', ()
   typed.key('ArrowRight', {shiftKey: true});
   typed.type('X');
   expect(typed.editor.value).toBe(
-    '|  | X |\n| --- | :---: |\n| API | Done |\n| UI | In progress |',
+    '| X |  |\n| --- | :---: |\n| API | Done |\n| UI | In progress |',
   );
   typed.editor.undo();
   expect(typed.editor.value).toBe(source);
@@ -616,9 +611,8 @@ test('resizing writes the widths comment once and even columns remove it', () =>
 test('an empty cell is one line high, and a cell ending in a break has two', () => {
   const {element} = createZen('| a |\n| --- |\n|  |\n| x<br> |');
   const [, empty, broken] = element.querySelectorAll('.zen-table-cell');
-  const lines = (cell) => cell.innerHTML.split('<br>').map((part) => part.includes('\u200b'));
-  expect(lines(empty)).toEqual([true, false]);
-  expect(lines(broken)).toEqual([false, true]);
+  expect(empty.textContent).toBe('\u200b');
+  expect(broken.textContent).toBe('x\n\u200b');
 });
 
 test('the arrow keys open a submenu of the table menu and go back', () => {
