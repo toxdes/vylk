@@ -42,6 +42,23 @@ test('typing at the end of a caption goes on with it, and text after the image s
   expect(after.editor.value).toBe(`${note}x here`);
 });
 
+test('typing at the start of a caption goes into it', () => {
+  for (const [source, caret] of [
+    [`Intro\n\n${note}`, 9],
+    [`See ${note}`, 6],
+  ]) {
+    const {editor, type} = createZen(source, caret);
+    type('A ');
+    expect(editor.value).toBe(source.replace('cat', 'A cat'));
+  }
+  // The caret of a picture that is no longer selected is there too.
+  const {editor, key, type} = createZen(`Intro\n\n${note}`, 5);
+  key('ArrowDown');
+  key('Escape');
+  type('A ');
+  expect(editor.value).toBe(`Intro\n\n${note.replace('cat', 'A cat')}`);
+});
+
 test('an image without a caption, or named after its file, shows nothing below it', () => {
   for (const text of ['', 'image.png', 'Screenshot 2026-12-26 at 10.00.webp', 'talk.ogg']) {
     const {element} = createZen(`![${text}](/assets/${id})`);
@@ -254,24 +271,52 @@ test('typing on a selected image starts a paragraph after it', () => {
 });
 
 test('arrow keys stop on an image before and after its caption', () => {
-  const source = `Intro\n\n${note}\n\nOutro`;
-  const {editor, element, key} = createZen(source, 'In'.length);
-  key('ArrowDown');
-  expect(selected(element)).not.toBeNull();
-  key('ArrowDown');
-  expect(selected(element)).toBeNull();
-  expect(editor.selection().start).toBe(source.indexOf('cat'));
-  key('ArrowUp');
-  expect(selected(element)).not.toBeNull();
-  key('ArrowUp');
-  expect(selected(element)).toBeNull();
-  expect(editor.visibleLocation(editor.selection().start).line).toBe(0);
+  const box = (top, bottom) => ({top, bottom, height: bottom - top, left: 0, right: 100});
+  for (const [before, above] of [
+    ['Intro\n\n', 5],
+    ['Intro\n', 5],
+    ['Intro ', 6],
+    ['- Intro\n  ', 7],
+    ['> Intro\n> ', 7],
+  ]) {
+    const source = `${before}${note} more\n\nOutro`;
+    const {editor, element, key} = createZen(source, 2);
+    const press = (name, caret) => {
+      editor.caretRect = () => caret;
+      const frame = element.querySelector('.zen-image');
+      frame.getBoundingClientRect = () => box(20, 120);
+      frame.closest('.zen-editor-line').getBoundingClientRect = () => box(0, 165);
+      key(name);
+      return selected(element) !== null;
+    };
+    expect(press('ArrowDown', box(0, 16))).toBe(true);
+    expect(press('ArrowDown', box(124, 140))).toBe(false);
+    expect(editor.selection().start).toBe(source.indexOf('cat'));
+    // From the second row of a caption the browser moves the caret.
+    expect(press('ArrowUp', box(146, 162))).toBe(false);
+    expect(editor.selection().start).toBe(source.indexOf('cat'));
+    expect(press('ArrowUp', box(124, 140))).toBe(true);
+    expect(press('ArrowUp', box(124, 140))).toBe(false);
+    expect(editor.selection().start).toBe(above);
+  }
+});
 
-  // An image after text on its line is no stop of its own.
-  const inline = `Intro\n\nSee ${note}`;
-  const after = createZen(inline, inline.indexOf('cat'));
-  after.key('ArrowUp');
-  expect(selected(after.element)).toBeNull();
+test('Up and Down stop on every image of a line', () => {
+  const {editor, element, key} = createZen(`See ${bare}${bare} here`, 2);
+  const steps = (name, caret) =>
+    [0, 1].map(() => {
+      editor.caretRect = () => caret;
+      const frames = [...element.querySelectorAll('.zen-image')];
+      // Images that have not loaded yet take no room.
+      for (const frame of frames) frame.getBoundingClientRect = () => ({top: 30, bottom: 30});
+      key(name);
+      return frames.indexOf(selected(element));
+    });
+  const above = {top: 0, bottom: 20, height: 20};
+  expect(steps('ArrowUp', above)).toEqual([-1, -1]);
+  expect(steps('ArrowDown', above)).toEqual([0, 1]);
+  key('ArrowDown');
+  expect(steps('ArrowUp', {top: 40, bottom: 60, height: 20})).toEqual([1, 0]);
 });
 
 test('an edit that reaches an image keeps it whole or removes it whole', () => {

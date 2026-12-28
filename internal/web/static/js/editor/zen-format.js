@@ -345,7 +345,8 @@
       if (!state?.runs) return offset;
       if (!visible) return base + state.bodyStart;
       const before = helpers.inline.charAt(state, visible - 1);
-      if (!before) return offset;
+      // The start of a caption is within its picture.
+      if (!before || base + before.end > offset) return offset;
       let place = before.end;
       let end = place;
       // Past other hidden text, such as an image's address.

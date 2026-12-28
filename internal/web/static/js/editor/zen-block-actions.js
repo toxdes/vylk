@@ -576,6 +576,21 @@
       return probe >= 0 && probe < this.lines.length ? soleImage(this, probe) : null;
     }
 
+    // The image right above or below the caret's row, in its line or the next one.
+    // It stands on a row of its own, where Up and Down stop.
+    imageAcross(index, direction) {
+      const images = [index, index + direction].flatMap((line) =>
+        lineImages(this, line).toSorted((a, b) => (a.start - b.start) * direction),
+      );
+      const caret = images.length && this.caretRect();
+      if (!caret) return null;
+      return images.find(({frame}) => {
+        const {top, bottom} = frame.getBoundingClientRect();
+        const gap = direction < 0 ? caret.top - bottom : top - caret.bottom;
+        return Math.abs(gap) < caret.height;
+      });
+    }
+
     // An image at the start of a line, which arrow keys stop on.
     leadingImage(index) {
       const [image] = lineImages(this, index);

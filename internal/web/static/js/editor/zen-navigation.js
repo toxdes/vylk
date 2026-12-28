@@ -660,16 +660,17 @@
     const editable = editableLines(editor, current);
     if (!editable.length) return false;
     const edge = direction < 0 ? editable[0] : editable[editable.length - 1];
-    if (location.line !== edge) return false;
     // The column is that of the first press, also when the browser makes the first moves.
     const goal = options.edge ? null : goalColumn(editor);
+    const beside = !options.force && editor.imageAcross(location.line, direction);
+    if (beside) return editor.selectImage(beside.frame);
+    const inside = location.line !== edge;
+    if (inside && !options.force) return false;
     const {element} = editor.lines[location.line];
     if (!options.force && !atVisualEdge(editor, element, direction)) return false;
-    // An image that starts a line is a stop of its own, above its caption.
-    const above = direction < 0 && !options.force && editor.leadingImage(location.line);
-    if (above) return editor.selectImage(above.frame);
     const x = options.x ?? goal;
-    let target = nextUnit(editor, current, direction);
+    const next = editable[editable.indexOf(location.line) + direction];
+    let target = inside ? {first: next, last: next} : nextUnit(editor, current, direction);
     // A divider is a stop by itself: the next press steps past it.
     while (target && selectableLabel(editor, target) === 'Divider') {
       if (editor.nodeSelection?.first === target.first) {
