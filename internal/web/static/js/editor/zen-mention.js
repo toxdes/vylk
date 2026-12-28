@@ -10,6 +10,8 @@
     let dismissed = null;
     // The trigger the notes were last read for.
     let loaded = null;
+    // The trigger whose list opens once the notes are read.
+    let waiting = null;
 
     const menu = global.VylkZenSuggest.create({
       document,
@@ -23,6 +25,11 @@
       onDismiss: ({start}) => (dismissed = start),
     });
     const {close} = menu;
+
+    function stop() {
+      waiting = null;
+      close();
+    }
 
     // The trigger the caret is in and the text after it, or null.
     function trigger(editor) {
@@ -68,6 +75,7 @@
     }
 
     function sync(inputType = '') {
+      waiting = null;
       const editor = getEditor();
       const found = trigger(editor);
       // Escape closes the list for this trigger, as does going back to it with undo; the
@@ -85,26 +93,36 @@
       }
       if (loaded === found.start) return show(found);
       // Reads the notes once for each trigger, then answers every key from memory.
+      waiting = found.start;
       targets.load().then(() => {
-        if (getEditor() !== editor || !editor.active || dismissed === found.start) return;
+        if (getEditor() !== editor || !editor.active || waiting !== found.start) return;
+        waiting = null;
         const now = trigger(editor);
         if (!now || now.closed) return;
         loaded = now.start;
         show(now);
-      }, close);
+      }, stop);
     }
 
-    // `[[Title]]` typed in full links to the one note of that title.
+    // `[[Title]]` typed in full links to the one note of that title, also when the notes
+    // are read after more was typed.
     async function complete(editor, {start, caret, query}) {
-      await targets.load();
+      const typed = editor.textBetween(start, caret);
+      if (loaded !== start) await targets.load();
       const notes = targets.find(query).items.filter(({kind}) => kind === 'note');
       const same = (note) =>
         global.VylkNoteLinks.normalizeTitle(note.label) ===
         global.VylkNoteLinks.normalizeTitle(query);
       const found = notes.filter(same);
-      const now = trigger(editor);
-      if (found.length !== 1 || !now?.closed || now.start !== start || now.query !== query) return;
+      if (found.length !== 1 || getEditor() !== editor || !editor.active) return;
+      if (editor.textBetween(start, caret) !== typed) return;
+      const before = editor.selection();
+      const length = editor.length;
       write(editor, start, caret, {href: found[0].href, label: query.trim()});
+      if (before.start > caret) {
+        const moved = editor.length - length;
+        editor.setSelection(before.start + moved, before.end + moved, before.direction);
+      }
     }
 
     function write(editor, start, caret, {href, label}) {
@@ -128,11 +146,15 @@
       sync,
       onKey(event) {
         // The caret leaves the typed name, so the list has nothing left to answer.
-        if (/^(Arrow(Left|Right)|Home|End|Page(Up|Down))$/.test(event.key)) close();
-        return menu.onKey(event);
+        if (/^(Arrow(Left|Right)|Home|End|Page(Up|Down))$/.test(event.key)) stop();
+        if (event.key !== 'Escape' || waiting === null) return menu.onKey(event);
+        event.preventDefault();
+        dismissed = waiting;
+        stop();
+        return true;
       },
-      isOpen: () => Boolean(menu.state()),
-      close,
+      isOpen: () => waiting !== null || Boolean(menu.state()),
+      close: stop,
       destroy: menu.destroy,
     };
   }

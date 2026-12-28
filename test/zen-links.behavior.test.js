@@ -17,13 +17,13 @@ const files = [
   {id: file, name: 'shop-front.webp', kind: 'image', size: 430080, createdAt: '2026-12-01'},
 ];
 
-function connect(window) {
+function connect(window, read = async () => notes) {
   const created = [];
   let reads = 0;
   window.VylkLinkTargets.connect({
-    notes: async () => {
+    notes: () => {
       reads++;
-      return notes;
+      return read();
     },
     files: () => files,
     note: async (id) => notes.find((note) => note.id === id) || null,
@@ -248,6 +248,50 @@ test('[[ opens the same list, and a title typed in full becomes its link', async
   zen = note('|');
   await type(zen, '[[Diary]]');
   expect(zen.editor.value).toBe('[[Diary]]');
+});
+
+test('notes that are read late change neither the caret nor what was typed since', async () => {
+  const late = async (keys) => {
+    const zen = open('See |');
+    let done = null;
+    connect(zen.window, () => new Promise((resolve) => (done = () => resolve(notes))));
+    await keys(zen);
+    done();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return zen;
+  };
+  let zen = await late((zen) => type(zen, '[[shopping list]] and eggs'));
+  expect(shown(zen)).toBe('See [shopping list](/list) and eggs|');
+  zen.editor.undo();
+  expect(shown(zen)).toBe('See [[shopping list]] and eggs|');
+
+  // The title was changed before the notes came.
+  zen = await late(async (zen) => {
+    await type(zen, '[[shopping list]]');
+    zen.press('deleteContentBackward');
+  });
+  expect(shown(zen)).toBe('See [[shopping list]|');
+
+  zen = await late((zen) => type(zen, '@shop'));
+  expect(rows(zen.window)[0]).toBe('Shopping list');
+  zen = await late(async (zen) => {
+    await type(zen, '@shop');
+    zen.key('ArrowLeft');
+  });
+  expect(rows(zen.window)).toBeNull();
+  zen = await late(async (zen) => {
+    await type(zen, '@shop');
+    zen.key('Escape');
+    await type(zen, 's');
+  });
+  expect(rows(zen.window)).toBeNull();
+  expect(shown(zen)).toBe('See @shops|');
+  zen = await late(async (zen) => {
+    await type(zen, '@shop');
+    zen.editor.undo();
+    zen.editor.redo();
+  });
+  expect(rows(zen.window)).toBeNull();
 });
 
 test('the link box finds notes and files, and shows a note by its title', async () => {
