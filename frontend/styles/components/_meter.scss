@@ -38,3 +38,12 @@
   background: var(--meter-color, var(--accent));
   content: '';
 }
+
+/* A fact about the whole bar, at the end of its legend. */
+.meter-legend > .meter-note {
+  margin-inline-start: auto;
+}
+
+.meter-legend > .meter-note::before {
+  content: none;
+}

@@ -7164,7 +7164,8 @@
                   ],
                   "deleted": [],
                   "more": false,
-                  "max_size": 104857600
+                  "max_size": 104857600,
+                  "storage": "disk"
                 }
               }
             }
@@ -10074,7 +10075,7 @@
         "title": "AssetList",
         "type": "object",
         "additionalProperties": false,
-        "required": ["sequence", "assets", "deleted", "more", "max_size"],
+        "required": ["sequence", "assets", "deleted", "more", "max_size", "storage"],
         "properties": {
           "sequence": {
             "type": "integer",
@@ -10102,6 +10103,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Largest file the server accepts, in bytes before encryption."
+          },
+          "storage": {
+            "type": "string",
+            "enum": ["disk", "s3"],
+            "description": "Where the server keeps files: its own disk, or S3-compatible storage."
           },
           "archived": {
             "type": "object",

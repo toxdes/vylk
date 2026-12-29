@@ -34,13 +34,20 @@ const (
 	unusedFilesAfter = 30 * 24 * time.Hour
 )
 
+// Where complete files are kept, as the file list names it.
+const (
+	storageDisk = "disk"
+	storageS3   = "s3"
+)
+
 type assetBackend struct {
 	dir     string
 	store   asset.Store
 	staging *asset.Staging
 	// sealing holds sealed copies arriving while encryption is being turned on.
 	sealing *asset.Staging
-	maxSize int64 // plaintext bytes per file
+	storage string // storageDisk or storageS3
+	maxSize int64  // plaintext bytes per file
 	uploads sync.Map
 }
 
@@ -48,6 +55,7 @@ type assetBackend struct {
 // bucket when s3 is set. A bucket is checked now, so a wrong setting stops startup.
 func newAssetBackend(dir string, maxSize int64, s3 *asset.S3Config) (*assetBackend, error) {
 	var files asset.Store
+	storage := storageDisk
 	if s3 != nil {
 		bucket, err := asset.NewS3Store(*s3)
 		if err != nil {
@@ -58,7 +66,7 @@ func newAssetBackend(dir string, maxSize int64, s3 *asset.S3Config) (*assetBacke
 		if err := bucket.Check(ctx); err != nil {
 			return nil, fmt.Errorf("S3 bucket %s: %w", s3.Bucket, err)
 		}
-		files = bucket
+		files, storage = bucket, storageS3
 	} else {
 		local, err := asset.NewLocalStore(dir)
 		if err != nil {
@@ -74,7 +82,7 @@ func newAssetBackend(dir string, maxSize int64, s3 *asset.S3Config) (*assetBacke
 	if err != nil {
 		return nil, err
 	}
-	return &assetBackend{dir: dir, store: files, staging: staging, sealing: sealing, maxSize: maxSize}, nil
+	return &assetBackend{dir: dir, store: files, staging: staging, sealing: sealing, storage: storage, maxSize: maxSize}, nil
 }
 
 // defaultAssetDir is the asset directory's name inside the notes directory.
@@ -200,6 +208,7 @@ const assetPageSize = 500
 type assetList struct {
 	store.AssetPage
 	MaxSize  int64           `json:"max_size"`
+	Storage  string          `json:"storage"`
 	Archived *archivedAssets `json:"archived,omitempty"`
 }
 
@@ -222,7 +231,7 @@ func (a *app) handleListAssets(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "list_assets_failed", "could not list files")
 		return
 	}
-	httpx.WriteJSON(w, assetList{page, a.assets.maxSize, a.archivedAssetSummary()})
+	httpx.WriteJSON(w, assetList{page, a.assets.maxSize, a.assets.storage, a.archivedAssetSummary()})
 }
 
 // loadAsset writes the error response itself when it returns false.

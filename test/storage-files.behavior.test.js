@@ -1,4 +1,5 @@
 // Preferences > Storage against the real server: the Files dialog and persistent storage.
+import {createServer} from 'node:http';
 import {afterAll, beforeAll, expect, test, vi} from 'vitest';
 import {
   json,
@@ -129,13 +130,36 @@ test('a file is renamed for every note, without changing its extension', async (
 test('Preferences shows what files use and deletes only unused ones', async () => {
   const storageServer = await startServer({VYLK_ASSET_MAX_SIZE: '1M'});
   try {
-    await storageScenario(storageServer);
+    await storageScenario(storageServer, 'Using server storage');
   } finally {
     await storageServer.stop();
   }
 });
 
-async function storageScenario(target) {
+test('Preferences says when files are in S3', async () => {
+  // Accepts everything, which is all the start-up check and an upload need.
+  const bucket = createServer((request, response) =>
+    request.resume().on('end', () => response.end()),
+  );
+  await new Promise((resolve) => bucket.listen(0, '127.0.0.1', resolve));
+  const s3Server = await startServer({
+    VYLK_ASSET_MAX_SIZE: '1M',
+    VYLK_ASSET_STORE: 's3',
+    VYLK_S3_BUCKET: 'notes',
+    VYLK_S3_ENDPOINT: `http://127.0.0.1:${bucket.address().port}`,
+    VYLK_S3_FORCE_PATH_STYLE: 'true',
+    AWS_ACCESS_KEY_ID: 'id',
+    AWS_SECRET_ACCESS_KEY: 'secret',
+  });
+  try {
+    await storageScenario(s3Server, 'Using S3');
+  } finally {
+    await s3Server.stop();
+    bucket.close();
+  }
+});
+
+async function storageScenario(target, place) {
   const writer = await openApp({}, target);
   const {document} = writer;
   const assets = writer.app.hooks.assets;
@@ -174,6 +198,9 @@ async function storageScenario(target) {
   expect(document.querySelector('#storage-meter .meter').getAttribute('aria-label')).toBe(
     'Files 9 bytes, Unused 10 bytes',
   );
+  expect(
+    [...document.querySelectorAll('#storage-meter .meter-legend li')].map((li) => li.textContent),
+  ).toEqual(['Files 9 bytes', 'Unused 10 bytes', place]);
 
   await click(document.querySelector('#storage-manage-files'));
   await until(() => expect(visible(document.querySelector('#files-table'))).toBe(true));

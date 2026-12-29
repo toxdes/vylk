@@ -401,6 +401,18 @@
     grid-template-columns: minmax(0, 1fr) calc(7 * var(--font-size));
   }
 
+  // A wide control takes its own row, so the name and description keep the full width.
+  .pref-control:has(> :is(.segmented, .storage-actions):not([hidden])),
+  .pref-control:has(> span small):has(> .select),
+  .pref-restore-settings {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+
+    > span:first-child {
+      flex-basis: 100%;
+    }
+  }
+
   .pref-row > span {
     min-width: 0;
   }

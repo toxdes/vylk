@@ -552,6 +552,33 @@ func TestLoadRuntimeConfigReadsAssetSettings(t *testing.T) {
 	}
 }
 
+func TestFileListSaysWhereFilesAreKept(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	storage := func() string {
+		t.Helper()
+		var got struct{ Storage string }
+		response := c.do(http.MethodGet, "/api/assets", "", nil)
+		if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got.Storage
+	}
+	if got := storage(); got != "disk" {
+		t.Fatalf("local disk = %q", got)
+	}
+	bucket := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer bucket.Close()
+	var err error
+	c.app.assets, err = newAssetBackend(t.TempDir(), 1<<20, &asset.S3Config{Endpoint: bucket.URL, Bucket: "notes",
+		Region: "us-east-1", PathStyle: true, Credentials: asset.Credentials{AccessKeyID: "id", SecretAccessKey: "secret"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := storage(); got != "s3" {
+		t.Fatalf("S3 = %q", got)
+	}
+}
+
 func TestLoadRuntimeConfigReadsS3Settings(t *testing.T) {
 	s3 := func(extra map[string]string) map[string]string {
 		values := map[string]string{

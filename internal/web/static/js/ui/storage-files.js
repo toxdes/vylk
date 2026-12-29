@@ -14,6 +14,8 @@
     ['unused', 'Unused'],
   ];
 
+  const STORAGE = {disk: 'Using server storage', s3: 'Using S3'};
+
   const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
   // A file still uploading from this device is linked by the note it was added to.
@@ -97,7 +99,18 @@
           item.textContent = `${label} ${format(bytes[key])}`;
           return item;
         }),
+        ...storageNote(),
       );
+    }
+
+    // Beside the bar: where the server keeps the files.
+    function storageNote() {
+      const place = STORAGE[assets.storage()];
+      if (!place) return [];
+      const item = document.createElement('li');
+      item.className = 'meter-note';
+      item.textContent = place;
+      return [item];
     }
 
     function usedIn(file) {

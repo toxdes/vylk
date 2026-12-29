@@ -79,8 +79,10 @@
     let sequence = 0;
     let following = null;
     let behind = false;
-    // The server's per-file limit, and the files a vault reset left, from the last listing.
+    // From the last listing: the server's per-file limit, where it keeps files, and the files
+    // a vault reset left.
     let maxSize = 0;
+    let storage = '';
     let archived = null;
     // Server rows by ID, and this device's files that are not ready yet.
     const server = new Map();
@@ -339,6 +341,7 @@
       const before = sequence;
       sequence = Number(page.sequence) || 0;
       maxSize = Number(page.max_size) || 0;
+      storage = page.storage || '';
       if (JSON.stringify(page.archived || null) !== JSON.stringify(archived)) {
         archived = page.archived || null;
         notify([]);
@@ -757,6 +760,7 @@
       reset,
       restore,
       resume,
+      storage: () => storage,
       thumbnail,
       subscribe(listener) {
         listeners.add(listener);

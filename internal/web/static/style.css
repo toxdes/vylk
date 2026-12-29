@@ -1381,6 +1381,15 @@ input[type='range'].slider:disabled {
   content: '';
 }
 
+/* A fact about the whole bar, at the end of its legend. */
+.meter-legend > .meter-note {
+  margin-inline-start: auto;
+}
+
+.meter-legend > .meter-note::before {
+  content: none;
+}
+
 /* Progress: a thin track filled to --progress (0 to 1). */
 .progress {
   height: var(--dot-size);
@@ -6493,6 +6502,17 @@ zen-formula {
 @media (max-width: 40em) {
   .font-input-row {
     grid-template-columns: minmax(0, 1fr) calc(7 * var(--font-size));
+  }
+  .pref-control:has(> :is(.segmented, .storage-actions):not([hidden])),
+  .pref-control:has(> span small):has(> .select),
+  .pref-restore-settings {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .pref-control:has(> :is(.segmented, .storage-actions):not([hidden])) > span:first-child,
+  .pref-control:has(> span small):has(> .select) > span:first-child,
+  .pref-restore-settings > span:first-child {
+    flex-basis: 100%;
   }
   .pref-row > span {
     min-width: 0;
