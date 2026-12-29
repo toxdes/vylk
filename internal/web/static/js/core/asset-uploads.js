@@ -69,6 +69,7 @@
         sent: 0,
         percent: 0,
         error: '',
+        direct: false,
         ...more,
       });
     }
@@ -121,17 +122,24 @@
       else if (data?.type === 'progress') {
         const entry = entries.get(data.id);
         if (!entry || entry.active) return;
-        const {sent, error} = data;
-        Object.assign(entry, {sent, error, elsewhere: data.active});
+        const {sent, error, direct} = data;
+        Object.assign(entry, {sent, error, direct, elsewhere: data.active});
         entry.percent = Math.round((sent / (entry.size || 1)) * 100);
         notify([data.id], {progress: true});
       }
     });
 
     function report(entry, options) {
-      const {id, sent, active, error} = entry;
-      tell({type: 'progress', id, sent, active, error});
+      const {id, sent, active, error, direct} = entry;
+      tell({type: 'progress', id, sent, active, error, direct});
       notify([id], options);
+    }
+
+    // Whether the file's bytes reach the bucket without passing through the server.
+    function setDirect(entry, direct) {
+      if (entry.direct === direct) return;
+      entry.direct = direct;
+      report(entry, {progress: true});
     }
 
     function showProgress(entry, sent) {
@@ -245,6 +253,7 @@
           const outcome = await sendParts(entry, record);
           if (outcome !== 'server') return outcome;
         }
+        setDirect(entry, false);
         const from = offset;
         const result = await sendTo(entry, 'PATCH', offset, record.blob.slice(offset), (bytes) =>
           showProgress(entry, from + bytes),
@@ -318,6 +327,7 @@
             const {status} = await transfer(entry, 'PUT', url, {
               body: record.blob.slice(start, end),
               onProgress: (bytes) => {
+                setDirect(entry, true);
                 sent.set(start, bytes);
                 showProgress(
                   entry,
@@ -474,8 +484,8 @@
     // The files on their way, in the order they were added.
     function list() {
       return [...entries.values()].map((entry) => {
-        const {id, meta, size, sent, error} = entry;
-        return {id, meta, size, sent, error, state: stateOf(entry)};
+        const {id, meta, size, sent, error, direct} = entry;
+        return {id, meta, size, sent, error, direct, state: stateOf(entry)};
       });
     }
 

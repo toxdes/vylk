@@ -7,6 +7,8 @@
   // How much a new reading moves the speed that the time left is worked out from.
   const SMOOTHING = 0.3;
 
+  const DIRECT = 'This file goes directly from your device to S3.';
+
   const TOGGLES = {
     sending: {action: 'pauseUpload', icon: 'player-pause', label: 'Pause'},
     waiting: {action: 'pauseUpload', icon: 'player-pause', label: 'Pause'},
@@ -55,7 +57,12 @@
       const element = document.createElement('li');
       element.innerHTML = [
         '<span class="upload-icon"></span>',
+        '<span class="upload-title">',
         '<span class="upload-name"></span>',
+        `<span class="upload-direct" title="${DIRECT}" hidden>`,
+        `<span class="caps-tag" aria-hidden="true">Direct</span><span class="sr-only">${DIRECT}</span>`,
+        '</span>',
+        '</span>',
         '<span class="progress upload-progress"></span>',
         '<span class="upload-detail"></span>',
         '<span class="upload-actions">',
@@ -63,9 +70,21 @@
         `<button type="button" class="icon-btn">${root.VylkIcon.html('x')}</button>`,
         '</span>',
       ].join('');
-      const [icon, name, bar, detail] = element.children;
+      const [icon, title, bar, detail] = element.children;
+      const [name, direct] = title.children;
       const [toggle, cancel] = element.querySelectorAll('button');
-      const row = {element, icon, name, bar, detail, toggle, cancel, state: '', speed: null};
+      const row = {
+        element,
+        icon,
+        name,
+        direct,
+        bar,
+        detail,
+        toggle,
+        cancel,
+        state: '',
+        speed: null,
+      };
       toggle.addEventListener('click', () => void assets[TOGGLES[row.state].action](id));
       cancel.addEventListener('click', () => {
         // The row goes, so the focus moves to a neighbour's button or stays in the dialog.
@@ -114,6 +133,7 @@
         row.element.dataset.state = state;
       }
       label(row.toggle, TOGGLES[state].label, name);
+      row.direct.hidden = !upload.direct;
       row.bar.hidden = state === 'waiting' || state === 'failed';
       row.bar.style.setProperty('--progress', String(upload.sent / (upload.size || 1)));
       row.detail.textContent = describe(upload, timeLeft(secondsLeft(row, upload)));

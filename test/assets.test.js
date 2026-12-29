@@ -399,11 +399,14 @@ describe('asset service', () => {
       const assets = direct();
       const id = await add(assets, '0123456789');
       const percents = [];
-      assets.subscribe(
-        (ids, {progress} = {}) => progress && percents.push(assets.info(id).percent),
-      );
+      const marks = [];
+      assets.subscribe((ids, {progress} = {}) => {
+        if (progress) percents.push(assets.info(id).percent);
+        marks.push(...assets.uploads().map(({direct}) => direct));
+      });
       assets.resume();
       await settle();
+      expect([...new Set(marks)]).toEqual([false, true]);
       expect(server.requests).toEqual([
         'HEAD',
         'PARTS 0',
@@ -414,7 +417,7 @@ describe('asset service', () => {
         'PARTS 10',
       ]);
       expect([...server.held.values()].join('')).toBe('0123456789');
-      expect(percents).toEqual([0, 40, 80, 100]);
+      expect([...new Set(percents)]).toEqual([0, 40, 80, 100]);
       expect(assets.info(id)).toBeNull();
       expect(server.assets.get(id)).toMatchObject({state: 'ready', bytes: new Uint8Array(0)});
     });
@@ -466,10 +469,13 @@ describe('asset service', () => {
       const assets = direct();
       server.unreachable = true;
       const first = await add(assets, '0123456789');
+      let marked;
+      assets.subscribe(() => (marked = assets.uploads()[0]?.direct ?? marked));
       assets.resume();
       await settle();
       expect(server.requests).toEqual(['HEAD', 'PARTS 0', 'PUT 0', 'PUT 4', 'PATCH 0']);
       expect(new TextDecoder().decode(server.assets.get(first).bytes)).toBe('0123456789');
+      expect(marked).toBe(false);
       server.requests = [];
       await add(assets, 'abcdefghij');
       assets.resume();

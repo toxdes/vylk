@@ -148,7 +148,7 @@
         if (usable(item)) return;
         // Not built yet: listed as a reminder, marked Soon.
         const soon = document.createElement('span');
-        soon.className = 'zen-slash-soon';
+        soon.className = 'caps-tag';
         soon.textContent = 'Soon';
         row.append(soon);
       },

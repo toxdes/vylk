@@ -127,6 +127,20 @@ test('leaving the page asks first only while a file is still being saved here', 
   expect(leave()).toBe(false);
 });
 
+test('marks only the files that go straight to the bucket, and says what that means', async () => {
+  const {session} = await openHeld();
+  const {document} = session;
+  const file = {meta: {name: 'a.zip'}, size: 10, sent: 5, error: '', state: 'sending'};
+  vi.spyOn(session.app.hooks.assets, 'uploads').mockReturnValue([
+    {...file, id: 'a', direct: true},
+    {...file, id: 'b', direct: false},
+  ]);
+  await click(document.querySelector('.uploads-btn'));
+  const marks = [...document.querySelectorAll('.upload-direct')];
+  expect(marks.map(visible)).toEqual([true, false]);
+  expect(marks[0].title).toBe('This file goes directly from your device to S3.');
+});
+
 test('says how long is left, and what stopped an upload', () => {
   const {describe, summary, timeLeft} = globalThis.VylkUploadsDialog;
   expect([30, 61, 360, 5000, 7200].map(timeLeft)).toEqual([

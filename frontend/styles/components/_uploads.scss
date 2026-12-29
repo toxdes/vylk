@@ -28,6 +28,23 @@
   color: var(--muted);
 }
 
+.upload-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+// Keeps its text for screen readers inside the list's scrolling area.
+.upload-direct {
+  position: relative;
+  flex: none;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
 .upload-name {
   overflow: hidden;
   font-size: var(--text-sm);

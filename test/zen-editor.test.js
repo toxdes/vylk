@@ -536,7 +536,7 @@ test('the slash menu lists items A to Z, marks unbuilt ones Soon and starts on o
   const labels = rows.map((row) => row.querySelector('.zen-suggest-label').textContent);
   expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
   for (const row of rows)
-    expect(row.querySelector('.zen-slash-soon')?.textContent ?? null).toBe(
+    expect(row.querySelector('.caps-tag')?.textContent ?? null).toBe(
       row.classList.contains('is-disabled') ? 'Soon' : null,
     );
   expect(rows.some((row) => row.classList.contains('is-disabled'))).toBe(true);

@@ -73,7 +73,7 @@ Files can go straight between the browser and the bucket, so they use no disk sp
 - A bucket address that your devices can reach. If you open vylk over HTTPS, the address must be HTTPS too.
 - A CORS rule on the bucket, which lets the page read and send files there. vylk does not change your bucket, so add the rule yourself.
 
-vylk finds out on its own whether this works. When it does not, files go through the server, and need free space in `VYLK_ASSET_DIR` until they are in the bucket. Thumbnails always go through the server.
+vylk finds out on its own whether this works, and marks files sent this way **Direct** in the list of uploads. When it does not, files go through the server, and need free space in `VYLK_ASSET_DIR` until they are in the bucket. Thumbnails always go through the server.
 
 Use this rule, with the address where you open vylk:
 

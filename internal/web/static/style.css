@@ -1408,6 +1408,22 @@ input[type='range'].slider:disabled {
   transition: width var(--control-duration) var(--control-ease);
 }
 
+/* A short fact about the row it is in: outlined like a key cap, in small capitals. The label
+   beside it takes the rest of the row. */
+.caps-tag {
+  display: block;
+  flex: none;
+  padding: 0 var(--space-1);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--text-3xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  line-height: var(--leading-normal);
+  text-transform: uppercase;
+}
+
 /* Files on their way to the server: icon, name, progress and state, with two actions at the end. */
 .upload-list {
   max-height: calc(22 * var(--font-size));
@@ -1433,6 +1449,21 @@ input[type='range'].slider:disabled {
 .upload-icon {
   grid-row: 1 / span 3;
   color: var(--muted);
+}
+
+.upload-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.upload-direct {
+  position: relative;
+  flex: none;
+}
+.upload-direct[hidden] {
+  display: none;
 }
 
 .upload-name {
@@ -8837,21 +8868,6 @@ html.is-zen {
 .zen-suggest.is-docked > .zen-suggest-list {
   display: flex;
   flex-direction: column-reverse;
-}
-
-/* Not built yet. Outlined like a key cap, in small capitals; the label takes the
-   rest of the row. */
-.zen-suggest-row > .zen-slash-soon {
-  flex: none;
-  padding: 0 var(--space-1);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--muted);
-  font-size: var(--text-3xs);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-caps);
-  line-height: var(--leading-normal);
-  text-transform: uppercase;
 }
 
 .zen-suggest-empty {
