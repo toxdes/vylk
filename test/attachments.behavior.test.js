@@ -1,4 +1,5 @@
 // Files attached to notes, against the real server: paste, upload, render on other devices.
+import {createHash} from 'node:crypto';
 import {afterAll, beforeAll, expect, test, vi} from 'vitest';
 import {
   PASSWORD,
@@ -172,7 +173,11 @@ test.each([
 
   const upload = await uploader.fetchImpl(`/api/assets/${id}/upload`, {
     method: 'PATCH',
-    headers: {'Upload-Offset': '0', 'Content-Type': 'application/offset+octet-stream'},
+    headers: {
+      'Upload-Offset': '0',
+      'Upload-SHA256': createHash('sha256').update('png').digest('hex'),
+      'Content-Type': 'application/offset+octet-stream',
+    },
     body: 'png',
   });
   expect(upload.status).toBe(204);

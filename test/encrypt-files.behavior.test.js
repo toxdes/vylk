@@ -8,7 +8,7 @@ import {
   vaultHeaders,
   workerChannel,
 } from './asset-helpers.js';
-import {click, fill, get, until, visible} from './user.js';
+import {click, fill, until, visible} from './user.js';
 import {encryptVault, installVaultPlatform, openEncryptionPreferences} from './vault-platform.js';
 
 vi.setConfig({testTimeout: 60000});
@@ -199,32 +199,27 @@ test('a large file is encrypted piece by piece, and a reload goes on where it st
   expect(await opened.text()).toMatch(/^a+$/);
 });
 
-test('a damaged copy never takes the place of the file', async () => {
+test("a piece that arrives damaged is sent again before the copy takes the file's place", async () => {
   const {session, ids, assets} = await vaultWith([text('a.txt', 'secret')]);
   const [id] = ids;
-  const {document} = session;
-  let damaged = 0;
-  intercept(session, async (url, options, send) => {
-    if (damaged || !options?.headers?.Range || url.includes(id)) return null;
-    damaged++;
-    const response = await send();
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    bytes[bytes.length - 1] ^= 1;
-    return new Response(bytes, {status: 206, headers: response.headers});
+  const answers = [];
+  intercept(session, async (url, options) => {
+    if (options?.method !== 'PATCH') return null;
+    if (!answers.length) {
+      options.body = options.body.slice();
+      options.body[options.body.length - 1] ^= 1;
+    }
+    const response = await session.fetchImpl(url, options);
+    answers.push(response.status);
+    if (answers.length === 1) {
+      expect(await listed(session)).toMatchObject([{id, plain: true}]);
+      expect(await stored(session, id)).toBe('secret');
+    }
+    return response;
   });
   await assets.encrypt([id]);
-  await until(() => expect(assets.uploads()[0]?.state).toBe('failed'));
-  expect(damaged).toBe(1);
-  expect(await listed(session)).toMatchObject([{id, plain: true}]);
-  expect(await stored(session, id)).toBe('secret');
-  await until(() => expect(visible(document.querySelector('.uploads-btn'))).toBe(true));
-  await click(document.querySelector('.uploads-btn'));
-  const uploads = document.querySelector('#uploads-modal');
-  expect(uploads.querySelector('.upload-detail').textContent).toBe(
-    'The encrypted copy was damaged',
-  );
-  await click(get(uploads, 'button', 'Try again: a.txt'));
   await encrypted(session, id);
+  expect(answers).toEqual([400, 204]);
   expect(await (await assets.read(id)).text()).toBe('secret');
 });
 

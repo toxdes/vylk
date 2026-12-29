@@ -359,7 +359,7 @@ Turning on encryption encrypts the names of the files that are already on the se
 
 You can also select **Encrypt** in the details of a file.
 
-vylk downloads each file, encrypts it in your browser, and uploads it again. It then downloads the encrypted copy to check it, and deletes the original. The original stays until then, so the server needs room for both.
+vylk downloads each file, encrypts it in your browser, and uploads it again. Every part is checked with a checksum when it is stored. The original is deleted only when the whole encrypted copy is stored, so the server needs room for both.
 
 To see how far it is, or to pause or cancel it, select the upload status. If you cancel, the file stays as it was. If you reload or close vylk, it continues when you open vylk again in the same browser. On another device, select **Encrypt** there to continue. If nothing happens for 7 days, the unfinished copy is deleted, and encrypting starts over.
 

@@ -2,7 +2,9 @@ package asset
 
 import (
 	"context"
+	"crypto/md5"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/xml"
 	"errors"
@@ -51,6 +53,8 @@ type S3Store struct {
 	client      *http.Client
 	now         func() time.Time
 	partSize    int64
+	// checksParts is set by Check.
+	checksParts bool
 	// wait sleeps before a retry; tests replace it.
 	wait func(context.Context, time.Duration) error
 }
@@ -144,6 +148,9 @@ func (s *S3Store) Check(ctx context.Context) error {
 	if err := s.Delete(ctx, key); err != nil {
 		return fmt.Errorf("delete: %w", err)
 	}
+	if s.checksParts, err = s.refusesDamagedParts(ctx, key); err != nil {
+		return fmt.Errorf("upload a part: %w", err)
+	}
 	return nil
 }
 
@@ -230,9 +237,9 @@ func (s *S3Store) do(ctx context.Context, method, key, query string, body *s3Bod
 }
 
 func (s *S3Store) doRange(ctx context.Context, method, key, query string, body *s3Body, span *Range) (*http.Response, error) {
-	var payloadHash string
+	var hashes bodyHashes
 	for attempt := 1; ; attempt++ {
-		response, err := s.send(ctx, method, key, query, body, span, &payloadHash)
+		response, err := s.send(ctx, method, key, query, body, span, &hashes)
 		if err == nil && response.StatusCode < 300 {
 			return response, nil
 		}
@@ -255,13 +262,17 @@ func (s *S3Store) doRange(ctx context.Context, method, key, query string, body *
 	}
 }
 
-func (s *S3Store) send(ctx context.Context, method, key, query string, body *s3Body, span *Range, payloadHash *string) (*http.Response, error) {
+func (s *S3Store) send(ctx context.Context, method, key, query string, body *s3Body, span *Range, hashes *bodyHashes) (*http.Response, error) {
 	target := s.target(key, query)
 	request, err := http.NewRequestWithContext(ctx, method, target.String(), nil)
 	if err != nil {
 		return nil, err
 	}
-	hash := unsignedPayload
+	if *hashes == (bodyHashes{}) {
+		if *hashes, err = hashBody(body); err != nil {
+			return nil, err
+		}
+	}
 	if body != nil {
 		reader, err := body.open()
 		if err != nil {
@@ -273,20 +284,10 @@ func (s *S3Store) send(ctx context.Context, method, key, query string, body *s3B
 			request.Body = http.NoBody
 			_ = reader.Close()
 		}
+		request.Header.Set("Content-MD5", hashes.md5)
 		if body.size > s3ExpectContinueSize {
 			request.Header.Set("Expect", "100-continue")
 		}
-	}
-	// Plain HTTP has no transport integrity, so the body is hashed into the signature.
-	if s.base.Scheme == "http" {
-		if *payloadHash == "" {
-			*payloadHash, err = s.hashBody(body)
-			if err != nil {
-				_ = request.Body.Close()
-				return nil, err
-			}
-		}
-		hash = *payloadHash
 	}
 	if method == http.MethodGet {
 		// Go would otherwise ask for gzip and decompress, so the length would not match.
@@ -295,8 +296,8 @@ func (s *S3Store) send(ctx context.Context, method, key, query string, body *s3B
 	if span != nil {
 		request.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", span.Start, span.End))
 	}
-	request.Header.Set("X-Amz-Content-Sha256", hash)
-	SignS3Request(request, s.credentials, s.region, hash, s.now())
+	request.Header.Set(contentHashHeader, hashes.sha256)
+	SignS3Request(request, s.credentials, s.region, hashes.sha256, s.now())
 	return s.client.Do(request)
 }
 
@@ -311,19 +312,23 @@ func (s *S3Store) target(key, query string) url.URL {
 	return target
 }
 
-func (s *S3Store) hashBody(body *s3Body) (string, error) {
-	digest := sha256.New()
+// bodyHashes let the service refuse a body that was damaged on the way. Every service documents
+// Content-MD5; not all document that they check the signed SHA-256.
+type bodyHashes struct{ sha256, md5 string }
+
+func hashBody(body *s3Body) (bodyHashes, error) {
+	signed, sum := sha256.New(), md5.New()
 	if body != nil {
 		reader, err := body.open()
 		if err != nil {
-			return "", err
+			return bodyHashes{}, err
 		}
 		defer reader.Close()
-		if _, err := io.Copy(digest, reader); err != nil {
-			return "", err
+		if _, err := io.Copy(io.MultiWriter(signed, sum), reader); err != nil {
+			return bodyHashes{}, err
 		}
 	}
-	return hex.EncodeToString(digest.Sum(nil)), nil
+	return bodyHashes{hex.EncodeToString(signed.Sum(nil)), base64.StdEncoding.EncodeToString(sum.Sum(nil))}, nil
 }
 
 func readS3Error(response *http.Response) error {

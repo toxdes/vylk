@@ -22,6 +22,8 @@ const (
 	signingAlgorithm = "AWS4-HMAC-SHA256"
 	amzDateFormat    = "20060102T150405Z"
 	unsignedPayload  = "UNSIGNED-PAYLOAD"
+	// S3 refuses a body whose SHA-256, in hex, is not the one in this signed header.
+	contentHashHeader = "X-Amz-Content-Sha256"
 )
 
 // Credentials sign requests to an S3-compatible service.
@@ -54,9 +56,14 @@ func SignS3Request(r *http.Request, credentials Credentials, region, payloadHash
 	sigV4{credentials: credentials, region: region, service: "s3"}.sign(r, payloadHash, at)
 }
 
-// PresignS3Request signs an S3 request in its URL, for a client without credentials.
+// PresignS3Request signs an S3 request in its URL, for a client without credentials. A request
+// with an X-Amz-Content-Sha256 header must be sent with it, and with the body it names.
 func PresignS3Request(r *http.Request, credentials Credentials, region string, at time.Time, expires time.Duration) {
-	sigV4{credentials: credentials, region: region, service: "s3"}.presign(r, unsignedPayload, at, expires)
+	payloadHash := r.Header.Get(contentHashHeader)
+	if payloadHash == "" {
+		payloadHash = unsignedPayload
+	}
+	sigV4{credentials: credentials, region: region, service: "s3"}.presign(r, payloadHash, at, expires)
 }
 
 // sign sets X-Amz-Date, X-Amz-Security-Token and Authorization, and returns the canonical
@@ -89,7 +96,7 @@ func (s sigV4) sign(r *http.Request, payloadHash string, at time.Time) string {
 }
 
 // presign moves the signature into r's query, so whoever holds the URL can send this one
-// request until it expires. It covers the method, path, query, host and body length.
+// request until it expires. It covers the method, path, query, headers and body length.
 func (s sigV4) presign(r *http.Request, payloadHash string, at time.Time, expires time.Duration) {
 	at = at.UTC()
 	sanitizeHostForHeader(r)
@@ -97,7 +104,7 @@ func (s sigV4) presign(r *http.Request, payloadHash string, at time.Time, expire
 	if r.Host != "" {
 		host = r.Host
 	}
-	signedHeaders, canonicalHeaders := canonicalHeaders(host, nil, r.ContentLength)
+	signedHeaders, canonicalHeaders := canonicalHeaders(host, r.Header, r.ContentLength)
 	query := r.URL.Query()
 	query.Set("X-Amz-Algorithm", signingAlgorithm)
 	query.Set("X-Amz-Credential", s.credentials.AccessKeyID+"/"+s.scope(at))

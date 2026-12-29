@@ -21,21 +21,34 @@ func TestPresignMatchesThePublishedExample(t *testing.T) {
 	}
 }
 
-// send does what a browser does with a part's URL.
-func send(t *testing.T, store *S3Store, part UploadPart, body []byte) {
+// send does what a browser does with a part.
+func send(t *testing.T, store *S3Store, key, id string, size, start int64, body []byte) {
 	t.Helper()
-	request, err := http.NewRequest(http.MethodPut, part.URL, bytes.NewReader(body))
+	if status := sendAs(t, store, key, id, size, start, hashOf(body), hashOf(body), body); status != http.StatusOK {
+		t.Fatalf("part at %d = %d", start, status)
+	}
+}
+
+// sendAs sends body to a URL signed for one hash, claiming another.
+func sendAs(t *testing.T, store *S3Store, key, id string, size, start int64, signed, claimed string, body []byte) int {
+	t.Helper()
+	target, headers, err := store.PartURL(key, id, size, start, signed)
 	if err != nil {
 		t.Fatal(err)
+	}
+	request, err := http.NewRequest(http.MethodPut, target, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range headers {
+		request.Header.Set(name, claimed)
 	}
 	response, err := store.client.Do(request)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("part at %d = %d", part.Start, response.StatusCode)
-	}
+	return response.StatusCode
 }
 
 func TestBrowserUploadResumesFromThePartsTheBucketHolds(t *testing.T) {
@@ -63,13 +76,22 @@ func TestBrowserUploadResumesFromThePartsTheBucketHolds(t *testing.T) {
 	if len(parts) != 3 || stored != 0 || parts[2].Start != 10<<20 || parts[2].End != size {
 		t.Fatalf("first answer = %+v, stored %d", parts, stored)
 	}
-	query, _ := url.Parse(parts[0].URL)
-	if got := query.Query().Get("X-Amz-SignedHeaders"); got != "content-length;host" {
-		t.Fatalf("signed headers = %s: the length of a part must be fixed", got)
+	target, _, err := store.PartURL("big", id, size, 0, hashOf(data[:5<<20]))
+	if err != nil {
+		t.Fatal(err)
 	}
-	send(t, store, parts[0], data[:5<<20])
-	send(t, store, parts[1], data[5<<20:6<<20]) // Cut short.
-	send(t, store, parts[2], data[10<<20:])
+	query, _ := url.Parse(target)
+	if got := query.Query().Get("X-Amz-SignedHeaders"); got != "content-length;host;x-amz-content-sha256" {
+		t.Fatalf("signed headers = %s: the length and hash of a part must be fixed", got)
+	}
+	for _, start := range []int64{-5 << 20, 1, 15 << 20} {
+		if _, _, err := store.PartURL("big", id, size, start, hashOf(nil)); !errors.Is(err, ErrNotAPart) {
+			t.Fatalf("URL of a part at %d: %v", start, err)
+		}
+	}
+	send(t, store, "big", id, size, 0, data[:5<<20])
+	send(t, store, "big", id, size, 5<<20, data[5<<20:6<<20]) // Cut short.
+	send(t, store, "big", id, size, 10<<20, data[10<<20:])
 	parts, stored = next()
 	if len(parts) != 1 || parts[0].Start != 5<<20 || stored != 7<<20+5 {
 		t.Fatalf("second answer = %+v, stored %d", parts, stored)
@@ -77,7 +99,7 @@ func TestBrowserUploadResumesFromThePartsTheBucketHolds(t *testing.T) {
 	if len(fake.objects) != 0 {
 		t.Fatal("joined an incomplete file")
 	}
-	send(t, store, parts[0], data[5<<20:10<<20])
+	send(t, store, "big", id, size, 5<<20, data[5<<20:10<<20])
 	if parts, stored = next(); len(parts) != 0 || stored != size {
 		t.Fatalf("last answer = %+v, stored %d", parts, stored)
 	}
@@ -87,6 +109,35 @@ func TestBrowserUploadResumesFromThePartsTheBucketHolds(t *testing.T) {
 	// The answer above may be lost; asking again still finds the file.
 	if parts, stored = next(); len(parts) != 0 || stored != size {
 		t.Fatalf("answer after the join = %+v, stored %d", parts, stored)
+	}
+}
+
+func TestCheckFindsOutWhetherTheBucketRefusesDamagedParts(t *testing.T) {
+	for name, test := range map[string]struct {
+		setUp func(*fakeS3)
+		want  bool
+	}{
+		"checks":          {func(*fakeS3) {}, true},
+		"does not check":  {func(f *fakeS3) { f.ignoreHash = true }, false},
+		"takes no parts":  {func(f *fakeS3) { f.failPart = 1 }, false},
+		"busy for a time": {func(f *fakeS3) { f.failPartTimes = 2 }, true},
+	} {
+		store, fake := newFakeS3Store(t, "photos")
+		test.setUp(fake)
+		if err := store.Check(context.Background()); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if store.ChecksParts() != test.want {
+			t.Errorf("%s: ChecksParts = %v", name, !test.want)
+		}
+		if len(fake.uploads) != 0 || len(fake.objects) != 0 {
+			t.Errorf("%s: left %d uploads and %d objects", name, len(fake.uploads), len(fake.objects))
+		}
+	}
+	store, fake := newFakeS3Store(t, "photos")
+	fake.failPartTimes = s3Attempts
+	if err := store.Check(context.Background()); err == nil {
+		t.Error("Check says nothing about a service that is down")
 	}
 }
 

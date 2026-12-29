@@ -58,6 +58,7 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("HEAD /api/assets/{id}/upload", a.vaultRoute(a.handleAssetUploadOffset, a.handleAssetUploadOffset, false))
 	mux.HandleFunc("PATCH /api/assets/{id}/upload", a.vaultRoute(a.handleAssetUpload, a.handleAssetUpload, true))
 	mux.HandleFunc("POST /api/assets/{id}/parts", a.vaultRoute(a.handleAssetParts, a.handleAssetParts, true))
+	mux.HandleFunc("POST /api/assets/{id}/parts/sign", a.vaultRoute(a.handleSignAssetPart, a.handleSignAssetPart, true))
 	mux.HandleFunc("GET /api/assets/{id}", a.vaultRoute(a.handleAssetDownload, a.handleAssetDownload, false))
 	mux.HandleFunc("DELETE /api/assets/{id}", a.vaultRoute(a.handleDeleteAsset, a.handleDeleteAsset, true))
 	mux.HandleFunc("POST /api/assets/{id}/restore", a.vaultRoute(a.handleRestoreAsset, a.handleRestoreAsset, true))

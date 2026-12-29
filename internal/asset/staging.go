@@ -1,6 +1,9 @@
 package asset
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -16,9 +19,15 @@ var (
 	ErrOffsetMismatch = errors.New("upload offset is past the staged bytes")
 	// ErrTooLarge reports an upload with more bytes than it declared.
 	ErrTooLarge = errors.New("upload is larger than declared")
+	// ErrDamaged reports a piece that is not the one its sender hashed.
+	ErrDamaged = errors.New("the piece was damaged on the way")
 	// ErrDiskFull reports too little free space to stage the rest of an upload.
 	ErrDiskFull = errors.New("not enough free disk space to stage the upload")
 )
+
+// PieceBytes is the most one Write takes. A piece is held in memory until its hash is checked, so
+// everything staged is as it was sent.
+const PieceBytes = 16 << 20
 
 // Uploads may fill this share of the free disk; the database and notes need the rest.
 const usableShare = 0.8
@@ -62,10 +71,12 @@ func (s *Staging) Offset(id string) (int64, error) {
 	return info.Size(), nil
 }
 
-// Write keeps the first offset staged bytes and appends body, up to total bytes in all.
+// Write keeps the first offset staged bytes and appends the piece in body, whose SHA-256 in hex
+// is sum, up to total bytes in all. It returns the staged size, which grows only by a whole piece
+// unless the disk fails.
 // A client may resume from an earlier offset than the server holds; a later one fails.
-// progress runs after every chunk written, so a long upload can extend its deadlines.
-func (s *Staging) Write(id string, offset, total int64, body io.Reader, progress func()) (int64, error) {
+// progress runs after every read, so a slow piece can extend its deadlines.
+func (s *Staging) Write(id string, offset, total int64, body io.Reader, sum string, progress func()) (int64, error) {
 	file, err := os.OpenFile(s.Path(id), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return 0, err
@@ -83,33 +94,27 @@ func (s *Staging) Write(id string, offset, total int64, body io.Reader, progress
 	expected := s.expected.Add(left)
 	defer func() { s.expected.Add(-left) }()
 	if !s.fits(expected) {
-		return offset, ErrDiskFull
+		return info.Size(), ErrDiskFull
+	}
+	limit := min(left, PieceBytes)
+	var piece bytes.Buffer
+	if _, err := piece.ReadFrom(&progressReader{io.LimitReader(body, limit+1), progress}); err != nil {
+		return info.Size(), err
+	}
+	if int64(piece.Len()) > limit {
+		return info.Size(), ErrTooLarge
+	}
+	if got := sha256.Sum256(piece.Bytes()); hex.EncodeToString(got[:]) != sum {
+		return info.Size(), ErrDamaged
 	}
 	if err := file.Truncate(offset); err != nil {
 		return 0, err
 	}
-	if _, err := file.Seek(offset, io.SeekStart); err != nil {
-		return 0, err
+	written, err := file.WriteAt(piece.Bytes(), offset)
+	if err == nil {
+		err = file.Sync()
 	}
-	written, copyErr := io.CopyBuffer(&progressWriter{file, func(n int) {
-		counted := min(int64(n), left)
-		left -= counted
-		s.expected.Add(-counted)
-		if progress != nil {
-			progress()
-		}
-	}}, io.LimitReader(body, total-offset+1), make([]byte, 256<<10))
-	size := offset + written
-	if size > total {
-		if err := file.Truncate(offset); err != nil {
-			return 0, err
-		}
-		return offset, ErrTooLarge
-	}
-	if err := file.Sync(); err != nil {
-		return 0, err
-	}
-	return size, copyErr
+	return offset + int64(written), err
 }
 
 func (s *Staging) Remove(id string) error {
@@ -142,13 +147,15 @@ func (s *Staging) Sweep(before time.Time, keep func(id string) bool) error {
 	return nil
 }
 
-type progressWriter struct {
-	w        io.Writer
-	progress func(written int)
+type progressReader struct {
+	r        io.Reader
+	progress func()
 }
 
-func (p *progressWriter) Write(b []byte) (int, error) {
-	n, err := p.w.Write(b)
-	p.progress(n)
+func (p *progressReader) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	if p.progress != nil {
+		p.progress()
+	}
 	return n, err
 }

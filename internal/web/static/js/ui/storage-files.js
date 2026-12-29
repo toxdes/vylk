@@ -298,8 +298,8 @@
       const size = format(files.reduce((sum, file) => sum + file.size, 0));
       $('#encrypt-files-title').textContent = `Encrypt ${plural(files.length, 'file')}?`;
       $('#encrypt-files-copy').textContent = one
-        ? `Vylk downloads ${files[0].name} (${size}), encrypts it in this browser and uploads it again. It then downloads the encrypted copy to check it, and deletes the original.`
-        : `Vylk downloads them (${size}), encrypts them in this browser and uploads them again. It then downloads each encrypted copy to check it, and deletes the original.`;
+        ? `Vylk downloads ${files[0].name} (${size}), encrypts it in this browser and uploads it again. The original is deleted once the whole encrypted copy is verified.`
+        : `Vylk downloads them (${size}), encrypts them in this browser and uploads them again. Each original is deleted once its whole encrypted copy is verified.`;
       openModal($('#encrypt-files-modal'));
     }
 

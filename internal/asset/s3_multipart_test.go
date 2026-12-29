@@ -27,12 +27,14 @@ type fakeUpload struct {
 type multipartState struct {
 	uploads    map[string]*fakeUpload
 	nextUpload int
-	// noUploadID leaves the ID out of create answers; failPart answers this part number with 400; completeAnswers answer the next completes
+	// noUploadID leaves the ID out of create answers; failPart answers this part number with 400,
+	// and failPartTimes the next parts with 503; completeAnswers answer the next completes
 	// with 200 and these bodies, finishing nothing; quietComplete finishes one with an empty
 	// body; dropComplete finishes one, then hangs up; loseUploads forgets uploads before
 	// they complete.
 	noUploadID      bool
 	failPart        int
+	failPartTimes   int
 	completeAnswers []string
 	quietComplete   bool
 	dropComplete    bool
@@ -67,6 +69,11 @@ func (f *fakeS3) multipart(w http.ResponseWriter, r *http.Request, body []byte) 
 		}
 		var number int
 		_, _ = fmt.Sscan(query.Get("partNumber"), &number)
+		if f.failPartTimes > 0 {
+			f.failPartTimes--
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return true
+		}
 		if number == f.failPart {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = io.WriteString(w, `<Error><Code>InvalidPart</Code><Message>bad part</Message></Error>`)

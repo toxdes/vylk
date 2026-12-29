@@ -336,17 +336,12 @@
         sealThumb(id, blob) {
           return cryptography.sealAsset(blob, content, {vaultID, id, epoch, label: 'thumb-chunk'});
         },
-        // For a file that is encrypted in parts: its stored size, one part of it, and the
-        // check of a part that was stored.
+        // For a file that is encrypted in parts: its stored size, and one part of it.
         sealedSize: cryptography.sealedAssetSize,
         async sealPart(id, size, span, readPlain) {
           const nonceKey = await cryptography.assetNonceKey(rootKey, vaultID);
           const scope = {vaultID, id, epoch};
           return cryptography.sealAssetRange(readPlain, content, nonceKey, scope, size, span);
-        },
-        storedPart: cryptography.sealedAssetPart,
-        checkPart(id, size, start, bytes) {
-          return cryptography.checkAssetPart(content, {vaultID, id, epoch}, size, start, bytes);
         },
       };
     }

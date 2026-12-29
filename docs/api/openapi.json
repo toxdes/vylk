@@ -8165,7 +8165,7 @@
         "operationId": "uploadAsset",
         "tags": ["Files"],
         "summary": "Upload a file's bytes",
-        "description": "Appends the request body, sent as `application/offset+octet-stream`, at `Upload-Offset`. Send one request at a time per file. An offset below what the server holds rewrites from there; a higher one is refused with the server's offset. The request that delivers the last byte stores the file and marks it `ready`. Each chunk of progress extends the request's deadline, so a slow upload can run for hours.",
+        "description": "Appends one piece, sent as `application/offset+octet-stream`, at `Upload-Offset`. A piece is at most 16 MiB. The server keeps it only if it is complete and matches `Upload-SHA256`. Send one request at a time per file. An offset below what the server holds rewrites from there; a higher one is refused with the server's offset. The request that delivers the last piece stores the file and marks it `ready`.",
         "parameters": [
           {
             "$ref": "#/components/parameters/VaultProtocol"
@@ -8190,7 +8190,17 @@
               "format": "int64",
               "minimum": 0
             },
-            "example": "1048576"
+            "example": "16777216"
+          },
+          {
+            "name": "Upload-SHA256",
+            "in": "header",
+            "required": true,
+            "description": "SHA-256 of this body, in lowercase hex.",
+            "schema": {
+              "$ref": "#/components/schemas/SHA256"
+            },
+            "example": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
           }
         ],
         "responses": {
@@ -8226,6 +8236,20 @@
                     "value": {
                       "error": "invalid Upload-Offset",
                       "code": "invalid_upload_offset"
+                    }
+                  },
+                  "invalid_sha256": {
+                    "summary": "`Upload-SHA256` is missing or not a SHA-256.",
+                    "value": {
+                      "error": "Upload-SHA256 must be 64 lowercase hex digits",
+                      "code": "invalid_sha256"
+                    }
+                  },
+                  "upload_damaged": {
+                    "summary": "The body does not match `Upload-SHA256`. Send it again.",
+                    "value": {
+                      "error": "the piece does not match Upload-SHA256",
+                      "code": "upload_damaged"
                     }
                   },
                   "upload_interrupted": {
@@ -8331,9 +8355,9 @@
                 },
                 "examples": {
                   "upload_too_large": {
-                    "summary": "The body runs past the size from `asset.create`.",
+                    "summary": "The body is over 16 MiB, or runs past the size from `asset.create`.",
                     "value": {
-                      "error": "the upload is larger than the file",
+                      "error": "the piece is larger than 16 MiB or than the rest of the file",
                       "code": "upload_too_large"
                     }
                   }
@@ -8387,7 +8411,7 @@
         "operationId": "continueDirectUpload",
         "tags": ["Files"],
         "summary": "Upload a file straight to the bucket",
-        "description": "Lists the parts that the S3 bucket still needs, each with a URL that takes it for one hour. Send each part's bytes with `PUT`, and then call this again. When no parts are left, the file is stored and `ready`. The bucket keeps the parts, so an upload can continue after a reload, and any number of parts can be sent at once. If the bucket cannot be reached, use `PATCH /api/assets/{id}/upload` instead.",
+        "description": "Lists the parts that the S3 bucket still needs. Get a URL for each from `POST /api/assets/{id}/parts/sign`, send its bytes there, and then call this again. When no parts are left, the file is stored and `ready`. The bucket keeps the parts, so an upload can continue after a reload, and any number of parts can be sent at once. If the bucket cannot be reached, use `PATCH /api/assets/{id}/upload` instead.",
         "parameters": [
           {
             "$ref": "#/components/parameters/VaultProtocol"
@@ -8415,7 +8439,6 @@
                   "stored": 16777216,
                   "parts": [
                     {
-                      "url": "https://files.s3.eu-west-1.amazonaws.com/kq7mzx2vlp5r6yfh4wncteab3d?partNumber=2&X-Amz-Signature=…",
                       "start": 16777216,
                       "end": 33554432
                     }
@@ -8471,7 +8494,7 @@
                 },
                 "examples": {
                   "upload_through_server": {
-                    "summary": "The file is empty, the server holds some of its bytes already, or there is no S3 storage. Use `PATCH /api/assets/{id}/upload`.",
+                    "summary": "The file is empty, the server holds some of its bytes already, there is no S3 storage, or the bucket does not check what it receives. Use `PATCH /api/assets/{id}/upload`.",
                     "value": {
                       "error": "send this file to the server",
                       "code": "upload_through_server"
@@ -8520,6 +8543,157 @@
                     "value": {
                       "error": "could not store the file",
                       "code": "commit_upload_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{id}/parts/sign": {
+      "post": {
+        "operationId": "signUploadPart",
+        "tags": ["Files"],
+        "summary": "Get a URL for one part",
+        "description": "Signs a URL that takes one part from `POST /api/assets/{id}/parts`, and only if its bytes have the given SHA-256. The bucket itself checks this.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["start", "sha256"],
+                "properties": {
+                  "start": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0,
+                    "description": "Where the part starts in the file."
+                  },
+                  "sha256": {
+                    "$ref": "#/components/schemas/SHA256"
+                  }
+                }
+              },
+              "example": {
+                "start": 16777216,
+                "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where to send the part.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedPart"
+                },
+                "example": {
+                  "url": "https://files.s3.eu-west-1.amazonaws.com/kq7mzx2vlp5r6yfh4wncteab3d?partNumber=2&X-Amz-Signature=…",
+                  "headers": {
+                    "X-Amz-Content-Sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_sha256": {
+                    "summary": "`sha256` is missing or not a SHA-256.",
+                    "value": {
+                      "error": "sha256 must be 64 lowercase hex digits",
+                      "code": "invalid_sha256"
+                    }
+                  },
+                  "invalid_part": {
+                    "summary": "No part starts at `start`.",
+                    "value": {
+                      "error": "no part of this file starts there",
+                      "code": "invalid_part"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "upload_not_started": {
+                    "summary": "The upload has no open parts. Call `POST /api/assets/{id}/parts` first.",
+                    "value": {
+                      "error": "ask for the parts of this file first",
+                      "code": "upload_not_started"
                     }
                   }
                 }
@@ -10803,6 +10977,31 @@
           }
         }
       },
+      "SHA256": {
+        "title": "SHA256",
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "SignedPart": {
+        "title": "SignedPart",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["url", "headers"],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Takes the part with `PUT` for one hour, in exactly its length."
+          },
+          "headers": {
+            "type": "object",
+            "description": "Headers to send with the part. The bucket refuses a part that does not match them.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "UploadParts": {
         "title": "UploadParts",
         "type": "object",
@@ -10820,13 +11019,8 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["url", "start", "end"],
+              "required": ["start", "end"],
               "properties": {
-                "url": {
-                  "type": "string",
-                  "format": "uri",
-                  "description": "Takes the part's bytes with `PUT`, in exactly this length."
-                },
                 "start": {
                   "type": "integer",
                   "format": "int64",

@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"vylk/internal/asset"
@@ -16,7 +17,8 @@ import (
 
 // Files in an S3 bucket go straight between the browser and the bucket. The server decides who
 // may, signs a URL for each request, and keeps the file's state. A browser that cannot reach
-// the bucket sends and reads the bytes through the server instead.
+// the bucket sends and reads the bytes through the server instead. So does every upload when the
+// bucket takes a damaged part for a good one.
 
 // direct reports whether a file of this size can skip the server. S3 takes no empty parts.
 func (b *assetBackend) direct(size int64) bool {
@@ -83,7 +85,7 @@ func (a *app) handleAssetParts(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "read_upload_failed", "could not read upload")
 		return
 	}
-	if staged > 0 || !a.assets.direct(row.Size) {
+	if staged > 0 || !a.assets.direct(row.Size) || !a.assets.bucket.ChecksParts() {
 		httpx.WriteAPIError(w, http.StatusConflict, "upload_through_server", "send this file to the server")
 		return
 	}
@@ -103,6 +105,49 @@ func (a *app) handleAssetParts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, assetParts{Stored: stored, Parts: parts})
+}
+
+type assetPartRequest struct {
+	Start  int64  `json:"start"`
+	SHA256 string `json:"sha256"`
+}
+
+// signedPart says where a part goes and the headers to send with it.
+type signedPart struct {
+	URL     string            `json:"url"`
+	Headers map[string]string `json:"headers"`
+}
+
+// handleSignAssetPart signs the URL of one part for the hash the client sends, so the bucket
+// takes nothing else.
+func (a *app) handleSignAssetPart(w http.ResponseWriter, r *http.Request) {
+	var request assetPartRequest
+	if !httpx.DecodeJSON(w, r, &request, 1<<10) {
+		return
+	}
+	if !validSHA256(request.SHA256) {
+		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_sha256", "sha256 must be 64 lowercase hex digits")
+		return
+	}
+	row, ok := a.loadAsset(w, r)
+	if !ok {
+		return
+	}
+	if row.State != store.AssetPending || row.UploadID == "" || a.assets.bucket == nil {
+		httpx.WriteAPIError(w, http.StatusConflict, "upload_not_started", "ask for the parts of this file first")
+		return
+	}
+	url, headers, err := a.assets.bucket.PartURL(row.BlobKey, row.UploadID, row.Size, request.Start, request.SHA256)
+	if err != nil {
+		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_part", "no part of this file starts there")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.WriteJSON(w, signedPart{URL: url, Headers: headers})
+}
+
+func validSHA256(sum string) bool {
+	return len(sum) == 64 && strings.Trim(sum, "0123456789abcdef") == ""
 }
 
 // continueUpload starts the bucket's upload when there is none, or when it is gone.

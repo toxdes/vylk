@@ -325,12 +325,18 @@ func writeUploadState(w http.ResponseWriter, offset, size int64) {
 	w.Header().Set("Cache-Control", "no-store")
 }
 
-// handleAssetUpload appends one sequential stream at Upload-Offset. The request that delivers
-// the last byte commits the blob to the store and marks the asset ready.
+// handleAssetUpload appends one piece at Upload-Offset, if its SHA-256 is the one in
+// Upload-SHA256. The request that delivers the last piece commits the blob to the store and
+// marks the asset ready.
 func (a *app) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 	offset, err := strconv.ParseInt(r.Header.Get("Upload-Offset"), 10, 64)
 	if err != nil || offset < 0 {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_upload_offset", "invalid Upload-Offset")
+		return
+	}
+	sum := r.Header.Get("Upload-SHA256")
+	if !validSHA256(sum) {
+		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_sha256", "Upload-SHA256 must be 64 lowercase hex digits")
 		return
 	}
 	row, release, ok := a.claimAsset(w, r, "this file is already uploading")
@@ -351,7 +357,7 @@ func (a *app) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 	controller := http.NewResponseController(w)
 	extend := func() { _ = controller.SetReadDeadline(time.Now().Add(assetIdleTimeout)) }
 	extend()
-	staged, err := a.assets.staging.Write(row.ID, offset, row.Size, r.Body, extend)
+	staged, err := a.assets.staging.Write(row.ID, offset, row.Size, r.Body, sum, extend)
 	_ = controller.SetWriteDeadline(time.Now().Add(assetIdleTimeout))
 	now := time.Now().UTC().Format(time.RFC3339)
 	if touchErr := store.TouchAssetProgress(a.db, row.ID, now); touchErr != nil {
@@ -363,7 +369,11 @@ func (a *app) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusConflict, "upload_offset_mismatch", "resume from Upload-Offset")
 		return
 	case errors.Is(err, asset.ErrTooLarge):
-		httpx.WriteAPIError(w, http.StatusRequestEntityTooLarge, "upload_too_large", "the upload is larger than the file")
+		httpx.WriteAPIError(w, http.StatusRequestEntityTooLarge, "upload_too_large", "the piece is larger than 16 MiB or than the rest of the file")
+		return
+	case errors.Is(err, asset.ErrDamaged):
+		writeUploadState(w, staged, row.Size)
+		httpx.WriteAPIError(w, http.StatusBadRequest, "upload_damaged", "the piece does not match Upload-SHA256")
 		return
 	case errors.Is(err, asset.ErrDiskFull):
 		writeDiskFull(w)

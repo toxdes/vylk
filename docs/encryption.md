@@ -67,8 +67,8 @@ Other devices keep plaintext copies of notes in browser storage until you unlock
 You choose when to encrypt the files that were on the server before setup. For each file, the browser does this work:
 
 1. It downloads the file in parts of about 16 MiB, encrypts each part, and uploads it to a separate encrypted copy.
-2. It downloads the encrypted copy and verifies that every part decrypts.
-3. The server puts the encrypted copy in the place of the original, and deletes the original.
+2. It sends the SHA-256 checksum of each encrypted part. The server, or the S3 bucket, refuses a part that does not match, and the browser sends that part again.
+3. When every part is stored, the server puts the encrypted copy in the place of the original, and deletes the original.
 
 The original stays until the last step, so the server needs room for both. The mark that a file is not encrypted is also part of its encrypted details: a server cannot pass off other content as one of your encrypted files.
 

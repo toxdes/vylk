@@ -23,7 +23,7 @@ export function relayXHR(window) {
     abort() {}
     async send(body) {
       try {
-        const bytes = body ? new Uint8Array(await body.arrayBuffer()) : undefined;
+        const bytes = body ? new Uint8Array(await new Response(body).arrayBuffer()) : undefined;
         this.response = await window.fetch(this.url, {
           method: this.method,
           headers: this.headers,

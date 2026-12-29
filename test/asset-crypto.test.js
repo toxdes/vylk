@@ -175,37 +175,6 @@ describe('file encryption', () => {
     expect(new Set([first, second, altered, ...elsewhere]).size).toBe(5);
   });
 
-  test('checks a stored file part by part', async () => {
-    const {keys, scope} = await setup();
-    const size = 17 * MiB + 3;
-    const sealed = await seal(bytes(size), keys.content, scope);
-    const parts = [];
-    for (let start = 0; start < sealed.length;) {
-      const part = vault.sealedAssetPart(size, start);
-      parts.push(part);
-      start = part.end;
-    }
-    const edge = 8 + 16 * SEALED_CHUNK;
-    expect(parts).toEqual([
-      {start: 0, end: edge},
-      {start: edge, end: sealed.length},
-    ]);
-    const check = ({start, end}, stored = sealed) =>
-      vault.checkAssetPart(keys.content, scope, size, start, stored.subarray(start, end));
-    for (const part of parts) await check(part);
-    for (const [at, part] of [
-      [0, 0],
-      [edge - 1, 0],
-      [edge + 20, 1],
-      [sealed.length - 1, 1],
-    ]) {
-      const damaged = sealed.slice();
-      damaged[at] ^= 1;
-      await expect(check(parts[part], damaged)).rejects.toThrow();
-      await check(parts[1 - part], damaged);
-    }
-  });
-
   test('seals metadata to the file it describes', async () => {
     const {keys, scope} = await setup();
     const meta = {name: 'cat.png', mime: 'image/png', size: 3, w: 2, h: 1};

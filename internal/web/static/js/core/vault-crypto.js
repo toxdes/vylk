@@ -248,8 +248,6 @@
   const assetMarker = encoder.encode('VYLKAST1');
   const assetChunk = 1 << 20;
   const sealedChunk = assetChunk + 28;
-  // How much of a stored file is checked at a time.
-  const CHECKED_CHUNKS = 16;
 
   async function assetKeys(rootKey, vaultID) {
     const [content, meta] = await Promise.all(
@@ -336,29 +334,6 @@
     }
     const offset = first ? chunkOffset(first) : 0;
     return new Blob(parts).slice(start - offset, end - offset);
-  }
-
-  // The part of a sealed file to check next: whole chunks from byte `start` on, which is 0 or
-  // where the part before ended.
-  function sealedAssetPart(size, start) {
-    const next = Math.floor(start / sealedChunk) + CHECKED_CHUNKS;
-    return {start, end: Math.min(chunkOffset(next), sealedAssetSize(size))};
-  }
-
-  // Throws unless every chunk in `bytes`, a part named by sealedAssetPart, opens.
-  async function checkAssetPart(key, scope, size, start, bytes) {
-    let index = Math.floor(start / sealedChunk);
-    let left = bytes;
-    if (!start) {
-      if (assetMarker.some((byte, at) => byte !== bytes[at]))
-        throw new Error('unsupported encrypted file format');
-      left = bytes.subarray(assetMarker.length);
-    }
-    const last = assetChunks(size) - 1;
-    for (; left.length; index++) {
-      await openAssetChunk(key, scope, left.subarray(0, sealedChunk), index, index === last);
-      left = left.subarray(sealedChunk);
-    }
   }
 
   // Bytes as they arrive, taken out in the lengths a reader needs.
@@ -561,7 +536,6 @@
   root.VylkVaultCrypto = Object.freeze({
     assetKeys,
     assetNonceKey,
-    checkAssetPart,
     credential,
     decrypt,
     decryptNote,
@@ -586,7 +560,6 @@
     sealAsset,
     sealAssetMeta,
     sealAssetRange,
-    sealedAssetPart,
     sealedAssetSize,
     toBase64,
     unwrapRawVaultKey,

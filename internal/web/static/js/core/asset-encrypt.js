@@ -4,8 +4,8 @@
   const IDLE_TIMEOUT_MS = 60_000;
 
   // Encrypts files from before encryption was turned on, one part at a time: a part is read
-  // from the stored file, sealed, and sent as part of an encrypted copy. Once complete, the
-  // copy is read back and checked, and takes the file's place.
+  // from the stored file, sealed, and sent as part of an encrypted copy. Storage takes only parts
+  // that arrive as they were sent, so a complete copy can take the file's place.
   function create({window, fetchFile, extraHeaders, request, cipher, file, refresh}) {
     // Reads bytes `start` to `end` (not included) of a stored file that is `total` bytes long.
     async function readStored(id, {start, end}, total, signal) {
@@ -56,22 +56,7 @@
       );
     }
 
-    // Reads the next part of the stored copy and returns where it ends, or null when the part
-    // does not open.
-    async function check(id, copy, start, signal) {
-      const {size} = file(id).meta;
-      const {sealedSize, storedPart, checkPart} = cipher();
-      const span = storedPart(size, start);
-      const bytes = await readStored(copy, span, sealedSize(size), signal);
-      try {
-        await checkPart(id, size, start, bytes);
-      } catch (_) {
-        return null;
-      }
-      return span.end;
-    }
-
-    // Puts the checked copy in the file's place. A file that was renamed or linked meanwhile
+    // Puts the complete copy in the file's place. A file that was renamed or linked meanwhile
     // is read again first, so its new name stays.
     async function commit(id, copy) {
       for (let tries = 0; ; tries++) {
@@ -102,7 +87,7 @@
     // The size of a file's encrypted copy, or null when it needs none.
     const sizeOf = (id) => (file(id) ? cipher().sealedSize(file(id).meta.size) : null);
 
-    return {check, commit, discard, part, sizeOf};
+    return {commit, discard, part, sizeOf};
   }
 
   root.VylkAssetEncrypt = Object.freeze({create});

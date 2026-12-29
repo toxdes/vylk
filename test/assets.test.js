@@ -1,15 +1,20 @@
 import 'fake-indexeddb/auto';
+import {createHash} from 'node:crypto';
 import {beforeEach, describe, expect, test} from 'vitest';
 import '../internal/web/static/js/core/indexeddb.js';
 import '../internal/web/static/js/core/asset-links.js';
 import '../internal/web/static/js/core/asset-response-policy.js';
 import '../internal/web/static/js/core/asset-fetch.js';
 import '../internal/web/static/js/core/http.js';
+import '../internal/web/static/js/core/sha256.js';
 import '../internal/web/static/js/core/asset-encrypt.js';
 import '../internal/web/static/js/core/asset-uploads.js';
 import '../internal/web/static/js/core/assets.js';
 
 const {AssetError, create} = globalThis.VylkAssets;
+
+const bytesOf = async (body) => new Uint8Array(await new Response(body).arrayBuffer());
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 // The server side of the upload protocol, with the same offset rules as internal/asset.
 class FakeServer {
@@ -22,10 +27,11 @@ class FakeServer {
     this.assets.set(id, {size, bytes: new Uint8Array(0), state: 'pending'});
   }
   async handle(method, url, headers, body) {
-    if (url.startsWith('https://bucket.test/')) return this.bucket(url, body);
+    if (url.startsWith('https://bucket.test/')) return this.bucket(url, headers, body);
     const id = url.split('/')[3];
     const asset = this.assets.get(id);
     if (url.endsWith('/parts')) return this.parts(id, asset);
+    if (url.endsWith('/sign')) return this.sign(JSON.parse(body));
     this.requests.push(`${method} ${headers['Upload-Offset'] ?? ''}`.trim());
     if (!asset) return {status: 404};
     const state = () => ({'Upload-Offset': String(asset.bytes.length)});
@@ -33,7 +39,8 @@ class FakeServer {
     const offset = Number(headers['Upload-Offset']);
     if (offset > asset.bytes.length)
       return {status: 409, body: {code: 'upload_offset_mismatch'}, headers: state()};
-    let incoming = new Uint8Array(await body.arrayBuffer());
+    let incoming = await bytesOf(body);
+    if (headers['Upload-SHA256'] !== sha256(incoming)) return {status: 400};
     if (this.failNextPatchAfter !== null) {
       incoming = incoming.subarray(0, this.failNextPatchAfter);
       this.failNextPatchAfter = null;
@@ -54,6 +61,8 @@ class FakeBucketServer extends FakeServer {
     this.unreachable = false;
     // Loses the part at this offset once.
     this.lose = null;
+    // Changes the part at this offset on its way, once.
+    this.damage = null;
   }
   parts(id, asset) {
     const size = asset.size;
@@ -62,13 +71,16 @@ class FakeBucketServer extends FakeServer {
     for (let start = 0; start < size; start += 4) {
       const end = Math.min(start + 4, size);
       if (this.held.get(start)?.length === end - start) stored += end - start;
-      else parts.push({url: `https://bucket.test/${start}`, start, end});
+      else parts.push({start, end});
     }
     this.requests.push(`PARTS ${stored}`);
     if (!parts.length) asset.state = 'ready';
     return {status: 200, body: {stored, parts: parts.slice(0, 2)}};
   }
-  async bucket(url, body) {
+  sign({start, sha256: sum}) {
+    return {status: 200, body: {url: `https://bucket.test/${start}`, headers: {'X-Sum': sum}}};
+  }
+  async bucket(url, headers, body) {
     const start = Number(url.split('/').at(-1));
     this.requests.push(`PUT ${start}`);
     if (this.unreachable) return {status: 0};
@@ -76,7 +88,13 @@ class FakeBucketServer extends FakeServer {
       this.lose = null;
       return {status: 0};
     }
-    this.held.set(start, await body.text());
+    const bytes = await bytesOf(body);
+    if (this.damage === start) {
+      this.damage = null;
+      bytes[0] ^= 1;
+    }
+    if (headers['X-Sum'] !== sha256(bytes)) return {status: 400};
+    this.held.set(start, new TextDecoder().decode(bytes));
     return {status: 200};
   }
 }
@@ -103,7 +121,7 @@ function fakeXHR(server) {
         this.status = response.status;
         this.responseHeaders = response.headers || {};
         this.responseText = JSON.stringify(response.body || {});
-        if (body) this.upload.onprogress?.({loaded: body.size});
+        if (body) this.upload.onprogress?.({loaded: body.length});
         if (response.status === 0) this.onerror();
         else this.onload();
       });
@@ -141,6 +159,15 @@ function service({
     XMLHttpRequest: fakeXHR(server),
     ...options,
   });
+}
+
+// Parts sent at once may leave in any order; this puts each run of them in the file's order.
+function inTurn(requests) {
+  let turn = 0;
+  return requests
+    .map((line) => ({line, turn: line.startsWith('PUT') ? turn + 0.5 : ++turn}))
+    .sort((a, b) => a.turn - b.turn || (a.line < b.line ? -1 : 1))
+    .map(({line}) => line);
 }
 
 async function settle() {
@@ -408,7 +435,7 @@ describe('asset service', () => {
       assets.resume();
       await settle();
       expect([...new Set(marks)]).toEqual([false, true]);
-      expect(server.requests).toEqual([
+      expect(inTurn(server.requests)).toEqual([
         'HEAD',
         'PARTS 0',
         'PUT 0',
@@ -417,7 +444,7 @@ describe('asset service', () => {
         'PUT 8',
         'PARTS 10',
       ]);
-      expect([...server.held.values()].join('')).toBe('0123456789');
+      expect([0, 4, 8].map((start) => server.held.get(start)).join('')).toBe('0123456789');
       expect([...new Set(percents)]).toEqual([0, 40, 80, 100]);
       expect(assets.info(id)).toBeNull();
       expect(server.assets.get(id)).toMatchObject({state: 'ready', bytes: new Uint8Array(0)});
@@ -428,7 +455,7 @@ describe('asset service', () => {
       await add(assets, 'a');
       assets.resume();
       await settle();
-      expect(server.requests).toEqual(['HEAD', 'PARTS 0', 'PUT 0', 'PARTS 1']);
+      expect(inTurn(server.requests)).toEqual(['HEAD', 'PARTS 0', 'PUT 0', 'PARTS 1']);
     });
 
     test('resumes with the parts the bucket lacks after a lost connection', async () => {
@@ -437,13 +464,42 @@ describe('asset service', () => {
       server.lose = 4;
       assets.resume();
       await settle();
-      expect(server.requests).toEqual(['HEAD', 'PARTS 0', 'PUT 0', 'PUT 4']);
+      expect(inTurn(server.requests)).toEqual(['HEAD', 'PARTS 0', 'PUT 0', 'PUT 4']);
       expect(assets.info(id).local).toBe(true);
       server.requests = [];
       timers.shift()();
       await settle();
-      expect(server.requests).toEqual(['HEAD', 'PARTS 4', 'PUT 4', 'PUT 8', 'PARTS 10']);
+      expect(inTurn(server.requests)).toEqual(['HEAD', 'PARTS 4', 'PUT 4', 'PUT 8', 'PARTS 10']);
       expect(assets.info(id)).toBeNull();
+    });
+
+    test('sends a part again that arrived damaged, still to the bucket', async () => {
+      const assets = direct();
+      const id = await add(assets, '0123');
+      server.damage = 0;
+      assets.resume();
+      await settle();
+      expect(inTurn(server.requests)).toEqual(['HEAD', 'PARTS 0', 'PUT 0']);
+      expect(assets.info(id).local).toBe(true);
+      server.requests = [];
+      timers.shift()();
+      await settle();
+      expect(inTurn(server.requests)).toEqual(['HEAD', 'PARTS 0', 'PUT 0', 'PARTS 4']);
+      expect(server.held.get(0)).toBe('0123');
+    });
+
+    test('waits when the server signs nothing, and keeps to the bucket', async () => {
+      const assets = direct();
+      await add(assets, '0123');
+      const {sign} = server;
+      server.sign = () => ({status: 500});
+      assets.resume();
+      await settle();
+      expect(inTurn(server.requests)).toEqual(['HEAD', 'PARTS 0']);
+      server.sign = sign;
+      timers.shift()();
+      await settle();
+      expect(inTurn(server.requests).slice(2)).toEqual(['HEAD', 'PARTS 0', 'PUT 0', 'PARTS 4']);
     });
 
     test('uses the server alone when this browser cannot read from the bucket', async () => {
@@ -457,7 +513,7 @@ describe('asset service', () => {
       await add(assets, '0123456789');
       assets.resume();
       await settle();
-      expect(server.requests).toEqual(['HEAD', 'PATCH 0']);
+      expect(inTurn(server.requests)).toEqual(['HEAD', 'PATCH 0']);
       // So the room on the server counts, which it does not on the way to the bucket.
       await assets.addFiles([new File([new Uint8Array(6 << 20)], 'big.bin')]);
       expect(asked).toHaveLength(1);
@@ -474,14 +530,14 @@ describe('asset service', () => {
       assets.subscribe(() => (marked = assets.uploads()[0]?.direct ?? marked));
       assets.resume();
       await settle();
-      expect(server.requests).toEqual(['HEAD', 'PARTS 0', 'PUT 0', 'PUT 4', 'PATCH 0']);
+      expect(inTurn(server.requests)).toEqual(['HEAD', 'PARTS 0', 'PUT 0', 'PUT 4', 'PATCH 0']);
       expect(new TextDecoder().decode(server.assets.get(first).bytes)).toBe('0123456789');
       expect(marked).toBe(false);
       server.requests = [];
       await add(assets, 'abcdefghij');
       assets.resume();
       await settle();
-      expect(server.requests).toEqual(['HEAD', 'PATCH 0']);
+      expect(inTurn(server.requests)).toEqual(['HEAD', 'PATCH 0']);
     });
 
     test('waits instead of sending parts the bucket keeps refusing to count', async () => {
@@ -490,7 +546,7 @@ describe('asset service', () => {
       server.bucket = async () => ({status: 200});
       assets.resume();
       await settle();
-      expect(server.requests).toEqual(['HEAD', 'PARTS 0', 'PARTS 0']);
+      expect(inTurn(server.requests)).toEqual(['HEAD', 'PARTS 0', 'PARTS 0']);
       expect(timers.length).toBe(1);
     });
 
@@ -509,7 +565,7 @@ describe('asset service', () => {
       server.unreachable = false;
       timers.shift()();
       await settle();
-      expect([...server.held.values()].join('')).toBe('0123456789');
+      expect([0, 4, 8].map((start) => server.held.get(start)).join('')).toBe('0123456789');
       expect(assets.uploads()).toEqual([]);
     });
   });
@@ -614,6 +670,8 @@ describe('asset service', () => {
       await settle();
       expect(server.assets.get(second).state).toBe('ready');
       expect(assets.uploads()).toHaveLength(1);
+      // The status still counts the 6 bytes that went, of 11.
+      expect(assets.uploadPercent()).toBe(54);
     });
 
     test('a cancel ends the request, drops the bytes and deletes the unfinished file', async () => {
@@ -656,7 +714,7 @@ describe('asset service', () => {
       await reloaded.refresh();
       await settle();
       expect(known.deleted).toEqual([id]);
-      expect(server.requests).toEqual([]);
+      expect(inTurn(server.requests)).toEqual([]);
     });
 
     test('a file that finished before the cancel arrived stays', async () => {

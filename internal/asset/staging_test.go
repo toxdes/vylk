@@ -3,8 +3,10 @@ package asset
 import (
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestStagingLeavesRoomForUploadsStillRunning(t *testing.T) {
@@ -13,27 +15,24 @@ func TestStagingLeavesRoomForUploadsStillRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Uploads may use 10 of these.
-	free := uint64(13)
-	staging.free = func(string) (uint64, bool) { return free, true }
-	write := func(id string, body io.Reader, total int64) error {
-		_, err := staging.Write(id, 0, total, body, nil)
+	staging.free = func(string) (uint64, bool) { return 13, true }
+	write := func(id string, body io.Reader, sent string, total int64) error {
+		_, err := staging.Write(id, 0, total, body, hashOf([]byte(sent)), nil)
 		return err
 	}
 	body, sender := io.Pipe()
 	done := make(chan error)
-	go func() { done <- write("first", body, 6) }()
+	go func() { done <- write("first", body, "abcd", 6) }()
 	if _, err := sender.Write([]byte("abc")); err != nil {
 		t.Fatal(err)
 	}
-	// The write above returns once its bytes are read; one more byte waits until they count.
 	if _, err := sender.Write([]byte("d")); err != nil {
 		t.Fatal(err)
 	}
-	free -= 3
-	if err := write("second", strings.NewReader("12345678"), 8); !errors.Is(err, ErrDiskFull) {
+	if err := write("second", strings.NewReader("12345678"), "12345678", 8); !errors.Is(err, ErrDiskFull) {
 		t.Fatalf("an upload that only fits alone = %v, want ErrDiskFull", err)
 	}
-	if err := write("second", strings.NewReader("1234"), 4); err != nil {
+	if err := write("second", strings.NewReader("1234"), "1234", 4); err != nil {
 		t.Fatalf("an upload that fits beside the first: %v", err)
 	}
 	_ = sender.Close()
@@ -41,8 +40,52 @@ func TestStagingLeavesRoomForUploadsStillRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The first stopped early, so its room is free again.
-	if err := write("third", strings.NewReader("1234567"), 7); err != nil {
+	if err := write("third", strings.NewReader("1234567"), "1234567", 7); err != nil {
 		t.Fatalf("an upload after the first ended: %v", err)
+	}
+}
+
+func TestStagingTakesOnlyWholePiecesThatArrivedAsSent(t *testing.T) {
+	staging, err := NewStaging(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const total = PieceBytes + 10
+	write := func(offset int64, body io.Reader, sent string) (int64, error) {
+		return staging.Write("a", offset, total, body, hashOf([]byte(sent)), nil)
+	}
+	if held, err := write(0, strings.NewReader("first"), "first"); held != 5 || err != nil {
+		t.Fatalf("first piece = %d, %v", held, err)
+	}
+	for name, test := range map[string]struct {
+		offset int64
+		body   io.Reader
+		sent   string
+		want   error
+	}{
+		"damaged":           {5, strings.NewReader("sEcond"), "second", ErrDamaged},
+		"cut short":         {5, strings.NewReader("sec"), "second", ErrDamaged},
+		"interrupted":       {5, io.MultiReader(strings.NewReader("sec"), iotest.ErrReader(io.ErrUnexpectedEOF)), "sec", io.ErrUnexpectedEOF},
+		"earlier, damaged":  {2, strings.NewReader("x"), "y", ErrDamaged},
+		"over a piece":      {0, strings.NewReader(strings.Repeat("x", PieceBytes+1)), strings.Repeat("x", PieceBytes+1), ErrTooLarge},
+		"over the file":     {5, strings.NewReader(strings.Repeat("x", total-4)), strings.Repeat("x", total-4), ErrTooLarge},
+		"past what is held": {6, strings.NewReader("x"), "x", ErrOffsetMismatch},
+	} {
+		if held, err := write(test.offset, test.body, test.sent); held != 5 || !errors.Is(err, test.want) {
+			t.Errorf("%s = %d, %v; want 5, %v", name, held, err, test.want)
+		}
+	}
+	if held, err := write(3, strings.NewReader("e second"), "e second"); held != 11 || err != nil {
+		t.Fatalf("piece from an earlier offset = %d, %v", held, err)
+	}
+	if got, _ := os.ReadFile(staging.Path("a")); string(got) != "fire second" {
+		t.Fatalf("staged %q", got)
+	}
+	// What came after a shorter piece goes. Each read reports progress.
+	reads := 0
+	held, err := staging.Write("a", 4, total, strings.NewReader("!"), hashOf([]byte("!")), func() { reads++ })
+	if got, _ := os.ReadFile(staging.Path("a")); held != 5 || err != nil || string(got) != "fire!" || reads == 0 {
+		t.Fatalf("shorter piece = %d, %v after %d reads; staged %q", held, err, reads, got)
 	}
 }
 

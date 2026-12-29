@@ -6,6 +6,7 @@ import '../internal/web/static/js/core/indexeddb.js';
 import '../internal/web/static/js/core/asset-links.js';
 import '../internal/web/static/js/core/asset-response-policy.js';
 import '../internal/web/static/js/core/asset-fetch.js';
+import '../internal/web/static/js/core/sha256.js';
 import '../internal/web/static/js/core/asset-encrypt.js';
 import '../internal/web/static/js/core/asset-uploads.js';
 import '../internal/web/static/js/core/assets.js';
@@ -27,10 +28,6 @@ const cipher = {
   sealMeta: async (id, meta) => meta,
   sealedSize: (size) => size,
   sealPart: async (id, size, span, read) => new Blob([decode(await read(span)).toUpperCase()]),
-  storedPart: (size, start) => ({start, end: Math.min(size, start + PART)}),
-  async checkPart(id, size, start, bytes) {
-    if (/[a-z]/.test(decode(bytes))) throw new Error('not encrypted');
-  },
 };
 
 const index = () => ({
@@ -82,10 +79,12 @@ async function send(method, url, body) {
   if (url.startsWith('https://')) {
     const [id, at] = url.split('/').slice(3);
     log.push(`PUT ${id} ${at}`);
-    [...copies.values()].find((copy) => copy.id === id).parts[at / PART] = await body.text();
+    [...copies.values()].find((copy) => copy.id === id).parts[at / PART] = decode(body);
     return [200];
   }
   const [id, action] = url.split('/').slice(3);
+  if (url.endsWith('/sign'))
+    return [200, {url: `https://bucket.test/${id}/${JSON.parse(body).start}`, headers: {}}];
   if (action === 'copy') {
     if (!files.get(id)?.plain) return [404];
     log.push(`COPY ${id}`);
@@ -99,12 +98,7 @@ async function send(method, url, body) {
   if (action === 'upload') return [200, {}, '0'];
   const parts = [];
   for (let start = 0; start < copy.size; start += PART)
-    if (!copy.parts[start / PART])
-      parts.push({
-        url: `https://bucket.test/${id}/${start}`,
-        start,
-        end: Math.min(copy.size, start + PART),
-      });
+    if (!copy.parts[start / PART]) parts.push({start, end: Math.min(copy.size, start + PART)});
   return [200, {stored: copy.parts.join('').length, parts: parts.slice(0, 2)}];
 }
 
@@ -119,7 +113,7 @@ class FakeXHR {
   send(body) {
     void send(this.method, this.url, body).then(([status, value = {}, offset]) => {
       Object.assign(this, {status, offset, responseText: JSON.stringify(value)});
-      if (body) this.upload.onprogress({loaded: body.size});
+      if (body) this.upload.onprogress({loaded: body.length});
       this.onload();
     });
   }
@@ -164,36 +158,29 @@ beforeEach(async () => {
   });
 });
 
-test('reads, sends and checks one file at a time, and then puts the copy in its place', async () => {
+test('reads and sends one file at a time, and then puts the copy in its place', async () => {
   const assets = await page();
   const seen = [];
   assets.subscribe(() => {
     const [entry] = assets.uploads();
-    if (entry?.encrypts === 'a') seen.push([entry.sent + entry.checked, entry.direct]);
+    if (entry?.encrypts === 'a') seen.push(entry.sent);
   });
   await assets.encrypt(['a', 'b']);
   await settle();
   const encrypting = (id, copy, starts) => [
     ...starts.map((start) => `READ ${id} ${start}`),
     ...starts.map((start) => `PUT ${copy} ${start}`),
-    ...starts.map((start) => `READ ${copy} ${start}`),
   ];
   const ofA = log.filter((line) => /^\w+ a/.test(line) && !line.startsWith('COPY'));
   expect(ofA.slice(0, -1).sort()).toEqual(encrypting('a', 'a1', [0, 4, 8]).sort());
   expect(ofA.at(-1)).toBe('POST a/copy/commit');
-  // Every part is stored before the first one is checked.
-  expect(ofA.indexOf('READ a1 0')).toBeGreaterThan(ofA.indexOf('PUT a1 8'));
   expect(log.indexOf('COPY b')).toBeGreaterThan(log.indexOf('POST a/copy/commit'));
   expect(files.get('a')).toEqual({content: 'ABCDEFGHIJ', size: 10});
   expect(files.get('b')).toEqual({content: 'KLM', size: 3});
   // The new details no longer say the file is unencrypted, so the server cannot claim it later.
   expect(committed[0]).toEqual({copy: 'a1', meta: {name: 'a', mime: '', size: 10}, sequence: 1});
-  const amounts = seen.map(([amount]) => amount);
-  expect(amounts).toEqual([...amounts].sort((x, y) => x - y));
-  expect(amounts).toEqual(expect.arrayContaining([4, 8, 10, 14, 18]));
-  // Only the bytes that are sent go straight to the bucket's own chip.
-  expect(seen.find(([amount]) => amount === 8)[1]).toBe(true);
-  expect(seen.find(([amount]) => amount === 14)[1]).toBe(false);
+  expect(seen).toEqual([...seen].sort((x, y) => x - y));
+  expect(seen).toEqual(expect.arrayContaining([4, 8, 10]));
 });
 
 test('a file that cannot be read now is tried again, still through the bucket', async () => {
@@ -274,51 +261,6 @@ test('a cancel that did not reach the server does not end encrypting the file ag
   timers.at(-1)();
   await settle();
   expect(files.get('a').content).toBe('ABCDEFGHIJ');
-});
-
-test('checking goes on after a reload, but starts over for another copy', async () => {
-  for (const lost of [false, true]) {
-    files.set('a', {content: 'abcdefghij', size: 10, plain: true});
-    let assets = await page();
-    answer = async (line) => {
-      if (/^READ a\d 4$/.test(line)) throw new TypeError('Failed to fetch');
-    };
-    await assets.encrypt(['a']);
-    await settle();
-    const copy = copies.get('a');
-    if (lost) copies.delete('a');
-    [log, answer] = [[], async () => null];
-    assets = await page();
-    await assets.init();
-    await settle();
-    expect(files.get('a').content).toBe('ABCDEFGHIJ');
-    const checked = log.filter((line) => /^READ a\d/.test(line));
-    const next = `a${made}`;
-    expect(next === copy.id).toBe(!lost);
-    expect(checked).toEqual((lost ? [0, 4, 8] : [4, 8]).map((at) => `READ ${next} ${at}`));
-  }
-});
-
-test('another tab goes on with checking where this one stopped', async () => {
-  const [first, second] = [await page(), await page()];
-  answer = async (line) => {
-    if (line.startsWith('READ a ') || line === 'READ a1 4') throw new TypeError('Failed to fetch');
-  };
-  await first.encrypt(['a']);
-  await first.pauseUpload('encrypt:a');
-  // The other tab knows the file from before any of it was sent.
-  await second.init();
-  await settle();
-  answer = async (line) => {
-    if (line === 'READ a1 4') throw new TypeError('Failed to fetch');
-  };
-  await first.resumeUpload('encrypt:a');
-  await settle();
-  [log, answer] = [[], async () => null];
-  await second.resumeUpload('encrypt:a');
-  await settle();
-  expect(files.get('a').content).toBe('ABCDEFGHIJ');
-  expect(log.filter((line) => line.startsWith('READ a1'))).toEqual(['READ a1 4', 'READ a1 8']);
 });
 
 test('a file is not taken for an unencrypted one on the word of the server alone', async () => {

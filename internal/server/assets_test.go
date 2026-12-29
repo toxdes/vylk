@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -64,6 +66,9 @@ func (c *assetClient) do(method, path string, body string, headers map[string]st
 	if c.encrypted {
 		request.Header.Set("X-Vylk-Vault-Protocol", "1")
 	}
+	if headers["Upload-Offset"] != "" {
+		request.Header.Set("Upload-SHA256", hexSHA256(body))
+	}
 	for name, value := range headers {
 		request.Header.Set(name, value)
 	}
@@ -109,6 +114,11 @@ func saveNote(id string, revision int64, assetIDs ...string) map[string]any {
 	}
 	return map[string]any{"type": "note.save", "note_id": id, "base_revision": revision,
 		"title": "Note", "content": "body", "asset_ids": assetIDs}
+}
+
+func hexSHA256(body string) string {
+	sum := sha256.Sum256([]byte(body))
+	return hex.EncodeToString(sum[:])
 }
 
 func (c *assetClient) upload(offset int, body string) *httptest.ResponseRecorder {
@@ -231,6 +241,11 @@ func TestAssetUploadRefusesBadOffsetsAndExtraBytes(t *testing.T) {
 	c.upload(0, "ab")
 	if response := c.upload(2, "cdef"); response.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("extra bytes = %d", response.Code)
+	}
+	path := "/api/assets/" + testAssetID + "/upload"
+	for sum, code := range map[string]string{hexSHA256("cD"): "upload_damaged", "": "invalid_sha256", strings.Repeat("G", 64): "invalid_sha256"} {
+		response := c.do(http.MethodPatch, path, "cd", map[string]string{"Upload-Offset": "2", "Upload-SHA256": sum})
+		wantCode(t, "a piece sent as "+sum, response, http.StatusBadRequest, code)
 	}
 	if got := c.offset(); got != "2" {
 		t.Fatalf("offset after refused bytes = %s", got)
@@ -507,6 +522,7 @@ func TestUploadCommitsAfterTheClientLeaves(t *testing.T) {
 	request := httptest.NewRequestWithContext(ctx, http.MethodPatch, "/api/assets/"+testAssetID+"/upload", strings.NewReader("ab"))
 	request.AddCookie(&http.Cookie{Name: "session", Value: c.token})
 	request.Header.Set("Upload-Offset", "0")
+	request.Header.Set("Upload-SHA256", hexSHA256("ab"))
 	request.Header.Set("Content-Type", "application/offset+octet-stream")
 	c.handler.ServeHTTP(httptest.NewRecorder(), request)
 	if row, err := store.GetAsset(c.app.db, testAssetID); err != nil || row.State != store.AssetReady {
@@ -591,14 +607,7 @@ func TestFileListSaysWhereFilesAreKept(t *testing.T) {
 	if got := storage(); got != "disk" {
 		t.Fatalf("local disk = %q", got)
 	}
-	bucket := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	defer bucket.Close()
-	var err error
-	c.app.assets, err = newAssetBackend(t.TempDir(), 1<<20, &asset.S3Config{Endpoint: bucket.URL, Bucket: "notes",
-		Region: "us-east-1", PathStyle: true, Credentials: asset.Credentials{AccessKeyID: "id", SecretAccessKey: "secret"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	c, _ = newBucketClient(t)
 	if got := storage(); got != "s3" {
 		t.Fatalf("S3 = %q", got)
 	}

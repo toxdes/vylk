@@ -22,10 +22,16 @@ type fakeBucket struct {
 	objects map[string][]byte
 	uploads map[string]map[int][]byte
 	started int
+	// ignoreHash takes bodies that are not the signed ones.
+	ignoreHash bool
 }
 
 func (f *fakeBucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
+	if signed := r.Header.Get("X-Amz-Content-Sha256"); signed != "" && signed != hexSHA256(string(body)) && !f.ignoreHash {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	query := r.URL.Query()
@@ -77,7 +83,12 @@ func (f *fakeBucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func newBucketClient(t *testing.T) (*assetClient, *fakeBucket) {
 	t.Helper()
-	fake := &fakeBucket{objects: map[string][]byte{}, uploads: map[string]map[int][]byte{}}
+	return bucketClient(t, &fakeBucket{})
+}
+
+func bucketClient(t *testing.T, fake *fakeBucket) (*assetClient, *fakeBucket) {
+	t.Helper()
+	fake.objects, fake.uploads = map[string][]byte{}, map[string]map[int][]byte{}
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
 	c := newAssetClient(t, 100<<20)
@@ -87,6 +98,8 @@ func newBucketClient(t *testing.T) (*assetClient, *fakeBucket) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The check at startup used one.
+	fake.started = 0
 	return c, fake
 }
 
@@ -106,9 +119,24 @@ func (c *assetClient) parts() assetParts {
 	return answer
 }
 
+func (c *assetClient) signPart(start int64, sum string) *httptest.ResponseRecorder {
+	c.t.Helper()
+	body, _ := json.Marshal(assetPartRequest{start, sum})
+	return c.do(http.MethodPost, "/api/assets/"+testAssetID+"/parts/sign", string(body), nil)
+}
+
 func (c *assetClient) sendPart(part asset.UploadPart, content string) {
 	c.t.Helper()
-	request, _ := http.NewRequest(http.MethodPut, part.URL, strings.NewReader(content[part.Start:part.End]))
+	content = content[part.Start:part.End]
+	answer := c.signPart(part.Start, hexSHA256(content))
+	var signed signedPart
+	if err := json.Unmarshal(answer.Body.Bytes(), &signed); err != nil || answer.Code != http.StatusOK {
+		c.t.Fatalf("sign = %d: %s", answer.Code, answer.Body.String())
+	}
+	request, _ := http.NewRequest(http.MethodPut, signed.URL, strings.NewReader(content))
+	for name, value := range signed.Headers {
+		request.Header.Set(name, value)
+	}
 	response, err := http.DefaultClient.Do(request)
 	if err != nil || response.StatusCode != http.StatusOK {
 		c.t.Fatalf("part = %+v, %v", response, err)
@@ -214,6 +242,40 @@ func TestEmptyFileAndServerStorageUseTheServersPath(t *testing.T) {
 	bucket.upload(0, "")
 	if bucket.state() != store.AssetReady {
 		t.Fatalf("empty file is %s", bucket.state())
+	}
+}
+
+func TestABucketThatTakesDamagedPartsGetsFilesFromTheServer(t *testing.T) {
+	c, _ := bucketClient(t, &fakeBucket{ignoreHash: true})
+	c.push(createAsset(testAssetID, 3))
+	wantCode(t, "parts", c.do(http.MethodPost, "/api/assets/"+testAssetID+"/parts", "", nil), http.StatusConflict, "upload_through_server")
+	c.upload(0, "abc")
+	if response := c.do(http.MethodGet, "/api/assets/"+testAssetID+"?direct", "", nil); response.Header().Get(directHeader) == "" {
+		t.Fatalf("download = %q", response.Body.String())
+	}
+}
+
+func TestOnlyAPartOfAnOpenUploadIsSigned(t *testing.T) {
+	c, _ := newBucketClient(t)
+	c.push(createAsset(testAssetID, largeSize))
+	sum := hexSHA256("x")
+	wantCode(t, "before it starts", c.signPart(0, sum), http.StatusConflict, "upload_not_started")
+	c.parts()
+	wantCode(t, "between parts", c.signPart(1, sum), http.StatusBadRequest, "invalid_part")
+	wantCode(t, "past the end", c.signPart(32<<20, sum), http.StatusBadRequest, "invalid_part")
+	for _, bad := range []string{"", sum[1:], strings.ToUpper(sum), sum + "\n"} {
+		wantCode(t, "hash "+bad, c.signPart(0, bad), http.StatusBadRequest, "invalid_sha256")
+	}
+	if response := c.signPart(16<<20, sum); response.Code != http.StatusOK {
+		t.Fatalf("last part = %d: %s", response.Code, response.Body.String())
+	}
+	if _, err := c.app.db.Exec("UPDATE assets SET state = 'ready'"); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, "a finished file", c.signPart(0, sum), http.StatusConflict, "upload_not_started")
+	c.token = "expired"
+	if response := c.signPart(0, sum); response.Code != http.StatusUnauthorized {
+		t.Fatalf("signed out = %d", response.Code)
 	}
 }
 

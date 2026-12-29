@@ -3,8 +3,10 @@ package asset
 import (
 	"bytes"
 	"context"
+	"crypto/md5"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -29,6 +31,8 @@ type fakeS3 struct {
 	// fail answers the next requests with these statuses before serving normally.
 	fail        []int
 	ignoreRange bool
+	// ignoreHash takes bodies that are not the signed ones.
+	ignoreHash bool
 	multipartState
 }
 
@@ -47,6 +51,11 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Host != "photos.s3.test" {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `<?xml version="1.0"?><Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist</Message></Error>`)
+		return
+	}
+	if signed := r.Header.Get(contentHashHeader); signed != "" && signed != hashOf(body) && !f.ignoreHash {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `<Error><Code>XAmzContentSHA256Mismatch</Code></Error>`)
 		return
 	}
 	if f.multipart(w, r, body) {
@@ -85,6 +94,11 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		delete(f.objects, r.URL.Path)
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+func hashOf(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // newFakeS3Store points a virtual-hosted store at a fake service listening on loopback.
@@ -186,7 +200,11 @@ func TestS3StoreRoundTrip(t *testing.T) {
 	}
 	digest := sha256.Sum256(data)
 	if got := put.Header.Get("X-Amz-Content-Sha256"); got != hex.EncodeToString(digest[:]) {
-		t.Fatalf("plain HTTP PUT payload hash = %s", got)
+		t.Fatalf("PUT payload hash = %s", got)
+	}
+	sum := md5.Sum(data)
+	if got := put.Header.Get("Content-MD5"); got != base64.StdEncoding.EncodeToString(sum[:]) {
+		t.Fatalf("PUT Content-MD5 = %s", got)
 	}
 	if put.Header.Get("Expect") != "100-continue" {
 		t.Fatal("large PUT did not wait for 100-continue")
@@ -297,6 +315,9 @@ func TestS3StoreLive(t *testing.T) {
 	if err := store.Check(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if !store.ChecksParts() {
+		t.Fatal("the service takes damaged parts")
+	}
 	data := make([]byte, 3<<20+17)
 	_, _ = rand.Read(data)
 	key, _ := NewID()
@@ -358,14 +379,26 @@ func TestS3StoreLive(t *testing.T) {
 		}
 		if stored == 0 {
 			parts = parts[:2]
-			// The signature fixes the length.
-			request, _ := http.NewRequest(http.MethodPut, parts[0].URL, strings.NewReader("short"))
-			if response, err := http.DefaultClient.Do(request); err != nil || response.StatusCode != http.StatusForbidden {
-				t.Fatalf("a part of another length = %+v, %v; want 403", response, err)
+			// The URL takes only the part it was signed for.
+			whole := large[:parts[0].End]
+			damaged := bytes.Clone(whole)
+			damaged[len(damaged)-1] ^= 1
+			for name, test := range map[string]struct {
+				body   []byte
+				header string
+				want   int
+			}{
+				"another length": {[]byte("short"), hashOf(whole), http.StatusForbidden},
+				"damaged":        {damaged, hashOf(whole), http.StatusBadRequest},
+				"another hash":   {damaged, hashOf(damaged), http.StatusForbidden},
+			} {
+				if got := sendAs(t, store, direct, id, int64(len(large)), 0, hashOf(whole), test.header, test.body); got != test.want {
+					t.Fatalf("a part with %s = %d, want %d", name, got, test.want)
+				}
 			}
 		}
 		for _, part := range parts {
-			send(t, store, part, large[part.Start:part.End])
+			send(t, store, direct, id, int64(len(large)), part.Start, large[part.Start:part.End])
 		}
 	}
 	request, _ := http.NewRequest(http.MethodGet, store.DownloadURL(direct), nil)
