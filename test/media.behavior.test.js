@@ -104,7 +104,8 @@ const player = (document, kind, view = '#preview') =>
 const data = (element, selector) => element.querySelector(selector).dataset.text;
 
 test('a video and a sound show in place, and load only when they are played', async () => {
-  const writer = await openApp();
+  // A thumbnail would take a frame from the copy on this device.
+  const writer = await openApp({thumbnails: false});
   const {document} = writer;
   const window = document.defaultView;
   const assets = writer.app.hooks.assets;

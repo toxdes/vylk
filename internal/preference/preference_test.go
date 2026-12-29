@@ -122,7 +122,7 @@ func TestStorageChoices(t *testing.T) {
 		}
 	}
 	defaults := Defaults()
-	if defaults.ImageQuality != "compressed" || defaults.UnusedFiles != UnusedFilesKeep {
-		t.Errorf("storage defaults = %q, %q", defaults.ImageQuality, defaults.UnusedFiles)
+	if defaults.ImageQuality != "compressed" || defaults.UnusedFiles != UnusedFilesKeep || !defaults.Thumbnails {
+		t.Errorf("storage defaults = %q, %q, %t", defaults.ImageQuality, defaults.UnusedFiles, defaults.Thumbnails)
 	}
 }

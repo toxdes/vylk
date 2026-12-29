@@ -22,7 +22,7 @@
     statusDisplay: 'normal',
     imageQuality: 'compressed',
     unusedFiles: 'keep',
-    thumbnails: false,
+    thumbnails: true,
     linkPreviews: false,
     contentWidth: 'standard',
     zenPageWidth: 'standard',

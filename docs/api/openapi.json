@@ -9491,8 +9491,8 @@
           },
           "thumbnails": {
             "type": "boolean",
-            "default": false,
-            "description": "Whether devices make small previews of images for Files and note attachments."
+            "default": true,
+            "description": "Whether devices make and show small previews of images and videos."
           },
           "linkPreviews": {
             "type": "boolean",

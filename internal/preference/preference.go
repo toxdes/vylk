@@ -91,6 +91,7 @@ func Defaults() *Preferences {
 		HomeDefaultLayout:         "list",
 		ImageQuality:              "compressed",
 		UnusedFiles:               UnusedFilesKeep,
+		Thumbnails:                true,
 		SaveButtonLocation:        "panel",
 		ContentWidth:              "standard",
 		ZenPageWidth:              "standard",
