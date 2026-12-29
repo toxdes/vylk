@@ -35,7 +35,7 @@ By default, the image editor compresses images to WebP, much as a messaging app 
 
 Devices download files when they show them and keep no copies for offline use. Offline, an image shows its blurred preview. An image larger than 2 MB from another device also shows its blurred preview, with a **Download** button that loads it. A video or audio file loads only when you play it, in parts, so it starts before the whole file arrives.
 
-When you turn on encryption, devices encrypt each file, its name, and its thumbnail before they upload them.
+After you turn on encryption, devices encrypt each file, its name, and its thumbnail before they upload them. Files added earlier get encrypted names; [encrypt their content](how-to.md#encrypt-files-added-before-encryption) yourself.
 
 ## Devices
 

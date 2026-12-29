@@ -1,9 +1,7 @@
 package server
 
 import (
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"vylk/internal/asset"
 	"vylk/internal/auth"
 	notepkg "vylk/internal/note"
 	"vylk/internal/store"
@@ -29,12 +26,35 @@ func (c *assetClient) startEncryption() *httptest.ResponseRecorder {
 	return c.do(http.MethodPost, "/api/vault/migration/start", string(body), nil)
 }
 
-func (c *assetClient) sealFile(sealed string, digest []byte, meta string) *httptest.ResponseRecorder {
+func (c *assetClient) stageMeta(id, meta string) *httptest.ResponseRecorder {
 	c.t.Helper()
-	return c.do(http.MethodPut, "/api/vault/migration/assets/"+testAssetID, sealed, map[string]string{
-		vaultAssetMetaHeader:   meta,
-		vaultAssetDigestHeader: hex.EncodeToString(digest),
-	})
+	return c.do(http.MethodPost, "/api/vault/migration/assets", `{"files":[{"id":"`+id+`","meta":`+meta+`}]}`, nil)
+}
+
+// signInToVault replaces the session that turning on encryption ended.
+func (c *assetClient) signInToVault() {
+	c.t.Helper()
+	token, err := c.app.sessions.CreateDevice("", "Test browser")
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	c.token, c.encrypted = token, true
+}
+
+// encrypt turns encryption on for one file, which keeps its plaintext bytes.
+func (c *assetClient) encrypt() {
+	c.t.Helper()
+	if response := c.startEncryption(); response.Code != http.StatusOK {
+		c.t.Fatalf("start = %d: %s", response.Code, response.Body.String())
+	}
+	if response := c.stageMeta(testAssetID, string(vaultTestEnvelope())); response.Code != http.StatusOK {
+		c.t.Fatalf("stage file = %d: %s", response.Code, response.Body.String())
+	}
+	c.stageNotes()
+	if response := c.do(http.MethodPost, "/api/vault/migration/commit", "{}", nil); response.Code != http.StatusOK {
+		c.t.Fatalf("commit = %d: %s", response.Code, response.Body.String())
+	}
+	c.signInToVault()
 }
 
 func (c *assetClient) stageNotes() {
@@ -60,53 +80,44 @@ func (c *assetClient) stageNotes() {
 	}
 }
 
-func TestTurningOnEncryptionSwapsEachFileForItsSealedCopy(t *testing.T) {
+func TestTurningOnEncryptionEncryptsFileDetailsAndKeepsTheBytes(t *testing.T) {
 	c := newAssetClient(t, 1<<20)
 	c.push(createAsset(testAssetID, 9), saveNote("note-a", 0, testAssetID))
 	c.upload(0, "plaintext")
-	plaintext := c.blobPath()
+	blob, before := c.blobPath(), assetSequence(t, c, testAssetID)
 
 	if response := c.startEncryption(); response.Code != http.StatusOK {
 		t.Fatalf("start = %d: %s", response.Code, response.Body.String())
 	}
 	if response := c.do(http.MethodDelete, "/api/assets/"+testAssetID, "", nil); response.Code != http.StatusLocked {
-		t.Fatalf("delete while sealing = %d: %s", response.Code, response.Body.String())
+		t.Fatalf("delete during setup = %d: %s", response.Code, response.Body.String())
 	}
 	next := c.do(http.MethodGet, "/api/vault/migration/assets/next", "", nil)
 	if next.Code != http.StatusOK || !strings.Contains(next.Body.String(), `"id":"`+testAssetID+`"`) ||
 		!strings.Contains(next.Body.String(), `"name":"photo.png"`) {
-		t.Fatalf("files to seal = %d: %s", next.Code, next.Body.String())
+		t.Fatalf("files left = %d: %s", next.Code, next.Body.String())
 	}
-
-	sealed := strings.Repeat("s", int(asset.SealedSize(9)))
-	digest := sha256.Sum256([]byte(sealed))
-	meta := string(vaultTestEnvelope())
-	for name, response := range map[string]*httptest.ResponseRecorder{
-		"short":      c.sealFile(sealed[1:], digest[:], meta),
-		"plain meta": c.sealFile(sealed, digest[:], `{"name":"photo.png"}`),
-	} {
-		if response.Code != http.StatusBadRequest {
-			t.Fatalf("%s = %d: %s", name, response.Code, response.Body.String())
-		}
+	if response := c.stageMeta(testAssetID, `{"name":"photo.png"}`); response.Code != http.StatusBadRequest {
+		t.Fatalf("plain details = %d: %s", response.Code, response.Body.String())
 	}
-	wrong := sha256.Sum256([]byte("other"))
-	if response := c.sealFile(sealed, wrong[:], meta); response.Code != http.StatusConflict {
-		t.Fatalf("wrong digest = %d: %s", response.Code, response.Body.String())
+	if response := c.stageMeta("nope", string(vaultTestEnvelope())); response.Code != http.StatusBadRequest {
+		t.Fatalf("bad id = %d: %s", response.Code, response.Body.String())
 	}
 
 	c.stageNotes()
 	commit := c.do(http.MethodPost, "/api/vault/migration/commit", "{}", nil)
-	if commit.Code != http.StatusConflict || !strings.Contains(commit.Body.String(), "some files are not encrypted") {
+	if commit.Code != http.StatusConflict || !strings.Contains(commit.Body.String(), "some file names are not encrypted") {
 		t.Fatalf("commit before files = %d: %s", commit.Code, commit.Body.String())
 	}
-	// A retry replaces the earlier sealed copy.
-	for range 2 {
-		if response := c.sealFile(sealed, digest[:], meta); response.Code != http.StatusOK {
-			t.Fatalf("seal = %d: %s", response.Code, response.Body.String())
+	meta := string(vaultTestEnvelope())
+	// A retry replaces what was staged.
+	for _, staged := range []string{strings.Replace(meta, "A", "B", 1), meta} {
+		if response := c.stageMeta(testAssetID, staged); response.Code != http.StatusOK {
+			t.Fatalf("stage = %d: %s", response.Code, response.Body.String())
 		}
 	}
 	status := c.do(http.MethodGet, "/api/vault/migration/status", "", nil)
-	if !strings.Contains(status.Body.String(), `"sealed_files":1`) || !strings.Contains(status.Body.String(), `"source_files":1`) {
+	if !strings.Contains(status.Body.String(), `"staged_files":1`) || !strings.Contains(status.Body.String(), `"source_files":1`) {
 		t.Fatalf("status = %s", status.Body.String())
 	}
 	if next := c.do(http.MethodGet, "/api/vault/migration/assets/next", "", nil); strings.TrimSpace(next.Body.String()) != "[]" {
@@ -116,20 +127,17 @@ func TestTurningOnEncryptionSwapsEachFileForItsSealedCopy(t *testing.T) {
 		t.Fatalf("commit = %d: %s", commit.Code, commit.Body.String())
 	}
 
-	row, err := store.GetAsset(c.app.db, testAssetID)
-	if err != nil || row.Epoch != 1 || row.Size != asset.SealedSize(9) || string(row.Meta) != meta {
-		t.Fatalf("row after commit = %+v, %v", row, err)
+	c.signInToVault()
+	page := c.list(before)
+	if len(page.Assets) != 1 {
+		t.Fatalf("files changed by encryption = %+v", page)
 	}
-	if stored, err := os.ReadFile(c.blobPath()); err != nil || string(stored) != sealed {
+	row := page.Assets[0]
+	if row.Epoch != 1 || !row.Plain || row.Size != 9 || string(row.Meta) != meta || c.blobPath() != blob {
+		t.Fatalf("file after commit = %+v", row)
+	}
+	if stored, err := os.ReadFile(blob); err != nil || string(stored) != "plaintext" {
 		t.Fatalf("stored blob = %q, %v", stored, err)
-	}
-	if _, err := os.Stat(plaintext); !os.IsNotExist(err) {
-		t.Fatalf("plaintext blob remains: %v", err)
-	}
-	// Only the sealed copy remains: the replaced first copy went too.
-	blobs, _ := filepath.Glob(filepath.Join(c.app.assets.dir, "??", "*"))
-	if len(blobs) != 1 {
-		t.Fatalf("blobs on disk = %v", blobs)
 	}
 	var staged int
 	if err := c.app.db.QueryRow("SELECT COUNT(*) FROM vault_staged_assets").Scan(&staged); err != nil || staged != 0 {

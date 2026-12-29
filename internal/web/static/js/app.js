@@ -1399,6 +1399,7 @@
       if ((history.state.preferencesDepth || 1) > 1) history.back();
       else setPreferencesRoute({section: 'encryption', replace: true});
     },
+    filesNote: () => storageFiles.setupNote(),
     beforeMigration: async () => {
       if (isDirty && !(await saveCurrentNote(false))) {
         throw new Error('Save the current note before setting up encryption.');

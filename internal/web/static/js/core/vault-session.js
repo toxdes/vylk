@@ -336,6 +336,18 @@
         sealThumb(id, blob) {
           return cryptography.sealAsset(blob, content, {vaultID, id, epoch, label: 'thumb-chunk'});
         },
+        // For a file that is encrypted in parts: its stored size, one part of it, and the
+        // check of a part that was stored.
+        sealedSize: cryptography.sealedAssetSize,
+        async sealPart(id, size, span, readPlain) {
+          const nonceKey = await cryptography.assetNonceKey(rootKey, vaultID);
+          const scope = {vaultID, id, epoch};
+          return cryptography.sealAssetRange(readPlain, content, nonceKey, scope, size, span);
+        },
+        storedPart: cryptography.sealedAssetPart,
+        checkPart(id, size, start, bytes) {
+          return cryptography.checkAssetPart(content, {vaultID, id, epoch}, size, start, bytes);
+        },
       };
     }
 
@@ -402,60 +414,37 @@
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(body),
       });
-      if (!response.ok) throw await failure(response, 'vault migration request failed');
-      return response.json();
-    }
-
-    async function failure(response, fallback) {
       const value = await response.json().catch(() => ({}));
-      const error = new Error(value.error || fallback);
+      if (response.ok) return value;
+      const error = new Error(value.error || 'vault migration request failed');
       error.status = response.status;
       error.code = value.code;
-      return error;
+      throw error;
     }
 
-    const hex = (buffer) =>
-      [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-    const sha256 = async (blob) =>
-      hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
-
-    // Seals each uploaded file, opens the sealed copy again to prove it round-trips, then
-    // uploads it with a digest the server checks. The copies replace the files at commit.
-    async function sealFiles(key, vaultID, onProgress) {
-      const {content, meta: metaKey} = await cryptography.assetKeys(key, vaultID);
-      const status = await apiClient.request('/api/vault/migration/status');
-      const total = Number(status.source_files) || 0;
-      let done = Number(status.sealed_files) || 0;
+    // Encrypts the details of each file, its name among them. The bytes stay as they are, which
+    // the details say too: the server alone cannot pass off a file as one from before encryption.
+    async function sealFileDetails(key, vaultID, onProgress) {
+      const {meta: metaKey} = await cryptography.assetKeys(key, vaultID);
+      onProgress('Encrypting file names…');
       for (;;) {
         const files = await apiClient.request('/api/vault/migration/assets/next');
         if (!files.length) return;
-        for (const file of files) {
-          const name = file.meta?.name || 'file';
-          onProgress(`Encrypting file ${name}`, done / total);
-          const response = await fetch(`/api/assets/${file.id}`, {credentials: 'same-origin'});
-          if (!response.ok) throw new Error(`could not read ${name}`);
-          const plain = await response.blob();
-          const scope = {vaultID, id: file.id, epoch: 1};
-          const sealed = await cryptography.sealAsset(plain, content, scope);
-          const opened = await new Response(
-            sealed.stream().pipeThrough(cryptography.openAssetStream(content, scope, plain.size)),
-          ).blob();
-          if ((await sha256(opened)) !== (await sha256(plain)))
-            throw new Error(`encrypted ${name} did not round-trip`);
-          const upload = await fetch(`/api/vault/migration/assets/${file.id}`, {
-            method: 'PUT',
-            credentials: 'same-origin',
-            headers: {
-              'Vylk-Asset-Meta': JSON.stringify(
-                await cryptography.sealAssetMeta(file.meta, metaKey, scope),
-              ),
-              'Vylk-Content-Sha256': await sha256(sealed),
-            },
-            body: sealed,
-          });
-          if (!upload.ok) throw await failure(upload, `could not upload encrypted ${name}`);
-          done++;
-        }
+        const staged = await Promise.all(
+          files.map(async ({id, size, meta}) => {
+            const scope = {vaultID, id, epoch: 1};
+            const details = {...meta, mime: meta.mime || '', size, plain: true};
+            const envelope = await cryptography.sealAssetMeta(details, metaKey, scope);
+            const opened = await cryptography.openAssetMeta(envelope, metaKey, scope);
+            if (JSON.stringify(opened) !== JSON.stringify(details))
+              throw new Error('encrypted file details did not round-trip');
+            return {id, meta: envelope};
+          }),
+        );
+        await apiClient.request('/api/vault/migration/assets', {
+          method: 'POST',
+          body: JSON.stringify({files: staged}),
+        });
       }
     }
 
@@ -558,7 +547,7 @@
           sealedNotes++;
         }
       }
-      await sealFiles(key, vaultID, onProgress);
+      await sealFileDetails(key, vaultID, onProgress);
       onProgress('Encrypting local offline edits…');
       await offlineStore.unlockVaultLocal(key, vaultID, remember, 1);
       onProgress('Removing active plaintext copies…');

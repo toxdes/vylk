@@ -73,6 +73,7 @@ var Migrations = []Migration{
 	{Version: 32, Up: migrateDropSyncOperationPayloads},
 	{Version: 33, Up: migrateDropUnusedRows},
 	{Version: 34, Up: migrateAssetUploadID},
+	{Version: 35, Up: migratePlainAssets},
 }
 
 // asset_changes keeps one row per asset ID, so a client can catch up from a sequence and
@@ -664,5 +665,15 @@ func migrateDropUnusedRows(tx *sql.Tx) error {
 // upload_id names the bucket's unfinished upload while a browser sends a file straight there.
 func migrateAssetUploadID(tx *sql.Tx) error {
 	_, err := tx.Exec(`ALTER TABLE assets ADD COLUMN upload_id TEXT NOT NULL DEFAULT ''`)
+	return err
+}
+
+// migratePlainAssets marks files whose bytes are from before encryption, and ties the encrypted
+// copy of one to it. Turning on encryption now stages only the files' details.
+func migratePlainAssets(tx *sql.Tx) error {
+	_, err := tx.Exec(`ALTER TABLE assets ADD COLUMN plain INTEGER NOT NULL DEFAULT 0;
+		ALTER TABLE assets ADD COLUMN replaces TEXT NOT NULL DEFAULT '';
+		DROP TABLE vault_staged_assets;
+		CREATE TABLE vault_staged_assets (id TEXT PRIMARY KEY, meta TEXT NOT NULL);`)
 	return err
 }

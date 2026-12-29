@@ -6,6 +6,7 @@
     images: (file) => file.image,
     files: (file) => !file.image,
     unused: (file) => file.unused,
+    plain: (file) => file.plain,
   };
 
   const PARTS = [
@@ -15,6 +16,8 @@
   ];
 
   const STORAGE = {disk: 'Using server storage', s3: 'Using S3'};
+
+  const NOT_ENCRYPTED = 'Not encrypted. Added before encryption was turned on.';
 
   const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -60,6 +63,8 @@
     const notesModal = $('#file-notes-modal');
     let filter = 'all';
     let detailed = null;
+    // The files the encryption dialog asks about.
+    let asked = [];
     // The files as last listed, which filtering and searching reuse.
     let listed = [];
 
@@ -152,9 +157,23 @@
       link.rel = 'noopener';
       link.textContent = file.name;
       const slot = document.createElement('span');
-      content.append(slot, link);
+      content.append(slot);
+      if (file.plain) content.append(plainMark(file));
+      content.append(link);
       showThumb(file, slot);
       return content;
+    }
+
+    const plainText = (file) => (file.encrypting ? 'Encrypting' : NOT_ENCRYPTED);
+
+    function plainMark(file) {
+      const mark = document.createElement('span');
+      mark.className = 'file-plain-mark';
+      mark.title = plainText(file);
+      mark.setAttribute('role', 'img');
+      mark.setAttribute('aria-label', plainText(file));
+      mark.append(icon('shield-alert'));
+      return mark;
     }
 
     const table = root.VylkDataTable.create({
@@ -189,9 +208,10 @@
       ],
       rowLabel: (file) => file.name,
       sort: {key: 'added', descending: true},
-      // Only an unused file can be deleted, which is all a selection is for.
-      selectable: (file) => file.unused,
-      onChange: renderDeleteButton,
+      // A selection is for one action: encrypting on the Not encrypted tab, and elsewhere
+      // deleting, which only an unused file can be.
+      selectable: (file) => (filter === 'plain' ? !file.encrypting : file.unused),
+      onChange: renderActions,
     });
 
     function renderArchived() {
@@ -216,15 +236,18 @@
       renderArchived();
     }
 
-    // Setup encrypts the files already on the server too, so this holds for every file.
     function renderEncryption() {
       const on = encrypted();
+      const plain = listed.filter((file) => file.plain).length;
       const state = $('#files-encryption-state');
       state.textContent = on ? 'On' : 'Off';
       state.className = `pill ${on ? 'pill--success' : 'pill--warning'}`;
-      $('#files-encryption-status').textContent = on
-        ? 'The server cannot read file names or contents.'
-        : 'The server can read your files.';
+      $('#files-encryption-status').textContent = !on
+        ? 'The server can read your files.'
+        : plain
+          ? `The server can read ${plural(plain, 'file')} added before encryption was turned on.`
+          : 'The server cannot read file names or contents.';
+      $('#files-encryption-plain').hidden = !on || !plain;
       $('#files-encryption-setup').hidden = on;
     }
 
@@ -256,13 +279,34 @@
       $('#storage-persist').hidden = kept || blocked || refused;
     }
 
-    function renderDeleteButton(files) {
-      const button = $('#files-delete');
-      button.disabled = !files.length;
-      button.textContent = files.length ? `Delete ${plural(files.length, 'file')}` : 'Delete';
+    function renderActions(files) {
+      const encrypts = filter === 'plain';
+      for (const [selector, label, shown] of [
+        ['#files-delete', 'Delete', !encrypts],
+        ['#files-encrypt', 'Encrypt', encrypts],
+      ]) {
+        const button = $(selector);
+        button.hidden = !shown;
+        button.disabled = !files.length;
+        button.textContent = files.length ? `${label} ${plural(files.length, 'file')}` : label;
+      }
+    }
+
+    function askToEncrypt(files) {
+      asked = files.map((file) => file.id);
+      const one = files.length === 1;
+      const size = format(files.reduce((sum, file) => sum + file.size, 0));
+      $('#encrypt-files-title').textContent = `Encrypt ${plural(files.length, 'file')}?`;
+      $('#encrypt-files-copy').textContent = one
+        ? `Vylk downloads ${files[0].name} (${size}), encrypts it in this browser and uploads it again. It then downloads the encrypted copy to check it, and deletes the original.`
+        : `Vylk downloads them (${size}), encrypts them in this browser and uploads them again. It then downloads each encrypted copy to check it, and deletes the original.`;
+      openModal($('#encrypt-files-modal'));
     }
 
     function renderFiles() {
+      const plain = listed.some(FILTERS.plain);
+      if (!plain && filter === 'plain') choose('all');
+      filesModal.querySelector('[data-filter="plain"]').hidden = !plain;
       for (const button of filesModal.querySelectorAll('[data-filter]')) {
         button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
         button.querySelector('.tabs-count').textContent = String(
@@ -278,9 +322,23 @@
       $('#files-empty').hidden = Boolean(shown.length);
     }
 
+    // The tabs scroll sideways on a phone.
+    function showChosenTab() {
+      filesModal
+        .querySelector('[data-filter][aria-pressed="true"]')
+        .scrollIntoView?.({block: 'nearest', inline: 'center'});
+    }
+
+    // A selection made for one action is not kept for the other.
+    function choose(next) {
+      if ((next === 'plain') !== (filter === 'plain')) table.reset();
+      filter = next;
+    }
+
     function render() {
       listed = describe(assets.list());
       renderUsage(listed);
+      renderEncryption();
       if (!filesModal.classList.contains('hidden')) renderFiles();
     }
 
@@ -301,6 +359,7 @@
       $('#file-notes-added').textContent = file.createdAt
         ? `${root.VylkAssetView.addedOn(file)}${from}`
         : '';
+      renderPlain(file);
       const open = $('#file-notes-open');
       open.href = `/assets/${file.id}`;
       // An upload that has not finished has nothing to open.
@@ -325,6 +384,13 @@
         }),
       );
       openModal(notesModal);
+    }
+
+    function renderPlain(file) {
+      const line = $('#file-notes-plain');
+      line.hidden = !file.plain;
+      line.querySelector('span').textContent = plainText(file);
+      $('#file-notes-encrypt').hidden = !file.plain || file.encrypting;
     }
 
     function showNotesOf(id) {
@@ -370,13 +436,14 @@
       }
     }
 
-    function openFiles() {
-      filter = 'all';
+    function openFiles(shown = 'all') {
+      filter = shown;
       $('#files-search').value = '';
       table.reset();
       listed = describe(assets.list());
       renderFiles();
       openModal(filesModal);
+      showChosenTab();
     }
 
     // Edit note lists the files this note links, in the order they appear.
@@ -422,10 +489,10 @@
       );
     }
 
-    $('#storage-manage-files').addEventListener('click', openFiles);
+    $('#storage-manage-files').addEventListener('click', () => openFiles());
+    $('#files-encryption-plain').addEventListener('click', () => openFiles('plain'));
     $('#prefs-tab-files').addEventListener('click', () => {
       render();
-      renderEncryption();
       void renderPersistence();
     });
     $('#files-encryption-setup').addEventListener('click', openEncryption);
@@ -445,11 +512,22 @@
     });
     for (const button of filesModal.querySelectorAll('[data-filter]'))
       button.addEventListener('click', () => {
-        filter = button.dataset.filter;
+        choose(button.dataset.filter);
         renderFiles();
+        showChosenTab();
       });
     $('#files-search').addEventListener('input', renderFiles);
     $('#files-delete').addEventListener('click', () => void removeFiles(table.selected()));
+    $('#files-encrypt').addEventListener('click', () => askToEncrypt(table.selected()));
+    $('#file-notes-encrypt').addEventListener('click', () =>
+      askToEncrypt(listed.filter((file) => file.id === detailed)),
+    );
+    $('#encrypt-files-confirm').addEventListener('click', () => {
+      closeModal($('#encrypt-files-modal'));
+      void assets.encrypt(asked);
+    });
+    for (const id of ['#encrypt-files-close', '#encrypt-files-cancel'])
+      $(id).addEventListener('click', () => closeModal($('#encrypt-files-modal')));
     $('#files-close').addEventListener('click', () => closeModal(filesModal));
     $('#file-notes-close').addEventListener('click', () => closeModal(notesModal));
     $('#file-notes-rename').addEventListener('click', () => renameFile(detailed));
@@ -458,11 +536,22 @@
     assets.subscribe((ids, {progress}) => {
       if (progress) return;
       if (!hidden(filesModal) || !hidden($('#prefs-panel-files'))) render();
-      const name = detailed && assets.info(detailed)?.meta?.name;
-      if (name) $('#file-notes-title').textContent = name;
+      const file = detailed && assets.info(detailed);
+      if (!file?.meta?.name) return;
+      $('#file-notes-title').textContent = file.meta.name;
+      renderPlain(file);
     });
 
-    return {open: openFiles, showNoteFiles, showNotesOf};
+    // What setting up encryption leaves for later, or nothing when there are no files.
+    function setupNote() {
+      const files = assets.list();
+      if (!files.length) return '';
+      const size = format(files.reduce((sum, file) => sum + file.size, 0));
+      const them = files.length === 1 ? 'it' : 'them';
+      return `Your notes and file names will be encrypted. The contents of ${plural(files.length, 'file')} (${size}) stay unencrypted until you encrypt ${them} in Preferences, Files.`;
+    }
+
+    return {open: openFiles, setupNote, showNoteFiles, showNotesOf};
   }
 
   // Asks once per device, after sign-in, for storage the browser won't clear under pressure.

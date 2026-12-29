@@ -8,7 +8,9 @@ const SEALED_CHUNK = MiB + 28;
 
 async function setup() {
   const vaultID = vault.toBase64(vault.randomBytes(16));
-  const keys = await vault.assetKeys(await vault.importRoot(vault.randomBytes(32)), vaultID);
+  const root = await vault.importRoot(vault.randomBytes(32));
+  const keys = await vault.assetKeys(root, vaultID);
+  keys.nonce = await vault.assetNonceKey(root, vaultID);
   return {keys, scope: {vaultID, id: 'aaaaaaaaaaaaaaaaaaaaaaaaaa', epoch: 1}};
 }
 
@@ -121,6 +123,87 @@ describe('file encryption', () => {
     await expect(open(sealed.subarray(0, 6), keys.content, scope, 10)).rejects.toThrow(
       'incomplete',
     );
+  });
+
+  test('sealed in parts of any length, a file is whole and always the same', async () => {
+    const {keys, scope} = await setup();
+    for (const size of [0, 5, MiB, 3 * MiB + 5]) {
+      const plain = bytes(size);
+      const reads = [];
+      const read = async ({start, end}) => {
+        reads.push(end - start);
+        return plain.slice(start, end);
+      };
+      const total = vault.sealedAssetSize(size);
+      const inParts = async (length) => {
+        const parts = [];
+        for (let start = 0; start < total; start += length) {
+          const span = {start, end: Math.min(total, start + length)};
+          const part = vault.sealAssetRange(read, keys.content, keys.nonce, scope, size, span);
+          parts.push(await part);
+          expect(parts.at(-1).size).toBe(span.end - span.start);
+        }
+        return new Uint8Array(await new Blob(parts).arrayBuffer());
+      };
+      const whole = await inParts(total);
+      expect(await open(whole, keys.content, scope, size)).toEqual(plain);
+      // Read only what a part needs.
+      reads.length = 0;
+      expect(await inParts(700_001)).toEqual(whole);
+      expect(Math.max(...reads)).toBeLessThanOrEqual(2 * MiB);
+    }
+  });
+
+  test('sealed in parts, other content or another place takes another nonce', async () => {
+    const {keys, scope} = await setup();
+    const nonces = async (plain, other = {}) => {
+      const size = plain.length;
+      const span = {start: 0, end: vault.sealedAssetSize(size)};
+      const read = async ({start, end}) => plain.subarray(start, end);
+      const sealed = await (
+        await vault.sealAssetRange(read, keys.content, keys.nonce, {...scope, ...other}, size, span)
+      ).arrayBuffer();
+      return [8, 8 + SEALED_CHUNK].map((at) => vault.toBase64(new Uint8Array(sealed, at, 12)));
+    };
+    const plain = new Uint8Array(2 * MiB);
+    const changed = plain.slice();
+    changed[MiB - 1] = 1;
+    const [first, second] = await nonces(plain);
+    const [altered, same] = await nonces(changed);
+    const elsewhere = await nonces(plain, {id: 'bbbbbbbbbbbbbbbbbbbbbbbbbb'});
+    expect(same).toBe(second);
+    expect(new Set([first, second, altered, ...elsewhere]).size).toBe(5);
+  });
+
+  test('checks a stored file part by part', async () => {
+    const {keys, scope} = await setup();
+    const size = 17 * MiB + 3;
+    const sealed = await seal(bytes(size), keys.content, scope);
+    const parts = [];
+    for (let start = 0; start < sealed.length;) {
+      const part = vault.sealedAssetPart(size, start);
+      parts.push(part);
+      start = part.end;
+    }
+    const edge = 8 + 16 * SEALED_CHUNK;
+    expect(parts).toEqual([
+      {start: 0, end: edge},
+      {start: edge, end: sealed.length},
+    ]);
+    const check = ({start, end}, stored = sealed) =>
+      vault.checkAssetPart(keys.content, scope, size, start, stored.subarray(start, end));
+    for (const part of parts) await check(part);
+    for (const [at, part] of [
+      [0, 0],
+      [edge - 1, 0],
+      [edge + 20, 1],
+      [sealed.length - 1, 1],
+    ]) {
+      const damaged = sealed.slice();
+      damaged[at] ^= 1;
+      await expect(check(parts[part], damaged)).rejects.toThrow();
+      await check(parts[1 - part], damaged);
+    }
   });
 
   test('seals metadata to the file it describes', async () => {

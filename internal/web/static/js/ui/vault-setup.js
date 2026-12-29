@@ -93,6 +93,8 @@
     onDismiss = () => {},
     onRefresh = () => {},
     beforeMigration = async () => {},
+    // What setup does not encrypt.
+    filesNote = () => '',
     onComplete,
     beforeCredentialChange = async () => {},
     afterCredentialChange = () => {},
@@ -300,6 +302,9 @@
       document.querySelector('#vault-old-password-label').hidden = step !== 'password';
       oldPassword.disabled = !resetMode && step !== 'password';
       setupContinue.hidden = step !== 'password' || resetMode;
+      const note = document.querySelector('#vault-files-note');
+      note.textContent = resetMode ? '' : filesNote();
+      note.hidden = step !== 'password' || !note.textContent;
       setupRecovery.hidden = step === 'password';
       setupSubmit.hidden = step !== 'confirm' && !resetMode;
       const existingPassword = resumingSetup && step === 'confirm';

@@ -36,9 +36,9 @@ const rows = (document) =>
     [...row.cells].slice(1, 4).map((cell) => cell.textContent.trim()),
   );
 const tabCounts = (document) =>
-  [...document.querySelectorAll('#files-modal [data-filter]')].map((tab) =>
-    tab.textContent.replace(/\s+/g, ' ').trim(),
-  );
+  [...document.querySelectorAll('#files-modal [data-filter]')]
+    .filter(visible)
+    .map((tab) => tab.textContent.replace(/\s+/g, ' ').trim());
 
 test('a file is renamed for every note, without changing its extension', async () => {
   const writer = await openApp();

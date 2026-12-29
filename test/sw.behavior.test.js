@@ -356,12 +356,12 @@ function storeIndex(indexedDB, row) {
 }
 
 // An encrypted vault on the server, and the file it holds.
-async function sealedVault({remember, plain = 'meeting notes'}) {
+async function sealedVault({remember, plain = 'meeting notes', details = {}, row = {}}) {
   const vaultID = vault.toBase64(vault.randomBytes(16));
   const rootKey = await vault.importRoot(vault.randomBytes(32));
   const keys = await vault.assetKeys(rootKey, vaultID);
   const scope = {vaultID, id: assetID, epoch: 1};
-  const meta = {name: 'notes.txt', mime: 'text/plain', size: plain.length};
+  const meta = {name: 'notes.txt', mime: 'text/plain', size: plain.length, ...details};
   const blob = await vault.sealAsset(new Blob([plain]), keys.content, scope);
   const envelope = await vault.sealAssetMeta(meta, keys.meta, scope);
   const indexedDB = new IDBFactory();
@@ -374,7 +374,7 @@ async function sealedVault({remember, plain = 'meeting notes'}) {
     const url = String(input?.url ?? input);
     requests.push({url, protocol: new Headers(options.headers).get('X-Vylk-Vault-Protocol')});
     if (url.endsWith('/meta'))
-      return Response.json({id: assetID, state: 'ready', epoch: 1, meta: envelope});
+      return Response.json({id: assetID, state: 'ready', epoch: 1, meta: envelope, ...row});
     if (url === `/api/assets/${assetID}`) {
       const [, from, to] = /(\d+)-(\d+)/.exec(new Headers(options.headers).get('Range')) || [];
       if (!from) return new Response(blob);
@@ -435,6 +435,67 @@ test("takes a sealed file's details from the index the page saved, if it is curr
     const worker = loadWorker({caches: createCacheStorage(), ...sealed});
     expect(await (await worker.fetch(new Request(assetURL))).text()).toBe(sealed.plain);
     expect(sealed.requests.some(({url}) => url.endsWith('/meta'))).toBe(asks);
+  }
+});
+
+// The stored bytes of a file from before encryption, as the server sends them.
+const plainBytes = (text) => async (input, options) => {
+  const range = new Headers(options?.headers).get('Range');
+  const [, from, to] = /(\d+)-(\d+)/.exec(range) || [];
+  if (!from) return new Response(text, {headers: {'Content-Length': String(text.length)}});
+  return new Response(text.slice(Number(from), Number(to) + 1), {
+    status: 206,
+    headers: {'Content-Range': `bytes ${from}-${to}/${text.length}`},
+  });
+};
+
+test('opens a file from before encryption, whole or in part', async () => {
+  const sealed = await sealedVault({remember: true, details: {plain: true}, row: {plain: true}});
+  const bytes = plainBytes(sealed.plain);
+  const {fetchImpl} = sealed;
+  sealed.fetchImpl = (input, options) =>
+    (input === `/api/assets/${assetID}` ? bytes : fetchImpl)(input, options);
+  const worker = loadWorker({caches: createCacheStorage(), ...sealed});
+  const response = await worker.fetch(new Request(assetURL));
+  expect(await response.text()).toBe('meeting notes');
+  expect(response.headers.get('Content-Security-Policy')).toMatch(/^sandbox;/);
+  const part = await worker.fetch(new Request(assetURL, {headers: {Range: 'bytes=8-12'}}));
+  expect([part.status, await part.text()]).toEqual([206, 'notes']);
+});
+
+test('does not take unencrypted bytes on the word of the server alone', async () => {
+  const sealed = await sealedVault({remember: true, row: {plain: true}});
+  const bytes = plainBytes(sealed.plain);
+  const {fetchImpl} = sealed;
+  sealed.fetchImpl = (input, options) =>
+    (input === `/api/assets/${assetID}` ? bytes : fetchImpl)(input, options);
+  const worker = loadWorker({caches: createCacheStorage(), ...sealed});
+  const response = await worker.fetch(new Request(assetURL));
+  expect(await response.text().catch(() => '')).not.toContain('meeting');
+});
+
+test('asks again when another device has encrypted the file since', async () => {
+  for (const headers of [{}, {Range: 'bytes=8-12'}]) {
+    const sealed = await sealedVault({remember: true});
+    const saved = await vault.sealAssetMeta(
+      {name: 'notes.txt', mime: 'text/plain', size: 13, plain: true},
+      sealed.keys.meta,
+      {vaultID: sealed.vaultID, id: assetID, epoch: 1},
+    );
+    const row = {id: assetID, state: 'ready', epoch: 1, plain: true, meta: saved};
+    await storeIndex(sealed.indexedDB, row);
+    const {fetchImpl} = sealed;
+    sealed.fetchImpl = async (input, options) => {
+      const response = await fetchImpl(input, options);
+      if (input !== `/api/assets/${assetID}`) return response;
+      const [name, value] = headers.Range
+        ? ['Content-Range', `bytes 8-12/${sealed.blob.size}`]
+        : ['Content-Length', String(sealed.blob.size)];
+      return new Response(response.body, {status: response.status, headers: {[name]: value}});
+    };
+    const worker = loadWorker({caches: createCacheStorage(), ...sealed});
+    const response = await worker.fetch(new Request(assetURL, {headers}));
+    expect(await response.text()).toBe(headers.Range ? 'notes' : 'meeting notes');
   }
 });
 

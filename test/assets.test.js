@@ -5,6 +5,7 @@ import '../internal/web/static/js/core/asset-links.js';
 import '../internal/web/static/js/core/asset-response-policy.js';
 import '../internal/web/static/js/core/asset-fetch.js';
 import '../internal/web/static/js/core/http.js';
+import '../internal/web/static/js/core/asset-encrypt.js';
 import '../internal/web/static/js/core/asset-uploads.js';
 import '../internal/web/static/js/core/assets.js';
 

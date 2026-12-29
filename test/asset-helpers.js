@@ -125,3 +125,46 @@ export async function noteWithFiles(session, text, files) {
     assets: [...source.value.matchAll(/\/assets\/([a-z2-7]{26})/g)].map((m) => m[1]),
   };
 }
+
+// The page side of the service worker channel: what the app posts, and a way to ask it.
+export function workerChannel(window) {
+  const channel = new window.EventTarget();
+  channel.posted = [];
+  channel.controller = {postMessage: (message) => channel.posted.push(message)};
+  channel.register = async () => null;
+  Object.defineProperty(window.navigator, 'serviceWorker', {value: channel, configurable: true});
+  channel.requestKeys = () =>
+    new Promise((resolve) => {
+      const event = new window.MessageEvent('message', {data: {type: 'vylk-asset-keys-request'}});
+      Object.defineProperty(event, 'source', {value: {postMessage: resolve}});
+      channel.dispatchEvent(event);
+      setTimeout(() => resolve(null), 500);
+    });
+  return channel;
+}
+
+export const vaultHeaders = {'X-Vylk-Vault-Protocol': '1'};
+
+export async function workerReader(session, {fetch = session.fetchImpl} = {}) {
+  await import('../internal/web/static/js/core/vault-crypto.js');
+  await import('../internal/web/static/js/core/asset-fetch.js');
+  await import('../internal/web/static/js/core/asset-reader.js');
+  await import('../internal/web/static/js/core/asset-response-policy.js');
+  return globalThis.VylkAssetReader.create({
+    indexedDB: session.indexedDB,
+    // The devices' fetch takes paths; the worker passes page requests on as they are.
+    fetch: (input, options) =>
+      fetch(typeof input === 'string' ? input : new URL(input.url).pathname, options),
+    clients: {matchAll: async () => []},
+    origin: 'http://localhost:8080',
+    setTimeout,
+  });
+}
+
+export async function openWithWorker(session, channel, id, options) {
+  const keys = await channel.requestKeys();
+  expect(keys).toMatchObject({type: 'vylk-asset-keys', epoch: 1});
+  const reader = await workerReader(session, options);
+  reader.receive(keys, {type: 'window', url: 'http://localhost:8080/'});
+  return reader.respond(new Request(`http://localhost:8080/assets/${id}`), id);
+}

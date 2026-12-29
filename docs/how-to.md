@@ -86,10 +86,11 @@ When you delete a note, vylk offers to delete the files that only that note uses
 Open **Preferences**, and then select **Files**. There you can:
 
 - See how much space files use, the largest file the server accepts if there is a limit, and whether the server keeps files in its own storage or in S3.
-- See whether files are end-to-end encrypted. If they are not, **Set up** opens the encryption settings. See [What is encrypted](encryption.md#what-is-encrypted).
+- See whether files are end-to-end encrypted. If they are not, **Set up** opens the encryption settings. See [What is encrypted](encryption.md#what-is-encrypted). If some files were added before encryption was turned on, **Show files** lists them.
 - Select **Manage** to search and sort files, and delete files. Select a file's **Used in** tag, or its **Unused** tag, to see the file and the notes that use it. **Rename** changes the name there too. **Open** shows images, videos, audio, PDFs and plain text in a new tab, and downloads any other file.
   - Click a column name to sort by it; click it again to reverse the order.
   - Click a row to select it. You can select only unused files: a file that a note uses, or that is still uploading, cannot be deleted. To stop an upload, cancel it. Ctrl-click (Cmd-click on a Mac) adds or removes one row, Shift-click selects the rows from the last one you picked, and the box in the header selects every unused file. With a row focused, the arrow keys move the selection, Shift with an arrow extends it, Space adds or removes the row, and Ctrl+A selects every unused file.
+  - **Not encrypted** lists the files [added before encryption was turned on](#encrypt-files-added-before-encryption), when there are any. Each has an amber shield.
   - A deleted file leaves the list at once and its space frees up in 24 hours. Until then, **Undo** in the message, or a note that links the file, brings it back.
 - Choose whether unused files are kept or deleted 30 days after the last note stopped using them.
 - **Thumbnails** are small previews of images and videos in the list of files, in the attachments list of **Edit note**, and in notes until you download the image or play the video. They are on by default, and are made when a file is added or shown. Turn them off to store no previews of new files and to hide those that exist.
@@ -343,8 +344,26 @@ When setup finishes, every device is signed out. Sign in again with the same pas
 1. Restart vylk.
 2. [Change your password](#change-your-password). Until you do, the server's `VYLK_PASSWORD` setting can unlock your notes.
 3. Open vylk on each of your other devices and sign in. Each device encrypts its stored notes when you sign in.
+4. If the notes have files, [encrypt them too](#encrypt-files-added-before-encryption).
 
 For an explanation of what encryption protects, read [End-to-end encryption](encryption.md).
+
+### Encrypt files added before encryption
+
+Turning on encryption encrypts the names of the files that are already on the server, but not their content. To encrypt the content:
+
+1. Open **Preferences**, and then select **Files**.
+2. Select **Show files**. This button is there only while some files are not encrypted.
+3. Select one or more files, and then select **Encrypt**.
+4. Select **Encrypt** again to confirm.
+
+You can also select **Encrypt** in the details of a file.
+
+vylk downloads each file, encrypts it in your browser, and uploads it again. It then downloads the encrypted copy to check it, and deletes the original. The original stays until then, so the server needs room for both.
+
+To see how far it is, or to pause or cancel it, select the upload status. If you cancel, the file stays as it was. If you reload or close vylk, it continues when you open vylk again in the same browser. On another device, select **Encrypt** there to continue. If nothing happens for 7 days, the unfinished copy is deleted, and encrypting starts over.
+
+Turning on encryption deletes thumbnails. A new, encrypted one is made when a note shows the image or video.
 
 ### Resume encryption setup
 

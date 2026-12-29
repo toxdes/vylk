@@ -1652,6 +1652,9 @@ SOFTWARE.
                   >
                     Set up
                   </button>
+                  <button id="files-encryption-plain" class="btn-secondary" type="button" hidden>
+                    Show files
+                  </button>
                 </div>
                 <div class="pref-control">
                   <span
@@ -1790,7 +1793,10 @@ SOFTWARE.
                     </span>
                   </summary>
                   <div class="vault-info-copy">
-                    <p>The server cannot read your note titles, tags, content or files.</p>
+                    <p>
+                      The server cannot read your note titles, tags, content or files. Files added
+                      before encryption was turned on stay readable until you encrypt them.
+                    </p>
                     <p>
                       If you lose your password and recovery key, your notes cannot be recovered.
                     </p>
@@ -1968,6 +1974,7 @@ SOFTWARE.
                 </svg>
               </button>
             </div>
+            <p id="vault-files-note" class="vault-hint" hidden></p>
             <div id="vault-reset-warning" class="vault-reset-warning" role="alert" hidden>
               <strong>This permanently starts a new, empty vault.</strong>
               <p>Your old notes cannot be opened or restored in Vylk.</p>
@@ -2621,6 +2628,9 @@ SOFTWARE.
               <button type="button" data-filter="unused" aria-pressed="false">
                 Unused <span class="tabs-count"></span>
               </button>
+              <button type="button" data-filter="plain" aria-pressed="false" hidden>
+                Not encrypted <span class="tabs-count"></span>
+              </button>
             </div>
             <label class="search-field">
               <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
@@ -2646,6 +2656,9 @@ SOFTWARE.
             <button id="files-delete" class="btn-primary danger" type="button" disabled>
               Delete
             </button>
+            <button id="files-encrypt" class="btn-primary" type="button" disabled hidden>
+              Encrypt
+            </button>
           </div>
         </div>
       </div>
@@ -2670,11 +2683,44 @@ SOFTWARE.
             <span id="file-notes-size"></span>
             <span id="file-notes-added"></span>
           </div>
+          <p id="file-notes-plain" class="file-plain" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#icon-shield-alert"></use></svg>
+            <span></span>
+          </p>
           <p id="file-notes-count" class="file-notes-count"></p>
           <ul id="file-notes-list" class="scroll-list file-notes-list"></ul>
           <div class="modal-actions">
             <button id="file-notes-rename" class="btn-secondary" type="button">Rename</button>
+            <button id="file-notes-encrypt" class="btn-secondary" type="button" hidden>
+              Encrypt
+            </button>
             <a id="file-notes-open" class="btn-primary" target="_blank" rel="noopener">Open</a>
+          </div>
+        </div>
+      </div>
+
+      <div id="encrypt-files-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="encrypt-files-title"
+          aria-describedby="encrypt-files-copy"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="encrypt-files-title"></h3>
+            <button id="encrypt-files-close" class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <p id="encrypt-files-copy" class="modal-copy"></p>
+          <div class="modal-actions">
+            <button id="encrypt-files-cancel" class="btn-secondary" type="button">Cancel</button>
+            <button id="encrypt-files-confirm" class="btn-primary" type="button" autofocus>
+              Encrypt
+            </button>
           </div>
         </div>
       </div>
@@ -3653,6 +3699,7 @@ SOFTWARE.
     <script src="/js/core/asset-response-policy.js"></script>
     <script src="/js/core/asset-fetch.js"></script>
     <script src="/js/core/thumbhash.js"></script>
+    <script src="/js/core/asset-encrypt.js"></script>
     <script src="/js/core/asset-uploads.js"></script>
     <script src="/js/core/assets.js"></script>
     <script src="/js/core/sync-batch.js"></script>

@@ -15,9 +15,10 @@
       if (!response.headers.has('Vylk-Direct')) return response;
       const {url, range, status, headers} = await response.json();
       try {
-        const {body, status: got} = await fetchBucket(fetch, url, range);
+        const {body, status: got} = await fetchBucket(fetch, url, range, options.signal);
         if (got === status) return new Response(body, {status, headers});
-      } catch (_) {
+      } catch (error) {
+        if (options.signal?.aborted) throw error;
         blocked = true;
       }
       return fetch(path, options);
@@ -25,8 +26,9 @@
   }
 
   // Nothing of this session goes to the bucket.
-  async function fetchBucket(fetch, url, range) {
+  async function fetchBucket(fetch, url, range, signal) {
     const controller = new AbortController();
+    signal?.addEventListener('abort', () => controller.abort());
     const timer = root.setTimeout(() => controller.abort(), ANSWER_MS);
     try {
       return await fetch(url, {

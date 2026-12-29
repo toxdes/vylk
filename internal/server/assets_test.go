@@ -28,11 +28,12 @@ import (
 const testAssetID = "ab3dkq7mzx2vlp5r6yfh4wncte"
 
 type assetClient struct {
-	t        *testing.T
-	app      *app
-	handler  http.Handler
-	token    string
-	sequence int64
+	t         *testing.T
+	app       *app
+	handler   http.Handler
+	token     string
+	sequence  int64
+	encrypted bool
 }
 
 func newAssetClient(t *testing.T, maxSize int64) *assetClient {
@@ -60,6 +61,9 @@ func (c *assetClient) do(method, path string, body string, headers map[string]st
 	c.t.Helper()
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	request.AddCookie(&http.Cookie{Name: "session", Value: c.token})
+	if c.encrypted {
+		request.Header.Set("X-Vylk-Vault-Protocol", "1")
+	}
 	for name, value := range headers {
 		request.Header.Set(name, value)
 	}

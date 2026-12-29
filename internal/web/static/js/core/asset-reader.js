@@ -51,6 +51,12 @@
     return `bytes=${start}-${end ? Math.min(Number(end), last) : last}`;
   }
 
+  // What the saved index says of a file no longer holds.
+  const STALE = Symbol('stale');
+
+  const storedLength = ({headers}) =>
+    Number(headers.get('Content-Range')?.split('/')[1] ?? headers.get('Content-Length'));
+
   const isKey = (value) => value?.type === 'secret' && typeof value.algorithm === 'object';
 
   function create({indexedDB, fetch, clients, origin, setTimeout}) {
@@ -145,13 +151,16 @@
     }
 
     async function sealed(request, id, {vault_id: vaultID, epoch}, record) {
-      let row = record && {meta: record.meta, epoch: record.epoch};
+      // The file index the page saved spares asking for each file, and each part of one.
+      const known = record || (await readRecord(indexedDB, 'vylk-assets', 'index', id));
+      const saved = record || (known?.state === 'ready' && known.epoch === epoch);
+      const result = await openSealed(request, id, vaultID, saved ? known : null, record);
+      return result === STALE ? openSealed(request, id, vaultID, null, null) : result;
+    }
+
+    async function openSealed(request, id, vaultID, saved, record) {
+      let row = saved;
       try {
-        // The file index the page saved spares asking for each file, and each part of one.
-        if (!row) {
-          const known = await readRecord(indexedDB, 'vylk-assets', 'index', id);
-          if (known?.state === 'ready' && known.epoch === epoch) row = known;
-        }
         if (!row) {
           const response = await fetch(`/api/assets/${id}/meta`, {headers: VAULT_HEADERS});
           if (response.status === 401) return null;
@@ -164,6 +173,8 @@
         if (!found) return null;
         const scope = {vaultID, id, epoch: row.epoch};
         const meta = await vault.openAssetMeta(row.meta, found.meta, scope);
+        // A file from before encryption, which its sealed metadata must say too.
+        const isPlain = Boolean(row.plain && meta.plain);
         // The stored bytes, or the span of them that holds the chunks to open.
         async function stored(span) {
           if (record)
@@ -174,6 +185,11 @@
               : VAULT_HEADERS,
           });
           if (response.status !== (span ? 206 : 200)) throw new Error(`HTTP ${response.status}`);
+          // Another device has encrypted it since the index was saved.
+          if (isPlain && storedLength(response) !== meta.size) {
+            void response.body?.cancel();
+            throw STALE;
+          }
           return response.body;
         }
         return await answer(
@@ -181,6 +197,7 @@
           {mime: meta.mime, name: meta.name},
           meta.size,
           async (span) => {
+            if (isPlain) return stored(span);
             if (!span)
               return (await stored(null)).pipeThrough(
                 vault.openAssetStream(found.content, scope, meta.size),
@@ -189,7 +206,8 @@
             return (await stored(part.sealed)).pipeThrough(part.stream);
           },
         );
-      } catch (_) {
+      } catch (error) {
+        if (error === STALE && saved) return STALE;
         return text(503, 'This file is unavailable offline or could not be opened.');
       }
     }

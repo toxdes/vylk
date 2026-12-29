@@ -38,8 +38,6 @@ type assetBackend struct {
 	dir     string
 	store   asset.Store
 	staging *asset.Staging
-	// sealing holds sealed copies arriving while encryption is being turned on.
-	sealing *asset.Staging
 	// bucket is the store when files are in S3, else nil.
 	bucket  *asset.S3Store
 	maxSize int64 // plaintext bytes per file, 0 for no limit
@@ -73,11 +71,7 @@ func newAssetBackend(dir string, maxSize int64, s3 *asset.S3Config) (*assetBacke
 	if err != nil {
 		return nil, err
 	}
-	sealing, err := asset.NewStaging(filepath.Join(dir, ".sealing"))
-	if err != nil {
-		return nil, err
-	}
-	return &assetBackend{dir: dir, store: files, staging: staging, sealing: sealing, bucket: bucket, maxSize: maxSize}, nil
+	return &assetBackend{dir: dir, store: files, staging: staging, bucket: bucket, maxSize: maxSize}, nil
 }
 
 // defaultAssetDir is the asset directory's name inside the notes directory.
@@ -623,9 +617,9 @@ func (a *app) finishAssetDelete(ctx context.Context, row store.Asset) error {
 	return nil
 }
 
-// sweepAssets abandons stalled uploads, finishes interrupted and due deletions, applies the
-// unused-files preference, retries failed commits and clears stale partial uploads, here and
-// in an S3 bucket.
+// sweepAssets abandons stalled uploads, finishes interrupted and due deletions, drops encrypted
+// copies nobody finishes, applies the unused-files preference, retries failed commits and clears
+// stale partial uploads, here and in an S3 bucket.
 func (a *app) sweepAssets(ctx context.Context, now time.Time) error {
 	stamp := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 	abandoned, err := store.AbandonStaleUploads(a.db, stamp(now.Add(-assetAbandonAfter)))
@@ -643,6 +637,11 @@ func (a *app) sweepAssets(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	copies, err := store.StaleAssetCopies(a.db, stamp(now.Add(-assetAbandonAfter)))
+	if err != nil {
+		return err
+	}
+	due = append(due, copies...)
 	if prefs.UnusedFiles == "delete-30d" {
 		unused, err := store.UnusedAssets(a.db, stamp(now.Add(-unusedFilesAfter)))
 		if err != nil {
@@ -719,7 +718,7 @@ func (a *app) sweepAssetDelete(ctx context.Context, row store.Asset) error {
 	}
 	defer release()
 	if row.State != store.AssetDeleting {
-		if a.sealingFiles() {
+		if a.convertingFiles() {
 			return nil
 		}
 		var err error

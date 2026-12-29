@@ -3578,7 +3578,7 @@
         "operationId": "getMigrationStatus",
         "tags": ["Migration"],
         "summary": "Get the encryption progress",
-        "description": "Returns the vault mode, the number of notes that are uploaded and verified, and the number of files with an encrypted copy. Encryption can finish when `verified_notes` equals `source_notes` and `sealed_files` equals `source_files`.",
+        "description": "Returns the vault mode, the number of notes that are uploaded and verified, and the number of files whose details are encrypted. Encryption can finish when `verified_notes` equals `source_notes` and `staged_files` equals `source_files`.",
         "responses": {
           "200": {
             "description": "The progress.",
@@ -3593,7 +3593,7 @@
                     "staged_notes",
                     "verified_notes",
                     "source_files",
-                    "sealed_files"
+                    "staged_files"
                   ],
                   "properties": {
                     "mode": {
@@ -3617,11 +3617,11 @@
                     },
                     "source_files": {
                       "type": "integer",
-                      "description": "Uploaded plaintext files to encrypt."
+                      "description": "Files whose details must be encrypted."
                     },
-                    "sealed_files": {
+                    "staged_files": {
                       "type": "integer",
-                      "description": "Files with an encrypted copy."
+                      "description": "Files with encrypted details."
                     }
                   }
                 },
@@ -3632,7 +3632,7 @@
                   "staged_notes": 0,
                   "verified_notes": 0,
                   "source_files": 2,
-                  "sealed_files": 1
+                  "staged_files": 1
                 }
               }
             }
@@ -4383,21 +4383,11 @@
       "get": {
         "operationId": "listMigrationFiles",
         "tags": ["Migration"],
-        "summary": "List files to encrypt",
-        "description": "Lists up to 100 uploaded files that have no encrypted copy, in ascending ID order, with their plaintext metadata. To read the next page, pass the last ID as `after`. An empty array means that every file has an encrypted copy.",
-        "parameters": [
-          {
-            "name": "after",
-            "in": "query",
-            "description": "The last ID of the previous page. The response starts after it.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "List files with plaintext details",
+        "description": "Lists up to 100 files whose details are not encrypted yet, in ascending ID order. Send the encrypted details with `POST /api/vault/migration/assets`, and then call this again. An empty array means that no file is left.",
         "responses": {
           "200": {
-            "description": "The files to encrypt.",
+            "description": "The files whose details to encrypt.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4514,47 +4504,57 @@
         }
       }
     },
-    "/api/vault/migration/assets/{id}": {
-      "put": {
-        "operationId": "stageEncryptedFile",
+    "/api/vault/migration/assets": {
+      "post": {
+        "operationId": "stageFileDetails",
         "tags": ["Migration"],
-        "summary": "Upload an encrypted file",
-        "description": "Uploads the encrypted copy of one file as the raw request body. The body must be exactly as long as the encrypted format makes a file of the plaintext size. The server stores the copy only when its SHA-256 matches `Vylk-Content-Sha256`. A new upload for the same file replaces the copy. The encrypted copies replace the plaintext files at commit.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "description": "File ID.",
-            "schema": {
-              "$ref": "#/components/schemas/AssetID"
-            },
-            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
-          },
-          {
-            "name": "Vylk-Asset-Meta",
-            "in": "header",
-            "required": true,
-            "description": "The sealed metadata envelope, as JSON.",
-            "schema": {
-              "type": "string"
-            },
-            "example": "{\"v\":1,\"nonce\":\"p5ErQVu1FwrjfG5y\",\"ciphertext\":\"j2AABCqv8cUGf_xvNOCFt_RSv8hlXuGc37TQ\"}"
-          },
-          {
-            "name": "Vylk-Content-Sha256",
-            "in": "header",
-            "required": true,
-            "description": "Hex SHA-256 of the request body.",
-            "schema": {
-              "type": "string"
-            },
-            "example": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+        "summary": "Upload encrypted file details",
+        "description": "Uploads the encrypted metadata of one or more files. It replaces the plaintext metadata at commit. The stored bytes do not change: at commit each file is marked `plain`, and `POST /api/assets/{id}/copy` encrypts it later. Sending a file again replaces what was sent before.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["files"],
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["id", "meta"],
+                      "properties": {
+                        "id": {
+                          "$ref": "#/components/schemas/AssetID"
+                        },
+                        "meta": {
+                          "$ref": "#/components/schemas/Envelope"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "files": [
+                  {
+                    "id": "ab3dkq7mzx2vlp5r6yfh4wncte",
+                    "meta": {
+                      "v": 1,
+                      "nonce": "p5ErQVu1FwrjfG5y",
+                      "ciphertext": "j2AABCqv8cUGf_xvNOCFt_RSv8hlXuGc37TQ"
+                    }
+                  }
+                ]
+              }
+            }
           }
-        ],
+        },
         "responses": {
           "200": {
-            "description": "The copy is stored.",
+            "description": "The details are stored.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4575,17 +4575,10 @@
                 },
                 "examples": {
                   "invalid_encrypted_asset": {
-                    "summary": "The metadata is not an envelope or the digest is malformed.",
+                    "summary": "An ID is malformed or the metadata is not an envelope.",
                     "value": {
-                      "error": "invalid encrypted file",
+                      "error": "invalid encrypted file details",
                       "code": "invalid_encrypted_asset"
-                    }
-                  },
-                  "upload_interrupted": {
-                    "summary": "The body is shorter or longer than the encrypted file.",
-                    "value": {
-                      "error": "the upload was interrupted",
-                      "code": "upload_interrupted"
                     }
                   }
                 }
@@ -4630,25 +4623,6 @@
               }
             }
           },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "asset_not_found": {
-                    "summary": "No file has this ID.",
-                    "value": {
-                      "error": "file not found",
-                      "code": "asset_not_found"
-                    }
-                  }
-                }
-              }
-            }
-          },
           "409": {
             "description": "Conflict.",
             "content": {
@@ -4662,27 +4636,6 @@
                     "value": {
                       "error": "vault migration is not ready",
                       "code": "vault_migration_not_ready"
-                    }
-                  },
-                  "asset_not_ready": {
-                    "summary": "The file is not ready.",
-                    "value": {
-                      "error": "this file has not finished uploading",
-                      "code": "asset_not_ready"
-                    }
-                  },
-                  "vault_asset_digest_mismatch": {
-                    "summary": "The body does not match `Vylk-Content-Sha256`.",
-                    "value": {
-                      "error": "the encrypted file changed on its way",
-                      "code": "vault_asset_digest_mismatch"
-                    }
-                  },
-                  "upload_in_progress": {
-                    "summary": "Another request is writing this file.",
-                    "value": {
-                      "error": "this file is already uploading",
-                      "code": "upload_in_progress"
                     }
                   }
                 }
@@ -4698,9 +4651,9 @@
                 },
                 "examples": {
                   "vault_stage_failed": {
-                    "summary": "The server could not store the copy.",
+                    "summary": "The server could not store the details.",
                     "value": {
-                      "error": "could not store the encrypted file",
+                      "error": "could not record the encrypted file details",
                       "code": "vault_stage_failed"
                     }
                   }
@@ -4708,19 +4661,19 @@
               }
             }
           },
-          "507": {
-            "description": "Insufficient storage.",
+          "503": {
+            "description": "File storage is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 },
                 "examples": {
-                  "server_disk_full": {
-                    "summary": "The server does not have enough space.",
+                  "assets_unavailable": {
+                    "summary": "The server has no file store.",
                     "value": {
-                      "error": "not enough space on the server",
-                      "code": "server_disk_full"
+                      "error": "file storage is unavailable",
+                      "code": "assets_unavailable"
                     }
                   }
                 }
@@ -7674,6 +7627,399 @@
         }
       }
     },
+    "/api/assets/{id}/copy": {
+      "post": {
+        "operationId": "startEncryptedCopy",
+        "tags": ["Files"],
+        "summary": "Start encrypting a file",
+        "description": "Starts the encrypted copy of a file that was added before encryption was turned on, or returns the one that was started before. Upload the encrypted bytes to the copy's ID with `POST /api/assets/{id}/parts` or `PATCH /api/assets/{id}/upload`, and then commit it. Any device can continue a copy. A copy without progress for 7 days is deleted. The file index does not list copies.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The copy to upload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id", "size", "state"],
+                  "properties": {
+                    "id": {
+                      "$ref": "#/components/schemas/AssetID"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "Encrypted size in bytes."
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": ["pending", "ready"],
+                      "description": "`ready` when every byte has arrived."
+                    }
+                  }
+                },
+                "example": {
+                  "id": "kq7mzx2vlp5r6yfh4wncteab3d",
+                  "size": 48249,
+                  "state": "pending"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID, or it is scheduled for deletion.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_already_encrypted": {
+                    "summary": "The file's bytes are encrypted.",
+                    "value": {
+                      "error": "this file is already encrypted",
+                      "code": "asset_already_encrypted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "encrypt_asset_failed": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not encrypt the file",
+                      "code": "encrypt_asset_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteEncryptedCopy",
+        "tags": ["Files"],
+        "summary": "Stop encrypting a file",
+        "description": "Deletes the encrypted copy and keeps the file as it is. Does nothing when there is no copy.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "There is no copy. The response has no body."
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "upload_in_progress": {
+                    "summary": "Another request is writing the copy.",
+                    "value": {
+                      "error": "this file is still uploading",
+                      "code": "upload_in_progress"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "encrypt_asset_failed": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not encrypt the file",
+                      "code": "encrypt_asset_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{id}/copy/commit": {
+      "post": {
+        "operationId": "commitEncryptedCopy",
+        "tags": ["Files"],
+        "summary": "Replace a file with its encrypted copy",
+        "description": "Puts a complete copy in the place of the file and deletes the plaintext bytes. The file keeps its ID, its notes and its dates. Read the copy back and check it first, because this cannot be undone.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["copy", "meta", "sequence"],
+                "properties": {
+                  "copy": {
+                    "$ref": "#/components/schemas/AssetID"
+                  },
+                  "meta": {
+                    "$ref": "#/components/schemas/Envelope"
+                  },
+                  "sequence": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "The file's `sequence` that `meta` was made from."
+                  }
+                }
+              },
+              "example": {
+                "copy": "kq7mzx2vlp5r6yfh4wncteab3d",
+                "meta": {
+                  "v": 1,
+                  "nonce": "p5ErQVu1FwrjfG5y",
+                  "ciphertext": "j2AABCqv8cUGf_xvNOCFt_RSv8hlXuGc37TQ"
+                },
+                "sequence": 42
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The file is encrypted. The response has no body."
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_encrypted_asset": {
+                    "summary": "The metadata is not an envelope.",
+                    "value": {
+                      "error": "invalid encrypted file details",
+                      "code": "invalid_encrypted_asset"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID, or it has no copy.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_already_encrypted": {
+                    "summary": "The file's bytes are encrypted.",
+                    "value": {
+                      "error": "this file is already encrypted",
+                      "code": "asset_already_encrypted"
+                    }
+                  },
+                  "asset_copy_not_ready": {
+                    "summary": "The copy is unfinished or is not this file's copy.",
+                    "value": {
+                      "error": "the encrypted copy is not complete",
+                      "code": "asset_copy_not_ready"
+                    }
+                  },
+                  "asset_changed": {
+                    "summary": "The file changed after `sequence`. Read it again.",
+                    "value": {
+                      "error": "the file changed",
+                      "code": "asset_changed"
+                    }
+                  },
+                  "upload_in_progress": {
+                    "summary": "Another request is using this file.",
+                    "value": {
+                      "error": "this file is in use",
+                      "code": "upload_in_progress"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "encrypt_asset_failed": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not encrypt the file",
+                      "code": "encrypt_asset_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/assets/{id}/meta": {
       "get": {
         "operationId": "getAsset",
@@ -10349,7 +10695,11 @@
           "epoch": {
             "type": "integer",
             "format": "int64",
-            "description": "Key epoch of an encrypted file. Absent in a plaintext vault."
+            "description": "Key epoch of the encrypted metadata, and of the bytes unless `plain` is true. Absent in a plaintext vault."
+          },
+          "plain": {
+            "type": "boolean",
+            "description": "True for a file in an encrypted vault whose bytes are from before encryption was turned on. Left out otherwise."
           },
           "state": {
             "type": "string",

@@ -248,6 +248,8 @@
   const assetMarker = encoder.encode('VYLKAST1');
   const assetChunk = 1 << 20;
   const sealedChunk = assetChunk + 28;
+  // How much of a stored file is checked at a time.
+  const CHECKED_CHUNKS = 16;
 
   async function assetKeys(rootKey, vaultID) {
     const [content, meta] = await Promise.all(
@@ -260,27 +262,103 @@
     return ['vylk', format, vaultID, id, label, assetChunk, index, final, epoch];
   }
 
+  const assetChunks = (size) => Math.max(1, Math.ceil(size / assetChunk));
+  const chunkOffset = (index) => assetMarker.length + index * sealedChunk;
+
   function sealedAssetSize(size) {
-    return assetMarker.length + Math.max(1, Math.ceil(size / assetChunk)) * 28 + size;
+    return assetMarker.length + assetChunks(size) * 28 + size;
+  }
+
+  async function sealAssetChunk(key, scope, plain, index, final, nonce) {
+    const context = assetChunkContext(scope, index, final);
+    const sealed = await root.crypto.subtle.encrypt(
+      {name: 'AES-GCM', iv: nonce, additionalData: encoder.encode(JSON.stringify(context))},
+      key,
+      plain,
+    );
+    return new Blob([nonce, sealed]);
   }
 
   // Reads the file one chunk at a time; `scope` is {vaultID, id, epoch, label?}. Each sealed
   // chunk becomes a Blob, which the browser can keep on disk: a file may be larger than memory.
   async function sealAsset(blob, key, scope) {
     const parts = [assetMarker];
-    const count = Math.max(1, Math.ceil(blob.size / assetChunk));
+    const count = assetChunks(blob.size);
     for (let index = 0; index < count; index++) {
       const plain = await blob.slice(index * assetChunk, (index + 1) * assetChunk).arrayBuffer();
-      const nonce = randomBytes(12);
-      const context = assetChunkContext(scope, index, index === count - 1);
-      const sealed = await root.crypto.subtle.encrypt(
-        {name: 'AES-GCM', iv: nonce, additionalData: encoder.encode(JSON.stringify(context))},
-        key,
-        plain,
+      parts.push(
+        await sealAssetChunk(key, scope, plain, index, index === count - 1, randomBytes(12)),
       );
-      parts.push(new Blob([nonce, sealed]));
     }
     return new Blob(parts, {type: 'application/octet-stream'});
+  }
+
+  // The key that nonces come from when a file is sealed in parts.
+  function assetNonceKey(rootKey, vaultID) {
+    return root.crypto.subtle.deriveKey(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: fromBase64(vaultID),
+        info: encoder.encode('vylk/v1/asset-nonce'),
+      },
+      rootKey,
+      {name: 'HMAC', hash: 'SHA-256', length: 256},
+      false,
+      ['sign'],
+    );
+  }
+
+  // Seals only bytes `start` to `end` (not included) of what a file of `size` bytes becomes.
+  // `read` gives the plaintext for such a span. A chunk always seals to the same bytes, on any
+  // device, so parts sealed at different times fit together. Its nonce is a keyed hash of its
+  // place and content: other content never meets a used nonce, even when the source was
+  // changed between two reads.
+  async function sealAssetRange(read, key, nonceKey, scope, size, {start, end}) {
+    const last = assetChunks(size) - 1;
+    const chunkAt = (offset) =>
+      Math.min(last, Math.max(0, Math.floor((offset - assetMarker.length) / sealedChunk)));
+    const first = chunkAt(start);
+    const to = chunkAt(end - 1);
+    const from = first * assetChunk;
+    const plain = await read({start: from, end: Math.min(size, (to + 1) * assetChunk)});
+    const parts = first ? [] : [assetMarker];
+    for (let index = first; index <= to; index++) {
+      const chunk = plain.subarray(index * assetChunk - from, (index + 1) * assetChunk - from);
+      const context = encoder.encode(
+        `${JSON.stringify(assetChunkContext(scope, index, index === last))}\0`,
+      );
+      const named = new Uint8Array(context.length + chunk.length);
+      named.set(context);
+      named.set(chunk, context.length);
+      const nonce = new Uint8Array(await root.crypto.subtle.sign('HMAC', nonceKey, named), 0, 12);
+      parts.push(await sealAssetChunk(key, scope, chunk, index, index === last, nonce));
+    }
+    const offset = first ? chunkOffset(first) : 0;
+    return new Blob(parts).slice(start - offset, end - offset);
+  }
+
+  // The part of a sealed file to check next: whole chunks from byte `start` on, which is 0 or
+  // where the part before ended.
+  function sealedAssetPart(size, start) {
+    const next = Math.floor(start / sealedChunk) + CHECKED_CHUNKS;
+    return {start, end: Math.min(chunkOffset(next), sealedAssetSize(size))};
+  }
+
+  // Throws unless every chunk in `bytes`, a part named by sealedAssetPart, opens.
+  async function checkAssetPart(key, scope, size, start, bytes) {
+    let index = Math.floor(start / sealedChunk);
+    let left = bytes;
+    if (!start) {
+      if (assetMarker.some((byte, at) => byte !== bytes[at]))
+        throw new Error('unsupported encrypted file format');
+      left = bytes.subarray(assetMarker.length);
+    }
+    const last = assetChunks(size) - 1;
+    for (; left.length; index++) {
+      await openAssetChunk(key, scope, left.subarray(0, sealedChunk), index, index === last);
+      left = left.subarray(sealedChunk);
+    }
   }
 
   // Bytes as they arrive, taken out in the lengths a reader needs.
@@ -339,16 +417,15 @@
   // Reads bytes `start` to `end` of a sealed file: `sealed` is the span of the stored file to
   // pipe through `stream`, whole chunks, each checked for its place in the file.
   function openAssetRange(key, scope, size, {start, end}) {
-    const last = Math.max(1, Math.ceil(size / assetChunk)) - 1;
+    const last = assetChunks(size) - 1;
     const to = Math.floor(end / assetChunk);
     let index = Math.floor(start / assetChunk);
-    const offset = (chunk) => assetMarker.length + chunk * sealedChunk;
     const queue = byteQueue();
     const stream = new TransformStream({
       async transform(chunk, controller) {
         queue.push(chunk);
         while (index <= to) {
-          const length = index === last ? sealedAssetSize(size) - offset(last) : sealedChunk;
+          const length = index === last ? sealedAssetSize(size) - chunkOffset(last) : sealedChunk;
           if (queue.length < length) return;
           const plain = await openAssetChunk(key, scope, queue.take(length), index, index === last);
           const base = index++ * assetChunk;
@@ -359,7 +436,10 @@
         if (index <= to) throw new Error('encrypted file is incomplete');
       },
     });
-    const sealed = {start: offset(index), end: Math.min(offset(to + 1), sealedAssetSize(size)) - 1};
+    const sealed = {
+      start: chunkOffset(index),
+      end: Math.min(chunkOffset(to + 1), sealedAssetSize(size)) - 1,
+    };
     return {sealed, stream};
   }
 
@@ -480,6 +560,8 @@
 
   root.VylkVaultCrypto = Object.freeze({
     assetKeys,
+    assetNonceKey,
+    checkAssetPart,
     credential,
     decrypt,
     decryptNote,
@@ -503,6 +585,8 @@
     createRecoveryKey,
     sealAsset,
     sealAssetMeta,
+    sealAssetRange,
+    sealedAssetPart,
     sealedAssetSize,
     toBase64,
     unwrapRawVaultKey,

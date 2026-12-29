@@ -10,7 +10,17 @@ import {
   startServer,
   syncSettled,
 } from './app-session.js';
-import {fakeImages, noteWithFiles, paste, pasteAndInsert, relayXHR} from './asset-helpers.js';
+import {
+  fakeImages,
+  noteWithFiles,
+  openWithWorker,
+  paste,
+  pasteAndInsert,
+  relayXHR,
+  vaultHeaders,
+  workerChannel,
+  workerReader,
+} from './asset-helpers.js';
 import {chooseItem, chooseView, click, fill, menuItems, press, until, visible} from './user.js';
 import {
   bootstrap,
@@ -244,49 +254,6 @@ test('an image or file whose upload never finished can be removed from the note'
   });
 });
 
-// The page side of the service worker channel: what the app posts, and a way to ask it.
-function workerChannel(window) {
-  const channel = new window.EventTarget();
-  channel.posted = [];
-  channel.controller = {postMessage: (message) => channel.posted.push(message)};
-  channel.register = async () => null;
-  Object.defineProperty(window.navigator, 'serviceWorker', {value: channel, configurable: true});
-  channel.requestKeys = () =>
-    new Promise((resolve) => {
-      const event = new window.MessageEvent('message', {data: {type: 'vylk-asset-keys-request'}});
-      Object.defineProperty(event, 'source', {value: {postMessage: resolve}});
-      channel.dispatchEvent(event);
-      setTimeout(() => resolve(null), 500);
-    });
-  return channel;
-}
-
-const vaultHeaders = {'X-Vylk-Vault-Protocol': '1'};
-
-async function workerReader(session, {fetch = session.fetchImpl} = {}) {
-  await import('../internal/web/static/js/core/vault-crypto.js');
-  await import('../internal/web/static/js/core/asset-fetch.js');
-  await import('../internal/web/static/js/core/asset-reader.js');
-  await import('../internal/web/static/js/core/asset-response-policy.js');
-  return globalThis.VylkAssetReader.create({
-    indexedDB: session.indexedDB,
-    // The devices' fetch takes paths; the worker passes page requests on as they are.
-    fetch: (input, options) =>
-      fetch(typeof input === 'string' ? input : new URL(input.url).pathname, options),
-    clients: {matchAll: async () => []},
-    origin: 'http://localhost:8080',
-    setTimeout,
-  });
-}
-
-async function openWithWorker(session, channel, id, options) {
-  const keys = await channel.requestKeys();
-  expect(keys).toMatchObject({type: 'vylk-asset-keys', epoch: 1});
-  const reader = await workerReader(session, options);
-  reader.receive(keys, {type: 'window', url: 'http://localhost:8080/'});
-  return reader.respond(new Request(`http://localhost:8080/assets/${id}`), id);
-}
-
 const offline = () => Promise.reject(new TypeError('Failed to fetch'));
 
 test('files open when needed and are not kept on the device', async () => {
@@ -400,7 +367,7 @@ test('in an encrypted vault the server holds only sealed files, which the worker
   }
 });
 
-test('turning on encryption waits for uploads, then seals the files already stored', async () => {
+test('turning on encryption waits for uploads, then hides the names of the files already stored', async () => {
   const vaultServer = await startServer();
   try {
     let channel;
@@ -445,7 +412,7 @@ test('turning on encryption waits for uploads, then seals the files already stor
     );
     expect((await bootstrap(writer)).mode).toBe('legacy');
 
-    // Back online, the file uploads unencrypted; starting again seals it.
+    // Back online, the file uploads unencrypted; setup then encrypts its name.
     await click(document.querySelector('#alert-ok'));
     online = true;
     writer.app.hooks.assets.resume();
@@ -455,7 +422,7 @@ test('turning on encryption waits for uploads, then seals the files already stor
     });
     await click(document.querySelector('#vault-start'));
     await until(async () => expect((await bootstrap(writer)).mode).toBe('encrypted'));
-    expect(progress).toContain('Encrypting file report.pdf… 0%');
+    expect(progress).toContain('Encrypting file names…');
     expect(progress).toContain('Encrypting note Untitled… 0%');
 
     writer = await writer.reload();
@@ -463,13 +430,10 @@ test('turning on encryption waits for uploads, then seals the files already stor
     await click(writer.document.querySelector('#login-form button[type="submit"]'));
     await until(() => expect(writer.app.hooks.assets.info(id)?.meta?.name).toBe('report.pdf'));
     const listed = await json(writer.fetchImpl, '/api/assets', {headers: vaultHeaders});
-    expect(listed.assets).toMatchObject([{id, state: 'ready', epoch: 1}]);
+    expect(listed.assets).toMatchObject([{id, state: 'ready', epoch: 1, plain: true}]);
     expect(JSON.stringify(listed)).not.toContain('report');
-    const stored = new Uint8Array(
-      await (await writer.fetchImpl(`/api/assets/${id}`, {headers: vaultHeaders})).arrayBuffer(),
-    );
-    expect(new TextDecoder().decode(stored.subarray(0, 8))).toBe('VYLKAST1');
-    expect(new TextDecoder().decode(stored)).not.toContain('secret');
+    const stored = await writer.fetchImpl(`/api/assets/${id}`, {headers: vaultHeaders});
+    expect(await stored.text()).toBe('%PDF-1.7 secret');
 
     expect(await (await openWithWorker(writer, channel, id)).text()).toBe('%PDF-1.7 secret');
   } finally {

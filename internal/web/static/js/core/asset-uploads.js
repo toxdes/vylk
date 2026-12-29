@@ -9,9 +9,20 @@
   // The server has forgotten an upload long before this.
   const CANCELLED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
   const NO_ROOM = 'Not enough space on the server';
+  const NOT_MATCHING = 'The encrypted copy was damaged';
+  // The encrypted copy of a stored file is made while it is sent, this much at a time.
+  const PIECE_BYTES = 16 * 1024 * 1024;
+  const ENCRYPTS = 'encrypt:';
 
   // Thrown out of a transfer that a pause or a cancel ended.
   const STOPPED = Symbol('stopped');
+
+  // An entry that encrypts a stored file names it in its ID.
+  const encryptsFile = (id) => (id.startsWith(ENCRYPTS) ? id.slice(ENCRYPTS.length) : '');
+  // An encrypted copy is sent and then read back.
+  const total = (entry) => entry.size * (entry.encrypts ? 2 : 1);
+  const done = (entry) => entry.sent + entry.checked;
+  const percentOf = (entry) => Math.round((done(entry) / (total(entry) || 1)) * 100);
 
   // The files this device has not sent yet. Their records stay in IndexedDB until the server
   // has the bytes, so a reload or a closed browser only interrupts them. One tab sends at a
@@ -27,6 +38,8 @@
     bucket,
     // Whether the server has announced this file.
     known,
+    // Makes, checks and commits the encrypted copies of stored files.
+    encryption,
     notify,
     // Runs before the local copy of a file goes, once the server has all of it.
     onSent,
@@ -53,20 +66,25 @@
     const erase = (id) => records('readwrite', (store) => requestValue(store.delete(id)));
     const tell = (message) => channel?.postMessage(message);
 
-    function change(id) {
+    // Writes only what changed: another tab may have written the rest.
+    function change(id, values) {
       return records('readwrite', async (store) => {
         const record = await requestValue(store.get(id));
-        return record && requestValue(store.put({...record, paused: entries.get(id)?.paused}));
+        return record && requestValue(store.put({...record, ...values}));
       });
     }
 
     function enter(record, meta, more) {
       entries.set(record.id, {
         id: record.id,
+        encrypts: encryptsFile(record.id),
         meta,
         size: record.size,
         paused: Boolean(record.paused),
         sent: 0,
+        // The encrypted copy, and how much of it was read back.
+        copy: record.copy || '',
+        checked: record.checked || 0,
         percent: 0,
         error: '',
         direct: false,
@@ -76,8 +94,23 @@
 
     async function add(record, meta) {
       await records('readwrite', (store) => requestValue(store.put(record)));
+      cancelled.delete(record.id);
       enter(record, meta, {fresh: true});
       tell({type: 'changed'});
+    }
+
+    // Encrypts files the server already has. No byte of them is kept on this device.
+    async function encrypt(ids) {
+      const added = [];
+      for (const file of ids) {
+        const id = ENCRYPTS + file;
+        const size = encryption.sizeOf(file);
+        if (size === null || entries.has(id)) continue;
+        await add({id, size, created_at: new Date().toISOString()});
+        added.push(id, file);
+      }
+      notify(added);
+      run();
     }
 
     // Takes over what the records say: at the start, and when another tab changed them.
@@ -97,7 +130,7 @@
         }
         kept.add(id);
         const entry = entries.get(id);
-        if (!entry) enter(record, await openMeta(id, record.meta, record.epoch));
+        if (!entry) enter(record, record.meta && (await openMeta(id, record.meta, record.epoch)));
         else if (entry.paused === Boolean(record.paused)) continue;
         else {
           entry.paused = Boolean(record.paused);
@@ -122,16 +155,16 @@
       else if (data?.type === 'progress') {
         const entry = entries.get(data.id);
         if (!entry || entry.active) return;
-        const {sent, error, direct} = data;
-        Object.assign(entry, {sent, error, direct, elsewhere: data.active});
-        entry.percent = Math.round((sent / (entry.size || 1)) * 100);
+        const {sent, checked, error, direct} = data;
+        Object.assign(entry, {sent, checked, error, direct, elsewhere: data.active});
+        entry.percent = percentOf(entry);
         notify([data.id], {progress: true});
       }
     });
 
     function report(entry, options) {
-      const {id, sent, active, error, direct} = entry;
-      tell({type: 'progress', id, sent, active, error, direct});
+      const {id, sent, checked, active, error, direct} = entry;
+      tell({type: 'progress', id, sent, checked, active, error, direct});
       notify([id], options);
     }
 
@@ -144,7 +177,7 @@
 
     function showProgress(entry, sent) {
       entry.sent = Math.min(sent, entry.size);
-      const percent = Math.round((entry.sent / (entry.size || 1)) * 100);
+      const percent = percentOf(entry);
       const recovered = Boolean(entry.error);
       entry.error = '';
       if (percent === entry.percent && !recovered) return;
@@ -173,8 +206,16 @@
 
     function next() {
       const now = Date.now();
+      // One file is encrypted at a time, which bounds the memory it takes.
+      const encrypting = [...entries.values()].some((entry) => entry.active && entry.encrypts);
       for (const entry of entries.values())
-        if (!entry.active && !entry.paused && !(entry.retryAt > now)) return entry;
+        if (
+          !entry.active &&
+          !entry.paused &&
+          !(entry.retryAt > now) &&
+          !(encrypting && entry.encrypts)
+        )
+          return entry;
       return null;
     }
 
@@ -205,8 +246,9 @@
         entry.active = true;
         entry.controller = new AbortController();
         report(entry, {progress: true});
+        const {signal} = entry.controller;
         void sendOne(entry)
-          .catch((error) => (error === STOPPED ? 'done' : 'retry'))
+          .catch(() => (signal.aborted ? 'done' : 'retry'))
           .then((outcome) => {
             working--;
             entry.active = false;
@@ -232,30 +274,38 @@
     async function sendOne(entry) {
       const {id} = entry;
       const record = await read(id);
-      if (!record?.blob) {
+      if (!record?.blob && !(record && entry.encrypts)) {
         entries.delete(id);
         notify([id]);
         return 'done';
       }
+      if (entry.encrypts) {
+        // Another tab may have come further.
+        Object.assign(entry, {copy: record.copy || '', checked: record.checked || 0});
+        const outcome = await startCopy(entry);
+        if (outcome !== 'send') return outcome;
+      }
       // The server holds none of a file added on this page until its first upload starts.
-      let offset = entry.fresh && known(id) ? 0 : undefined;
+      let offset = entry.fresh && !entry.encrypts && known(id) ? 0 : undefined;
       entry.fresh = false;
       for (;;) {
         if (offset === undefined) {
           const head = await sendTo(entry, 'HEAD');
-          if (head.status === 404) return 'wait';
-          if (head.status === 410) return giveUp(id);
+          if (head.status === 404) return missing(entry);
+          if (head.status === 410) return giveUp(entry);
           if (head.status !== 200) return 'retry';
           offset = Number(head.offset);
         }
-        if (offset >= record.size) return finish(id, record);
+        if (offset >= record.size) return finish(entry, record);
         if (!offset && (await bucket.takesUploads())) {
           const outcome = await sendParts(entry, record);
           if (outcome !== 'server') return outcome;
         }
         setDirect(entry, false);
         const from = offset;
-        const result = await sendTo(entry, 'PATCH', offset, record.blob.slice(offset), (bytes) =>
+        const end = entry.encrypts ? Math.min(offset + PIECE_BYTES, record.size) : record.size;
+        const body = await bytesOf(entry, record, offset, end);
+        const result = await sendTo(entry, 'PATCH', offset, body, (bytes) =>
           showProgress(entry, from + bytes),
         );
         if (
@@ -265,24 +315,81 @@
           offset = Number(result.offset);
           continue;
         }
-        if (result.status === 404) return 'wait';
-        if (result.status === 410 || result.status === 413) return giveUp(id);
+        if (result.status === 404) return missing(entry);
+        if (result.status === 410 || result.status === 413) return giveUp(entry);
         if (result.status !== 507) return 'retry';
         // Room may come back, and other files may fit or have another way.
         bucket.checkAgain();
-        entry.tries = (entry.tries || 0) + 1;
-        entry.error = NO_ROOM;
-        entry.retryAt = Date.now() + RETRY_MS[Math.min(entry.tries, RETRY_MS.length - 1)];
-        return 'done';
+        return fail(entry, NO_ROOM);
       }
     }
 
-    async function finish(id, record) {
-      await onSent(id, record);
-      const entry = entries.get(id);
-      sentBefore += entry?.size || 0;
-      await forget(id);
+    // Shows what went wrong and tries this file again later, while others go on.
+    function fail(entry, error) {
+      entry.tries = (entry.tries || 0) + 1;
+      entry.error = error;
+      entry.retryAt = Date.now() + RETRY_MS[Math.min(entry.tries, RETRY_MS.length - 1)];
       return 'done';
+    }
+
+    // Gets the encrypted copy to send: the one that was started before, here or on another
+    // device, or a new one.
+    async function startCopy(entry) {
+      const {status, body} = await transfer(entry, 'POST', `/api/assets/${entry.encrypts}/copy`, {
+        headers: extraHeaders(),
+      });
+      // The file is gone, or another device has encrypted it.
+      if (status === 404 || body.code === 'asset_already_encrypted') {
+        await forget(entry.id);
+        return 'done';
+      }
+      if (status !== 200 || body.size !== entry.size) return 'retry';
+      if (entry.copy !== body.id) {
+        const started = {copy: body.id, checked: 0};
+        Object.assign(entry, started);
+        await change(entry.id, started);
+      }
+      return 'send';
+    }
+
+    const bytesOf = (entry, record, start, end) =>
+      entry.encrypts
+        ? encryption.part(entry.encrypts, start, end, entry.controller.signal)
+        : record.blob.slice(start, end);
+
+    // The server has not seen a new file's asset.create yet. A copy that is gone starts again.
+    const missing = (entry) => (entry.encrypts ? 'retry' : 'wait');
+
+    async function finish(entry, record) {
+      if (entry.encrypts) {
+        const outcome = await finishCopy(entry);
+        if (outcome) return outcome;
+      } else await onSent(entry.id, record);
+      sentBefore += total(entry);
+      await forget(entry.id);
+      return 'done';
+    }
+
+    // Reads the encrypted copy back before it replaces the file, which cannot be undone.
+    async function finishCopy(entry) {
+      const {id, encrypts, copy, size} = entry;
+      const {signal} = entry.controller;
+      setDirect(entry, false);
+      while (entry.checked < size) {
+        showProgress(entry, size);
+        const checked = await encryption.check(encrypts, copy, entry.checked, signal);
+        if (signal.aborted) throw STOPPED;
+        if (checked === null) {
+          await encryption.discard(encrypts);
+          Object.assign(entry, {sent: 0, checked: 0});
+          return fail(entry, NOT_MATCHING);
+        }
+        entry.checked = checked;
+        await change(id, {checked});
+      }
+      showProgress(entry, size);
+      await encryption.commit(encrypts, copy);
+      return null;
     }
 
     // Lets go of the local copy of a file the server has.
@@ -295,8 +402,9 @@
       tell({type: 'changed'});
     }
 
-    async function giveUp(id) {
-      await forget(id);
+    async function giveUp(entry) {
+      if (entry.encrypts) return 'retry';
+      await forget(entry.id);
       onError('This upload cannot be completed.');
       return 'done';
     }
@@ -304,28 +412,41 @@
     // Sends a file straight to the server's bucket. The server names the parts still missing
     // until there are none. 'server' means the bucket cannot be reached from here.
     async function sendParts(entry, record) {
-      const {id} = entry;
       for (let before = -1; ;) {
-        const answer = await transfer(entry, 'POST', `/api/assets/${id}/parts`, {
-          headers: extraHeaders(),
-        });
-        if (answer.status === 404) return 'wait';
-        if (answer.status === 410) return giveUp(id);
+        const answer = await transfer(
+          entry,
+          'POST',
+          `/api/assets/${entry.copy || entry.id}/parts`,
+          {
+            headers: extraHeaders(),
+          },
+        );
+        if (answer.status === 404) return missing(entry);
+        if (answer.status === 410) return giveUp(entry);
         if (answer.body.code === 'upload_through_server') return 'server';
         if (answer.status !== 200) return 'retry';
         const {stored, parts} = answer.body;
-        if (!parts.length) return finish(id, record);
+        if (!parts.length) return finish(entry, record);
         // Parts that arrived but do not count would otherwise be sent forever.
         if (stored <= before) return 'retry';
         before = stored;
         const sent = new Map();
         const left = [...parts];
         let failed = false;
+        let unread = null;
         const nextPart = async () => {
           for (let part; !failed && (part = left.shift());) {
             const {url, start, end} = part;
+            let body;
+            try {
+              body = await bytesOf(entry, record, start, end);
+            } catch (error) {
+              unread = error;
+              failed = true;
+              return;
+            }
             const {status} = await transfer(entry, 'PUT', url, {
-              body: record.blob.slice(start, end),
+              body,
               onProgress: (bytes) => {
                 setDirect(entry, true);
                 sent.set(start, bytes);
@@ -344,6 +465,8 @@
         };
         await Promise.all(Array.from({length: PARTS_AT_ONCE}, nextPart));
         if (!failed) continue;
+        // Not the bucket's fault: the file to encrypt could not be read.
+        if (unread) throw unread;
         if (stored || sent.size) return 'retry';
         bucket.refused();
         return 'server';
@@ -356,7 +479,7 @@
         headers['Upload-Offset'] = String(offset);
         headers['Content-Type'] = 'application/offset+octet-stream';
       }
-      const result = await transfer(entry, method, `/api/assets/${entry.id}/upload`, {
+      const result = await transfer(entry, method, `/api/assets/${entry.copy || entry.id}/upload`, {
         headers,
         body,
         onProgress,
@@ -421,7 +544,7 @@
       entry.paused = paused;
       if (paused) entry.controller?.abort(STOPPED);
       notify([id]);
-      await change(id);
+      await change(id, {paused});
       tell({type: 'changed'});
       if (!paused) run();
     }
@@ -433,7 +556,8 @@
       run();
     }
 
-    // The note keeps its link. The bytes go at once, and the server's row when it answers.
+    // The note keeps its link. The bytes go at once, and the server's row when it answers. A
+    // file whose encryption is cancelled stays as it was.
     async function cancel(id) {
       const entry = entries.get(id);
       if (!entry) return;
@@ -450,12 +574,17 @@
 
     // A file added offline has no row to delete until the server announces it.
     function dropCancelled() {
-      for (const id of cancelled) if (known(id)) void drop(id);
+      for (const id of cancelled) if (encryptsFile(id) || known(id)) void drop(id);
     }
 
     async function drop(id) {
       if (!cancelled.has(id)) return;
       try {
+        const encrypts = encryptsFile(id);
+        if (encrypts) {
+          await encryption.discard(encrypts);
+          return void (await dropped(id));
+        }
         await request(`/api/assets/${id}`, {method: 'DELETE'});
       } catch (error) {
         // The request this tab ended may still hold the file on the server.
@@ -484,16 +613,17 @@
     // The files on their way, in the order they were added.
     function list() {
       return [...entries.values()].map((entry) => {
-        const {id, meta, size, sent, error, direct} = entry;
-        return {id, meta, size, sent, error, direct, state: stateOf(entry)};
+        const {id, encrypts, meta, size, sent, checked, error, direct} = entry;
+        const state = stateOf(entry);
+        return {id, encrypts, meta, size, sent, checked, error, direct, state};
       });
     }
 
     // How much of the files that are not paused is sent, with those that went before them.
     function percent() {
       const moving = [...entries.values()].filter((entry) => !entry.paused);
-      const sum = (key) => moving.reduce((total, entry) => total + entry[key], sentBefore);
-      return Math.floor((sum('sent') / (sum('size') || 1)) * 100);
+      const sum = (part) => moving.reduce((bytes, entry) => bytes + part(entry), sentBefore);
+      return Math.floor((sum(done) / (sum(total) || 1)) * 100);
     }
 
     // Locking forgets what was opened with the vault's keys; the files themselves stay.
@@ -512,10 +642,13 @@
       cancelled: (id) => cancelled.has(id),
       dropCancelled,
       dropped,
+      encrypt,
+      encrypting: (file) => entries.has(ENCRYPTS + file),
       forget,
       get: (id) => entries.get(id),
       has: (id) => entries.has(id),
-      ids: () => entries.keys(),
+      // The new files on their way.
+      ids: () => [...entries.values()].filter((entry) => !entry.encrypts).map(({id}) => id),
       list,
       load,
       pause: (id) => setPaused(id, true),

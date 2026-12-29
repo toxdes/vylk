@@ -24,14 +24,24 @@
       : `${Math.round(seconds / 3600)} hr left`;
   }
 
-  function describe({state, sent, size, error}, left) {
+  function describe({state, encrypts, sent, checked, size, error}, left) {
     const {formatBytes} = root.VylkAssets;
+    if (encrypts && state === 'sending') {
+      const [step, bytes] = sent < size ? ['Encrypting', sent] : ['Checking', checked];
+      return [`${step}, ${formatBytes(bytes)} of ${formatBytes(size)}`, left]
+        .filter(Boolean)
+        .join(', ');
+    }
     const progress = sent ? `${formatBytes(sent)} of ${formatBytes(size)}` : formatBytes(size);
     if (state === 'failed') return error;
     if (state === 'paused') return `Paused, ${progress}`;
     if (state === 'waiting') return `Waiting, ${progress}`;
     return [progress, left].filter(Boolean).join(', ');
   }
+
+  // An encrypted copy is sent, and then read back to check it.
+  const progressOf = ({encrypts, sent, checked, size}) =>
+    encrypts ? {done: sent + checked, total: 2 * size} : {done: sent, total: size};
 
   // What the status says about uploads, or null when there are none.
   function summary(uploads, percent) {
@@ -102,7 +112,9 @@
       button.setAttribute('aria-label', `${text}: ${name}`);
     }
 
-    function secondsLeft(row, {state, sent, size}) {
+    function secondsLeft(row, upload) {
+      const {done: sent, total: size} = progressOf(upload);
+      const {state} = upload;
       const at = window.performance.now();
       const {last} = row;
       if (state !== 'sending' || !last || sent < last.sent) {
@@ -135,7 +147,8 @@
       label(row.toggle, TOGGLES[state].label, name);
       row.direct.hidden = !upload.direct;
       row.bar.hidden = state === 'waiting' || state === 'failed';
-      row.bar.style.setProperty('--progress', String(upload.sent / (upload.size || 1)));
+      const {done, total} = progressOf(upload);
+      row.bar.style.setProperty('--progress', String(done / (total || 1)));
       row.detail.textContent = describe(upload, timeLeft(secondsLeft(row, upload)));
     }
 

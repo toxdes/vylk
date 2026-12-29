@@ -79,3 +79,18 @@ test('gives up on a bucket that does not answer', async () => {
     vi.useRealTimers();
   }
 });
+
+test('a read that is called off ends at the bucket too, and does not count against it', async () => {
+  const caller = new AbortController();
+  const answers = [
+    ({signal}) =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
+    () => new Response('byte', {status: 206}),
+  ];
+  const read = create(network((options) => answers.shift()(options)));
+  const reading = read(path, {signal: caller.signal});
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  caller.abort();
+  await expect(reading).rejects.toThrow('aborted');
+  expect(await (await read(path)).text()).toBe('byte');
+});

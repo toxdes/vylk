@@ -30,22 +30,26 @@ var (
 // Asset is one row of the asset index. Meta is opaque here: JSON in plaintext mode, an
 // AES-GCM envelope in a vault.
 type Asset struct {
-	ID                string          `json:"id"`
-	BlobKey           string          `json:"-"`
-	ThumbKey          string          `json:"-"`
-	UploadID          string          `json:"-"`
-	Thumb             bool            `json:"thumb,omitempty"`
-	Size              int64           `json:"size"`
-	Meta              json.RawMessage `json:"meta"`
-	Epoch             int64           `json:"epoch,omitempty"`
-	State             string          `json:"state"`
-	UploaderDevice    string          `json:"uploader_device"`
-	UploaderName      string          `json:"uploader_name"`
-	CreatedAt         string          `json:"created_at"`
-	UnreferencedSince string          `json:"unreferenced_since,omitempty"`
-	DeleteAfter       string          `json:"delete_after,omitempty"`
-	Notes             []string        `json:"notes"`
-	Sequence          int64           `json:"sequence"`
+	ID       string `json:"id"`
+	BlobKey  string `json:"-"`
+	ThumbKey string `json:"-"`
+	UploadID string `json:"-"`
+	// Replaces names the file this row is the encrypted copy of, while one is being made.
+	Replaces string          `json:"-"`
+	Thumb    bool            `json:"thumb,omitempty"`
+	Size     int64           `json:"size"`
+	Meta     json.RawMessage `json:"meta"`
+	Epoch    int64           `json:"epoch,omitempty"`
+	// Plain marks a file in a vault whose bytes are from before encryption was turned on.
+	Plain             bool     `json:"plain,omitempty"`
+	State             string   `json:"state"`
+	UploaderDevice    string   `json:"uploader_device"`
+	UploaderName      string   `json:"uploader_name"`
+	CreatedAt         string   `json:"created_at"`
+	UnreferencedSince string   `json:"unreferenced_since,omitempty"`
+	DeleteAfter       string   `json:"delete_after,omitempty"`
+	Notes             []string `json:"notes"`
+	Sequence          int64    `json:"sequence"`
 }
 
 // AssetPage lists assets changed after a sequence. Deleted holds IDs that no longer exist.
@@ -57,7 +61,7 @@ type AssetPage struct {
 	More     bool     `json:"more"`
 }
 
-const assetColumns = `a.id, a.blob_key, a.thumb_key, a.upload_id, a.size, a.meta, a.epoch, a.state, a.uploader_device,
+const assetColumns = `a.id, a.blob_key, a.thumb_key, a.upload_id, a.replaces, a.size, a.meta, a.epoch, a.plain, a.state, a.uploader_device,
 	a.uploader_name, a.created_at, COALESCE(a.unreferenced_since, ''), COALESCE(a.delete_after, ''),
 	COALESCE((SELECT group_concat(note_id) FROM (SELECT note_id FROM asset_refs WHERE asset_id = a.id ORDER BY note_id)), ''),
 	COALESCE((SELECT sequence FROM asset_changes WHERE asset_id = a.id), 0)`
@@ -65,7 +69,7 @@ const assetColumns = `a.id, a.blob_key, a.thumb_key, a.upload_id, a.size, a.meta
 func scanAsset(row interface{ Scan(...any) error }) (Asset, error) {
 	var a Asset
 	var meta, notes string
-	err := row.Scan(&a.ID, &a.BlobKey, &a.ThumbKey, &a.UploadID, &a.Size, &meta, &a.Epoch, &a.State, &a.UploaderDevice,
+	err := row.Scan(&a.ID, &a.BlobKey, &a.ThumbKey, &a.UploadID, &a.Replaces, &a.Size, &meta, &a.Epoch, &a.Plain, &a.State, &a.UploaderDevice,
 		&a.UploaderName, &a.CreatedAt, &a.UnreferencedSince, &a.DeleteAfter, &notes, &a.Sequence)
 	a.Meta = json.RawMessage(meta)
 	a.Thumb = a.ThumbKey != ""
@@ -103,11 +107,11 @@ func CreateAssetTx(tx *sql.Tx, a Asset, opID, now string) error {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if _, err := tx.Exec(`INSERT INTO assets (id, op_id, blob_key, size, meta, epoch, state, uploader_device,
+	if _, err := tx.Exec(`INSERT INTO assets (id, op_id, blob_key, replaces, size, meta, epoch, state, uploader_device,
 		uploader_name, created_at, progress_at, unreferenced_since)
-		VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?,
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?,
 			CASE WHEN EXISTS (SELECT 1 FROM asset_refs WHERE asset_id = ?) THEN NULL ELSE ? END)`,
-		a.ID, opID, a.BlobKey, a.Size, string(a.Meta), a.Epoch, a.UploaderDevice, a.UploaderName, now, now, a.ID, now); err != nil {
+		a.ID, opID, a.BlobKey, a.Replaces, a.Size, string(a.Meta), a.Epoch, a.UploaderDevice, a.UploaderName, now, now, a.ID, now); err != nil {
 		return err
 	}
 	return touchAssetTx(tx, a.ID)
@@ -126,7 +130,8 @@ func GetAsset(q rowQuerier, id string) (Asset, error) {
 }
 
 // ListAssets lists up to limit changes after since, oldest first. Every change counts toward
-// the limit, so a page stays bounded however many files were deleted.
+// the limit, so a page stays bounded however many files were deleted. Encrypted copies in the
+// making are left out.
 func ListAssets(db *sql.DB, since int64, limit int) (AssetPage, error) {
 	page := AssetPage{Assets: []Asset{}, Deleted: []string{}}
 	tx, err := db.Begin()
@@ -160,7 +165,7 @@ func ListAssets(db *sql.DB, since int64, limit int) (AssetPage, error) {
 	if err := rows.Close(); err != nil {
 		return page, err
 	}
-	listed, err := queryAssets(tx, `a.id IN (SELECT asset_id FROM asset_changes
+	listed, err := queryAssets(tx, `a.replaces = '' AND a.id IN (SELECT asset_id FROM asset_changes
 		WHERE sequence > ? AND sequence <= ?)`, since, page.Sequence)
 	if err != nil {
 		return page, err
@@ -464,9 +469,9 @@ func AbandonStaleUploads(db *sql.DB, before string) (int, error) {
 }
 
 // AbandonDeviceUploads marks a signed-out device's pending uploads as abandoned: nothing
-// else holds their bytes.
+// else holds their bytes. Any device can go on with an encrypted copy, so those stay.
 func AbandonDeviceUploads(db *sql.DB, device string) (int, error) {
-	return abandonUploads(db, "uploader_device = ?", device)
+	return abandonUploads(db, "replaces = '' AND uploader_device = ?", device)
 }
 
 func abandonUploads(db *sql.DB, condition string, value string) (int, error) {

@@ -93,7 +93,7 @@ Use this rule, with the address where you open vylk:
 - **Backblaze B2** and other services with the S3 CORS API: save the rule as `cors.json` in the form `{"CORSRules": [...]}`, and then run `aws s3api put-bucket-cors --endpoint-url ENDPOINT --bucket BUCKET --cors-configuration file://cors.json`. This replaces the rules that the bucket has.
 - **MinIO**: every address is allowed by default. To allow only yours, set `MINIO_API_CORS_ALLOW_ORIGIN` on the MinIO server.
 
-The bucket stays private. For each request, vylk checks that you are signed in, and then signs a URL for one file. The URL works for up to 1 hour; until then, anyone who has the URL can use it. In an encrypted vault, files are encrypted before they leave the browser.
+The bucket stays private. For each request, vylk checks that you are signed in, and then signs a URL for one file. The URL works for up to 1 hour; until then, anyone who has the URL can use it. In an encrypted vault, files that you add are encrypted before they leave the browser.
 
 ### Reverse proxy headers
 
@@ -106,15 +106,15 @@ A client that reaches vylk directly can set these headers to any value. Enable t
 
 ## Files
 
-| Path                                     | Contents                                                                                                                                      |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VYLK_DIR/ID.md`                         | Plaintext mode. One Markdown file for each note, named by note ID.                                                                            |
-| `VYLK_DIR/.vylk-vault/epoch-N/ID.md.enc` | Encrypted mode. One encrypted envelope for each note, grouped by vault epoch.                                                                 |
-| `VYLK_DIR/.vylk-vault-archives/`         | Old ciphertext from a vault reset. Each archive is deleted 30 days after the reset. **Preferences** > **Files** can delete its files earlier. |
-| `VYLK_ASSET_DIR/`                        | Attached files and their thumbnails, one file each, named by ID. Encrypted in an encrypted vault.                                             |
-| `VYLK_ASSET_DIR/.staging/`               | Uploads that have not finished. An upload is abandoned after 7 days without progress, or when the device that started it signs out.           |
-| `VYLK_DB`                                | Note metadata, preferences, sessions, devices, sync history, and encryption key wrappers.                                                     |
-| `VYLK_DB.pre-migration-vN-TIMESTAMP.db`  | Copy of the database taken before a schema migration, in the same folder as `VYLK_DB`. vylk keeps the three newest copies.                    |
+| Path                                     | Contents                                                                                                                                                                     |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VYLK_DIR/ID.md`                         | Plaintext mode. One Markdown file for each note, named by note ID.                                                                                                           |
+| `VYLK_DIR/.vylk-vault/epoch-N/ID.md.enc` | Encrypted mode. One encrypted envelope for each note, grouped by vault epoch.                                                                                                |
+| `VYLK_DIR/.vylk-vault-archives/`         | Old ciphertext from a vault reset. Each archive is deleted 30 days after the reset. **Preferences** > **Files** can delete its files earlier.                                |
+| `VYLK_ASSET_DIR/`                        | Attached files and their thumbnails, one file each, named by ID. Encrypted in an encrypted vault, except files added before encryption was turned on until you encrypt them. |
+| `VYLK_ASSET_DIR/.staging/`               | Uploads that have not finished. An upload is abandoned after 7 days without progress, or when the device that started it signs out.                                          |
+| `VYLK_DB`                                | Note metadata, preferences, sessions, devices, sync history, and encryption key wrappers.                                                                                    |
+| `VYLK_DB.pre-migration-vN-TIMESTAMP.db`  | Copy of the database taken before a schema migration, in the same folder as `VYLK_DB`. vylk keeps the three newest copies.                                                   |
 
 Back up `VYLK_DIR`, `VYLK_DB`, and `VYLK_ASSET_DIR` together. With S3 storage, back up the bucket as well. For the procedure, see [Back up your notes](how-to.md#back-up-your-notes).
 

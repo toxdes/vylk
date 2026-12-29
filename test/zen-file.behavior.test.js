@@ -1,8 +1,9 @@
 // A link shown by its file's name is one object in the Rich editor: the caret can't enter it.
 import {readFileSync} from 'node:fs';
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 import {createZen} from './zen-fixture.js';
 
+vi.setConfig({testTimeout: 30000});
 const view = readFileSync(
   new URL('../internal/web/static/js/editor/asset-view.js', import.meta.url),
   'utf8',

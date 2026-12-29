@@ -156,6 +156,12 @@ test('says how long is left, and what stopped an upload', () => {
   expect(describe({...file, state: 'failed', error: 'Not enough space'}, '')).toBe(
     'Not enough space',
   );
+  const copy = {...file, encrypts: 'a', checked: 0};
+  expect(describe(copy, '6 min left')).toBe('Encrypting, 1.2 GB of 2.8 GB, 6 min left');
+  expect(describe({...copy, sent: copy.size, checked: 2 ** 30}, '')).toBe(
+    'Checking, 1 GB of 2.8 GB',
+  );
+  expect(describe({...copy, state: 'paused'}, '')).toBe('Paused, 1.2 GB of 2.8 GB');
   const states = (...list) =>
     summary(
       list.map((state) => ({state})),

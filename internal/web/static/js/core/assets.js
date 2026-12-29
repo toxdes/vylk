@@ -152,6 +152,15 @@
       extraHeaders,
       bucket,
       known: (id) => server.has(id),
+      encryption: root.VylkAssetEncrypt.create({
+        window,
+        fetchFile,
+        extraHeaders,
+        request,
+        cipher,
+        file: (id) => (isPlain(server.get(id)) ? server.get(id) : null),
+        refresh,
+      }),
       notify,
       onSent,
       onCancelled(id) {
@@ -170,8 +179,7 @@
       const state = saved.find((row) => row.id === INDEX_STATE);
       if (!state || state.epoch !== (cipher()?.epoch ?? 0)) return;
       const rows = saved.filter((row) => row.id !== INDEX_STATE);
-      const metas = await Promise.all(rows.map((row) => openMeta(row.id, row.meta, row.epoch)));
-      rows.forEach((row, index) => server.set(row.id, {...row, meta: metas[index]}));
+      for (const row of await Promise.all(rows.map(openRow))) server.set(row.id, row);
       sequence = state.sequence;
       bucket.reaches = state.bucket === true;
       notify(rows.map((row) => row.id));
@@ -223,6 +231,8 @@
         uploaderName: row.uploader_name,
         notes: row.notes,
         thumb: Boolean(row.thumb) && thumbnails(),
+        plain: isPlain(row),
+        encrypting: uploads.encrypting(id),
         createdAt: row.created_at || '',
         deleteAfter: row.delete_after || '',
         local: false,
@@ -266,6 +276,16 @@
         return null;
       }
     }
+
+    // A device that renamed a file before it saw it encrypted leaves the mark of a plain one.
+    async function openRow(row) {
+      const meta = await openMeta(row.id, row.meta, row.epoch);
+      return {...row, meta: meta?.plain && !row.plain ? {...meta, plain: undefined} : meta};
+    }
+
+    // Whether the server holds the file as it was before encryption was turned on. The sealed
+    // details must say so too, or the server could pass off other bytes as an encrypted file.
+    const isPlain = (row) => Boolean(row?.plain && row.meta?.plain);
 
     // The files a note links that no other note uses, for "also delete its files".
     function filesOnlyIn(noteID, content) {
@@ -311,6 +331,8 @@
           thumb: Boolean(row?.thumb) && thumbnails(),
           notes: row?.notes || [],
           compressed: Boolean(meta?.compressed),
+          plain: isPlain(row),
+          encrypting: uploads.encrypting(id),
           createdAt: row?.created_at || '',
           uploaderName: row?.uploader_name || '',
         });
@@ -372,12 +394,7 @@
       const changed = [];
       const fresh = !sequence;
       if (fresh) server.clear();
-      const rows = await Promise.all(
-        (page.assets || []).map(async (row) => ({
-          ...row,
-          meta: await openMeta(row.id, row.meta, row.epoch),
-        })),
-      );
+      const rows = await Promise.all((page.assets || []).map(openRow));
       for (const row of rows) {
         if (!row.thumb) dropThumbURL(row.id);
         server.set(row.id, row);
@@ -448,9 +465,17 @@
     // The file's own bytes, opened with the vault's keys when it is sealed.
     async function read(id) {
       const record = uploads.has(id) ? await uploads.read(id) : null;
-      const row = record || server.get(id);
+      let row = record || server.get(id);
       if (!row) throw new Error('unknown file');
-      const stored = record?.blob || (await storedBytes(id));
+      let stored = record?.blob || (await storedBytes(id));
+      if (isPlain(row)) {
+        if (stored.size === row.meta.size) return stored;
+        // Another device has encrypted it since.
+        await refresh();
+        row = server.get(id);
+        if (!row || isPlain(row)) throw new Error('could not read file');
+        stored = await storedBytes(id);
+      }
       return row.epoch ? cipher().open(id, stored, row.epoch, {size: info(id).meta.size}) : stored;
     }
 
@@ -660,6 +685,7 @@
       cancelUpload: uploads.cancel,
       deleteArchived,
       clear,
+      encrypt: uploads.encrypt,
       filesOnlyIn,
       info,
       init,
@@ -686,7 +712,12 @@
       // Redraws every file, after a change to the preference for thumbnails.
       redraw: () => notify([]),
       uploadPercent: uploads.percent,
-      uploads: uploads.list,
+      uploads: () =>
+        uploads
+          .list()
+          .map((entry) =>
+            entry.encrypts ? {...entry, meta: server.get(entry.encrypts)?.meta} : entry,
+          ),
       verify,
     };
   }

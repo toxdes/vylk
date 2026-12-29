@@ -10,7 +10,7 @@ To turn encryption on, follow [Turn on encryption](how-to.md#turn-on-encryption)
 | --------------------------------------------- | --------- |
 | Note titles and tags                          | Yes       |
 | Note text                                     | Yes       |
-| Attached files, their names, and thumbnails   | Yes       |
+| Attached files, their names, and thumbnails   | Yes*      |
 | File sizes and which notes link each file     | No        |
 | Notes and pending edits stored in the browser | Yes       |
 | Note IDs, revisions, and timestamps           | No        |
@@ -19,6 +19,8 @@ To turn encryption on, follow [Turn on encryption](how-to.md#turn-on-encryption)
 | Addresses of web pages you preview            | No        |
 | Note sizes, sync timing, and traffic patterns | No        |
 | Signed-in devices and session records         | No        |
+
+\* Files added before encryption was turned on get encrypted names, but their content stays readable by the server until you [encrypt them](how-to.md#encrypt-files-added-before-encryption). vylk marks each of these files.
 
 The server cannot search encrypted notes or filter them by tag. Unlocked devices decrypt notes and do this work locally. They also resolve conflicting edits locally.
 
@@ -53,11 +55,24 @@ Setup converts your existing notes in place. The browser that runs setup does th
 1. The server verifies the current vylk password.
 2. The browser generates the vault key and the recovery key. You confirm all 24 recovery words.
 3. The browser encrypts each note, uploads it, downloads the result, and verifies it against the original.
-4. After every note is verified, the server switches to encrypted storage. It deletes the plaintext files, the plaintext indexes, and the stored sync operations, which contain note text. It also signs out every device.
+4. The browser encrypts the name and other details of each file. It does not download or change the files themselves.
+5. After every note is verified, the server switches to encrypted storage. It deletes the plaintext note files, the thumbnails, the plaintext indexes, and the stored sync operations, which contain note text. It also signs out every device.
 
 During conversion, the server rejects note changes. If setup stops, open **Preferences**, select **Encryption**, and resume it with the same password and recovery key. There is no way to cancel a conversion that has started.
 
 Other devices keep plaintext copies of notes in browser storage until you unlock vylk on them. Each device converts its own copy when you unlock it.
+
+## Encrypting existing files
+
+You choose when to encrypt the files that were on the server before setup. For each file, the browser does this work:
+
+1. It downloads the file in parts of about 16 MiB, encrypts each part, and uploads it to a separate encrypted copy.
+2. It downloads the encrypted copy and verifies that every part decrypts.
+3. The server puts the encrypted copy in the place of the original, and deletes the original.
+
+The original stays until the last step, so the server needs room for both. The mark that a file is not encrypted is also part of its encrypted details: a server cannot pass off other content as one of your encrypted files.
+
+If files are in an S3 bucket with versioning, or in a backup, older versions of a file stay readable there.
 
 ## Devices and remembered keys
 
