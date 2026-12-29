@@ -206,6 +206,7 @@
       pending = null;
       drawTime();
     });
+    media.addEventListener('playing', () => view.onPlaying?.(), {once: true});
     media.addEventListener('error', () => {
       if (!media.hasAttribute('src')) return;
       failed = true;

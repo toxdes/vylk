@@ -5,6 +5,7 @@ import '../internal/web/static/js/core/asset-links.js';
 import '../internal/web/static/js/core/asset-response-policy.js';
 import '../internal/web/static/js/core/asset-fetch.js';
 import '../internal/web/static/js/core/http.js';
+import '../internal/web/static/js/core/asset-uploads.js';
 import '../internal/web/static/js/core/assets.js';
 
 const {AssetError, create} = globalThis.VylkAssets;
@@ -118,6 +119,7 @@ function service({
   indexedDB = globalThis.indexedDB,
   cipher,
   assets = [],
+  navigator = {},
   request = async () => ({sequence: 1, assets, deleted: [], max_size: maxSize}),
   ...options
 } = {}) {
@@ -126,7 +128,7 @@ function service({
       // Idle timeouts never fire here; retries run when a test calls them.
       setTimeout: (callback, ms) => (ms < 60_000 ? timers.push(callback) : 0),
       clearTimeout: () => {},
-      navigator: {},
+      navigator,
       Blob,
       URL,
     },
@@ -367,15 +369,20 @@ describe('asset service', () => {
   });
 
   describe('with a bucket', () => {
-    const direct = () =>
+    // `check` answers when this browser tries to read a byte from the bucket.
+    const direct = ({
+      check = async () => new Response('x', {status: 206}),
+      room,
+      ...options
+    } = {}) =>
       service({
-        request: async () => ({
-          sequence: 1,
-          assets: [],
-          deleted: [],
-          storage: 's3',
-          direct_over: 6,
-        }),
+        request: async (path) => {
+          if (path === '/api/assets/bucket') return {url: 'https://bucket.test/any'};
+          if (path.startsWith('/api/assets/room')) return room(path);
+          return {sequence: 1, assets: [], deleted: [], storage: 's3'};
+        },
+        fetch: check,
+        ...options,
       });
     async function add(assets, content) {
       await assets.refresh();
@@ -388,7 +395,7 @@ describe('asset service', () => {
       server = new FakeBucketServer();
     });
 
-    test('sends a large file straight there, a few parts at a time, until none are missing', async () => {
+    test('sends a file straight there, a few parts at a time, until none are missing', async () => {
       const assets = direct();
       const id = await add(assets, '0123456789');
       const percents = [];
@@ -407,17 +414,17 @@ describe('asset service', () => {
         'PARTS 10',
       ]);
       expect([...server.held.values()].join('')).toBe('0123456789');
-      expect(percents).toEqual([40, 80, 100]);
+      expect(percents).toEqual([0, 40, 80, 100]);
       expect(assets.info(id)).toBeNull();
       expect(server.assets.get(id)).toMatchObject({state: 'ready', bytes: new Uint8Array(0)});
     });
 
-    test('sends a small file through the server', async () => {
+    test('sends a small file straight there too', async () => {
       const assets = direct();
-      await add(assets, '012345');
+      await add(assets, 'a');
       assets.resume();
       await settle();
-      expect(server.requests).toEqual(['HEAD', 'PATCH 0']);
+      expect(server.requests).toEqual(['HEAD', 'PARTS 0', 'PUT 0', 'PARTS 1']);
     });
 
     test('resumes with the parts the bucket lacks after a lost connection', async () => {
@@ -435,7 +442,27 @@ describe('asset service', () => {
       expect(assets.info(id)).toBeNull();
     });
 
-    test('goes through the server when the bucket cannot be reached, and stops trying it', async () => {
+    test('uses the server alone when this browser cannot read from the bucket', async () => {
+      const asked = [];
+      const assets = direct({
+        check: async () => {
+          throw new TypeError('Failed to fetch');
+        },
+        room: (path) => void asked.push(path),
+      });
+      await add(assets, '0123456789');
+      assets.resume();
+      await settle();
+      expect(server.requests).toEqual(['HEAD', 'PATCH 0']);
+      // So the room on the server counts, which it does not on the way to the bucket.
+      await assets.addFiles([new File([new Uint8Array(6 << 20)], 'big.bin')]);
+      expect(asked).toHaveLength(1);
+      const reaching = direct({room: () => expect.unreachable()});
+      await reaching.refresh();
+      await reaching.addFiles([new File([new Uint8Array(6 << 20)], 'big.bin')]);
+    });
+
+    test('goes through the server when the bucket takes no upload, and stops trying it', async () => {
       const assets = direct();
       server.unreachable = true;
       const first = await add(assets, '0123456789');
@@ -461,29 +488,272 @@ describe('asset service', () => {
     });
 
     test('tries the bucket again once the server has no room', async () => {
-      const errors = [];
-      const assets = service({
-        request: async () => ({
-          sequence: 1,
-          assets: [],
-          deleted: [],
-          storage: 's3',
-          direct_over: 6,
-        }),
-        onUploadError: (message) => errors.push(message),
-      });
-      await add(assets, '0123456789');
+      const assets = direct();
+      const id = await add(assets, '0123456789');
       server.unreachable = true;
       const handle = server.handle.bind(server);
       server.handle = async (method, ...rest) =>
         method === 'PATCH' ? {status: 507} : handle(method, ...rest);
       assets.resume();
       await settle();
-      expect(errors).toEqual(['Not enough space on the server for 10 bytes. Vylk will try again.']);
+      expect(assets.uploads()).toMatchObject([
+        {id, state: 'failed', error: 'Not enough space on the server'},
+      ]);
       server.unreachable = false;
       timers.shift()();
       await settle();
       expect([...server.held.values()].join('')).toBe('0123456789');
+      expect(assets.uploads()).toEqual([]);
+    });
+  });
+
+  describe('uploads a person controls', () => {
+    // Holds every PATCH until the test lets it go or the page aborts it.
+    const holding = () => {
+      const open = [];
+      const Base = fakeXHR(server);
+      class HeldXHR extends Base {
+        send(body) {
+          if (this.method !== 'PATCH') return super.send(body);
+          open.push(this);
+          this.pass = () => super.send(body);
+        }
+        abort() {
+          this.aborted = true;
+          this.onabort?.();
+        }
+      }
+      return {open, HeldXHR};
+    };
+    // Announces each file as the sync that carries asset.create would, and records deletes.
+    function world() {
+      const rows = new Map();
+      const deleted = [];
+      let refuse = null;
+      return {
+        deleted,
+        rows,
+        refuseWith: (code) => (refuse = code),
+        announce(id, size) {
+          server.announce(id, size);
+          rows.set(id, {id, state: 'pending', size, meta: {name: 'a'}, notes: []});
+        },
+        request: async (path, {method} = {}) => {
+          if (method === 'DELETE') {
+            const id = path.split('/').at(-1);
+            deleted.push(id);
+            if (refuse) throw Object.assign(new Error(refuse), {code: refuse});
+            rows.delete(id);
+            return null;
+          }
+          return {sequence: 1, assets: [...rows.values()], deleted: []};
+        },
+      };
+    }
+    async function add(assets, known, content, name = 'a.bin') {
+      const [markdown] = await assets.addFiles([new File([content], name)]);
+      const id = markdown.slice(-27, -1);
+      known?.announce(id, content.length);
+      await assets.refresh();
+      return id;
+    }
+
+    test('a pause ends the request at once and outlives a reload; resuming goes on', async () => {
+      const {open, HeldXHR} = holding();
+      const known = world();
+      const assets = service({request: known.request, XMLHttpRequest: HeldXHR});
+      const id = await add(assets, known, '0123456789');
+      assets.resume();
+      await settle();
+      open[0].upload.onprogress({loaded: 5});
+      expect(assets.uploads()).toMatchObject([{id, state: 'sending', sent: 5, size: 10}]);
+      expect(assets.uploadPercent()).toBe(50);
+      await assets.pauseUpload(id);
+      await settle();
+      expect(open[0].aborted).toBe(true);
+      expect(assets.uploads()).toMatchObject([{id, state: 'paused', sent: 5}]);
+      // Neither a sync nor a retry sends a paused file.
+      assets.resume();
+      await settle();
+      expect(open).toHaveLength(1);
+      expect(timers).toHaveLength(0);
+
+      const reloaded = service({request: known.request, XMLHttpRequest: HeldXHR});
+      await reloaded.init();
+      await settle();
+      expect(reloaded.uploads()).toMatchObject([{id, state: 'paused'}]);
+      expect(open).toHaveLength(1);
+      await reloaded.resumeUpload(id);
+      await settle();
+      expect(open).toHaveLength(2);
+      open[1].pass();
+      await settle();
+      expect(server.assets.get(id).state).toBe('ready');
+      expect(reloaded.uploads()).toEqual([]);
+    });
+
+    test('a file added during a long upload does not wait for it', async () => {
+      const {open, HeldXHR} = holding();
+      const known = world();
+      const assets = service({request: known.request, XMLHttpRequest: HeldXHR});
+      await add(assets, known, 'first');
+      assets.resume();
+      await settle();
+      const second = await add(assets, known, 'second');
+      assets.resume();
+      await settle();
+      expect(open).toHaveLength(2);
+      open[1].pass();
+      await settle();
+      expect(server.assets.get(second).state).toBe('ready');
+      expect(assets.uploads()).toHaveLength(1);
+    });
+
+    test('a cancel ends the request, drops the bytes and deletes the unfinished file', async () => {
+      const {open, HeldXHR} = holding();
+      const known = world();
+      const assets = service({request: known.request, XMLHttpRequest: HeldXHR});
+      const id = await add(assets, known, '0123456789');
+      assets.resume();
+      await settle();
+      // The server may still be busy with the request that just ended.
+      known.refuseWith('upload_in_progress');
+      await assets.cancelUpload(id);
+      await settle();
+      expect(open[0].aborted).toBe(true);
+      expect(assets.uploads()).toEqual([]);
+      expect(assets.list()).toEqual([]);
+      expect(assets.info(id)).toMatchObject({state: 'gone'});
+      known.refuseWith(null);
+      timers.shift()();
+      await settle();
+      expect(known.deleted).toEqual([id, id]);
+      expect(assets.info(id)).toMatchObject({state: 'gone'});
+      const reloaded = service({request: known.request, XMLHttpRequest: HeldXHR});
+      await reloaded.init();
+      expect(reloaded.uploads()).toEqual([]);
+      expect(open).toHaveLength(1);
+    });
+
+    test('a file cancelled before the server knew it is deleted once it does', async () => {
+      const known = world();
+      const assets = service({request: known.request});
+      const id = await add(assets, null, '0123456789');
+      await assets.cancelUpload(id);
+      expect(known.deleted).toEqual([]);
+      // Even when the sync that announces it comes after a reload.
+      const reloaded = service({request: known.request});
+      await reloaded.init();
+      expect(reloaded.info(id)).toMatchObject({state: 'gone'});
+      known.announce(id, 10);
+      await reloaded.refresh();
+      await settle();
+      expect(known.deleted).toEqual([id]);
+      expect(server.requests).toEqual([]);
+    });
+
+    test('a file that finished before the cancel arrived stays', async () => {
+      const known = world();
+      const assets = service({request: known.request});
+      const id = await add(assets, known, '0123456789');
+      known.rows.get(id).notes = ['note'];
+      known.refuseWith('asset_in_use');
+      await assets.cancelUpload(id);
+      await settle();
+      known.rows.get(id).state = 'ready';
+      await assets.refresh();
+      expect(assets.info(id)).toMatchObject({state: 'ready', local: false});
+    });
+
+    test('a file the server has no room for fails alone and is tried again', async () => {
+      const errors = [];
+      const known = world();
+      const assets = service({request: known.request, onUploadError: (text) => errors.push(text)});
+      const big = await add(assets, known, '0123456789');
+      const small = await add(assets, known, 'abc');
+      const handle = server.handle.bind(server);
+      let full = true;
+      server.handle = async (method, url, headers, body) =>
+        full && method === 'PATCH' && url.includes(big)
+          ? {status: 507}
+          : handle(method, url, headers, body);
+      assets.resume();
+      await settle();
+      expect(server.assets.get(small).state).toBe('ready');
+      expect(assets.uploads()).toMatchObject([
+        {id: big, state: 'failed', error: 'Not enough space on the server'},
+      ]);
+      // The list says so; no message interrupts. Syncs do not hurry the next try, a person does.
+      expect(errors).toEqual([]);
+      expect(timers).toHaveLength(1);
+      full = false;
+      assets.resume();
+      await settle();
+      expect(assets.uploads()).toHaveLength(1);
+      assets.retryUpload(big);
+      await settle();
+      expect(server.assets.get(big).state).toBe('ready');
+    });
+
+    test('another tab shows the upload and can pause it', async () => {
+      const tabs = [];
+      const channel = () => {
+        const tab = {
+          listeners: [],
+          addEventListener: (type, listener) => tab.listeners.push(listener),
+          postMessage: (data) => {
+            for (const other of tabs)
+              if (other !== tab) for (const listener of other.listeners) listener({data});
+          },
+        };
+        tabs.push(tab);
+        return tab;
+      };
+      const {open, HeldXHR} = holding();
+      const known = world();
+      // One tab at a time holds the lock and sends.
+      let holder = null;
+      const navigator = {
+        locks: {
+          async request(name, options, work) {
+            if (holder) return work(null);
+            holder = work({name});
+            return holder.finally(() => (holder = null));
+          },
+        },
+      };
+      const options = {request: known.request, XMLHttpRequest: HeldXHR, navigator};
+      const sender = service({...options, channel: channel()});
+      const other = service({...options, channel: channel()});
+      const id = await add(sender, known, '0123456789');
+      sender.resume();
+      await settle();
+      expect(open).toHaveLength(1);
+      open[0].upload.onprogress({loaded: 4});
+      for (const tab of [sender, other])
+        expect(tab.uploads()).toMatchObject([{id, sent: 4, state: 'sending'}]);
+      await other.pauseUpload(id);
+      await settle();
+      expect(open[0].aborted).toBe(true);
+      expect(sender.uploads()).toMatchObject([{id, state: 'paused'}]);
+      await sender.cancelUpload(id);
+      await settle();
+      expect(other.uploads()).toEqual([]);
+      expect(other.info(id)).toMatchObject({state: 'gone'});
+    });
+
+    test('says while a file is being saved on this device, which a reload would lose', async () => {
+      let save;
+      const assets = service({
+        prepareFile: (file) =>
+          new Promise((resolve) => (save = () => resolve({blob: file, name: 'a', mime: ''}))),
+      });
+      expect(assets.adding()).toBe(false);
+      const added = assets.addFiles([new File(['x'], 'a')]);
+      expect(assets.adding()).toBe(true);
+      save();
+      await added;
+      expect(assets.adding()).toBe(false);
     });
   });
 
@@ -757,7 +1027,7 @@ describe('asset service', () => {
     server.announce(id, SIZE);
     assets.resume();
     await settle();
-    expect(seen).toEqual(Array.from({length: 100}, (_, index) => index + 1));
+    expect(seen).toEqual(Array.from({length: 101}, (_, index) => index));
   });
 
   test('keeps the thumbnails shown last and lets go of older ones', async () => {

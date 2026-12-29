@@ -23,6 +23,13 @@
       icon: 'alert-circle',
     },
   };
+  // Uploads take the place of the status, except of these.
+  const OUTRANKS_UPLOADS = ['offline', 'unsaved', 'reconnected'];
+  const UPLOAD_STATES = {
+    uploading: {label: 'Uploading', icon: 'cloud-upload'},
+    paused: {label: 'Upload paused', icon: 'player-pause'},
+    failed: {label: 'Upload failed', icon: 'alert-circle'},
+  };
   const BACK_ONLINE = {
     label: 'Back online',
     title: 'Back online. Changes synced.',
@@ -76,6 +83,8 @@
     let statusRevealTimer = null;
     let statusGeneration = 0;
     let currentStatus = 'online';
+    let shownStatus = 'online';
+    let uploads = null;
     let reconnectedTimer = null;
     let pausedMessage = '';
     let diagnostic = {detail: '', responseStatus: 0};
@@ -107,6 +116,29 @@
           .setAttribute('href', `#icon-${config.icon}`);
       });
       for (const button of selectAll('.offline-btn')) button.hidden = state !== 'offline';
+      shownStatus = state;
+      drawUploads();
+    }
+
+    // `next` is what uploads are doing, with their percentage, or null.
+    function showUploads(next) {
+      uploads = next;
+      drawUploads();
+    }
+
+    function drawUploads() {
+      const shown = uploads && !OUTRANKS_UPLOADS.includes(shownStatus);
+      for (const button of selectAll('.uploads-btn')) {
+        button.hidden = !shown;
+        if (!shown) continue;
+        const {label, icon} = UPLOAD_STATES[uploads.state];
+        const text = uploads.state === 'uploading' ? `${label} ${uploads.percent}%` : label;
+        button.dataset.state = `upload-${uploads.state}`;
+        button.title = `${text}. Select to see your uploads.`;
+        button.setAttribute('aria-label', button.title);
+        button.querySelector('.sync-indicator-label').textContent = text;
+        button.querySelector('use').setAttribute('href', `#icon-${icon}`);
+      }
     }
 
     // The status says "Back online" for a moment, then returns to whatever it would show.
@@ -330,6 +362,7 @@
       showSyncComplete,
       showSyncPaused,
       showToast,
+      showUploads,
       statusCheckIsCurrent,
     };
   }

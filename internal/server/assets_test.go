@@ -233,6 +233,24 @@ func TestAssetUploadRefusesBadOffsetsAndExtraBytes(t *testing.T) {
 	}
 }
 
+func TestAnUnfinishedUploadCanBeCancelledWhileANoteLinksToIt(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	c.push(createAsset(testAssetID, 3), saveNote("note-a", 0, testAssetID))
+	c.upload(0, "ab")
+	since := c.list(0).Sequence
+	if response := c.do(http.MethodDelete, "/api/assets/"+testAssetID, "", nil); response.Code != http.StatusNoContent {
+		t.Fatalf("cancel = %d: %s", response.Code, response.Body.String())
+	}
+	if page := c.list(since); strings.Join(page.Deleted, ",") != testAssetID {
+		t.Fatalf("after the cancel = %+v", page)
+	}
+	if staged, err := c.app.assets.staging.Offset(testAssetID); err != nil || staged != 0 {
+		t.Fatalf("%d bytes left behind, %v", staged, err)
+	}
+	// The note keeps its link, and saves as before.
+	c.push(saveNote("note-a", 1, testAssetID))
+}
+
 func TestDeleteAssetIsRefusedWhileANoteLinksToIt(t *testing.T) {
 	c := newAssetClient(t, 1<<20)
 	c.push(createAsset(testAssetID, 1), saveNote("note-a", 0, testAssetID))
@@ -243,6 +261,9 @@ func TestDeleteAssetIsRefusedWhileANoteLinksToIt(t *testing.T) {
 	refused := c.do(http.MethodDelete, "/api/assets/"+testAssetID, "", nil)
 	if refused.Code != http.StatusConflict || !strings.Contains(refused.Body.String(), `"notes":["note-a"]`) {
 		t.Fatalf("delete in use = %d: %s", refused.Code, refused.Body.String())
+	}
+	if _, err := store.BeginAssetDelete(c.app.db, testAssetID, since); !errors.Is(err, store.ErrAssetReferenced) {
+		t.Fatalf("delete in use at once = %v", err)
 	}
 	c.push(saveNote("note-a", 1))
 	if response := c.do(http.MethodDelete, "/api/assets/"+testAssetID, "", nil); response.Code != http.StatusNoContent {

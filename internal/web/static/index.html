@@ -719,6 +719,17 @@ SOFTWARE.
               </button>
               <button
                 type="button"
+                class="sync-indicator uploads-btn"
+                aria-haspopup="dialog"
+                aria-controls="uploads-modal"
+                hidden
+              >
+                <svg class="icon sync-indicator-icon" aria-hidden="true">
+                  <use href="#icon-cloud-upload"></use></svg
+                ><span class="sync-indicator-label"></span>
+              </button>
+              <button
+                type="button"
                 class="sync-indicator offline-btn"
                 data-state="offline"
                 title="Offline. Changes are saved on this device. Select to retry."
@@ -2961,6 +2972,28 @@ SOFTWARE.
           </div>
         </div>
       </div>
+      <div id="uploads-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="uploads-title"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="uploads-title">Uploads</h3>
+            <button class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <ul id="uploads-list" class="upload-list" aria-labelledby="uploads-title"></ul>
+          <p id="uploads-empty" class="modal-copy" hidden>All files are uploaded.</p>
+          <div class="modal-actions">
+            <button id="uploads-close" class="btn-secondary" type="button" autofocus>Close</button>
+          </div>
+        </div>
+      </div>
       <div id="e2e-modal" class="modal hidden" aria-hidden="true">
         <div class="modal-backdrop"></div>
         <div
@@ -3388,6 +3421,17 @@ SOFTWARE.
               </button>
               <button
                 type="button"
+                class="sync-indicator uploads-btn"
+                aria-haspopup="dialog"
+                aria-controls="uploads-modal"
+                hidden
+              >
+                <svg class="icon sync-indicator-icon" aria-hidden="true">
+                  <use href="#icon-cloud-upload"></use></svg
+                ><span class="sync-indicator-label"></span>
+              </button>
+              <button
+                type="button"
                 class="sync-indicator offline-btn"
                 data-state="offline"
                 title="Offline. Changes are saved on this device. Select to retry."
@@ -3609,6 +3653,7 @@ SOFTWARE.
     <script src="/js/core/asset-response-policy.js"></script>
     <script src="/js/core/asset-fetch.js"></script>
     <script src="/js/core/thumbhash.js"></script>
+    <script src="/js/core/asset-uploads.js"></script>
     <script src="/js/core/assets.js"></script>
     <script src="/js/core/sync-batch.js"></script>
     <script src="/js/sync/server-events.js"></script>
@@ -3736,6 +3781,7 @@ SOFTWARE.
     <script src="/js/ui/preferences.js"></script>
     <script src="/js/ui/data-table.js"></script>
     <script src="/js/ui/storage-files.js"></script>
+    <script src="/js/ui/uploads-dialog.js"></script>
     <script src="/js/ui/rename-file.js"></script>
     <script src="/js/ui/preferences-dialog.js"></script>
     <script src="/js/ui/preferences-store.js"></script>

@@ -66,14 +66,14 @@ Each stored file must be under 5 TiB, the largest object S3 stores. In an encryp
 
 vylk uploads large files in parts, and aborts uploads that did not finish within 7 days. On Amazon S3, the access key needs `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListMultipartUploadParts`, `s3:AbortMultipartUpload`, `s3:ListBucket`, and `s3:ListBucketMultipartUploads`.
 
-#### Send large files straight to the bucket
+#### Send files straight to the bucket
 
-Files over 100 MiB can go straight between the browser and the bucket, so they use no disk space or bandwidth on the vylk server. This needs:
+Files can go straight between the browser and the bucket, so they use no disk space or bandwidth on the vylk server. This needs:
 
 - A bucket address that your devices can reach. If you open vylk over HTTPS, the address must be HTTPS too.
 - A CORS rule on the bucket, which lets the page read and send files there. vylk does not change your bucket, so add the rule yourself.
 
-vylk finds out on its own whether this works. When it does not, large files go through the server, as smaller ones always do, and need free space in `VYLK_ASSET_DIR` until they are in the bucket.
+vylk finds out on its own whether this works. When it does not, files go through the server, and need free space in `VYLK_ASSET_DIR` until they are in the bucket. Thumbnails always go through the server.
 
 Use this rule, with the address where you open vylk:
 
@@ -93,7 +93,7 @@ Use this rule, with the address where you open vylk:
 - **Backblaze B2** and other services with the S3 CORS API: save the rule as `cors.json` in the form `{"CORSRules": [...]}`, and then run `aws s3api put-bucket-cors --endpoint-url ENDPOINT --bucket BUCKET --cors-configuration file://cors.json`. This replaces the rules that the bucket has.
 - **MinIO**: every address is allowed by default. To allow only yours, set `MINIO_API_CORS_ALLOW_ORIGIN` on the MinIO server.
 
-The bucket stays private. For each request, vylk checks that you are signed in, and then signs a URL for one file. A download URL works for 5 minutes and an upload URL for 1 hour; until then, anyone who has the URL can use it. In an encrypted vault, files are encrypted before they leave the browser.
+The bucket stays private. For each request, vylk checks that you are signed in, and then signs a URL for one file. The URL works for up to 1 hour; until then, anyone who has the URL can use it. In an encrypted vault, files are encrypted before they leave the browser.
 
 ### Reverse proxy headers
 

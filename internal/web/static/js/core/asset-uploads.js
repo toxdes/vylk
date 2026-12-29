@@ -1,0 +1,525 @@
+(function (root) {
+  'use strict';
+
+  const UPLOADS_AT_ONCE = 3;
+  // Parts of one file sent straight to the bucket.
+  const PARTS_AT_ONCE = 3;
+  const IDLE_TIMEOUT_MS = 60_000;
+  const RETRY_MS = [2_000, 10_000, 30_000, 120_000];
+  // The server has forgotten an upload long before this.
+  const CANCELLED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const NO_ROOM = 'Not enough space on the server';
+
+  // Thrown out of a transfer that a pause or a cancel ended.
+  const STOPPED = Symbol('stopped');
+
+  // The files this device has not sent yet. Their records stay in IndexedDB until the server
+  // has the bytes, so a reload or a closed browser only interrupts them. One tab sends at a
+  // time; every tab shows the same files and can pause, resume or cancel them.
+  function create({
+    window,
+    // Runs a function over the object store of records.
+    records,
+    openMeta,
+    request,
+    extraHeaders,
+    // Whether this browser can send files straight to the server's bucket.
+    bucket,
+    // Whether the server has announced this file.
+    known,
+    notify,
+    // Runs before the local copy of a file goes, once the server has all of it.
+    onSent,
+    // Runs once the server has let a cancelled file go.
+    onCancelled,
+    // Reports an upload that can never finish.
+    onError,
+    channel,
+    XMLHttpRequest,
+  }) {
+    const {requestValue} = root.VylkIndexedDB;
+    const entries = new Map();
+    // Cancelled files whose rows the server may still hold.
+    const cancelled = new Set();
+    let sentBefore = 0;
+    let working = 0;
+    let stop = '';
+    let settle = () => {};
+    let session = null;
+    let retry = 0;
+    let retryTimer = null;
+
+    const read = (id) => records('readonly', (store) => requestValue(store.get(id)));
+    const erase = (id) => records('readwrite', (store) => requestValue(store.delete(id)));
+    const tell = (message) => channel?.postMessage(message);
+
+    function change(id) {
+      return records('readwrite', async (store) => {
+        const record = await requestValue(store.get(id));
+        return record && requestValue(store.put({...record, paused: entries.get(id)?.paused}));
+      });
+    }
+
+    function enter(record, meta, more) {
+      entries.set(record.id, {
+        id: record.id,
+        meta,
+        size: record.size,
+        paused: Boolean(record.paused),
+        sent: 0,
+        percent: 0,
+        error: '',
+        ...more,
+      });
+    }
+
+    async function add(record, meta) {
+      await records('readwrite', (store) => requestValue(store.put(record)));
+      enter(record, meta, {fresh: true});
+      tell({type: 'changed'});
+    }
+
+    // Takes over what the records say: at the start, and when another tab changed them.
+    async function load() {
+      const saved = await records('readonly', (store) => requestValue(store.getAll()));
+      const changed = new Set();
+      const kept = new Set();
+      for (const record of saved) {
+        const {id} = record;
+        if (record.cancelled) {
+          if (Date.now() - Date.parse(record.created_at) > CANCELLED_TTL_MS) await erase(id);
+          else if (!cancelled.has(id)) {
+            cancelled.add(id);
+            changed.add(id);
+          }
+          continue;
+        }
+        kept.add(id);
+        const entry = entries.get(id);
+        if (!entry) enter(record, await openMeta(id, record.meta, record.epoch));
+        else if (entry.paused === Boolean(record.paused)) continue;
+        else {
+          entry.paused = Boolean(record.paused);
+          if (entry.paused) entry.controller?.abort(STOPPED);
+        }
+        changed.add(id);
+      }
+      for (const [id, entry] of entries)
+        if (!kept.has(id)) {
+          if (cancelled.has(id)) entry.controller?.abort(STOPPED);
+          // This tab is still busy with a file it finishes itself.
+          else if (entry.active) continue;
+          entries.delete(id);
+          changed.add(id);
+        }
+      if (changed.size) notify([...changed]);
+    }
+
+    channel?.addEventListener('message', ({data}) => {
+      if (data?.type === 'changed') void load().then(() => run());
+      else if (data?.type === 'retry') tryAgain(data.id);
+      else if (data?.type === 'progress') {
+        const entry = entries.get(data.id);
+        if (!entry || entry.active) return;
+        const {sent, error} = data;
+        Object.assign(entry, {sent, error, elsewhere: data.active});
+        entry.percent = Math.round((sent / (entry.size || 1)) * 100);
+        notify([data.id], {progress: true});
+      }
+    });
+
+    function report(entry, options) {
+      const {id, sent, active, error} = entry;
+      tell({type: 'progress', id, sent, active, error});
+      notify([id], options);
+    }
+
+    function showProgress(entry, sent) {
+      entry.sent = Math.min(sent, entry.size);
+      const percent = Math.round((entry.sent / (entry.size || 1)) * 100);
+      const recovered = Boolean(entry.error);
+      entry.error = '';
+      if (percent === entry.percent && !recovered) return;
+      entry.percent = percent;
+      report(entry, {progress: true});
+    }
+
+    function run() {
+      dropCancelled();
+      if (session) {
+        // Takes in a file added or resumed while others are on their way.
+        if (stop !== 'retry') stop = '';
+        fill();
+        return;
+      }
+      if (!next()) return;
+      const locks = window.navigator?.locks;
+      session = (
+        locks
+          ? locks.request('vylk-asset-upload', {ifAvailable: true}, (lock) => lock && sendAll())
+          : sendAll()
+      )
+        .catch(() => scheduleRetry())
+        .finally(() => (session = null));
+    }
+
+    function next() {
+      const now = Date.now();
+      for (const entry of entries.values())
+        if (!entry.active && !entry.paused && !(entry.retryAt > now)) return entry;
+      return null;
+    }
+
+    function sendAll() {
+      stop = '';
+      for (const entry of entries.values()) entry.elsewhere = false;
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+      return new Promise((resolve) => {
+        settle = () => {
+          if (!stop) retry = 0;
+          const waits = [...entries.values()].map(({retryAt}) => retryAt - Date.now());
+          const soonest = Math.min(...waits.filter((wait) => wait > 0));
+          if (stop === 'retry') scheduleRetry();
+          else if (Number.isFinite(soonest)) scheduleRetry(soonest);
+          resolve();
+        };
+        fill();
+      });
+    }
+
+    // A few files at a time, so small ones do not each wait for the network in turn.
+    function fill() {
+      while (!stop && working < UPLOADS_AT_ONCE) {
+        const entry = next();
+        if (!entry) break;
+        working++;
+        entry.active = true;
+        entry.controller = new AbortController();
+        report(entry, {progress: true});
+        void sendOne(entry)
+          .catch((error) => (error === STOPPED ? 'done' : 'retry'))
+          .then((outcome) => {
+            working--;
+            entry.active = false;
+            entry.controller = null;
+            if (entries.has(entry.id)) report(entry);
+            // 'wait': the server has not seen asset.create yet; the next sync resumes.
+            if (outcome !== 'done' && stop !== 'retry') stop = outcome;
+            fill();
+          });
+      }
+      if (!working) settle();
+    }
+
+    function scheduleRetry(delay = RETRY_MS[Math.min(retry++, RETRY_MS.length - 1)]) {
+      if (retryTimer) return;
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        for (const entry of entries.values()) entry.retryAt = 0;
+        run();
+      }, delay);
+    }
+
+    async function sendOne(entry) {
+      const {id} = entry;
+      const record = await read(id);
+      if (!record?.blob) {
+        entries.delete(id);
+        notify([id]);
+        return 'done';
+      }
+      // The server holds none of a file added on this page until its first upload starts.
+      let offset = entry.fresh && known(id) ? 0 : undefined;
+      entry.fresh = false;
+      for (;;) {
+        if (offset === undefined) {
+          const head = await sendTo(entry, 'HEAD');
+          if (head.status === 404) return 'wait';
+          if (head.status === 410) return giveUp(id);
+          if (head.status !== 200) return 'retry';
+          offset = Number(head.offset);
+        }
+        if (offset >= record.size) return finish(id, record);
+        if (!offset && (await bucket.takesUploads())) {
+          const outcome = await sendParts(entry, record);
+          if (outcome !== 'server') return outcome;
+        }
+        const from = offset;
+        const result = await sendTo(entry, 'PATCH', offset, record.blob.slice(offset), (bytes) =>
+          showProgress(entry, from + bytes),
+        );
+        if (
+          result.status === 204 ||
+          (result.status === 409 && result.code === 'upload_offset_mismatch')
+        ) {
+          offset = Number(result.offset);
+          continue;
+        }
+        if (result.status === 404) return 'wait';
+        if (result.status === 410 || result.status === 413) return giveUp(id);
+        if (result.status !== 507) return 'retry';
+        // Room may come back, and other files may fit or have another way.
+        bucket.checkAgain();
+        entry.tries = (entry.tries || 0) + 1;
+        entry.error = NO_ROOM;
+        entry.retryAt = Date.now() + RETRY_MS[Math.min(entry.tries, RETRY_MS.length - 1)];
+        return 'done';
+      }
+    }
+
+    async function finish(id, record) {
+      await onSent(id, record);
+      const entry = entries.get(id);
+      sentBefore += entry?.size || 0;
+      await forget(id);
+      return 'done';
+    }
+
+    // Lets go of the local copy of a file the server has.
+    async function forget(id) {
+      if (!entries.delete(id)) return;
+      if (![...entries.values()].some((entry) => !entry.paused)) sentBefore = 0;
+      const erased = erase(id);
+      notify([id]);
+      await erased;
+      tell({type: 'changed'});
+    }
+
+    async function giveUp(id) {
+      await forget(id);
+      onError('This upload cannot be completed.');
+      return 'done';
+    }
+
+    // Sends a file straight to the server's bucket. The server names the parts still missing
+    // until there are none. 'server' means the bucket cannot be reached from here.
+    async function sendParts(entry, record) {
+      const {id} = entry;
+      for (let before = -1; ;) {
+        const answer = await transfer(entry, 'POST', `/api/assets/${id}/parts`, {
+          headers: extraHeaders(),
+        });
+        if (answer.status === 404) return 'wait';
+        if (answer.status === 410) return giveUp(id);
+        if (answer.body.code === 'upload_through_server') return 'server';
+        if (answer.status !== 200) return 'retry';
+        const {stored, parts} = answer.body;
+        if (!parts.length) return finish(id, record);
+        // Parts that arrived but do not count would otherwise be sent forever.
+        if (stored <= before) return 'retry';
+        before = stored;
+        const sent = new Map();
+        const left = [...parts];
+        let failed = false;
+        const nextPart = async () => {
+          for (let part; !failed && (part = left.shift());) {
+            const {url, start, end} = part;
+            const {status} = await transfer(entry, 'PUT', url, {
+              body: record.blob.slice(start, end),
+              onProgress: (bytes) => {
+                sent.set(start, bytes);
+                showProgress(
+                  entry,
+                  [...sent.values()].reduce((sum, value) => sum + value, stored),
+                );
+              },
+            });
+            if (status === 200) sent.set(start, end - start);
+            else {
+              sent.delete(start);
+              failed = true;
+            }
+          }
+        };
+        await Promise.all(Array.from({length: PARTS_AT_ONCE}, nextPart));
+        if (!failed) continue;
+        if (stored || sent.size) return 'retry';
+        bucket.refused();
+        return 'server';
+      }
+    }
+
+    async function sendTo(entry, method, offset = 0, body = null, onProgress) {
+      const headers = {...extraHeaders()};
+      if (method === 'PATCH') {
+        headers['Upload-Offset'] = String(offset);
+        headers['Content-Type'] = 'application/offset+octet-stream';
+      }
+      const result = await transfer(entry, method, `/api/assets/${entry.id}/upload`, {
+        headers,
+        body,
+        onProgress,
+      });
+      return {
+        status: result.status,
+        code: result.body.code,
+        offset: result.header('Upload-Offset'),
+      };
+    }
+
+    // XHR, not fetch: it reports upload progress, which resets the idle timer.
+    function transfer(
+      {controller: {signal}},
+      method,
+      url,
+      {headers = {}, body = null, onProgress = () => {}},
+    ) {
+      return new Promise((resolve, reject) => {
+        if (signal.aborted) return void reject(STOPPED);
+        const xhr = new XMLHttpRequest();
+        let timer = null;
+        const idle = () => {
+          window.clearTimeout(timer);
+          timer = window.setTimeout(() => xhr.abort(), IDLE_TIMEOUT_MS);
+        };
+        const halt = () => {
+          window.clearTimeout(timer);
+          reject(STOPPED);
+          xhr.abort();
+        };
+        const finish = (status) => {
+          window.clearTimeout(timer);
+          signal.removeEventListener('abort', halt);
+          let answer = {};
+          try {
+            answer = JSON.parse(xhr.responseText || '{}');
+          } catch (_) {}
+          resolve({status, body: answer, header: (name) => xhr.getResponseHeader(name)});
+        };
+        signal.addEventListener('abort', halt);
+        xhr.open(method, url);
+        for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+        if (body) {
+          xhr.upload.onprogress = (event) => {
+            if (signal.aborted) return;
+            idle();
+            onProgress(event.loaded);
+          };
+        }
+        xhr.onload = () => finish(xhr.status);
+        xhr.onerror = () => finish(0);
+        xhr.onabort = () => finish(0);
+        idle();
+        xhr.send(body);
+      });
+    }
+
+    async function setPaused(id, paused) {
+      const entry = entries.get(id);
+      if (!entry || entry.paused === paused) return;
+      entry.paused = paused;
+      if (paused) entry.controller?.abort(STOPPED);
+      notify([id]);
+      await change(id);
+      tell({type: 'changed'});
+      if (!paused) run();
+    }
+
+    function tryAgain(id) {
+      const entry = entries.get(id);
+      if (!entry) return;
+      entry.retryAt = 0;
+      run();
+    }
+
+    // The note keeps its link. The bytes go at once, and the server's row when it answers.
+    async function cancel(id) {
+      const entry = entries.get(id);
+      if (!entry) return;
+      entry.controller?.abort(STOPPED);
+      entries.delete(id);
+      cancelled.add(id);
+      await records('readwrite', (store) =>
+        requestValue(store.put({id, cancelled: true, created_at: new Date().toISOString()})),
+      );
+      notify([id]);
+      tell({type: 'changed'});
+      dropCancelled();
+    }
+
+    // A file added offline has no row to delete until the server announces it.
+    function dropCancelled() {
+      for (const id of cancelled) if (known(id)) void drop(id);
+    }
+
+    async function drop(id) {
+      if (!cancelled.has(id)) return;
+      try {
+        await request(`/api/assets/${id}`, {method: 'DELETE'});
+      } catch (error) {
+        // The request this tab ended may still hold the file on the server.
+        if (error.code === 'upload_in_progress')
+          return void window.setTimeout(() => void drop(id), RETRY_MS[0]);
+        // It finished first, and a note uses it: it stays.
+        if (error.code === 'asset_in_use') return void (await dropped(id));
+        if (error.code !== 'asset_not_found') return;
+      }
+      onCancelled(id);
+      await dropped(id);
+    }
+
+    async function dropped(id) {
+      if (!cancelled.delete(id)) return;
+      await erase(id);
+      notify([id]);
+    }
+
+    function stateOf({paused, error, active, elsewhere}) {
+      if (paused) return 'paused';
+      if (error) return 'failed';
+      return active || elsewhere ? 'sending' : 'waiting';
+    }
+
+    // The files on their way, in the order they were added.
+    function list() {
+      return [...entries.values()].map((entry) => {
+        const {id, meta, size, sent, error} = entry;
+        return {id, meta, size, sent, error, state: stateOf(entry)};
+      });
+    }
+
+    // How much of the files that are not paused is sent, with those that went before them.
+    function percent() {
+      const moving = [...entries.values()].filter((entry) => !entry.paused);
+      const sum = (key) => moving.reduce((total, entry) => total + entry[key], sentBefore);
+      return Math.floor((sum('sent') / (sum('size') || 1)) * 100);
+    }
+
+    // Locking forgets what was opened with the vault's keys; the files themselves stay.
+    function reset() {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+      for (const entry of entries.values()) entry.controller?.abort(STOPPED);
+      entries.clear();
+      cancelled.clear();
+      sentBefore = 0;
+    }
+
+    return {
+      add,
+      cancel,
+      cancelled: (id) => cancelled.has(id),
+      dropCancelled,
+      dropped,
+      forget,
+      get: (id) => entries.get(id),
+      has: (id) => entries.has(id),
+      ids: () => entries.keys(),
+      list,
+      load,
+      pause: (id) => setPaused(id, true),
+      percent,
+      read,
+      reset,
+      resume: (id) => setPaused(id, false),
+      run,
+      tryAgain(id) {
+        tell({type: 'retry', id});
+        tryAgain(id);
+      },
+    };
+  }
+
+  root.VylkAssetUploads = Object.freeze({create});
+})(typeof window !== 'undefined' ? window : globalThis);

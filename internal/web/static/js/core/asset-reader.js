@@ -56,7 +56,11 @@
   function create({indexedDB, fetch, clients, origin, setTimeout}) {
     const vault = root.VylkVaultCrypto;
     const policy = root.VylkAssetResponsePolicy;
-    const fetchFile = root.VylkAssetFetch.create(fetch);
+    // The page finds out whether this browser reaches the server's bucket.
+    const fetchFile = root.VylkAssetFetch.create(
+      fetch,
+      async () => (await readRecord(indexedDB, 'vylk-assets', 'index', '#'))?.bucket === true,
+    );
     let keys = null;
     const waiters = new Set();
 
@@ -192,10 +196,12 @@
 
     // The file, an error page, or null when the vault must be unlocked first.
     async function respond(request, id) {
-      const [record, bootstrap] = await Promise.all([
+      const [saved, bootstrap] = await Promise.all([
         readRecord(indexedDB, 'vylk-assets', 'uploads', id),
         readRecord(indexedDB, 'vylk-offline', 'keys', 'bootstrap'),
       ]);
+      // A cancelled upload leaves a record without its bytes.
+      const record = saved?.blob ? saved : null;
       const config = bootstrap?.value;
       const encrypted = record
         ? Boolean(record.epoch)

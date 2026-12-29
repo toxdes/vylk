@@ -35,7 +35,8 @@
   // The Files section of Preferences, the Files dialog it opens, and the dialog with a
   // file's details and the notes that use it.
   const ICONS = {image: 'image', video: 'video', audio: 'music'};
-  const fileIcon = (file) => ICONS[file.kind] || 'file-text';
+  const iconFor = (kind) => ICONS[kind] || 'file-text';
+  const fileIcon = (file) => iconFor(file.kind);
 
   function create({
     document,
@@ -473,5 +474,5 @@
     if (!(await storage.persisted())) await storage.persist();
   }
 
-  root.VylkStorageFiles = Object.freeze({create, keepDeviceData});
+  root.VylkStorageFiles = Object.freeze({create, iconFor, keepDeviceData});
 })(typeof window !== 'undefined' ? window : globalThis);

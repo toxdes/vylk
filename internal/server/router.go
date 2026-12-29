@@ -53,6 +53,7 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	// Asset bytes are opaque in both modes, so one handler serves each contract.
 	mux.HandleFunc("GET /api/assets", compressJSON(a.vaultRoute(a.handleListAssets, a.handleListAssets, false)))
 	mux.HandleFunc("GET /api/assets/room", a.vaultRoute(a.handleAssetRoom, a.handleAssetRoom, false))
+	mux.HandleFunc("GET /api/assets/bucket", a.vaultRoute(a.handleBucketCheck, a.handleBucketCheck, false))
 	mux.HandleFunc("GET /api/assets/{id}/meta", a.vaultRoute(a.handleAssetMeta, a.handleAssetMeta, false))
 	mux.HandleFunc("HEAD /api/assets/{id}/upload", a.vaultRoute(a.handleAssetUploadOffset, a.handleAssetUploadOffset, false))
 	mux.HandleFunc("PATCH /api/assets/{id}/upload", a.vaultRoute(a.handleAssetUpload, a.handleAssetUpload, true))

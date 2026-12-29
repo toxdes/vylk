@@ -7223,7 +7223,7 @@
         "operationId": "checkAssetRoom",
         "tags": ["Files"],
         "summary": "Check for space",
-        "description": "Tells whether the server has room for a file, before you add it. Uploads can use 80% of the free disk space, shared between those that run at the same time. A file that goes straight to an S3 bucket always fits.",
+        "description": "Tells whether the server has room for a file, before you add it. Uploads can use 80% of the free disk space, shared between those that run at the same time. Files sent straight to an S3 bucket need no room there.",
         "parameters": [
           {
             "$ref": "#/components/parameters/VaultProtocol"
@@ -7305,12 +7305,67 @@
         }
       }
     },
+    "/api/assets/bucket": {
+      "get": {
+        "operationId": "checkAssetBucket",
+        "tags": ["Files"],
+        "summary": "Check the way to the bucket",
+        "description": "Gives a URL of a stored file in the S3 bucket. If your client can read a byte of it, files can go straight to and from the bucket.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The URL to try.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["url"],
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "description": "Works for at least 30 minutes. Empty when no file is stored yet, or without S3 storage."
+                    }
+                  }
+                },
+                "example": {
+                  "url": "https://bucket.s3.eu-west-1.amazonaws.com/3f9c?X-Amz-Signature=5d672d79"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/assets/{id}": {
       "get": {
         "operationId": "downloadAsset",
         "tags": ["Files"],
         "summary": "Download a file's stored bytes",
-        "description": "Streams the stored bytes as a download, never inline and never compressed. A request with a single `Range` gets only those bytes. An encrypted vault's bytes are the encrypted blob. To open a plaintext file in the browser, use `/assets/{id}` instead. With `direct`, a file that the browser can read from the S3 bucket is not sent: the answer has the header `Vylk-Direct: 1` and names a URL, valid for 5 minutes, to read the bytes from. `/assets/{id}` takes `direct` too.",
+        "description": "Streams the stored bytes as a download, never inline and never compressed. A request with a single `Range` gets only those bytes. An encrypted vault's bytes are the encrypted blob. To open a plaintext file in the browser, use `/assets/{id}` instead. With `direct`, a file in an S3 bucket is not sent: the answer has the header `Vylk-Direct: 1` and names a URL to read the bytes from. The URL works for at least 30 minutes, and stays the same for up to 30 so the browser can cache the file. `/assets/{id}` takes `direct` too.",
         "parameters": [
           {
             "$ref": "#/components/parameters/VaultProtocol"
@@ -7328,7 +7383,7 @@
           {
             "name": "direct",
             "in": "query",
-            "description": "Answer with where the bytes are, if they can skip the server. Files up to `direct_over` bytes, and all files without S3 storage, are sent as usual.",
+            "description": "Answer with where the bytes are, if they can skip the server. Empty files, and all files without S3 storage, are sent as usual.",
             "allowEmptyValue": true,
             "schema": {
               "type": "string"
@@ -7465,7 +7520,7 @@
         "operationId": "deleteAsset",
         "tags": ["Files"],
         "summary": "Delete a file",
-        "description": "Schedules a file that no note links to for deletion 24 hours from now. Until then `delete_after` is set and the file still serves; restoring it or linking to it cancels the delete. Repeating the request does not extend the time. An upload that never finished is deleted at once. A file still in use is refused with the notes that use it.",
+        "description": "Schedules a file that no note links to for deletion 24 hours from now. Until then `delete_after` is set and the file still serves; restoring it or linking to it cancels the delete. Repeating the request does not extend the time. An upload that never finished is deleted at once, even if notes link to it. A finished file still in use is refused with the notes that use it.",
         "parameters": [
           {
             "$ref": "#/components/parameters/VaultProtocol"
@@ -8070,7 +8125,7 @@
                 },
                 "examples": {
                   "upload_through_server": {
-                    "summary": "The file is small, the server holds some of its bytes already, or there is no S3 storage. Use `PATCH /api/assets/{id}/upload`.",
+                    "summary": "The file is empty, the server holds some of its bytes already, or there is no S3 storage. Use `PATCH /api/assets/{id}/upload`.",
                     "value": {
                       "error": "send this file to the server",
                       "code": "upload_through_server"
@@ -10374,11 +10429,6 @@
             "type": "string",
             "enum": ["disk", "s3"],
             "description": "Where the server keeps files: its own disk, or S3-compatible storage."
-          },
-          "direct_over": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Files over this many stored bytes go straight between the browser and the S3 bucket. Absent without S3 storage."
           },
           "archived": {
             "type": "object",

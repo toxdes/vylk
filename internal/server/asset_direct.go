@@ -14,17 +14,37 @@ import (
 	"vylk/internal/store"
 )
 
-// Large files in an S3 bucket go straight between the browser and the bucket. The server
-// decides who may, signs a URL for each request, and keeps the file's state. A browser that
-// cannot reach the bucket sends and reads the bytes through the server instead.
+// Files in an S3 bucket go straight between the browser and the bucket. The server decides who
+// may, signs a URL for each request, and keeps the file's state. A browser that cannot reach
+// the bucket sends and reads the bytes through the server instead.
 
-// directOver is the size above which a file skips the server. Smaller ones take fewer requests
-// through it.
-const directOver = 100 << 20
-
-// direct reports whether a file of this size skips the server.
+// direct reports whether a file of this size can skip the server. S3 takes no empty parts.
 func (b *assetBackend) direct(size int64) bool {
-	return b.bucket != nil && size > b.directOver
+	return b.bucket != nil && size > 0
+}
+
+type bucketCheck struct {
+	URL string `json:"url"`
+}
+
+// handleBucketCheck answers with a URL of some stored file, which a browser reads a byte of to
+// find out whether it reaches the bucket. The URL is empty when no file is stored yet.
+func (a *app) handleBucketCheck(w http.ResponseWriter, _ *http.Request) {
+	if !a.requireAssets(w) {
+		return
+	}
+	var check bucketCheck
+	if a.assets.bucket != nil {
+		key, err := store.AnyReadyAssetKey(a.db)
+		if err != nil {
+			httpx.WriteAPIError(w, http.StatusInternalServerError, "read_asset_failed", "could not read file")
+			return
+		}
+		if key != "" {
+			check.URL = a.assets.bucket.DownloadURL(key)
+		}
+	}
+	httpx.WriteJSON(w, check)
 }
 
 // origins lists the servers browsers reach files at besides this one.
@@ -94,14 +114,11 @@ func (a *app) continueUpload(ctx context.Context, row store.Asset) ([]asset.Uplo
 			return parts, stored, err
 		}
 	}
-	id, err := bucket.StartUpload(ctx, row.BlobKey)
+	id, parts, err := bucket.StartUpload(ctx, row.BlobKey, row.Size)
 	if err != nil {
 		return nil, 0, err
 	}
-	if err := store.SetAssetUploadID(a.db, row.ID, id); err != nil {
-		return nil, 0, err
-	}
-	return bucket.ContinueUpload(ctx, row.BlobKey, id, row.Size)
+	return parts, 0, store.SetAssetUploadID(a.db, row.ID, id)
 }
 
 func (a *app) abortBucketUpload(ctx context.Context, row store.Asset) error {

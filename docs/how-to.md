@@ -69,6 +69,12 @@ To play a video or audio file, select **Play**. Drag the position (for audio, th
 
 If a note links a deleted file that can still be restored, the note says so and until when. Select **Restore**, or save the note: a saved link brings the file back. Once the file is gone, the note shows its name and **(deleted)**. Select it, and then choose **Replace with a file…** or **Remove from note**.
 
+To keep notes quick to open, vylk does not download their images on its own, except those you added on this page. Such an image shows a blurred preview, or its thumbnail with **Thumbnails** on. Select it to download and show it in full.
+
+While files upload, the status shows how far they are, such as **Uploading 43%**. Select it to see each file, and to pause, resume or cancel its upload. An upload that failed says why; vylk tries it again on its own, or at once when you select **Try again**. When you cancel an upload, the note keeps its link, which shows as deleted: select it, and then choose **Replace with a file…** or **Remove from note**.
+
+You can work in other notes while files upload. If you reload or close vylk, uploads continue from where they stopped when you open it again in the same browser. An upload that makes no progress for 7 days, even a paused one, cannot be completed. Right after you add a large file, vylk needs a moment to save it on your device; if you leave during that time, the browser asks you first, because the file would not be added.
+
 If a file never finished uploading from another device, open its menu and choose **Replace with a file…** or **Remove from note**.
 
 To see the files a note links, select **Edit note**, and then open the attachments list below the tags. Select a file name to open it.
@@ -83,10 +89,10 @@ Open **Preferences**, and then select **Files**. There you can:
 - See whether files are end-to-end encrypted. If they are not, **Set up** opens the encryption settings. See [What is encrypted](encryption.md#what-is-encrypted).
 - Select **Manage** to search and sort files, and delete files. Select a file's **Used in** tag, or its **Unused** tag, to see the file and the notes that use it. **Rename** changes the name there too. **Open** shows images, videos, audio, PDFs and plain text in a new tab, and downloads any other file.
   - Click a column name to sort by it; click it again to reverse the order.
-  - Click a row to select it. You can select only unused files: a file that a note uses, or that is still uploading, cannot be deleted. Ctrl-click (Cmd-click on a Mac) adds or removes one row, Shift-click selects the rows from the last one you picked, and the box in the header selects every unused file. With a row focused, the arrow keys move the selection, Shift with an arrow extends it, Space adds or removes the row, and Ctrl+A selects every unused file.
+  - Click a row to select it. You can select only unused files: a file that a note uses, or that is still uploading, cannot be deleted. To stop an upload, cancel it. Ctrl-click (Cmd-click on a Mac) adds or removes one row, Shift-click selects the rows from the last one you picked, and the box in the header selects every unused file. With a row focused, the arrow keys move the selection, Shift with an arrow extends it, Space adds or removes the row, and Ctrl+A selects every unused file.
   - A deleted file leaves the list at once and its space frees up in 24 hours. Until then, **Undo** in the message, or a note that links the file, brings it back.
 - Choose whether unused files are kept or deleted 30 days after the last note stopped using them.
-- Turn on **Thumbnails** to show small previews of images and videos in the list of files and in the attachments list of **Edit note**, and a frame of each video in its note. Open devices make the missing previews in the background, including previews of files added before you turned it on. Files larger than 2 MB get a preview only from the device that added them.
+- Turn on **Thumbnails** to show small previews of images and videos in the list of files and in the attachments list of **Edit note**, and in notes until you download the image or play the video. Thumbnails are made when a file is added or shown, so a file from before you turned this on gets one the next time you view it.
 - **Persistent storage** shows whether the browser on this device keeps unsynced changes and files waiting to upload when storage is low. Each browser has its own setting. Some browsers ask you: select **Allow**. Chromium-based browsers decide on their own, and usually allow it for sites installed as an app. If the site is blocked, use the site settings of your browser.
 - After a vault reset, the old vault's files cannot be opened and are deleted 30 days after the reset. Under **Files from the previous vault**, select **Delete now** to delete them earlier.
 

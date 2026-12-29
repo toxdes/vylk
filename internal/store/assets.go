@@ -358,8 +358,8 @@ func RestoreAsset(db *sql.DB, id, now string) (bool, error) {
 	return true, tx.Commit()
 }
 
-// BeginAssetDelete moves an unreferenced asset to deleting. A referenced one returns
-// ErrAssetReferenced with the notes that use it. A row past sequence was relinked or restored
+// BeginAssetDelete moves an unreferenced asset, or an unfinished one, to deleting. A finished
+// one that notes use returns ErrAssetReferenced with those notes. A row past sequence was relinked or restored
 // after the caller read it, and returns ErrAssetChanged.
 func BeginAssetDelete(db *sql.DB, id string, sequence int64) (Asset, error) {
 	tx, err := db.Begin()
@@ -371,7 +371,7 @@ func BeginAssetDelete(db *sql.DB, id string, sequence int64) (Asset, error) {
 	if err != nil {
 		return a, err
 	}
-	if len(a.Notes) > 0 {
+	if len(a.Notes) > 0 && a.State == AssetReady {
 		return a, ErrAssetReferenced
 	}
 	if a.Sequence != sequence {
@@ -428,6 +428,16 @@ func DropAsset(db *sql.DB, id string) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// AnyReadyAssetKey is the blob key of some finished asset, or empty when there is none.
+func AnyReadyAssetKey(q rowQuerier) (string, error) {
+	var key string
+	err := q.QueryRow("SELECT blob_key FROM assets WHERE state = 'ready' AND size > 0 LIMIT 1").Scan(&key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return key, err
 }
 
 // PendingAssetIDs lists assets still waiting for bytes, so staging keeps their partial files.

@@ -241,7 +241,7 @@
   font-size: var(--doc-text-sm);
 }
 
-/* A large image from another device loads when its Download label, or the picture, is chosen. */
+/* An image that is not on this device loads when its Download button, or the picture, is chosen. */
 .asset-frame.is-held {
   cursor: pointer;
 }
@@ -258,9 +258,12 @@
 
 .asset-frame > .asset-load {
   inset-block-end: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
-.asset-load::before {
+.asset-load::after {
   content: attr(data-text);
 }
 

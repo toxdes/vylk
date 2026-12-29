@@ -41,10 +41,9 @@ type assetBackend struct {
 	// sealing holds sealed copies arriving while encryption is being turned on.
 	sealing *asset.Staging
 	// bucket is the store when files are in S3, else nil.
-	bucket     *asset.S3Store
-	directOver int64
-	maxSize    int64 // plaintext bytes per file, 0 for no limit
-	uploads    sync.Map
+	bucket  *asset.S3Store
+	maxSize int64 // plaintext bytes per file, 0 for no limit
+	uploads sync.Map
 }
 
 // newAssetBackend stages uploads under dir and keeps complete files there, or in the S3
@@ -78,7 +77,7 @@ func newAssetBackend(dir string, maxSize int64, s3 *asset.S3Config) (*assetBacke
 	if err != nil {
 		return nil, err
 	}
-	return &assetBackend{dir: dir, store: files, staging: staging, sealing: sealing, bucket: bucket, directOver: directOver, maxSize: maxSize}, nil
+	return &assetBackend{dir: dir, store: files, staging: staging, sealing: sealing, bucket: bucket, maxSize: maxSize}, nil
 }
 
 // defaultAssetDir is the asset directory's name inside the notes directory.
@@ -206,11 +205,9 @@ const assetPageSize = 500
 
 type assetList struct {
 	store.AssetPage
-	MaxSize int64  `json:"max_size"`
-	Storage string `json:"storage"`
-	// DirectOver is absent when every file goes through the server.
-	DirectOver int64           `json:"direct_over,omitempty"`
-	Archived   *archivedAssets `json:"archived,omitempty"`
+	MaxSize  int64           `json:"max_size"`
+	Storage  string          `json:"storage"`
+	Archived *archivedAssets `json:"archived,omitempty"`
 }
 
 func (a *app) handleListAssets(w http.ResponseWriter, r *http.Request) {
@@ -234,20 +231,23 @@ func (a *app) handleListAssets(w http.ResponseWriter, r *http.Request) {
 	}
 	list := assetList{AssetPage: page, MaxSize: a.assets.maxSize, Storage: "disk", Archived: a.archivedAssetSummary()}
 	if a.assets.bucket != nil {
-		list.Storage, list.DirectOver = "s3", a.assets.directOver
+		list.Storage = "s3"
 	}
 	httpx.WriteJSON(w, list)
 }
 
-// handleAssetRoom tells a client whether a file fits before it is added. It answers yes or no,
-// never how much is free.
+// handleAssetRoom tells a client whether the server can hold a file, before it is added. It
+// answers yes or no, never how much is free. A file sent straight to a bucket needs no room.
 func (a *app) handleAssetRoom(w http.ResponseWriter, r *http.Request) {
 	size, err := strconv.ParseInt(r.URL.Query().Get("size"), 10, 64)
 	if err != nil || size < 0 {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_size", "size must be a number of bytes")
 		return
 	}
-	if !a.assets.direct(size) && !a.assets.staging.HasRoom(size) {
+	if !a.requireAssets(w) {
+		return
+	}
+	if !a.assets.staging.HasRoom(size) {
 		writeDiskFull(w)
 		return
 	}
@@ -547,7 +547,8 @@ func (a *app) validSession(r *http.Request) bool {
 }
 
 // handleDeleteAsset schedules a finished file's delete, so it can still be restored or
-// linked again. An upload that never finished has nothing to restore and goes now.
+// linked again. An upload that never finished has nothing to restore and goes now, even
+// while notes link it.
 func (a *app) handleDeleteAsset(w http.ResponseWriter, r *http.Request) {
 	row, release, ok := a.claimAsset(w, r, "this file is still uploading")
 	if !ok {

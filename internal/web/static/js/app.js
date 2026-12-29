@@ -690,8 +690,15 @@
     cipher: () => vaultSession.assetCipher(),
     extraHeaders: () => (vaultSession.encrypted() ? {'X-Vylk-Vault-Protocol': '1'} : {}),
     onUploadError: (message) => showToast(message, 'warning'),
+    channel: window.BroadcastChannel ? new window.BroadcastChannel('vylk-assets') : null,
   });
   window.VylkAssetView.connect(assetService, document);
+  // A reload would lose a file that is not saved on this device yet.
+  window.addEventListener('beforeunload', (event) => {
+    if (!assetService.adding()) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
   // A note this device does not have is gone only once it has downloaded the whole list.
   window.VylkNoteLinkView.connect(
     async (id) =>
@@ -1400,7 +1407,7 @@
       const queued = assetService.list().filter((row) => row.state === 'uploading').length;
       if (queued)
         throw new Error(
-          `Wait for ${queued === 1 ? '1 file' : `${queued} files`} to finish uploading first.`,
+          `Finish or cancel ${queued === 1 ? '1 upload' : `${queued} uploads`} first.`,
         );
     },
     beforeCredentialChange: async () => {
@@ -2921,7 +2928,7 @@
     dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
     $('#brand-version').hidden = !prefs.showAppVersion;
     encryptionStatus.render();
-    void assetService.backfillThumbs();
+    assetService.redraw();
     void refreshAIUI();
   }
 
@@ -2972,6 +2979,7 @@
       dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
       $('#brand-version').hidden = !prefs.showAppVersion;
       if (changed.has('showEncryptionStatus')) encryptionStatus.render();
+      if (changed.has('thumbnails')) assetService.redraw();
       if (changed.has('autoSave')) updateManualSavePreferenceControl();
       if (
         changed.has('shortcutPrefix') ||
@@ -3156,6 +3164,14 @@
     setRoute: setPreferencesRoute,
   });
 
+  window.VylkUploadsDialog.create({
+    document,
+    window,
+    assets: assetService,
+    showUploads: feedback.showUploads,
+    openModal,
+    closeModal,
+  });
   const storageFiles = window.VylkStorageFiles.create({
     document,
     assets: assetService,

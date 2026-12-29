@@ -166,8 +166,11 @@ test.each([
     body: 'png',
   });
   expect(upload.status).toBe(204);
-  await until(() => expect(image().getAttribute('src')).toBe(`/assets/${id}`));
-  expect(image().parentElement.dataset.status).toBeUndefined();
+  await until(() => expect(image().parentElement.dataset.status).toBeUndefined());
+  // It is on the server now, but nothing downloads it until asked to.
+  expect(image().getAttribute('src')).toMatch(/^data:image\/png;base64,/);
+  await click(reader.document.querySelector('#preview .asset-load'));
+  expect(image().getAttribute('src')).toBe(`/assets/${id}`);
   // The preview stays behind the image while it loads, unless it would show through.
   const behind = image().style.getPropertyValue('--asset-preview');
   expect(behind.startsWith('url("data:image/png')).toBe(alpha === 255);
@@ -437,7 +440,7 @@ test('turning on encryption waits for uploads, then seals the files already stor
     await confirmSetup(document);
     await until(() =>
       expect(document.querySelector('#alert-message').textContent).toBe(
-        'Wait for 1 file to finish uploading first.',
+        'Finish or cancel 1 upload first.',
       ),
     );
     expect((await bootstrap(writer)).mode).toBe('legacy');

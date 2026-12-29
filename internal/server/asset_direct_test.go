@@ -87,7 +87,6 @@ func newBucketClient(t *testing.T) (*assetClient, *fakeBucket) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.app.assets.directOver = 16 << 20
 	return c, fake
 }
 
@@ -126,7 +125,7 @@ func (c *assetClient) state() string {
 	return row.State
 }
 
-func TestLargeFileGoesStraightToTheBucketAndBack(t *testing.T) {
+func TestFileGoesStraightToTheBucketAndBack(t *testing.T) {
 	c, fake := newBucketClient(t)
 	content := strings.Repeat("vylk", largeSize/4) + "end"
 	c.push(createAsset(testAssetID, largeSize))
@@ -189,42 +188,81 @@ func TestLargeFileGoesStraightToTheBucketAndBack(t *testing.T) {
 	}
 }
 
-func TestSmallFileAndServerStorageKeepTheirBytesOnTheServersPath(t *testing.T) {
-	c, _ := newBucketClient(t)
+func TestSmallFileGoesStraightToTheBucketToo(t *testing.T) {
+	c, fake := newBucketClient(t)
 	c.push(createAsset(testAssetID, 3))
-	refused := func(c *assetClient) {
-		t.Helper()
+	c.sendPart(c.parts().Parts[0], "abc")
+	if answer := c.parts(); len(answer.Parts) != 0 || c.state() != store.AssetReady || len(fake.objects) != 1 {
+		t.Fatalf("answer = %+v, file %s", answer, c.state())
+	}
+	if response := c.do(http.MethodGet, "/api/assets/"+testAssetID+"?direct", "", nil); response.Header().Get(directHeader) == "" {
+		t.Fatalf("download = %q", response.Body.String())
+	}
+}
+
+func TestEmptyFileAndServerStorageUseTheServersPath(t *testing.T) {
+	bucket, _ := newBucketClient(t)
+	bucket.push(createAsset(testAssetID, 0))
+	local := newAssetClient(t, 100<<20)
+	local.push(createAsset(testAssetID, 3))
+	for _, c := range []*assetClient{bucket, local} {
 		response := c.do(http.MethodPost, "/api/assets/"+testAssetID+"/parts", "", nil)
 		if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "upload_through_server") {
 			t.Fatalf("parts = %d: %s", response.Code, response.Body.String())
 		}
 	}
-	refused(c)
-	c.upload(0, "abc")
-	if response := c.do(http.MethodGet, "/api/assets/"+testAssetID+"?direct", "", nil); response.Body.String() != "abc" {
-		t.Fatalf("small file = %q", response.Body.String())
+	bucket.upload(0, "")
+	if bucket.state() != store.AssetReady {
+		t.Fatalf("empty file is %s", bucket.state())
 	}
-	local := newAssetClient(t, 100<<20)
-	local.push(createAsset(testAssetID, largeSize))
-	refused(local)
 }
 
-func TestRoomIsAskedOnlyForFilesTheServerWouldHold(t *testing.T) {
+func TestBrowserChecksTheBucketWithAStoredFile(t *testing.T) {
+	ask := func(c *assetClient) string {
+		t.Helper()
+		response := c.do(http.MethodGet, "/api/assets/bucket", "", nil)
+		var check bucketCheck
+		if err := json.Unmarshal(response.Body.Bytes(), &check); err != nil || response.Code != http.StatusOK {
+			t.Fatalf("check = %d: %s", response.Code, response.Body.String())
+		}
+		return check.URL
+	}
 	c, _ := newBucketClient(t)
+	c.push(createAsset(testAssetID, 3))
+	if url := ask(c); url != "" {
+		t.Fatalf("URL of an unfinished file: %s", url)
+	}
+	c.sendPart(c.parts().Parts[0], "abc")
+	c.parts()
+	response, err := http.Get(ask(c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if body, _ := io.ReadAll(response.Body); string(body) != "abc" {
+		t.Fatalf("read %q", body)
+	}
 	local := newAssetClient(t, 0)
-	const huge = "1000000000000000000"
-	for name, test := range map[string]struct {
-		client *assetClient
-		size   string
-		want   int
-	}{
-		"fits":                 {local, "5", http.StatusNoContent},
-		"larger than the disk": {local, huge, http.StatusInsufficientStorage},
-		"goes to the bucket":   {c, huge, http.StatusNoContent},
-		"not a size":           {local, "-1", http.StatusBadRequest},
+	local.push(createAsset(testAssetID, 1))
+	local.upload(0, "x")
+	if url := ask(local); url != "" {
+		t.Fatalf("URL without a bucket: %s", url)
+	}
+	c.token = "expired"
+	if response := c.do(http.MethodGet, "/api/assets/bucket", "", nil); response.Code != http.StatusUnauthorized {
+		t.Fatalf("signed-out check = %d", response.Code)
+	}
+}
+
+func TestRoomIsAboutTheServersOwnDisk(t *testing.T) {
+	c, _ := newBucketClient(t)
+	for size, want := range map[string]int{
+		"5":                   http.StatusNoContent,
+		"1000000000000000000": http.StatusInsufficientStorage,
+		"-1":                  http.StatusBadRequest,
 	} {
-		if response := test.client.do(http.MethodGet, "/api/assets/room?size="+test.size, "", nil); response.Code != test.want {
-			t.Errorf("%s = %d: %s", name, response.Code, response.Body.String())
+		if response := c.do(http.MethodGet, "/api/assets/room?size="+size, "", nil); response.Code != want {
+			t.Errorf("room for %s = %d: %s", size, response.Code, response.Body.String())
 		}
 	}
 }

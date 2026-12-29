@@ -44,7 +44,7 @@ func TestBrowserUploadResumesFromThePartsTheBucketHolds(t *testing.T) {
 	ctx := context.Background()
 	data := randomBytes(t, 12<<20+5)
 	size := int64(len(data))
-	id, err := store.StartUpload(ctx, "big")
+	id, first, err := store.StartUpload(ctx, "big", size)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,6 +57,9 @@ func TestBrowserUploadResumesFromThePartsTheBucketHolds(t *testing.T) {
 		return parts, stored
 	}
 	parts, stored := next()
+	if len(first) != 3 || first[2].End != size {
+		t.Fatalf("parts of a new upload = %+v", first)
+	}
 	if len(parts) != 3 || stored != 0 || parts[2].Start != 10<<20 || parts[2].End != size {
 		t.Fatalf("first answer = %+v, stored %d", parts, stored)
 	}
@@ -90,7 +93,7 @@ func TestBrowserUploadResumesFromThePartsTheBucketHolds(t *testing.T) {
 func TestBrowserUploadReportsAnUploadTheBucketDropped(t *testing.T) {
 	store, _ := multipartStore(t)
 	ctx := context.Background()
-	id, err := store.StartUpload(ctx, "big")
+	id, _, err := store.StartUpload(ctx, "big", 11<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,5 +104,28 @@ func TestBrowserUploadReportsAnUploadTheBucketDropped(t *testing.T) {
 	}
 	if _, _, err := store.ContinueUpload(ctx, "big", id, 11<<20); !errors.Is(err, ErrUploadGone) {
 		t.Fatalf("ContinueUpload = %v, want ErrUploadGone", err)
+	}
+}
+
+func TestDownloadURLStaysTheSameForAWhile(t *testing.T) {
+	store, _ := multipartStore(t)
+	now := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
+	store.now = func() time.Time { return now }
+	first := store.DownloadURL("big")
+	now = now.Add(29 * time.Minute)
+	if store.DownloadURL("big") != first {
+		t.Fatal("the browser cannot reuse what it read a moment ago")
+	}
+	query, _ := url.Parse(first)
+	expires, _ := time.ParseDuration(query.Query().Get("X-Amz-Expires") + "s")
+	if left := now.Add(-29 * time.Minute).Add(expires).Sub(now); left < 30*time.Minute {
+		t.Fatalf("a URL handed out late works for %s", left)
+	}
+	if cache := query.Query().Get("response-cache-control"); cache != "private, max-age=1800, immutable" {
+		t.Fatalf("Cache-Control = %q", cache)
+	}
+	now = now.Add(2 * time.Minute)
+	if store.DownloadURL("big") == first {
+		t.Fatal("the URL never changes")
 	}
 }

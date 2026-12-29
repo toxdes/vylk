@@ -1,12 +1,14 @@
 (function (root) {
   'use strict';
 
-  // Shows asset images, videos, audio and file links in every renderer. A file still uploading elsewhere
-  // shows its blurred preview at full size; the image replaces it once the bytes arrive. A
-  // large image from another device waits behind a Download button until this page asks. Every
-  // image and video carries the button that opens the file's menu.
+  // Shows asset images, videos, audio and file links in every renderer. An image this device
+  // does not hold shows its thumbnail, or its blurred preview, until its Download button is
+  // chosen: opening a note downloads no files. Every image and video carries the button that
+  // opens the file's menu.
   let service = null;
   const MAX_PREVIEWS = 200;
+  // Narrower images have no room for their size beside the Download icon.
+  const SMALL_IMAGE = 120;
   const previews = new Map();
   const requested = new Set();
 
@@ -24,14 +26,16 @@
   }
 
   // An image added on this page keeps showing once its local copy is gone.
-  function large(info, id) {
+  function isHeld(info, id) {
     if (info?.local) requested.add(id);
-    return info?.state === 'ready' && info.size > root.VylkAssets.LARGE_BYTES && !requested.has(id);
+    return !requested.has(id) && (!info || info.state === 'ready');
   }
 
   function status(info) {
     if (!info) return '';
     if (info.local) {
+      if (info.paused) return 'Upload paused';
+      if (info.error) return info.error;
       return info.percent ? `Uploading ${info.percent}%` : 'Waiting to upload';
     }
     const device = info.uploaderName || 'another device';
@@ -163,11 +167,28 @@
     button.setAttribute('aria-haspopup', 'menu');
   }
 
-  function loadButton(img, size) {
-    const button = frameButton(img, 'asset-load', '', Boolean(size));
+  function loadButton(img, held, info) {
+    const button = frameButton(img, 'asset-load', root.VylkIcon.html('arrow-down'), held);
     if (!button) return;
-    button.dataset.text = `Download (${size})`;
-    button.setAttribute('aria-label', `Download image (${size})`);
+    const size = info ? root.VylkAssets.formatBytes(info.size) : '';
+    const label = size ? `Download image (${size})` : 'Download image';
+    button.dataset.text = info?.meta?.w < SMALL_IMAGE ? '' : size;
+    button.title = label;
+    button.setAttribute('aria-label', label);
+  }
+
+  // An image drawn in full can give the file the thumbnail it lacks.
+  function reportShown({currentTarget: img}) {
+    if (img.getAttribute('src')?.startsWith('/assets/')) service?.shown(img.dataset.assetId, img);
+  }
+
+  // The thumbnail takes the place of the blurred preview once it loads.
+  function showThumbnail(img, id) {
+    void service.thumbnail(id).then((url) => {
+      if (!url || !service.info(id)?.thumb) return;
+      if (img.dataset.assetId === id && img.parentElement?.matches('.is-held'))
+        img.setAttribute('src', url);
+    });
   }
 
   // The hidden <img> stays: it names the file for selection, removal and refreshes.
@@ -184,6 +205,7 @@
       playable: !info || info.local || info.state === 'ready',
       preview: preview(meta.thumbhash),
       thumbnail: info?.thumb ? () => service.thumbnail(id) : null,
+      onPlaying: () => service?.shown(id),
     });
   }
 
@@ -207,7 +229,7 @@
       img.removeAttribute('src');
       delete frame.dataset.status;
       frame.classList.remove('is-held');
-      loadButton(img, '');
+      loadButton(img, false);
       if (media) applyMedia(frame, img, info, kind);
       return;
     }
@@ -215,11 +237,14 @@
     // Behind a see-through picture the preview would show.
     if (placeholder && !root.VylkThumbHash.hasAlpha(meta.thumbhash))
       img.style.setProperty('--asset-preview', `url("${placeholder}")`);
-    const held = large(info, id);
+    const held = isHeld(info, id);
     const waiting = held || (Boolean(info) && !info.local && info.state !== 'ready');
     const source = waiting ? placeholder || '' : `/assets/${id}`;
-    if (source && img.getAttribute('src') !== source) img.setAttribute('src', source);
-    if (!source) img.removeAttribute('src');
+    const thumbnail = held && info?.thumb;
+    if (!thumbnail || !img.src.startsWith('blob:')) {
+      if (!source) img.removeAttribute('src');
+      else if (img.getAttribute('src') !== source) img.setAttribute('src', source);
+    }
     img.classList.toggle('is-waiting', waiting);
     // The status is an attribute shown by CSS: the Rich editor maps every text node in a
     // line to editable text, so the frame must hold none.
@@ -227,7 +252,10 @@
     if (text) frame.dataset.status = text;
     else delete frame.dataset.status;
     frame.classList.toggle('is-held', held);
-    loadButton(img, held ? root.VylkAssets.formatBytes(info.size) : '');
+    loadButton(img, held, info);
+    img.addEventListener('load', reportShown);
+    if (!waiting && img.complete && img.naturalWidth) reportShown({currentTarget: img});
+    if (thumbnail) showThumbnail(img, id);
   }
 
   // The whole picture works as its Download button.

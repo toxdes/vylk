@@ -344,7 +344,7 @@ func TestS3StoreLive(t *testing.T) {
 
 	// A browser's upload and download, with signed URLs and no credentials.
 	direct, _ := NewID()
-	id, err := store.StartUpload(ctx, direct)
+	id, _, err := store.StartUpload(ctx, direct, int64(len(large)))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,7 @@ function setup({
     <span id="sync-status"><svg class="sync-indicator-icon"><use></use></svg><span class="sync-indicator-label"></span></span>
     <span id="editor-status"><svg class="sync-indicator-icon"><use></use></svg><span class="sync-indicator-label"></span></span>
     <button class="offline-btn" hidden>Offline</button>
+    <button class="uploads-btn" hidden><svg><use></use></svg><span class="sync-indicator-label"></span></button>
     <div class="sync-paused-notice hidden">
       <span class="sync-paused-message"></span>
       <button class="sync-paused-retry">Retry</button>
@@ -188,6 +189,31 @@ describe('feedback controller', () => {
     feedback.setStatus('syncing');
     timers.at(-1).callback();
     expect(label()).toBe('Syncing');
+  });
+
+  test('uploads take the place of the status, except when it asks for attention', () => {
+    const {document, feedback} = setup();
+    const button = document.querySelector('.uploads-btn');
+    const shown = () => (button.hidden ? '' : button.textContent);
+    feedback.showUploads({state: 'uploading', percent: 43});
+    expect(shown()).toBe('Uploading 43%');
+    expect(button.getAttribute('aria-label')).toBe('Uploading 43%. Select to see your uploads.');
+    for (const status of ['saving', 'syncing', 'online']) {
+      feedback.setStatus(status);
+      expect(shown()).toBe('Uploading 43%');
+    }
+    for (const status of ['offline', 'unsaved']) {
+      feedback.setStatus(status);
+      expect(shown()).toBe('');
+    }
+    feedback.setStatus('online');
+    feedback.showUploads({state: 'failed'});
+    expect(shown()).toBe('Upload failed');
+    expect(button.dataset.state).toBe('upload-failed');
+    feedback.showUploads({state: 'paused'});
+    expect(shown()).toBe('Upload paused');
+    feedback.showUploads(null);
+    expect(shown()).toBe('');
   });
 
   test('a retry from the paused banner reports the sync, not a reconnection', () => {

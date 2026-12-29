@@ -340,6 +340,21 @@ async function storeOffline(indexedDB, records) {
   });
 }
 
+function storeIndex(indexedDB, row) {
+  return new Promise((resolve) => {
+    const request = indexedDB.open('vylk-assets', 2);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore('uploads', {keyPath: 'id'});
+      request.result.createObjectStore('index', {keyPath: 'id'});
+    };
+    request.onsuccess = () => {
+      const transaction = request.result.transaction('index', 'readwrite');
+      transaction.objectStore('index').put(row);
+      transaction.oncomplete = () => resolve(request.result.close());
+    };
+  });
+}
+
 // An encrypted vault on the server, and the file it holds.
 async function sealedVault({remember, plain = 'meeting notes'}) {
   const vaultID = vault.toBase64(vault.randomBytes(16));
@@ -360,7 +375,7 @@ async function sealedVault({remember, plain = 'meeting notes'}) {
     requests.push({url, protocol: new Headers(options.headers).get('X-Vylk-Vault-Protocol')});
     if (url.endsWith('/meta'))
       return Response.json({id: assetID, state: 'ready', epoch: 1, meta: envelope});
-    if (url === `/api/assets/${assetID}?direct`) {
+    if (url === `/api/assets/${assetID}`) {
       const [, from, to] = /(\d+)-(\d+)/.exec(new Headers(options.headers).get('Range')) || [];
       if (!from) return new Response(blob);
       return new Response(blob.slice(Number(from), Number(to) + 1), {status: 206});
@@ -379,8 +394,34 @@ test('opens a file from an encrypted vault with the remembered key', async () =>
   expect(response.headers.get('Content-Security-Policy')).toMatch(/^sandbox;/);
   expect(sealed.requests).toEqual([
     {url: `/api/assets/${assetID}/meta`, protocol: '1'},
-    {url: `/api/assets/${assetID}?direct`, protocol: '1'},
+    {url: `/api/assets/${assetID}`, protocol: '1'},
   ]);
+});
+
+test('reads from the bucket only once the page found that this browser reaches it', async () => {
+  for (const bucket of [undefined, false, true]) {
+    const sealed = await sealedVault({remember: true});
+    await storeIndex(sealed.indexedDB, {id: '#', bucket});
+    const {fetchImpl} = sealed;
+    sealed.fetchImpl = async (input, options) => {
+      if (String(input).startsWith('https://bucket.test/')) return new Response(sealed.blob);
+      if (!String(input).endsWith('?direct')) return fetchImpl(input, options);
+      const answer = {url: 'https://bucket.test/a', status: 200, headers: {}};
+      sealed.requests.push('direct');
+      return Response.json(answer, {headers: {'Vylk-Direct': '1'}});
+    };
+    const worker = loadWorker({caches: createCacheStorage(), ...sealed});
+    expect(await (await worker.fetch(new Request(assetURL))).text()).toBe(sealed.plain);
+    expect(sealed.requests.includes('direct')).toBe(bucket === true);
+  }
+});
+
+test('asks the server for a file whose upload was cancelled here', async () => {
+  const indexedDB = new IDBFactory();
+  await storeUpload(indexedDB, {id: assetID, cancelled: true});
+  const fetchImpl = vi.fn(async () => new Response('server'));
+  const worker = loadWorker({caches: createCacheStorage(), fetchImpl, indexedDB});
+  expect(await (await worker.fetch(new Request(assetURL))).text()).toBe('server');
 });
 
 test("takes a sealed file's details from the index the page saved, if it is current", async () => {
@@ -390,18 +431,7 @@ test("takes a sealed file's details from the index the page saved, if it is curr
     [{state: 'pending', epoch: 1}, true],
   ]) {
     const sealed = await sealedVault({remember: true});
-    await new Promise((resolve) => {
-      const request = sealed.indexedDB.open('vylk-assets', 2);
-      request.onupgradeneeded = () => {
-        request.result.createObjectStore('uploads', {keyPath: 'id'});
-        request.result.createObjectStore('index', {keyPath: 'id'});
-      };
-      request.onsuccess = () => {
-        const transaction = request.result.transaction('index', 'readwrite');
-        transaction.objectStore('index').put({id: assetID, meta: sealed.envelope, ...row});
-        transaction.oncomplete = () => resolve(request.result.close());
-      };
-    });
+    await storeIndex(sealed.indexedDB, {id: assetID, meta: sealed.envelope, ...row});
     const worker = loadWorker({caches: createCacheStorage(), ...sealed});
     expect(await (await worker.fetch(new Request(assetURL))).text()).toBe(sealed.plain);
     expect(sealed.requests.some(({url}) => url.endsWith('/meta'))).toBe(asks);

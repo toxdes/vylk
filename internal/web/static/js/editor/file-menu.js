@@ -5,6 +5,9 @@
   // image, video or audio file opens it from its button. Any other file opens it when clicked;
   // Ctrl or Cmd with the click opens the file instead. A deleted file opens it too:
   // `restoreAsset`, `replaceAsset` and `removeAsset` are the ways out of a link to one.
+  // A larger download can take a moment, so a message says it began.
+  const SLOW_BYTES = 2 * 1024 * 1024;
+
   function create({
     document,
     window,
@@ -63,7 +66,7 @@
     // Not a link to the file: Chromium sends a download link past the service worker, which
     // is what decrypts a vault's files.
     async function download(id, name) {
-      if (assets.info(id)?.size > root.VylkAssets.LARGE_BYTES) showToast(`Downloading ${name}…`);
+      if (assets.info(id)?.size > SLOW_BYTES) showToast(`Downloading ${name}…`);
       try {
         const url = window.URL.createObjectURL(await assets.read(id));
         const save = document.createElement('a');

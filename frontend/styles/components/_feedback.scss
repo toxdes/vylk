@@ -29,7 +29,7 @@
   --sync-color: var(--status-offline);
 }
 
-.sync-indicator[data-state='unsaved'] {
+.sync-indicator:is([data-state='unsaved'], [data-state='upload-failed']) {
   --sync-color: var(--status-error);
 }
 
@@ -199,8 +199,8 @@
 }
 
 /* Manual sync: a persistent reminder of notes waiting to sync, which opens their list.
-   Offline: the status itself, which retries. */
-:is(.unsynced-btn, .offline-btn) {
+   Offline: the status itself, which retries. Uploads: how far they are, which opens their list. */
+:is(.unsynced-btn, .offline-btn, .uploads-btn) {
   cursor: pointer;
   font-family: inherit;
 
@@ -218,13 +218,14 @@
   }
 }
 
-/* Either button replaces the status while it shows, and stays whatever the status display. */
+/* Any of these buttons replaces the status while it shows, and stays whatever the status display. */
 .header-right:has(> .unsynced-btn:not([hidden])) > .sync-indicator[role='status'] {
   display: none;
 }
 
-// Screen readers still hear the status announce "Offline" behind the button.
-.header-right:has(> .offline-btn:not([hidden])) > .sync-indicator[role='status'] {
+// Screen readers still hear the status behind the button.
+.header-right:has(> :is(.offline-btn, .uploads-btn):not([hidden]))
+  > .sync-indicator[role='status'] {
   position: absolute;
   width: var(--hairline);
   height: var(--hairline);
@@ -241,6 +242,7 @@
   :is(
     .unsynced-btn:not([hidden]),
     .offline-btn:not([hidden]),
+    .uploads-btn:not([hidden]),
     .sync-indicator[data-state='reconnected']
   ) {
   display: inline-flex;

@@ -137,10 +137,21 @@ test('Preferences shows what files use and deletes only unused ones', async () =
 });
 
 test('Preferences says when files are in S3', async () => {
-  // Accepts everything, which is all the start-up check and an upload need.
-  const bucket = createServer((request, response) =>
-    request.resume().on('end', () => response.end()),
-  );
+  // Keeps no bytes: it answers the start-up check, and uploads of one part each.
+  const sizes = new Map();
+  const bucket = createServer((request, response) => {
+    const {pathname, searchParams} = new URL(request.url, 'http://bucket');
+    if (request.method === 'PUT') sizes.set(pathname, request.headers['content-length']);
+    const size = sizes.get(pathname);
+    const part = size
+      ? `<Part><PartNumber>1</PartNumber><ETag>"1"</ETag><Size>${size}</Size></Part>`
+      : '';
+    request.resume().on('end', () => {
+      if (searchParams.has('uploads')) response.end('<Upload><UploadId>1</UploadId></Upload>');
+      else if (searchParams.has('uploadId')) response.end(`<Parts>${part}</Parts>`);
+      else response.end();
+    });
+  });
   await new Promise((resolve) => bucket.listen(0, '127.0.0.1', resolve));
   const s3Server = await startServer({
     VYLK_ASSET_MAX_SIZE: '1M',

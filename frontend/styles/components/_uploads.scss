@@ -1,0 +1,65 @@
+/* Files on their way to the server: icon, name, progress and state, with two actions at the end. */
+.upload-list {
+  max-height: calc(22 * var(--font-size));
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+
+  &:empty {
+    display: none;
+  }
+
+  > li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-2-5) 0;
+  }
+
+  > li + li {
+    border-top: var(--hairline) solid var(--border);
+  }
+}
+
+.upload-icon {
+  grid-row: 1 / span 3;
+  color: var(--muted);
+}
+
+.upload-name {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload-progress {
+  grid-column: 2;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+[data-state='paused'] > .upload-progress::before {
+  background: var(--muted);
+}
+
+.upload-detail {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+[data-state='failed'] > .upload-detail {
+  color: var(--status-error);
+}
+
+.upload-actions {
+  display: flex;
+  grid-row: 1 / span 3;
+  grid-column: 3;
+  gap: var(--space-4);
+}

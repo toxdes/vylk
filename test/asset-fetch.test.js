@@ -1,7 +1,7 @@
 import {expect, test, vi} from 'vitest';
 import '../internal/web/static/js/core/asset-fetch.js';
 
-const {create} = globalThis.VylkAssetFetch;
+const create = (fetch) => globalThis.VylkAssetFetch.create(fetch, async () => true);
 const path = '/assets/ab3dkq7mzx2vlp5r6yfh4wncte';
 
 // A server that names where a file is when asked to, and a bucket that answers as told.
@@ -33,8 +33,8 @@ test("reads the bytes from the bucket under the server's own headers", async () 
   expect(fetch.mock.calls[1][1]).toEqual({
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
-    cache: 'no-store',
     headers: {Range: 'bytes=0-3'},
+    signal: expect.any(AbortSignal),
   });
 });
 
@@ -58,4 +58,24 @@ test('reads through the server when the bucket refuses this request', async () =
 test('passes on what the server sends itself', async () => {
   const read = create(async () => new Response('small', {status: 200}));
   expect(await (await read(path)).text()).toBe('small');
+});
+
+test('does not ask for the bucket while this browser is not known to reach it', async () => {
+  const fetch = network(() => new Response('byte', {status: 206}));
+  const read = globalThis.VylkAssetFetch.create(fetch);
+  expect(await (await read(path)).text()).toBe('through the server');
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([path]);
+});
+
+test('gives up on a bucket that does not answer', async () => {
+  vi.useFakeTimers();
+  try {
+    const silent = ({signal}) =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    const reading = create(network(silent))(path);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await (await reading).text()).toBe('through the server');
+  } finally {
+    vi.useRealTimers();
+  }
 });
