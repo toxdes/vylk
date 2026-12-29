@@ -308,7 +308,8 @@ test('opens a file in a tab from the server, never as the cached app shell', asy
   const worker = loadWorker({
     caches,
     indexedDB,
-    fetchImpl: async (request) => new Response(`server ${new URL(request.url).pathname}`),
+    fetchImpl: async (url) =>
+      new Response(`server ${new URL(url, 'http://localhost:8080').pathname}`),
   });
   const navigation = new Request(assetURL);
   Object.defineProperty(navigation, 'mode', {value: 'navigate'});
@@ -359,7 +360,7 @@ async function sealedVault({remember, plain = 'meeting notes'}) {
     requests.push({url, protocol: new Headers(options.headers).get('X-Vylk-Vault-Protocol')});
     if (url.endsWith('/meta'))
       return Response.json({id: assetID, state: 'ready', epoch: 1, meta: envelope});
-    if (url === `/api/assets/${assetID}`) {
+    if (url === `/api/assets/${assetID}?direct`) {
       const [, from, to] = /(\d+)-(\d+)/.exec(new Headers(options.headers).get('Range')) || [];
       if (!from) return new Response(blob);
       return new Response(blob.slice(Number(from), Number(to) + 1), {status: 206});
@@ -378,7 +379,7 @@ test('opens a file from an encrypted vault with the remembered key', async () =>
   expect(response.headers.get('Content-Security-Policy')).toMatch(/^sandbox;/);
   expect(sealed.requests).toEqual([
     {url: `/api/assets/${assetID}/meta`, protocol: '1'},
-    {url: `/api/assets/${assetID}`, protocol: '1'},
+    {url: `/api/assets/${assetID}?direct`, protocol: '1'},
   ]);
 });
 

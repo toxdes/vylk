@@ -79,7 +79,7 @@ When you delete a note, vylk offers to delete the files that only that note uses
 
 Open **Preferences**, and then select **Files**. There you can:
 
-- See how much space files use, the largest file the server accepts, and whether the server keeps files in its own storage or in S3.
+- See how much space files use, the largest file the server accepts if there is a limit, and whether the server keeps files in its own storage or in S3.
 - See whether files are end-to-end encrypted. If they are not, **Set up** opens the encryption settings. See [What is encrypted](encryption.md#what-is-encrypted).
 - Select **Manage** to search and sort files, and delete files. Select a file's **Used in** tag, or its **Unused** tag, to see the file and the notes that use it. **Rename** changes the name there too. **Open** shows images, videos, audio, PDFs and plain text in a new tab, and downloads any other file.
   - Click a column name to sort by it; click it again to reverse the order.

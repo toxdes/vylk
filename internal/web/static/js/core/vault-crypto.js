@@ -264,7 +264,8 @@
     return assetMarker.length + Math.max(1, Math.ceil(size / assetChunk)) * 28 + size;
   }
 
-  // Reads the file one chunk at a time; `scope` is {vaultID, id, epoch, label?}.
+  // Reads the file one chunk at a time; `scope` is {vaultID, id, epoch, label?}. Each sealed
+  // chunk becomes a Blob, which the browser can keep on disk: a file may be larger than memory.
   async function sealAsset(blob, key, scope) {
     const parts = [assetMarker];
     const count = Math.max(1, Math.ceil(blob.size / assetChunk));
@@ -277,7 +278,7 @@
         key,
         plain,
       );
-      parts.push(nonce, new Uint8Array(sealed));
+      parts.push(new Blob([nonce, sealed]));
     }
     return new Blob(parts, {type: 'application/octet-stream'});
   }

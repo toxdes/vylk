@@ -72,6 +72,7 @@ var Migrations = []Migration{
 	{Version: 31, Up: migrateAssets},
 	{Version: 32, Up: migrateDropSyncOperationPayloads},
 	{Version: 33, Up: migrateDropUnusedRows},
+	{Version: 34, Up: migrateAssetUploadID},
 }
 
 // asset_changes keeps one row per asset ID, so a client can catch up from a sequence and
@@ -657,5 +658,11 @@ func migrateDropUnusedRows(tx *sql.Tx) error {
 		DROP INDEX IF EXISTS idx_sync_changes_sequence;
 		DROP TABLE IF EXISTS ip_bans;
 		DELETE FROM note_tags WHERE note_id NOT IN (SELECT id FROM notes);`)
+	return err
+}
+
+// upload_id names the bucket's unfinished upload while a browser sends a file straight there.
+func migrateAssetUploadID(tx *sql.Tx) error {
+	_, err := tx.Exec(`ALTER TABLE assets ADD COLUMN upload_id TEXT NOT NULL DEFAULT ''`)
 	return err
 }

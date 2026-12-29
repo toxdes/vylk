@@ -7,9 +7,11 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -118,12 +120,34 @@ func (f *fakeS3) multipart(w http.ResponseWriter, r *http.Request, body []byte) 
 		}
 		delete(f.uploads, id)
 		w.WriteHeader(http.StatusNoContent)
+	case r.Method == http.MethodGet && id != "":
+		if upload == nil {
+			noUpload()
+			return true
+		}
+		f.listParts(w, upload, query.Get("part-number-marker"))
 	case r.Method == http.MethodGet && query.Has("uploads"):
 		f.listUploads(w, query.Get("prefix"), query.Get("upload-id-marker"))
 	default:
 		return false
 	}
 	return true
+}
+
+func (f *fakeS3) listParts(w http.ResponseWriter, upload *fakeUpload, marker string) {
+	after, _ := strconv.Atoi(marker)
+	numbers := slices.DeleteFunc(slices.Sorted(maps.Keys(upload.parts)), func(number int) bool { return number <= after })
+	truncated := f.pageSize > 0 && len(numbers) > f.pageSize
+	if truncated {
+		numbers = numbers[:f.pageSize]
+		after = numbers[len(numbers)-1]
+	}
+	fmt.Fprintf(w, `<ListPartsResult><IsTruncated>%t</IsTruncated><NextPartNumberMarker>%d</NextPartNumberMarker>`, truncated, after)
+	for _, number := range numbers {
+		size := len(upload.parts[number])
+		fmt.Fprintf(w, `<Part><PartNumber>%d</PartNumber><ETag>"etag-%d-%d"</ETag><Size>%d</Size></Part>`, number, number, size, size)
+	}
+	_, _ = io.WriteString(w, `</ListPartsResult>`)
 }
 
 func (f *fakeS3) listUploads(w http.ResponseWriter, prefix, marker string) {

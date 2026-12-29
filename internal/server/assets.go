@@ -34,31 +34,27 @@ const (
 	unusedFilesAfter = 30 * 24 * time.Hour
 )
 
-// Where complete files are kept, as the file list names it.
-const (
-	storageDisk = "disk"
-	storageS3   = "s3"
-)
-
 type assetBackend struct {
 	dir     string
 	store   asset.Store
 	staging *asset.Staging
 	// sealing holds sealed copies arriving while encryption is being turned on.
 	sealing *asset.Staging
-	storage string // storageDisk or storageS3
-	maxSize int64  // plaintext bytes per file
-	uploads sync.Map
+	// bucket is the store when files are in S3, else nil.
+	bucket     *asset.S3Store
+	directOver int64
+	maxSize    int64 // plaintext bytes per file, 0 for no limit
+	uploads    sync.Map
 }
 
 // newAssetBackend stages uploads under dir and keeps complete files there, or in the S3
 // bucket when s3 is set. A bucket is checked now, so a wrong setting stops startup.
 func newAssetBackend(dir string, maxSize int64, s3 *asset.S3Config) (*assetBackend, error) {
 	var files asset.Store
-	storage := storageDisk
+	var bucket *asset.S3Store
 	if s3 != nil {
-		bucket, err := asset.NewS3Store(*s3)
-		if err != nil {
+		var err error
+		if bucket, err = asset.NewS3Store(*s3); err != nil {
 			return nil, err
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -66,7 +62,7 @@ func newAssetBackend(dir string, maxSize int64, s3 *asset.S3Config) (*assetBacke
 		if err := bucket.Check(ctx); err != nil {
 			return nil, fmt.Errorf("S3 bucket %s: %w", s3.Bucket, err)
 		}
-		files, storage = bucket, storageS3
+		files = bucket
 	} else {
 		local, err := asset.NewLocalStore(dir)
 		if err != nil {
@@ -82,7 +78,7 @@ func newAssetBackend(dir string, maxSize int64, s3 *asset.S3Config) (*assetBacke
 	if err != nil {
 		return nil, err
 	}
-	return &assetBackend{dir: dir, store: files, staging: staging, sealing: sealing, storage: storage, maxSize: maxSize}, nil
+	return &assetBackend{dir: dir, store: files, staging: staging, sealing: sealing, bucket: bucket, directOver: directOver, maxSize: maxSize}, nil
 }
 
 // defaultAssetDir is the asset directory's name inside the notes directory.
@@ -95,6 +91,9 @@ func (a *app) isAssetDir(name string) bool {
 
 // storedLimit is the largest blob the server accepts: encrypted blobs carry the format's overhead.
 func (b *assetBackend) storedLimit(encrypted bool) int64 {
+	if b.maxSize == 0 {
+		return asset.MaxS3ObjectSize
+	}
 	if encrypted {
 		return asset.MaxStoredSize(b.maxSize)
 	}
@@ -207,9 +206,11 @@ const assetPageSize = 500
 
 type assetList struct {
 	store.AssetPage
-	MaxSize  int64           `json:"max_size"`
-	Storage  string          `json:"storage"`
-	Archived *archivedAssets `json:"archived,omitempty"`
+	MaxSize int64  `json:"max_size"`
+	Storage string `json:"storage"`
+	// DirectOver is absent when every file goes through the server.
+	DirectOver int64           `json:"direct_over,omitempty"`
+	Archived   *archivedAssets `json:"archived,omitempty"`
 }
 
 func (a *app) handleListAssets(w http.ResponseWriter, r *http.Request) {
@@ -231,7 +232,47 @@ func (a *app) handleListAssets(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "list_assets_failed", "could not list files")
 		return
 	}
-	httpx.WriteJSON(w, assetList{page, a.assets.maxSize, a.assets.storage, a.archivedAssetSummary()})
+	list := assetList{AssetPage: page, MaxSize: a.assets.maxSize, Storage: "disk", Archived: a.archivedAssetSummary()}
+	if a.assets.bucket != nil {
+		list.Storage, list.DirectOver = "s3", a.assets.directOver
+	}
+	httpx.WriteJSON(w, list)
+}
+
+// handleAssetRoom tells a client whether a file fits before it is added. It answers yes or no,
+// never how much is free.
+func (a *app) handleAssetRoom(w http.ResponseWriter, r *http.Request) {
+	size, err := strconv.ParseInt(r.URL.Query().Get("size"), 10, 64)
+	if err != nil || size < 0 {
+		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_size", "size must be a number of bytes")
+		return
+	}
+	if !a.assets.direct(size) && !a.assets.staging.HasRoom(size) {
+		writeDiskFull(w)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeDiskFull(w http.ResponseWriter) {
+	httpx.WriteAPIError(w, http.StatusInsufficientStorage, "server_disk_full", "not enough space on the server")
+}
+
+// claimAsset loads a file and admits one writer to it, until release runs. It loads the row
+// again under the claim, as an upload may have just finished. It writes the error response
+// itself when it returns false.
+func (a *app) claimAsset(w http.ResponseWriter, r *http.Request, busy string) (row store.Asset, release func(), ok bool) {
+	if row, ok = a.loadAsset(w, r); !ok {
+		return row, nil, false
+	}
+	if release, ok = a.assets.claim(row.ID); !ok {
+		httpx.WriteAPIError(w, http.StatusConflict, "upload_in_progress", busy)
+		return row, nil, false
+	}
+	if row, ok = a.loadAsset(w, r); !ok {
+		release()
+	}
+	return row, release, ok
 }
 
 // loadAsset writes the error response itself when it returns false.
@@ -298,10 +339,11 @@ func (a *app) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_upload_offset", "invalid Upload-Offset")
 		return
 	}
-	row, ok := a.loadAsset(w, r)
+	row, release, ok := a.claimAsset(w, r, "this file is already uploading")
 	if !ok {
 		return
 	}
+	defer release()
 	if row.State == store.AssetReady {
 		writeUploadState(w, row.Size, row.Size)
 		w.WriteHeader(http.StatusNoContent)
@@ -311,12 +353,6 @@ func (a *app) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusGone, "asset_not_pending", "this upload can no longer finish")
 		return
 	}
-	release, ok := a.assets.claim(row.ID)
-	if !ok {
-		httpx.WriteAPIError(w, http.StatusConflict, "upload_in_progress", "this file is already uploading")
-		return
-	}
-	defer release()
 
 	controller := http.NewResponseController(w)
 	extend := func() { _ = controller.SetReadDeadline(time.Now().Add(assetIdleTimeout)) }
@@ -336,7 +372,7 @@ func (a *app) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusRequestEntityTooLarge, "upload_too_large", "the upload is larger than the file")
 		return
 	case errors.Is(err, asset.ErrDiskFull):
-		httpx.WriteAPIError(w, http.StatusInsufficientStorage, "server_disk_full", "the server is out of disk space")
+		writeDiskFull(w)
 		return
 	case err != nil:
 		writeUploadState(w, staged, row.Size)
@@ -367,6 +403,15 @@ func (a *app) commitAsset(ctx context.Context, row store.Asset) error {
 	if err := a.assets.staging.Remove(row.ID); err != nil {
 		log.Printf("remove staged upload %s: %v", row.ID, err)
 	}
+	// The browser may have started in the bucket and then lost its way there.
+	if err := a.abortBucketUpload(ctx, row); err != nil {
+		log.Printf("abort upload %s: %v", row.ID, err)
+	}
+	return a.finishUpload(ctx, row)
+}
+
+// finishUpload announces a file whose blob is stored.
+func (a *app) finishUpload(ctx context.Context, row store.Asset) error {
 	ready, err := store.MarkAssetReady(a.db, row.ID, time.Now().UTC().Format(time.RFC3339))
 	if err != nil {
 		return err
@@ -425,6 +470,10 @@ func (a *app) serveAsset(w http.ResponseWriter, r *http.Request, row store.Asset
 			httpx.WriteAPIError(w, http.StatusRequestedRangeNotSatisfiable, "invalid_range", "the file has no such bytes")
 			return
 		}
+	}
+	if key == row.BlobKey && r.URL.Query().Has("direct") && a.assets.direct(row.Size) {
+		a.sendDirectly(w, row, span, headers)
+		return
 	}
 	var body io.ReadCloser
 	var size int64
@@ -500,21 +549,11 @@ func (a *app) validSession(r *http.Request) bool {
 // handleDeleteAsset schedules a finished file's delete, so it can still be restored or
 // linked again. An upload that never finished has nothing to restore and goes now.
 func (a *app) handleDeleteAsset(w http.ResponseWriter, r *http.Request) {
-	row, ok := a.loadAsset(w, r)
+	row, release, ok := a.claimAsset(w, r, "this file is still uploading")
 	if !ok {
-		return
-	}
-	release, ok := a.assets.claim(row.ID)
-	if !ok {
-		httpx.WriteAPIError(w, http.StatusConflict, "upload_in_progress", "this file is still uploading")
 		return
 	}
 	defer release()
-	// Read again under the claim: an upload may have just finished.
-	row, ok = a.loadAsset(w, r)
-	if !ok {
-		return
-	}
 	var err error
 	if row.State == store.AssetReady {
 		row, err = store.ScheduleAssetDelete(a.db, row.ID, time.Now().Add(assetDeleteGrace).UTC().Format(time.RFC3339))
@@ -571,6 +610,9 @@ func (a *app) finishAssetDelete(ctx context.Context, row store.Asset) error {
 		}
 	}
 	if err := a.assets.staging.Remove(row.ID); err != nil {
+		return err
+	}
+	if err := a.abortBucketUpload(ctx, row); err != nil {
 		return err
 	}
 	if err := store.DropAsset(a.db, row.ID); err != nil {

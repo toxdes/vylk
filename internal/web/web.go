@@ -61,8 +61,10 @@ type Assets struct {
 	static    *staticFiles
 }
 
-func New(name string) (*Assets, error) {
-	revision := Revision(name)
+// New configures the app. origins lists the other servers its pages may reach: an installed
+// app keeps the policy it was installed with, so a change needs a new revision.
+func New(name string, origins ...string) (*Assets, error) {
+	revision := Revision(name, origins...)
 	shell, err := renderAppShell(name, revision)
 	if err != nil {
 		return nil, err
@@ -101,13 +103,16 @@ func ConfiguredName(raw string) (string, error) {
 	return name, nil
 }
 
-func Revision(name string) string {
-	return revisionOf(embedded, name)
+func Revision(name string, origins ...string) string {
+	return revisionOf(embedded, name, origins...)
 }
 
-func revisionOf(files fs.FS, name string) string {
+func revisionOf(files fs.FS, name string, origins ...string) string {
 	hash := sha256.New()
 	_, _ = hash.Write([]byte("app-name\x00" + name + "\x00"))
+	for _, origin := range origins {
+		_, _ = hash.Write([]byte("origin\x00" + origin + "\x00"))
+	}
 	for _, path := range revisionFiles {
 		// Release builds embed text assets only as gzip and Brotli copies.
 		data, err := fs.ReadFile(files, path)

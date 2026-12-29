@@ -4717,9 +4717,9 @@
                 },
                 "examples": {
                   "server_disk_full": {
-                    "summary": "The server is out of disk space.",
+                    "summary": "The server does not have enough space.",
                     "value": {
-                      "error": "the server is out of disk space",
+                      "error": "not enough space on the server",
                       "code": "server_disk_full"
                     }
                   }
@@ -7218,12 +7218,99 @@
         }
       }
     },
+    "/api/assets/room": {
+      "get": {
+        "operationId": "checkAssetRoom",
+        "tags": ["Files"],
+        "summary": "Check for space",
+        "description": "Tells whether the server has room for a file, before you add it. Uploads can use 80% of the free disk space, shared between those that run at the same time. A file that goes straight to an S3 bucket always fits.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": true,
+            "description": "The file's size in bytes.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "example": 734003200
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The file fits. The response has no body."
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_size": {
+                    "summary": "`size` is not a number of bytes.",
+                    "value": {
+                      "error": "size must be a number of bytes",
+                      "code": "invalid_size"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "Insufficient storage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "server_disk_full": {
+                    "summary": "The server does not have enough space.",
+                    "value": {
+                      "error": "not enough space on the server",
+                      "code": "server_disk_full"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/assets/{id}": {
       "get": {
         "operationId": "downloadAsset",
         "tags": ["Files"],
         "summary": "Download a file's stored bytes",
-        "description": "Streams the stored bytes as a download, never inline and never compressed. A request with a single `Range` gets only those bytes. An encrypted vault's bytes are the encrypted blob. To open a plaintext file in the browser, use `/assets/{id}` instead.",
+        "description": "Streams the stored bytes as a download, never inline and never compressed. A request with a single `Range` gets only those bytes. An encrypted vault's bytes are the encrypted blob. To open a plaintext file in the browser, use `/assets/{id}` instead. With `direct`, a file that the browser can read from the S3 bucket is not sent: the answer has the header `Vylk-Direct: 1` and names a URL, valid for 5 minutes, to read the bytes from. `/assets/{id}` takes `direct` too.",
         "parameters": [
           {
             "$ref": "#/components/parameters/VaultProtocol"
@@ -7237,6 +7324,15 @@
               "$ref": "#/components/schemas/AssetID"
             },
             "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          },
+          {
+            "name": "direct",
+            "in": "query",
+            "description": "Answer with where the bytes are, if they can skip the server. Files up to `direct_over` bytes, and all files without S3 storage, are sent as usual.",
+            "allowEmptyValue": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7272,7 +7368,7 @@
             }
           },
           "200": {
-            "description": "The bytes.",
+            "description": "The bytes, or with `direct`, where they are.",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -7280,6 +7376,22 @@
                   "format": "binary"
                 },
                 "example": "(binary)"
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectDownload"
+                },
+                "example": {
+                  "url": "https://files.s3.eu-west-1.amazonaws.com/kq7mzx2vlp5r6yfh4wncteab3d?X-Amz-Signature=…",
+                  "range": "bytes=0-1048575",
+                  "status": 206,
+                  "headers": {
+                    "Accept-Ranges": "bytes",
+                    "Content-Length": "1048576",
+                    "Content-Range": "bytes 0-1048575/734003200",
+                    "Content-Type": "application/octet-stream"
+                  }
+                }
               }
             },
             "headers": {
@@ -7289,6 +7401,13 @@
                   "type": "string"
                 },
                 "example": "\"kq7mzx2vlp5r6yfh4wncteab3d\""
+              },
+              "Vylk-Direct": {
+                "description": "Present when the body is a `DirectDownload` instead of the bytes.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
               }
             }
           },
@@ -7851,8 +7970,155 @@
                   "server_disk_full": {
                     "summary": "The server cannot stage the rest of the file.",
                     "value": {
-                      "error": "the server is out of disk space",
+                      "error": "not enough space on the server",
                       "code": "server_disk_full"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{id}/parts": {
+      "post": {
+        "operationId": "continueDirectUpload",
+        "tags": ["Files"],
+        "summary": "Upload a file straight to the bucket",
+        "description": "Lists the parts that the S3 bucket still needs, each with a URL that takes it for one hour. Send each part's bytes with `PUT`, and then call this again. When no parts are left, the file is stored and `ready`. The bucket keeps the parts, so an upload can continue after a reload, and any number of parts can be sent at once. If the bucket cannot be reached, use `PATCH /api/assets/{id}/upload` instead.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The parts to send next, at most 16.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadParts"
+                },
+                "example": {
+                  "stored": 16777216,
+                  "parts": [
+                    {
+                      "url": "https://files.s3.eu-west-1.amazonaws.com/kq7mzx2vlp5r6yfh4wncteab3d?partNumber=2&X-Amz-Signature=…",
+                      "start": 16777216,
+                      "end": 33554432
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "upload_through_server": {
+                    "summary": "The file is small, the server holds some of its bytes already, or there is no S3 storage. Use `PATCH /api/assets/{id}/upload`.",
+                    "value": {
+                      "error": "send this file to the server",
+                      "code": "upload_through_server"
+                    }
+                  },
+                  "upload_in_progress": {
+                    "summary": "Another request for this file is running.",
+                    "value": {
+                      "error": "this file is already uploading",
+                      "code": "upload_in_progress"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_pending": {
+                    "summary": "The file was abandoned or is being deleted.",
+                    "value": {
+                      "error": "this upload can no longer finish",
+                      "code": "asset_not_pending"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "commit_upload_failed": {
+                    "summary": "The bucket refused a request.",
+                    "value": {
+                      "error": "could not store the file",
+                      "code": "commit_upload_failed"
                     }
                   }
                 }
@@ -10102,12 +10368,17 @@
           "max_size": {
             "type": "integer",
             "format": "int64",
-            "description": "Largest file the server accepts, in bytes before encryption."
+            "description": "Largest file the server accepts, in bytes before encryption. 0 means no limit."
           },
           "storage": {
             "type": "string",
             "enum": ["disk", "s3"],
             "description": "Where the server keeps files: its own disk, or S3-compatible storage."
+          },
+          "direct_over": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files over this many stored bytes go straight between the browser and the S3 bucket. Absent without S3 storage."
           },
           "archived": {
             "type": "object",
@@ -10129,6 +10400,74 @@
                 "description": "When the last archive expires and deletes its files."
               }
             }
+          }
+        }
+      },
+      "UploadParts": {
+        "title": "UploadParts",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["stored", "parts"],
+        "properties": {
+          "stored": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes the bucket holds."
+          },
+          "parts": {
+            "type": "array",
+            "description": "Parts to send next. Empty once the file is stored.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["url", "start", "end"],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "format": "uri",
+                  "description": "Takes the part's bytes with `PUT`, in exactly this length."
+                },
+                "start": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Where the part starts in the file."
+                },
+                "end": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Where it ends. This byte is not part of it."
+                }
+              }
+            }
+          }
+        }
+      },
+      "DirectDownload": {
+        "title": "DirectDownload",
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The response the server would have sent, with its body at `url`.",
+        "required": ["url", "status", "headers"],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Serves the bytes with `GET`."
+          },
+          "range": {
+            "type": "string",
+            "description": "The `Range` header to send. Absent for the whole file."
+          },
+          "status": {
+            "type": "integer",
+            "description": "The status of the response."
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Its headers."
           }
         }
       }

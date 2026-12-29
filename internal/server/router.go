@@ -52,9 +52,11 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("DELETE /api/tag-settings/{id}", a.vaultRoute(a.handleDeleteTagSetting, a.handleDeleteTagSetting, true))
 	// Asset bytes are opaque in both modes, so one handler serves each contract.
 	mux.HandleFunc("GET /api/assets", compressJSON(a.vaultRoute(a.handleListAssets, a.handleListAssets, false)))
+	mux.HandleFunc("GET /api/assets/room", a.vaultRoute(a.handleAssetRoom, a.handleAssetRoom, false))
 	mux.HandleFunc("GET /api/assets/{id}/meta", a.vaultRoute(a.handleAssetMeta, a.handleAssetMeta, false))
 	mux.HandleFunc("HEAD /api/assets/{id}/upload", a.vaultRoute(a.handleAssetUploadOffset, a.handleAssetUploadOffset, false))
 	mux.HandleFunc("PATCH /api/assets/{id}/upload", a.vaultRoute(a.handleAssetUpload, a.handleAssetUpload, true))
+	mux.HandleFunc("POST /api/assets/{id}/parts", a.vaultRoute(a.handleAssetParts, a.handleAssetParts, true))
 	mux.HandleFunc("GET /api/assets/{id}", a.vaultRoute(a.handleAssetDownload, a.handleAssetDownload, false))
 	mux.HandleFunc("DELETE /api/assets/{id}", a.vaultRoute(a.handleDeleteAsset, a.handleDeleteAsset, true))
 	mux.HandleFunc("POST /api/assets/{id}/restore", a.vaultRoute(a.handleRestoreAsset, a.handleRestoreAsset, true))
@@ -80,7 +82,7 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	})
 	mux.HandleFunc("GET /assets/{id}", a.handleAssetPage(shell))
 	mux.Handle("GET /", shell)
-	return securityHeaders(artificialRTTDelayMiddleware(artificialDelay, mux))
+	return securityHeaders(a.assets.origins(), artificialRTTDelayMiddleware(artificialDelay, mux))
 }
 
 func isAssetPath(path string) bool {

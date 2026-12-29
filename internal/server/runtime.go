@@ -51,11 +51,6 @@ func Main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	assets, err := web.New(config.AppName)
-	if err != nil {
-		log.Fatalf("web assets: %v", err)
-	}
-	appRevision = assets.Revision()
 	notesDir, err := filepath.Abs(config.NotesDir)
 	if err != nil {
 		log.Fatalf("invalid notes directory: %v", err)
@@ -106,6 +101,11 @@ func Main() {
 	if err != nil {
 		log.Fatalf("asset storage: %v", err)
 	}
+	assets, err := web.New(config.AppName, assetBackend.origins()...)
+	if err != nil {
+		log.Fatalf("web assets: %v", err)
+	}
+	appRevision = assets.Revision()
 
 	app := &app{
 		assets:                 assetBackend,

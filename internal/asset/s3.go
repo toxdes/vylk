@@ -256,12 +256,7 @@ func (s *S3Store) doRange(ctx context.Context, method, key, query string, body *
 }
 
 func (s *S3Store) send(ctx context.Context, method, key, query string, body *s3Body, span *Range, payloadHash *string) (*http.Response, error) {
-	target := s.base
-	if key != "" {
-		target.Path += "/" + s.prefix + key
-		target.RawPath = escapePath(target.Path, false)
-	}
-	target.RawQuery = query
+	target := s.target(key, query)
 	request, err := http.NewRequestWithContext(ctx, method, target.String(), nil)
 	if err != nil {
 		return nil, err
@@ -303,6 +298,17 @@ func (s *S3Store) send(ctx context.Context, method, key, query string, body *s3B
 	request.Header.Set("X-Amz-Content-Sha256", hash)
 	SignS3Request(request, s.credentials, s.region, hash, s.now())
 	return s.client.Do(request)
+}
+
+// target is the URL of an object, or of the bucket for an empty key.
+func (s *S3Store) target(key, query string) url.URL {
+	target := s.base
+	if key != "" {
+		target.Path += "/" + s.prefix + key
+		target.RawPath = escapePath(target.Path, false)
+	}
+	target.RawQuery = query
+	return target
 }
 
 func (s *S3Store) hashBody(body *s3Body) (string, error) {

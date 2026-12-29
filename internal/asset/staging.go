@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -19,18 +20,32 @@ var (
 	ErrDiskFull = errors.New("not enough free disk space to stage the upload")
 )
 
-// stagingReserve keeps this much disk free for the database and notes.
-const stagingReserve = 256 << 20
+// Uploads may fill this share of the free disk; the database and notes need the rest.
+const usableShare = 0.8
 
 // Staging holds partial uploads on local disk, one file per asset, so a resumed upload
 // knows exactly how many bytes the server already has.
-type Staging struct{ dir string }
+type Staging struct {
+	dir string
+	// free reports the disk's free bytes; tests replace it.
+	free func(dir string) (uint64, bool)
+	// expected counts the bytes that running uploads have yet to write.
+	expected atomic.Int64
+}
 
 func NewStaging(dir string) (*Staging, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create upload staging directory: %w", err)
 	}
-	return &Staging{dir: dir}, nil
+	return &Staging{dir: dir, free: freeDiskBytes}, nil
+}
+
+// HasRoom reports whether another upload of size bytes fits beside those running.
+func (s *Staging) HasRoom(size int64) bool { return s.fits(s.expected.Load() + size) }
+
+func (s *Staging) fits(size int64) bool {
+	free, known := s.free(s.dir)
+	return !known || float64(size) <= usableShare*float64(free)
 }
 
 func (s *Staging) Path(id string) string { return filepath.Join(s.dir, id+".part") }
@@ -63,7 +78,11 @@ func (s *Staging) Write(id string, offset, total int64, body io.Reader, progress
 	if offset < 0 || offset > info.Size() || offset > total {
 		return info.Size(), ErrOffsetMismatch
 	}
-	if free, known := freeDiskBytes(s.dir); known && free < uint64(total-offset)+stagingReserve {
+	// Uploads share the disk, so each leaves room for what the others still send.
+	left := total - offset
+	expected := s.expected.Add(left)
+	defer func() { s.expected.Add(-left) }()
+	if !s.fits(expected) {
 		return offset, ErrDiskFull
 	}
 	if err := file.Truncate(offset); err != nil {
@@ -72,7 +91,14 @@ func (s *Staging) Write(id string, offset, total int64, body io.Reader, progress
 	if _, err := file.Seek(offset, io.SeekStart); err != nil {
 		return 0, err
 	}
-	written, copyErr := io.CopyBuffer(&progressWriter{file, progress}, io.LimitReader(body, total-offset+1), make([]byte, 256<<10))
+	written, copyErr := io.CopyBuffer(&progressWriter{file, func(n int) {
+		counted := min(int64(n), left)
+		left -= counted
+		s.expected.Add(-counted)
+		if progress != nil {
+			progress()
+		}
+	}}, io.LimitReader(body, total-offset+1), make([]byte, 256<<10))
 	size := offset + written
 	if size > total {
 		if err := file.Truncate(offset); err != nil {
@@ -118,13 +144,11 @@ func (s *Staging) Sweep(before time.Time, keep func(id string) bool) error {
 
 type progressWriter struct {
 	w        io.Writer
-	progress func()
+	progress func(written int)
 }
 
 func (p *progressWriter) Write(b []byte) (int, error) {
 	n, err := p.w.Write(b)
-	if p.progress != nil {
-		p.progress()
-	}
+	p.progress(n)
 	return n, err
 }

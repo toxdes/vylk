@@ -3,6 +3,8 @@ import {beforeEach, describe, expect, test} from 'vitest';
 import '../internal/web/static/js/core/indexeddb.js';
 import '../internal/web/static/js/core/asset-links.js';
 import '../internal/web/static/js/core/asset-response-policy.js';
+import '../internal/web/static/js/core/asset-fetch.js';
+import '../internal/web/static/js/core/http.js';
 import '../internal/web/static/js/core/assets.js';
 
 const {AssetError, create} = globalThis.VylkAssets;
@@ -18,8 +20,10 @@ class FakeServer {
     this.assets.set(id, {size, bytes: new Uint8Array(0), state: 'pending'});
   }
   async handle(method, url, headers, body) {
+    if (url.startsWith('https://bucket.test/')) return this.bucket(url, body);
     const id = url.split('/')[3];
     const asset = this.assets.get(id);
+    if (url.endsWith('/parts')) return this.parts(id, asset);
     this.requests.push(`${method} ${headers['Upload-Offset'] ?? ''}`.trim());
     if (!asset) return {status: 404};
     const state = () => ({'Upload-Offset': String(asset.bytes.length)});
@@ -37,6 +41,41 @@ class FakeServer {
     asset.bytes = Uint8Array.from([...asset.bytes.subarray(0, offset), ...incoming]);
     if (asset.bytes.length === asset.size) asset.state = 'ready';
     return {status: 204, headers: state()};
+  }
+}
+
+// The server's side of an upload that goes straight to its bucket, in parts of four bytes.
+class FakeBucketServer extends FakeServer {
+  constructor() {
+    super();
+    this.held = new Map();
+    this.unreachable = false;
+    // Loses the part at this offset once.
+    this.lose = null;
+  }
+  parts(id, asset) {
+    const size = asset.size;
+    const parts = [];
+    let stored = 0;
+    for (let start = 0; start < size; start += 4) {
+      const end = Math.min(start + 4, size);
+      if (this.held.get(start)?.length === end - start) stored += end - start;
+      else parts.push({url: `https://bucket.test/${start}`, start, end});
+    }
+    this.requests.push(`PARTS ${stored}`);
+    if (!parts.length) asset.state = 'ready';
+    return {status: 200, body: {stored, parts: parts.slice(0, 2)}};
+  }
+  async bucket(url, body) {
+    const start = Number(url.split('/').at(-1));
+    this.requests.push(`PUT ${start}`);
+    if (this.unreachable) return {status: 0};
+    if (this.lose === start) {
+      this.lose = null;
+      return {status: 0};
+    }
+    this.held.set(start, await body.text());
+    return {status: 200};
   }
 }
 
@@ -327,6 +366,127 @@ describe('asset service', () => {
     expect(new TextDecoder().decode(server.assets.get(id).bytes)).toBe('0123456789');
   });
 
+  describe('with a bucket', () => {
+    const direct = () =>
+      service({
+        request: async () => ({
+          sequence: 1,
+          assets: [],
+          deleted: [],
+          storage: 's3',
+          direct_over: 6,
+        }),
+      });
+    async function add(assets, content) {
+      await assets.refresh();
+      const [markdown] = await assets.addFiles([new File([content], 'a.bin')]);
+      const id = markdown.slice(-27, -1);
+      server.announce(id, content.length);
+      return id;
+    }
+    beforeEach(() => {
+      server = new FakeBucketServer();
+    });
+
+    test('sends a large file straight there, a few parts at a time, until none are missing', async () => {
+      const assets = direct();
+      const id = await add(assets, '0123456789');
+      const percents = [];
+      assets.subscribe(
+        (ids, {progress} = {}) => progress && percents.push(assets.info(id).percent),
+      );
+      assets.resume();
+      await settle();
+      expect(server.requests).toEqual([
+        'HEAD',
+        'PARTS 0',
+        'PUT 0',
+        'PUT 4',
+        'PARTS 8',
+        'PUT 8',
+        'PARTS 10',
+      ]);
+      expect([...server.held.values()].join('')).toBe('0123456789');
+      expect(percents).toEqual([40, 80, 100]);
+      expect(assets.info(id)).toBeNull();
+      expect(server.assets.get(id)).toMatchObject({state: 'ready', bytes: new Uint8Array(0)});
+    });
+
+    test('sends a small file through the server', async () => {
+      const assets = direct();
+      await add(assets, '012345');
+      assets.resume();
+      await settle();
+      expect(server.requests).toEqual(['HEAD', 'PATCH 0']);
+    });
+
+    test('resumes with the parts the bucket lacks after a lost connection', async () => {
+      const assets = direct();
+      const id = await add(assets, '0123456789');
+      server.lose = 4;
+      assets.resume();
+      await settle();
+      expect(server.requests).toEqual(['HEAD', 'PARTS 0', 'PUT 0', 'PUT 4']);
+      expect(assets.info(id).local).toBe(true);
+      server.requests = [];
+      timers.shift()();
+      await settle();
+      expect(server.requests).toEqual(['HEAD', 'PARTS 4', 'PUT 4', 'PUT 8', 'PARTS 10']);
+      expect(assets.info(id)).toBeNull();
+    });
+
+    test('goes through the server when the bucket cannot be reached, and stops trying it', async () => {
+      const assets = direct();
+      server.unreachable = true;
+      const first = await add(assets, '0123456789');
+      assets.resume();
+      await settle();
+      expect(server.requests).toEqual(['HEAD', 'PARTS 0', 'PUT 0', 'PUT 4', 'PATCH 0']);
+      expect(new TextDecoder().decode(server.assets.get(first).bytes)).toBe('0123456789');
+      server.requests = [];
+      await add(assets, 'abcdefghij');
+      assets.resume();
+      await settle();
+      expect(server.requests).toEqual(['HEAD', 'PATCH 0']);
+    });
+
+    test('waits instead of sending parts the bucket keeps refusing to count', async () => {
+      const assets = direct();
+      await add(assets, '0123456789');
+      server.bucket = async () => ({status: 200});
+      assets.resume();
+      await settle();
+      expect(server.requests).toEqual(['HEAD', 'PARTS 0', 'PARTS 0']);
+      expect(timers.length).toBe(1);
+    });
+
+    test('tries the bucket again once the server has no room', async () => {
+      const errors = [];
+      const assets = service({
+        request: async () => ({
+          sequence: 1,
+          assets: [],
+          deleted: [],
+          storage: 's3',
+          direct_over: 6,
+        }),
+        onUploadError: (message) => errors.push(message),
+      });
+      await add(assets, '0123456789');
+      server.unreachable = true;
+      const handle = server.handle.bind(server);
+      server.handle = async (method, ...rest) =>
+        method === 'PATCH' ? {status: 507} : handle(method, ...rest);
+      assets.resume();
+      await settle();
+      expect(errors).toEqual(['Not enough space on the server for 10 bytes. Vylk will try again.']);
+      server.unreachable = false;
+      timers.shift()();
+      await settle();
+      expect([...server.held.values()].join('')).toBe('0123456789');
+    });
+  });
+
   test('refuses a file over the server limit before keeping or announcing it', async () => {
     const assets = service({maxSize: 4});
     await assets.refresh();
@@ -334,6 +494,30 @@ describe('asset service', () => {
       'big.bin is larger than 4 bytes, the limit on this server.',
     );
     expect(queued).toEqual([]);
+  });
+
+  test('refuses a large file the server has no room for before keeping or announcing it', async () => {
+    let status = 507;
+    const asked = [];
+    const assets = service({
+      request: async (path) => {
+        asked.push(path);
+        throw new globalThis.VylkHTTP.APIError('refused', {status});
+      },
+    });
+    const large = () => new File([new Uint8Array(6 << 20)], 'big.bin');
+    await expect(assets.addFiles([large()])).rejects.toThrow(
+      'Not enough space on the server for big.bin.',
+    );
+    expect(queued).toEqual([]);
+    expect(asked).toEqual([`/api/assets/room?size=${6 << 20}`]);
+    // Offline, the file waits on this device.
+    status = 0;
+    await assets.addFiles([large()]);
+    expect(queued).toHaveLength(1);
+    // A small file does not wait for an answer.
+    await assets.addFiles([new File(['1'], 'small.bin')]);
+    expect(asked).toHaveLength(2);
   });
 
   test('reports a full device instead of inserting a link', async () => {

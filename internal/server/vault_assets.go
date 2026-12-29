@@ -102,7 +102,7 @@ func (a *app) handleVaultMigrationAssetStage(w http.ResponseWriter, r *http.Requ
 	defer func() { _ = a.assets.sealing.Remove(row.ID) }()
 	switch {
 	case errors.Is(err, asset.ErrDiskFull):
-		httpx.WriteAPIError(w, http.StatusInsufficientStorage, "server_disk_full", "the server is out of disk space")
+		writeDiskFull(w)
 		return
 	case err != nil || written != sealed:
 		httpx.WriteAPIError(w, http.StatusBadRequest, "upload_interrupted", "the upload was interrupted")

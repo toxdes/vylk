@@ -56,6 +56,7 @@
   function create({indexedDB, fetch, clients, origin, setTimeout}) {
     const vault = root.VylkVaultCrypto;
     const policy = root.VylkAssetResponsePolicy;
+    const fetchFile = root.VylkAssetFetch.create(fetch);
     let keys = null;
     const waiters = new Set();
 
@@ -130,9 +131,9 @@
         );
       try {
         const range = boundedRange(request.headers.get('Range'));
-        if (!range) return await fetch(request);
+        if (!range) return await fetchFile(`/assets/${id}`);
         // Chromium cannot seek in a player's own request passed on; a new response can.
-        const {body, status, headers} = await fetch(`/assets/${id}`, {headers: {Range: range}});
+        const {body, status, headers} = await fetchFile(`/assets/${id}`, {headers: {Range: range}});
         return new Response(body, {status, headers});
       } catch (_) {
         return text(503, 'This file is unavailable offline.');
@@ -163,7 +164,7 @@
         async function stored(span) {
           if (record)
             return (span ? record.blob.slice(span.start, span.end + 1) : record.blob).stream();
-          const response = await fetch(`/api/assets/${id}`, {
+          const response = await fetchFile(`/api/assets/${id}`, {
             headers: span
               ? {...VAULT_HEADERS, Range: `bytes=${span.start}-${span.end}`}
               : VAULT_HEADERS,

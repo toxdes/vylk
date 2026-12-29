@@ -2,6 +2,8 @@
   'use strict';
 
   const UPLOADS_AT_ONCE = 3;
+  // Parts of one file sent straight to the bucket.
+  const PARTS_AT_ONCE = 3;
   // Files waiting to upload live in their own database, so the service worker can serve
   // them at /assets/<id> without the offline store's schema.
   const DATABASE = 'vylk-assets';
@@ -75,14 +77,16 @@
   }) {
     const {requestValue} = root.VylkIndexedDB;
     const links = root.VylkAssetLinks;
+    const fetchFile = root.VylkAssetFetch.create(fetch);
     let database = null;
     let sequence = 0;
     let following = null;
     let behind = false;
-    // From the last listing: the server's per-file limit, where it keeps files, and the files
-    // a vault reset left.
+    // From the last listing: the server's per-file limit, where it keeps files, the size over
+    // which they go straight to its bucket, and the files a vault reset left.
     let maxSize = 0;
     let storage = '';
+    let directOver = Infinity;
     let archived = null;
     // Server rows by ID, and this device's files that are not ready yet.
     const server = new Map();
@@ -91,6 +95,8 @@
     const sending = new Set();
     const listeners = new Set();
     let uploading = null;
+    // Set once the bucket could not be reached from here, so the next files skip the wait.
+    let bucketBlocked = false;
     let retry = 0;
     let retryTimer = null;
     // Object URLs of the thumbnails shown last, by ID, and images this page already tried to make one for.
@@ -342,6 +348,7 @@
       sequence = Number(page.sequence) || 0;
       maxSize = Number(page.max_size) || 0;
       storage = page.storage || '';
+      directOver = page.direct_over || Infinity;
       if (JSON.stringify(page.archived || null) !== JSON.stringify(archived)) {
         archived = page.archived || null;
         notify([]);
@@ -381,7 +388,7 @@
 
     // The bytes the server keeps, sealed in a vault.
     async function storedBytes(id) {
-      const response = await fetch(`/api/assets/${id}`, {
+      const response = await fetchFile(`/api/assets/${id}`, {
         credentials: 'same-origin',
         headers: extraHeaders(),
       });
@@ -485,6 +492,17 @@
       await uploads('readwrite', (store) => requestValue(store.delete(id)));
     }
 
+    // Refuses a large file the server has no room for. Offline, the upload finds out later.
+    async function checkRoom({name, blob}) {
+      if (blob.size <= LARGE_ADD_BYTES) return;
+      try {
+        await request(`/api/assets/room?size=${blob.size}`);
+      } catch (error) {
+        if (error.responseStatus === 507)
+          throw new AssetError(`Not enough space on the server for ${name}.`);
+      }
+    }
+
     // Prepares each file, keeps it locally and queues asset.create. Returns the Markdown to
     // insert; the bytes upload after the next sync.
     async function addFiles(files, {compress = true, prepared: ready = null} = {}) {
@@ -496,6 +514,7 @@
           throw new AssetError(
             `${prepared.name} is larger than ${formatBytes(maxSize)}, the limit on this server.`,
           );
+        await checkRoom(prepared);
         const id = links.newID();
         const meta = {name: prepared.name, mime: prepared.mime, size: prepared.blob.size};
         if (prepared.image)
@@ -639,24 +658,14 @@
           if (head.status !== 200) return 'retry';
           offset = Number(head.offset);
         }
-        if (offset >= record.size) {
-          // The bytes are stored, so the page keeps showing what it has instead of the preview.
-          await thumbFromUpload(id, record);
-          const row = server.get(id);
-          if (row?.state === 'pending') server.set(id, {...row, state: 'ready'});
-          const forgotten = forget(id);
-          notify([id]);
-          await forgotten;
-          return 'done';
+        if (offset >= record.size) return finished(id, record);
+        if (!offset && record.size > directOver && !bucketBlocked) {
+          const outcome = await uploadParts(id, record);
+          if (outcome !== 'server') return outcome;
         }
-        const result = await send('PATCH', id, offset, record.blob.slice(offset), (sent) => {
-          const entry = local.get(id);
-          if (!entry) return;
-          const percent = Math.round(((offset + sent) / record.size) * 100);
-          if (percent === entry.percent) return;
-          entry.percent = percent;
-          notify([id], {progress: true});
-        });
+        const result = await send('PATCH', id, offset, record.blob.slice(offset), (sent) =>
+          showProgress(id, (offset + sent) / record.size),
+        );
         if (
           result.status === 204 ||
           (result.status === 409 && result.code === 'upload_offset_mismatch')
@@ -667,9 +676,75 @@
         if (result.status === 404) return 'wait';
         if (result.status === 410 || result.status === 413)
           return drop(id, 'This upload cannot be completed.');
-        if (result.status === 507)
-          onUploadError('The server is out of disk space. Uploads resume when space is available.');
+        if (result.status === 507) {
+          bucketBlocked = false;
+          onUploadError(
+            `Not enough space on the server for ${formatBytes(record.size - offset)}. Vylk will try again.`,
+          );
+        }
         return 'retry';
+      }
+    }
+
+    function showProgress(id, share) {
+      const entry = local.get(id);
+      const percent = Math.round(share * 100);
+      if (!entry || percent === entry.percent) return;
+      entry.percent = percent;
+      notify([id], {progress: true});
+    }
+
+    async function finished(id, record) {
+      // The bytes are stored, so the page keeps showing what it has instead of the preview.
+      await thumbFromUpload(id, record);
+      const row = server.get(id);
+      if (row?.state === 'pending') server.set(id, {...row, state: 'ready'});
+      const forgotten = forget(id);
+      notify([id]);
+      await forgotten;
+      return 'done';
+    }
+
+    // Sends a large file straight to the server's bucket. The server names the parts still
+    // missing until there are none. 'server' means the bucket cannot be reached from here.
+    async function uploadParts(id, record) {
+      for (let before = -1; ;) {
+        const answer = await transfer('POST', `/api/assets/${id}/parts`, {headers: extraHeaders()});
+        if (answer.status === 404) return 'wait';
+        if (answer.status === 410) return drop(id, 'This upload cannot be completed.');
+        if (answer.body.code === 'upload_through_server') return 'server';
+        if (answer.status !== 200) return 'retry';
+        const {stored, parts} = answer.body;
+        if (!parts.length) return finished(id, record);
+        // Parts that arrived but do not count would otherwise be sent forever.
+        if (stored <= before) return 'retry';
+        before = stored;
+        const sent = new Map();
+        const left = [...parts];
+        let failed = false;
+        const next = async () => {
+          for (let part; !failed && (part = left.shift());) {
+            const {url, start, end} = part;
+            const {status} = await transfer('PUT', url, {
+              body: record.blob.slice(start, end),
+              onProgress: (bytes) => {
+                sent.set(start, bytes);
+                const arrived = [...sent.values()].reduce((sum, value) => sum + value, stored);
+                showProgress(id, arrived / record.size);
+              },
+            });
+            if (status === 200) sent.set(start, end - start);
+            else {
+              sent.delete(start);
+              failed = true;
+            }
+          }
+        };
+        await Promise.all(Array.from({length: PARTS_AT_ONCE}, next));
+        if (!failed) continue;
+        if (stored || sent.size) return 'retry';
+        bucketBlocked = true;
+        return 'server';
       }
     }
 
@@ -680,8 +755,26 @@
       return 'done';
     }
 
+    async function send(method, id, offset = 0, body = null, onProgress) {
+      const headers = {...extraHeaders()};
+      if (method === 'PATCH') {
+        headers['Upload-Offset'] = String(offset);
+        headers['Content-Type'] = 'application/offset+octet-stream';
+      }
+      const result = await transfer(method, `/api/assets/${id}/upload`, {
+        headers,
+        body,
+        onProgress,
+      });
+      return {
+        status: result.status,
+        code: result.body.code,
+        offset: result.header('Upload-Offset'),
+      };
+    }
+
     // XHR, not fetch: it reports upload progress, which resets the idle timer.
-    function send(method, id, offset = 0, body = null, onProgress = () => {}) {
+    function transfer(method, url, {headers = {}, body = null, onProgress = () => {}}) {
       return new Promise((resolve) => {
         const xhr = new XMLHttpRequest();
         let timer = null;
@@ -691,18 +784,15 @@
         };
         const finish = (status) => {
           window.clearTimeout(timer);
-          let code = '';
+          let answer = {};
           try {
-            code = JSON.parse(xhr.responseText || '{}').code || '';
+            answer = JSON.parse(xhr.responseText || '{}');
           } catch (_) {}
-          resolve({status, code, offset: xhr.getResponseHeader('Upload-Offset')});
+          resolve({status, body: answer, header: (name) => xhr.getResponseHeader(name)});
         };
-        xhr.open(method, `/api/assets/${id}/upload`);
-        for (const [name, value] of Object.entries(extraHeaders()))
-          xhr.setRequestHeader(name, value);
-        if (method === 'PATCH') {
-          xhr.setRequestHeader('Upload-Offset', String(offset));
-          xhr.setRequestHeader('Content-Type', 'application/offset+octet-stream');
+        xhr.open(method, url);
+        for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+        if (body) {
           xhr.upload.onprogress = (event) => {
             idle();
             onProgress(event.loaded);

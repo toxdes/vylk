@@ -1,6 +1,7 @@
 importScripts(
   '/js/core/asset-response-policy.js',
   '/js/core/vault-crypto.js',
+  '/js/core/asset-fetch.js',
   '/js/core/asset-reader.js',
 );
 
@@ -16,6 +17,7 @@ const ASSETS = [
   '/index.html',
   '/style.css',
   '/js/core/vault-kdf-worker.js',
+  '/js/core/asset-fetch.js',
   '/js/core/asset-reader.js',
   '/js/workers/preview-worker.js',
   '/vendor/temml.min.js',

@@ -33,6 +33,7 @@ type Asset struct {
 	ID                string          `json:"id"`
 	BlobKey           string          `json:"-"`
 	ThumbKey          string          `json:"-"`
+	UploadID          string          `json:"-"`
 	Thumb             bool            `json:"thumb,omitempty"`
 	Size              int64           `json:"size"`
 	Meta              json.RawMessage `json:"meta"`
@@ -56,7 +57,7 @@ type AssetPage struct {
 	More     bool     `json:"more"`
 }
 
-const assetColumns = `a.id, a.blob_key, a.thumb_key, a.size, a.meta, a.epoch, a.state, a.uploader_device,
+const assetColumns = `a.id, a.blob_key, a.thumb_key, a.upload_id, a.size, a.meta, a.epoch, a.state, a.uploader_device,
 	a.uploader_name, a.created_at, COALESCE(a.unreferenced_since, ''), COALESCE(a.delete_after, ''),
 	COALESCE((SELECT group_concat(note_id) FROM (SELECT note_id FROM asset_refs WHERE asset_id = a.id ORDER BY note_id)), ''),
 	COALESCE((SELECT sequence FROM asset_changes WHERE asset_id = a.id), 0)`
@@ -64,7 +65,7 @@ const assetColumns = `a.id, a.blob_key, a.thumb_key, a.size, a.meta, a.epoch, a.
 func scanAsset(row interface{ Scan(...any) error }) (Asset, error) {
 	var a Asset
 	var meta, notes string
-	err := row.Scan(&a.ID, &a.BlobKey, &a.ThumbKey, &a.Size, &meta, &a.Epoch, &a.State, &a.UploaderDevice,
+	err := row.Scan(&a.ID, &a.BlobKey, &a.ThumbKey, &a.UploadID, &a.Size, &meta, &a.Epoch, &a.State, &a.UploaderDevice,
 		&a.UploaderName, &a.CreatedAt, &a.UnreferencedSince, &a.DeleteAfter, &notes, &a.Sequence)
 	a.Meta = json.RawMessage(meta)
 	a.Thumb = a.ThumbKey != ""
@@ -282,6 +283,12 @@ func TouchAssetProgress(db *sql.DB, id, now string) error {
 	return err
 }
 
+// SetAssetUploadID records the bucket's upload that a browser is sending the file to.
+func SetAssetUploadID(db *sql.DB, id, uploadID string) error {
+	_, err := db.Exec("UPDATE assets SET upload_id = ? WHERE id = ?", uploadID, id)
+	return err
+}
+
 // MarkAssetReady reports false when the asset stopped being pending, for example because it
 // was deleted while its last bytes arrived.
 func MarkAssetReady(db *sql.DB, id, now string) (bool, error) {
@@ -290,7 +297,7 @@ func MarkAssetReady(db *sql.DB, id, now string) (bool, error) {
 		return false, err
 	}
 	defer tx.Rollback()
-	result, err := tx.Exec("UPDATE assets SET state = 'ready', progress_at = ? WHERE id = ? AND state = 'pending'", now, id)
+	result, err := tx.Exec("UPDATE assets SET state = 'ready', upload_id = '', progress_at = ? WHERE id = ? AND state = 'pending'", now, id)
 	if err != nil {
 		return false, err
 	}

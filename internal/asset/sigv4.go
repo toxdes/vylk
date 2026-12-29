@@ -31,7 +31,7 @@ type Credentials struct {
 	SessionToken    string
 }
 
-// sigV4 signs requests in headers with AWS Signature Version 4.
+// sigV4 signs requests with AWS Signature Version 4.
 type sigV4 struct {
 	credentials Credentials
 	region      string
@@ -52,6 +52,11 @@ var signedHeaderExcluded = map[string]bool{
 // SignS3Request signs an S3 request in its headers, with the path signed as sent.
 func SignS3Request(r *http.Request, credentials Credentials, region, payloadHash string, at time.Time) {
 	sigV4{credentials: credentials, region: region, service: "s3"}.sign(r, payloadHash, at)
+}
+
+// PresignS3Request signs an S3 request in its URL, for a client without credentials.
+func PresignS3Request(r *http.Request, credentials Credentials, region string, at time.Time, expires time.Duration) {
+	sigV4{credentials: credentials, region: region, service: "s3"}.presign(r, unsignedPayload, at, expires)
 }
 
 // sign sets X-Amz-Date, X-Amz-Security-Token and Authorization, and returns the canonical
@@ -78,17 +83,49 @@ func (s sigV4) sign(r *http.Request, payloadHash string, at time.Time) string {
 		r.Method, uri, r.URL.RawQuery, canonicalHeaders, signedHeaders, payloadHash,
 	}, "\n")
 
-	scope := strings.Join([]string{at.Format("20060102"), s.region, s.service, "aws4_request"}, "/")
+	r.Header["Authorization"] = []string{fmt.Sprintf("%s Credential=%s/%s, SignedHeaders=%s, Signature=%s",
+		signingAlgorithm, s.credentials.AccessKeyID, s.scope(at), signedHeaders, s.signature(canonical, at))}
+	return canonical
+}
+
+// presign moves the signature into r's query, so whoever holds the URL can send this one
+// request until it expires. It covers the method, path, query, host and body length.
+func (s sigV4) presign(r *http.Request, payloadHash string, at time.Time, expires time.Duration) {
+	at = at.UTC()
+	sanitizeHostForHeader(r)
+	host := r.URL.Host
+	if r.Host != "" {
+		host = r.Host
+	}
+	signedHeaders, canonicalHeaders := canonicalHeaders(host, nil, r.ContentLength)
+	query := r.URL.Query()
+	query.Set("X-Amz-Algorithm", signingAlgorithm)
+	query.Set("X-Amz-Credential", s.credentials.AccessKeyID+"/"+s.scope(at))
+	query.Set("X-Amz-Date", at.Format(amzDateFormat))
+	query.Set("X-Amz-Expires", strconv.FormatInt(int64(expires/time.Second), 10))
+	query.Set("X-Amz-SignedHeaders", signedHeaders)
+	if s.credentials.SessionToken != "" {
+		query.Set("X-Amz-Security-Token", s.credentials.SessionToken)
+	}
+	r.URL.RawQuery = encodeQuery(query)
+	canonical := strings.Join([]string{
+		r.Method, getURIPath(r.URL), r.URL.RawQuery, canonicalHeaders, signedHeaders, payloadHash,
+	}, "\n")
+	r.URL.RawQuery += "&X-Amz-Signature=" + s.signature(canonical, at)
+}
+
+func (s sigV4) scope(at time.Time) string {
+	return strings.Join([]string{at.Format("20060102"), s.region, s.service, "aws4_request"}, "/")
+}
+
+func (s sigV4) signature(canonical string, at time.Time) string {
 	digest := sha256.Sum256([]byte(canonical))
-	toSign := strings.Join([]string{signingAlgorithm, amzDate, scope, hex.EncodeToString(digest[:])}, "\n")
+	toSign := strings.Join([]string{signingAlgorithm, at.Format(amzDateFormat), s.scope(at), hex.EncodeToString(digest[:])}, "\n")
 	key := hmacSHA256([]byte("AWS4"+s.credentials.SecretAccessKey), []byte(at.Format("20060102")))
 	for _, part := range []string{s.region, s.service, "aws4_request"} {
 		key = hmacSHA256(key, []byte(part))
 	}
-	r.Header["Authorization"] = []string{fmt.Sprintf("%s Credential=%s/%s, SignedHeaders=%s, Signature=%s",
-		signingAlgorithm, s.credentials.AccessKeyID, scope, signedHeaders,
-		hex.EncodeToString(hmacSHA256(key, []byte(toSign))))}
-	return canonical
+	return hex.EncodeToString(hmacSHA256(key, []byte(toSign)))
 }
 
 func hmacSHA256(key, data []byte) []byte {

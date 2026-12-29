@@ -116,10 +116,13 @@ func TestAppRevisionIncludesConfiguredAppName(t *testing.T) {
 	if web.Revision("VYLK") == web.Revision("Acme Notes") {
 		t.Fatal("app revision did not change with configured app name")
 	}
+	if web.Revision("VYLK") == web.Revision("VYLK", "https://files.example.com") {
+		t.Fatal("app revision did not change with the servers its pages may reach")
+	}
 }
 
 func TestSecurityHeadersUseStrictCSP(t *testing.T) {
-	handler := securityHeaders(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	handler := securityHeaders(nil, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	result := httptest.NewRecorder()
 	handler.ServeHTTP(result, httptest.NewRequest(http.MethodGet, "/", nil))
 

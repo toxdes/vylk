@@ -342,6 +342,47 @@ func TestS3StoreLive(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A browser's upload and download, with signed URLs and no credentials.
+	direct, _ := NewID()
+	id, err := store.StartUpload(ctx, direct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		parts, stored, err := store.ContinueUpload(ctx, direct, id, int64(len(large)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(parts) == 0 {
+			break
+		}
+		if stored == 0 {
+			parts = parts[:2]
+			// The signature fixes the length.
+			request, _ := http.NewRequest(http.MethodPut, parts[0].URL, strings.NewReader("short"))
+			if response, err := http.DefaultClient.Do(request); err != nil || response.StatusCode != http.StatusForbidden {
+				t.Fatalf("a part of another length = %+v, %v; want 403", response, err)
+			}
+		}
+		for _, part := range parts {
+			send(t, store, part, large[part.Start:part.End])
+		}
+	}
+	request, _ := http.NewRequest(http.MethodGet, store.DownloadURL(direct), nil)
+	request.Header.Set("Range", "bytes=5-6000000")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ = io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusPartialContent || !bytes.Equal(got, large[5:6000001]) {
+		t.Fatalf("ranged download = %d with %d bytes", response.StatusCode, len(got))
+	}
+	if err := store.Delete(ctx, direct); err != nil {
+		t.Fatal(err)
+	}
+
 	stale, _ := NewID()
 	upload, err := store.createMultipart(ctx, stale)
 	if err != nil {

@@ -79,7 +79,7 @@ func loadRuntimeConfig(args []string, getenv func(string) string, secret func(st
 	if err != nil || aiConcurrency < 1 || aiConcurrency > 8 {
 		return runtimeConfig{}, fmt.Errorf("VYLK_AI_CONCURRENCY must be an integer from 1 to 8")
 	}
-	assetMaxSize := int64(asset.DefaultMaxSize)
+	assetMaxSize := int64(0) // no limit
 	if value := getenv("VYLK_ASSET_MAX_SIZE"); value != "" {
 		if assetMaxSize, err = asset.ParseSize(value); err != nil {
 			return runtimeConfig{}, fmt.Errorf("VYLK_ASSET_MAX_SIZE: %w", err)

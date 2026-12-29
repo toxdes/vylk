@@ -90,6 +90,32 @@ func (spec requestSpec) build(t *testing.T) *http.Request {
 	return request
 }
 
+func TestPresignMatchesSDK(t *testing.T) {
+	random := rand.New(rand.NewPCG(3, 4))
+	sdk := v4.NewSigner(func(options *v4.SignerOptions) { options.DisableURIPathEscaping = true })
+	for i := range 5000 {
+		spec := randomSpec(random)
+		spec.headers = nil
+		expires := time.Duration(1+random.IntN(604800)) * time.Second
+		ours, theirs := spec.build(t), spec.build(t)
+		asset.PresignS3Request(ours, spec.credentials, spec.region, spec.at, expires)
+		query := theirs.URL.Query()
+		query.Set("X-Amz-Expires", fmt.Sprint(int64(expires/time.Second)))
+		theirs.URL.RawQuery = query.Encode()
+		signed, _, err := sdk.PresignHTTP(context.Background(), aws.Credentials{
+			AccessKeyID:     spec.credentials.AccessKeyID,
+			SecretAccessKey: spec.credentials.SecretAccessKey,
+			SessionToken:    spec.credentials.SessionToken,
+		}, theirs, "UNSIGNED-PAYLOAD", "s3", spec.region, spec.at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ours.URL.String() != signed {
+			t.Fatalf("case %d differs\nours   %s\ntheirs %s\nspec %s", i, ours.URL, signed, fmt.Sprintf("%+v", spec))
+		}
+	}
+}
+
 func TestSignerMatchesSDK(t *testing.T) {
 	random := rand.New(rand.NewPCG(1, 2))
 	sdk := v4.NewSigner(func(options *v4.SignerOptions) { options.DisableURIPathEscaping = true })

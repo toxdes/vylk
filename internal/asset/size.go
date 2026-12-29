@@ -16,9 +16,6 @@ const (
 	chunkOverhead = 12 + 16
 )
 
-// DefaultMaxSize is the per-file limit when VYLK_ASSET_MAX_SIZE is unset.
-const DefaultMaxSize = 100 << 20
-
 // SealedSize is the stored size of a file of plain bytes once encrypted.
 func SealedSize(plain int64) int64 {
 	chunks := max(1, (plain+ChunkSize-1)/ChunkSize)

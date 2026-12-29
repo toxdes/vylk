@@ -538,7 +538,7 @@ func TestLoadRuntimeConfigReadsAssetSettings(t *testing.T) {
 		return loadRuntimeConfig(nil, getenv, func(name string) (string, error) { return getenv(name), nil })
 	}
 	config, err := load(map[string]string{})
-	if err != nil || config.AssetMaxSize != asset.DefaultMaxSize || config.AssetDir != "" {
+	if err != nil || config.AssetMaxSize != 0 || config.AssetDir != "" {
 		t.Fatalf("defaults = %+v, %v", config, err)
 	}
 	config, err = load(map[string]string{"VYLK_ASSET_MAX_SIZE": "2G", "VYLK_ASSET_DIR": "/srv/files"})
@@ -1052,5 +1052,13 @@ func TestAssetCreateChecksWhatClientsDraw(t *testing.T) {
 		if (response.Code == http.StatusOK) != tc.ok {
 			t.Errorf("%s = %d: %s", tc.meta, response.Code, response.Body.String())
 		}
+	}
+}
+
+func TestWithoutALimitAnySizeIsAccepted(t *testing.T) {
+	c := newAssetClient(t, 0)
+	c.push(createAsset(testAssetID, 1<<40))
+	if row, err := store.GetAsset(c.app.db, testAssetID); err != nil || row.Size != 1<<40 {
+		t.Fatalf("file = %+v, %v", row, err)
 	}
 }
