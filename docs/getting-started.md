@@ -4,7 +4,7 @@ Install vylk on your computer and write your first note. The vylk program stores
 
 ## Install vylk
 
-Follow the section for your computer. In the start command, replace `replace-with-your-password` with a password that you choose. Keep the quotes.
+Follow the section for your computer. In the start command, replace `replace-with-your-password` with a starting password. Keep the quotes.
 
 ### Ubuntu or Debian
 
@@ -115,7 +115,8 @@ docker run -d --name vylk -p 127.0.0.1:8080:8080 -e VYLK_PASSWORD='replace-with-
 ## Open vylk
 
 1. Open [http://localhost:8080](http://localhost:8080). vylk opens it for you, except in Docker.
-2. Enter your password and select **Sign in**.
+2. Enter the starting password and select **Sign in**.
+3. Select **Change password**, and choose a password that only you know. The starting password stops working.
 
 If the terminal shows `address already in use`, put `PORT=8081` before the start command, and open `http://localhost:8081`.
 

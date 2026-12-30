@@ -1,17 +1,20 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"vylk/internal/asset"
+	"vylk/internal/password"
 	"vylk/internal/store"
 	"vylk/internal/web"
 )
+
+const defaultDatabasePath = "./vylk.db"
 
 type runtimeConfig struct {
 	AppName                string
@@ -32,24 +35,26 @@ type runtimeConfig struct {
 	AssetS3 *asset.S3Config
 }
 
-func validateRuntimeCredentials(config runtimeConfig, vault *store.VaultConfig) error {
-	if config.DisableVaultChanges && vault != nil && vault.Mode == store.VaultPreparing {
-		return fmt.Errorf("VYLK_DISABLE_VAULT_CHANGES cannot be enabled while a vault migration is in progress")
+// validateRuntimeCredentials refuses settings that would leave nobody able to sign in. holdsNotes
+// keeps a server that already runs with a weak VYLK_PASSWORD running, with a warning.
+func validateRuntimeCredentials(config runtimeConfig, current store.SignIn, holdsNotes bool) (warning string, err error) {
+	if config.DisableVaultChanges && current.Vault != nil && current.Vault.Mode == store.VaultPreparing {
+		return "", errors.New("VYLK_DISABLE_VAULT_CHANGES cannot be enabled while a vault migration is in progress")
 	}
-	if (vault == nil || vault.Mode == store.VaultPreparing) && config.Password == "" {
-		return fmt.Errorf("VYLK_PASSWORD environment variable is required until the vault is encrypted")
+	if current.Chosen != nil {
+		return "", nil
 	}
-	if config.RequireStrongPasswords && config.Password != "" && !strongPassword(config.Password) {
-		return fmt.Errorf("VYLK_PASSWORD must be strong when VYLK_REQUIRE_STRONG_PASSWORDS is enabled")
+	if config.Password == "" {
+		return "", errors.New("VYLK_PASSWORD environment variable is required until you choose your own password")
 	}
-	return nil
-}
-
-// strongPassword is the rule browsers apply to encryption passwords (vault-setup.js passwordGaps).
-func strongPassword(password string) bool {
-	return utf8.RuneCountInString(password) >= 8 &&
-		strings.ContainsFunc(password, func(r rune) bool { return 'A' <= r && r <= 'Z' }) &&
-		strings.ContainsAny(password, "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
+	if problem := password.Problem(config.Password); config.RequireStrongPasswords && problem != "" {
+		problem = "VYLK_PASSWORD is too weak: " + problem
+		if !holdsNotes {
+			return "", errors.New(problem)
+		}
+		return problem, nil
+	}
+	return "", nil
 }
 
 func loadRuntimeConfig(args []string, getenv func(string) string, secret func(string) (string, error)) (runtimeConfig, error) {
@@ -63,7 +68,7 @@ func loadRuntimeConfig(args []string, getenv func(string) string, secret func(st
 	if err != nil {
 		return runtimeConfig{}, fmt.Errorf("app name: %w", err)
 	}
-	password, err := secret("VYLK_PASSWORD")
+	startingPassword, err := secret("VYLK_PASSWORD")
 	if err != nil {
 		return runtimeConfig{}, fmt.Errorf("password: %w", err)
 	}
@@ -101,10 +106,10 @@ func loadRuntimeConfig(args []string, getenv func(string) string, secret func(st
 	return runtimeConfig{
 		AIConcurrency:          aiConcurrency,
 		AppName:                appName,
-		Password:               password,
+		Password:               startingPassword,
 		Port:                   valueOrDefault(getenv("PORT"), "8080"),
 		NotesDir:               valueOrDefault(getenv("VYLK_DIR"), "./notes"),
-		DatabasePath:           valueOrDefault(getenv("VYLK_DB"), "./vylk.db"),
+		DatabasePath:           valueOrDefault(getenv("VYLK_DB"), defaultDatabasePath),
 		TrustProxy:             getenv("VYLK_TRUST_PROXY") == "1",
 		DisableVaultChanges:    disableVaultChanges,
 		RequireStrongPasswords: requireStrongPasswords,

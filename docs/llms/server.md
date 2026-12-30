@@ -31,9 +31,10 @@ When you turn on encryption, the server stores titles, tags, note text, and new 
 vylk [--no-browser]
 vylk --version
 vylk --licenses
+vylk reset-password
 ```
 
-`vylk` runs the server in the foreground until it receives `SIGINT` or `SIGTERM`. Configuration comes from environment variables. vylk has no configuration file and no subcommands.
+`vylk` runs the server in the foreground until it receives `SIGINT` or `SIGTERM`. Configuration comes from environment variables. vylk has no configuration file. `reset-password` is the only subcommand. See [Reset a forgotten password](#reset-a-forgotten-password).
 
 ## Options
 
@@ -49,8 +50,8 @@ vylk ignores every other argument.
 
 | Variable                        | Default                 | Description                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VYLK_PASSWORD`                 | None                    | Password for sign-in and for encryption setup. Required until the vault is encrypted. After encryption, it authorizes only `POST /api/vault/reset`.                                                                                                                                                                                         |
-| `VYLK_PASSWORD_FILE`            | Unset                   | Path to a file that contains the password. When set, vylk reads the password from this file and ignores `VYLK_PASSWORD`. One trailing line break is removed.                                                                                                                                                                                |
+| `VYLK_PASSWORD`                 | None                    | Starting password. Required until someone chooses a password in vylk, and ignored after that. See [Password rule](#password-rule).                                                                                                                                                                                                          |
+| `VYLK_PASSWORD_FILE`            | Unset                   | Path to a file that contains the starting password. When set, vylk reads the password from this file and ignores `VYLK_PASSWORD`. One trailing line break is removed.                                                                                                                                                                       |
 | `PORT`                          | `8080`                  | TCP port. vylk listens on all network interfaces.                                                                                                                                                                                                                                                                                           |
 | `VYLK_DIR`                      | `./notes`               | Notes folder. vylk creates it if it does not exist. A relative path is resolved against the working directory.                                                                                                                                                                                                                              |
 | `VYLK_DB`                       | `./vylk.db`             | SQLite database file. A relative path is resolved against the working directory.                                                                                                                                                                                                                                                            |
@@ -60,15 +61,19 @@ vylk ignores every other argument.
 | `VYLK_APP_NAME`                 | `VYLK`                  | Name shown in the app and used for the installed app. At most 64 characters, with no control characters. Changes apply after a restart.                                                                                                                                                                                                     |
 | `VYLK_NO_BROWSER`               | Unset                   | Set to `1` to skip opening a browser. Any other value has no effect.                                                                                                                                                                                                                                                                        |
 | `VYLK_TRUST_PROXY`              | Unset                   | Set to `1` when a trusted reverse proxy sends every request. See [Reverse proxy headers](#reverse-proxy-headers). Any other value has no effect.                                                                                                                                                                                            |
-| `VYLK_REQUIRE_STRONG_PASSWORDS` | `false`                 | When true, vylk refuses to start with a weak `VYLK_PASSWORD`, and browsers reject weak encryption passwords.                                                                                                                                                                                                                                |
-| `VYLK_DISABLE_VAULT_CHANGES`    | `false`                 | When true, the API rejects encryption setup, password and recovery key changes, vault reset, and device sign-out. Sign-in, notes, and an existing encrypted vault keep working. vylk refuses to start with this setting while an encryption conversion is in progress.                                                                      |
+| `VYLK_REQUIRE_STRONG_PASSWORDS` | `false`                 | When true, vylk refuses to start a server without notes while `VYLK_PASSWORD` breaks the [password rule](#password-rule). A server that already has notes starts and logs a warning.                                                                                                                                                        |
+| `VYLK_DISABLE_VAULT_CHANGES`    | `false`                 | When true, the API rejects encryption setup, password and recovery key changes, and device sign-out. Sign-in, notes, and an existing encrypted vault keep working. vylk refuses to start with this setting while an encryption conversion is in progress.                                                                                   |
 | `VYLK_AI_CONCURRENCY`           | `4`                     | Maximum AI provider requests that run at the same time on this server, including tests and checks. An integer from 1 to 8. Any other value stops startup.                                                                                                                                                                                   |
 | `VYLK_AI_DEBUG`                 | Unset                   | Set to `1` to log AI provider requests and responses to standard error, up to 16 MiB. The log contains note text and prompts. Use it only to debug a provider.                                                                                                                                                                              |
 | `ARTIFICIAL_RTT_DELAY_MS`       | `0`                     | Development only. Delays each request, except the event stream, by this many milliseconds. Values above 60000 are treated as 60000.                                                                                                                                                                                                         |
 
 `VYLK_REQUIRE_STRONG_PASSWORDS` and `VYLK_DISABLE_VAULT_CHANGES` accept `true`, `false`, `1`, `0`, and the other values that Go's `strconv.ParseBool` accepts. Any other value stops startup.
 
-A password is strong when it has at least 8 characters, a capital letter from A to Z, and an ASCII punctuation symbol such as `!`, `#` or `~`. A space does not count as a symbol.
+### Password rule
+
+A new password needs at least 12 characters, 5 of them different, and at most 1024 bytes. It must not be on a list of common passwords. The app and `vylk reset-password` always apply this rule. `VYLK_REQUIRE_STRONG_PASSWORDS` applies it to `VYLK_PASSWORD`. Passwords chosen in an earlier version keep working.
+
+`VYLK_PASSWORD` is only the starting password. As soon as someone chooses a password in vylk, `VYLK_PASSWORD` never opens that database again, whatever its value, and vylk starts without it.
 
 Variables whose description says so also accept `NAME_FILE`, the path to a file that holds the value. One trailing line break is removed.
 
@@ -135,7 +140,7 @@ A client that reaches vylk directly can set these headers to any value. Enable t
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `VYLK_DIR/ID.md`                         | Plaintext mode. One Markdown file for each note, named by note ID.                                                                                                           |
 | `VYLK_DIR/.vylk-vault/epoch-N/ID.md.enc` | Encrypted mode. One encrypted envelope for each note, grouped by vault epoch.                                                                                                |
-| `VYLK_DIR/.vylk-vault-archives/`         | Old ciphertext from a vault reset. Each archive is deleted 30 days after the reset. **Preferences** > **Files** can delete its files earlier.                                |
+| `VYLK_DIR/.vylk-vault-archives/`         | Old ciphertext from a vault reset in an earlier version. Each archive is deleted 30 days after that reset. **Preferences** > **Files** can delete its files earlier.         |
 | `VYLK_ASSET_DIR/`                        | Attached files and their thumbnails, one file each, named by ID. Encrypted in an encrypted vault, except files added before encryption was turned on until you encrypt them. |
 | `VYLK_ASSET_DIR/.staging/`               | Uploads that have not finished. An upload is abandoned after 7 days without progress, or when the device that started it signs out.                                          |
 | `VYLK_DB`                                | Note metadata, preferences, sessions, devices, sync history, and encryption key wrappers.                                                                                    |
@@ -162,9 +167,9 @@ vylk prints the error and exits with status 1.
 
 | Message                                                                                              | Cause                                                                                                                                                            |
 | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VYLK_PASSWORD environment variable is required until the vault is encrypted`                        | No password is set, and the vault is not encrypted.                                                                                                              |
+| `VYLK_PASSWORD environment variable is required until you choose your own password`                  | No starting password is set, and nobody has chosen a password in vylk.                                                                                           |
 | `password: open PATH: no such file or directory`                                                     | `VYLK_PASSWORD_FILE` points to a file that does not exist.                                                                                                       |
-| `VYLK_PASSWORD must be strong when VYLK_REQUIRE_STRONG_PASSWORDS is enabled`                         | `VYLK_REQUIRE_STRONG_PASSWORDS` is true, and the password is not strong.                                                                                         |
+| `VYLK_PASSWORD is too weak: ...`                                                                     | `VYLK_REQUIRE_STRONG_PASSWORDS` is true, the server has no notes, and the password breaks the [password rule](#password-rule).                                   |
 | `VYLK_DISABLE_VAULT_CHANGES cannot be enabled while a vault migration is in progress`                | An encryption conversion is unfinished. Finish it, or start without this setting.                                                                                |
 | `NAME is no longer supported: server-side encryption was removed; ...`                               | A removed server-side encryption setting is set. See [Server-side encryption from earlier versions](encryption.md#server-side-encryption-from-earlier-versions). |
 | `notes storage: server-side encryption metadata found; ...`                                          | The notes folder contains files from removed server-side encryption.                                                                                             |
@@ -188,7 +193,7 @@ The image `toxdes/vylk` is published for Linux on `amd64` and `arm64`. Each rele
 | `VYLK_DB`    | `/data/vylk.db` |
 | Stop signal  | `SIGTERM`       |
 
-The image has no shell and no browser. Pass `VYLK_PASSWORD` or `VYLK_PASSWORD_FILE` with `-e`. To keep your notes when you replace the container, mount the same volume at `/data`.
+The image has no shell and no browser. Pass `VYLK_PASSWORD` or `VYLK_PASSWORD_FILE` with `-e` until you choose your own password. To keep your notes when you replace the container, mount the same volume at `/data`.
 
 ## Server tasks
 
@@ -270,19 +275,37 @@ After you update, restart vylk, and then reload vylk on each device.
 1. On the old computer, [back up your notes](#back-up-your-notes).
 2. On the new computer, [install vylk](../getting-started.md#install-vylk).
 3. Copy the notes folder and the database files to the folder where you will start vylk.
-4. Start vylk with the same password.
+4. Start vylk. If you have not chosen your own password, use the same `VYLK_PASSWORD`.
 
 Your devices keep their notes and sync with the new computer if they use the same address. If the address changes, sign in at the new address on each device.
 
 ### Read the password from a file
 
-Use `VYLK_PASSWORD_FILE` to keep the password out of the command line and the environment, for example with Docker secrets.
+Use `VYLK_PASSWORD_FILE` to keep the starting password out of the command line and the environment, for example with Docker secrets.
 
 ```sh
 printf '%s' 'replace-with-your-password' > vylk-password
 chmod 600 vylk-password
 docker run -d --name vylk -p 127.0.0.1:8080:8080 -v vylk-data:/data -v "$PWD/vylk-password":/run/secrets/vylk_password:ro -e VYLK_PASSWORD_FILE=/run/secrets/vylk_password toxdes/vylk:__VYLK_VERSION__
 ```
+
+### Reset a forgotten password
+
+This works only while encryption is off. With encryption on, or after its setup has started, vylk refuses, because only the password or the recovery key can open the notes. [Sign in with your recovery key](encryption.md#sign-in-with-your-recovery-key) instead.
+
+1. On the server, open a terminal as the user that runs vylk.
+2. Run the command with the same `VYLK_DB` and working directory as the server. vylk can keep running.
+
+```sh
+vylk reset-password
+```
+
+With Docker, run `docker exec -it vylk /vylk reset-password`.
+
+3. Check the database path and the number of notes that it prints, and type `y`.
+4. Type the new password twice. The terminal does not show it.
+
+Every device is signed out, and `VYLK_PASSWORD` stops working for this database. The command needs a terminal, so a script cannot run it. Whoever can run it can already read the notes on the disk.
 
 ### Run vylk without opening a browser
 

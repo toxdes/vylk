@@ -290,16 +290,16 @@ test('browser history moves between Preferences and its encryption dialog', asyn
   await click(document.querySelector('#prefs-tab-encryption'));
   await click(document.querySelector('#vault-open-setup'));
   await until(() => expect(app.window.location.pathname).toBe('/preferences/encryption/setup'));
-  await until(() => expect(visible(document.querySelector('#vault-setup-modal'))).toBe(true));
+  await until(() => expect(visible(document.querySelector('#password-modal'))).toBe(true));
 
   app.window.history.back();
   await until(() => expect(app.window.location.pathname).toBe('/preferences/encryption'));
-  await until(() => expect(visible(document.querySelector('#vault-setup-modal'))).toBe(false));
+  await until(() => expect(visible(document.querySelector('#password-modal'))).toBe(false));
   await until(() => expect(visible(prefsModal(document))).toBe(true));
 
   app.window.history.forward();
-  await until(() => expect(visible(document.querySelector('#vault-setup-modal'))).toBe(true));
-  await click(document.querySelector('#vault-setup-cancel'));
+  await until(() => expect(visible(document.querySelector('#password-modal'))).toBe(true));
+  await click(document.querySelector('#password-cancel'));
   await until(() => expect(app.window.location.pathname).toBe('/preferences/encryption'));
   await until(() => expect(visible(prefsModal(document))).toBe(true));
 });
@@ -309,9 +309,9 @@ test('closing a directly linked encryption dialog returns to Preferences', async
     url: 'http://localhost:8080/preferences/encryption/setup',
   });
   await until(() => expect(dialogOpen(prefsModal(document))).toBe(true));
-  await until(() => expect(visible(document.querySelector('#vault-setup-modal'))).toBe(true));
-  await click(document.querySelector('#vault-setup-cancel'));
-  await until(() => expect(visible(document.querySelector('#vault-setup-modal'))).toBe(false));
+  await until(() => expect(visible(document.querySelector('#password-modal'))).toBe(true));
+  await click(document.querySelector('#password-cancel'));
+  await until(() => expect(visible(document.querySelector('#password-modal'))).toBe(false));
   await until(() => expect(app.window.location.pathname).toBe('/preferences/encryption'));
   await until(() => expect(visible(prefsModal(document))).toBe(true));
 });

@@ -13,30 +13,38 @@ import (
 
 func (a *app) handleVaultBootstrap(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	config, err := store.GetVaultConfig(a.db)
+	current, err := store.GetSignIn(a.db)
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_status_failed", "could not read vault status")
 		return
 	}
-	if config == nil {
-		httpx.WriteJSON(w, map[string]any{
-			"mode": "legacy", "reset_available": false,
-			"require_strong_passwords": a.requireStrongPasswords,
-			"version":                  version, "revision": appRevision, "instance_id": a.instanceID,
-		})
-		return
+	answer := map[string]any{"mode": "legacy", "version": version, "revision": appRevision, "instance_id": a.instanceID}
+	config := current.Vault
+	if config != nil {
+		answer["mode"], answer["vault_id"], answer["epoch"] = config.Mode, config.VaultID, config.Epoch
+		answer["kdf"] = passwordSettings(config.Password().KDF)
 	}
-	httpx.WriteJSON(w, map[string]any{
-		"mode": config.Mode, "vault_id": config.VaultID, "epoch": config.Epoch,
-		"version": version, "revision": appRevision, "instance_id": a.instanceID,
-		"reset_available":          a.password != "" && config.Mode == store.VaultReady,
-		"require_strong_passwords": a.requireStrongPasswords,
-		"kdf": map[string]any{"algorithm": "argon2id13", "salt": config.KDFSalt,
-			"memoryKiB": config.KDFMemoryKiB, "iterations": config.KDFIterations},
-	})
+	// Without these settings, VYLK_PASSWORD signs in.
+	if current.Chosen != nil && (config == nil || config.Mode == store.VaultPreparing) {
+		answer["password"] = passwordSettings(current.Chosen.KDF)
+	}
+	httpx.WriteJSON(w, answer)
 }
 
+// handleVaultKeys hands out the wrapped keys only for a correct password or recovery key, as
+// whoever has them can guess the password without the server.
 func (a *app) handleVaultKeys(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if !a.allowAttempt(w, r) {
+		return
+	}
+	var body struct {
+		Proof         string `json:"proof"`
+		RecoveryProof string `json:"recovery_proof"`
+	}
+	if !httpx.DecodeJSON(w, r, &body, 16<<10) {
+		return
+	}
 	config, err := store.GetVaultConfig(a.db)
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_status_failed", "could not read vault status")
@@ -44,6 +52,13 @@ func (a *app) handleVaultKeys(w http.ResponseWriter, r *http.Request) {
 	}
 	if config == nil {
 		httpx.WriteAPIError(w, http.StatusConflict, "vault_not_encrypted", "vault encryption is not active")
+		return
+	}
+	proof, hash := body.Proof, config.AuthHash
+	if body.RecoveryProof != "" {
+		proof, hash = body.RecoveryProof, config.RecoveryHash
+	}
+	if !a.recordAttempt(w, r, proofMatches(proof, hash)) {
 		return
 	}
 	httpx.WriteJSON(w, vaultKeys(config))
@@ -60,7 +75,7 @@ func (a *app) handleClearBrowser(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// vaultKeys is what a signed-in device needs to unlock the vault with its credential.
+// vaultKeys is what a device needs to unlock the vault with its credential.
 func vaultKeys(config *store.VaultConfig) map[string]any {
 	return map[string]any{
 		"vault_id": config.VaultID, "epoch": config.Epoch,

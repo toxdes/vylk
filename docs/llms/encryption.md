@@ -26,14 +26,18 @@ The server cannot search encrypted notes or filter them by tag. Unlocked devices
 
 The vault key is a random 256-bit key that the browser generates during setup. It encrypts every note and file with AES-256-GCM. The server stores two encrypted copies of the vault key, each called a wrapper:
 
-- The password wrapper is encrypted with a key that the browser derives from your encryption password with Argon2id.
+- The password wrapper is encrypted with a key that the browser derives from your password with Argon2id.
 - The recovery wrapper is encrypted with a key that the browser derives from your recovery key.
 
 The recovery key is 24 words generated from 32 random bytes. Either credential unlocks the vault. To sign in, the browser derives a proof from the credential and sends the proof, not the credential. The server stores a hash of each proof.
 
-The encryption password starts as your current vylk password, which is the value of `VYLK_PASSWORD`. The server process knows this value. Until you change your password in **Preferences**, an operator who can read the server configuration can derive the vault key. To remove that ability, [change your password](#change-your-password) after setup.
+The password that signs you in also unlocks your notes. There is no separate password for encryption. The server process knows `VYLK_PASSWORD`, so setup starts only after you choose your own password. vylk also refuses `VYLK_PASSWORD` as that choice. The browser turns a password that you choose into a proof, so the server never sees it, with or without encryption.
 
-Changing the password or the recovery key replaces the matching wrapper. The vault key stays the same, so nothing is encrypted again. A wrapper or vault key that someone copied earlier still works after the change. For example, someone who knows `VYLK_PASSWORD` and has a copy of the database from before the change can still derive the vault key from that copy.
+Passwords use Argon2id with 64 MiB of memory and 3 passes. Earlier versions used 19 MiB and 2 passes. When you sign in with such a password, the browser makes a new password wrapper at today's cost. You stay signed in on every device, and copies of the older wrapper stay easier to guess against.
+
+The server limits wrong passwords for sign-in, password changes, and access to the wrapped keys together. A signed-in session gets the wrapped keys only with a correct proof.
+
+Changing the password or the recovery key replaces the matching wrapper. The vault key stays the same, so nothing is encrypted again. A wrapper or vault key that someone copied earlier still works after the change. For example, someone who knows your old password and has a copy of the database from before the change can still derive the vault key from that copy.
 
 The [client protocol](../api/client-protocol.md#encryption-wire-format) specifies the key derivation parameters, HKDF labels, envelope format, and authenticated data.
 
@@ -50,7 +54,7 @@ A plain `http://` address on a local network, such as `http://192.168.1.10:8080`
 
 Setup converts your existing notes in place. The browser that runs setup does this work:
 
-1. The server verifies the current vylk password.
+1. You choose your own password, if you still use `VYLK_PASSWORD`. Otherwise, the server verifies your password.
 2. The browser generates the vault key and the recovery key. You confirm all 24 recovery words.
 3. The browser encrypts each note, uploads it, downloads the result, and verifies it against the original.
 4. The browser encrypts the name and other details of each file. It does not download or change the files themselves.
@@ -92,16 +96,16 @@ Signing out another device revokes its sessions on the server. An offline device
 
 ## Losing access
 
-If you lose both the encryption password and the recovery key, nobody can decrypt your notes from the server or its backups, including the server operator. A device that is still signed in can open them, and so can anyone who has a copy of either credential. Backups from before setup are plaintext.
+If you lose both your password and the recovery key, nobody can decrypt your notes from the server or its backups, including the server operator. A device that is still signed in can open them, and so can anyone who has a copy of either credential. Backups from before setup are plaintext.
 
-The server can create a new, empty vault through `POST /api/vault/reset`. This requires `VYLK_PASSWORD` to be set. The app has no button for this operation. A reset does not decrypt the old notes. The server keeps the old ciphertext in `.vylk-vault-archives` inside the notes folder for 30 days and then deletes it. Opening that archive still requires the old credentials.
+vylk cannot reset an encrypted vault. [Start again with an empty notes list](#if-you-lose-your-password-and-recovery-key) on the server.
 
 ## Security limits
 
 Encryption protects your notes from a server that stores them but does not change the app. It does not protect against these threats:
 
 - A server that runs modified code can send the browser a modified app. That app can capture your password or recovery key when you unlock, or use a remembered key on your next visit.
-- An operator who knows `VYLK_PASSWORD` can derive the vault key until you change your password.
+- If you turned encryption on in an earlier version and never changed your password, an operator who knows `VYLK_PASSWORD` can derive the vault key. vylk then shows **Choose your own password** above your notes.
 - `VYLK_AI_DEBUG=1` writes the text you share with AI Assist to the server log.
 - The server can replace a note with an older valid ciphertext of the same note. vylk does not detect this rollback.
 - The server can present a file that was added before encryption as still not encrypted, even after you encrypted it. vylk then marks the file as not encrypted.
@@ -135,7 +139,7 @@ To turn on encryption:
 
 1. Open **Preferences**, and then select **Encryption**.
 2. Select **Set up encryption**.
-3. In **Current password**, enter your vylk password, and then select **Continue**.
+3. If you still use `VYLK_PASSWORD`, choose your own password, and then select **Save and continue**. Otherwise, enter your password in **Current password**, and then select **Continue**.
 4. Write down the 24 words of your recovery key, or select **Download recovery key**. Keep the recovery key away from the computer that runs vylk.
 5. Select **I saved my key**.
 6. Enter the 24 words in order, one at a time.
@@ -144,9 +148,8 @@ To turn on encryption:
 When setup finishes, every device is signed out. Sign in again with the same password. Then:
 
 1. Restart vylk.
-2. [Change your password](#change-your-password). Until you do, the server's `VYLK_PASSWORD` setting can unlock your notes.
-3. Open vylk on each of your other devices and sign in. Each device encrypts its stored notes when you sign in.
-4. If the notes have files, [encrypt them too](#encrypt-files-added-before-encryption).
+2. Open vylk on each of your other devices and sign in. Each device encrypts its stored notes when you sign in.
+3. If the notes have files, [encrypt them too](#encrypt-files-added-before-encryption).
 
 For an explanation of what encryption protects, read [End-to-end encryption](#what-is-encrypted).
 
@@ -173,7 +176,7 @@ If setup stopped before it finished, vylk keeps your notes readable but does not
 
 1. Open **Preferences**, and then select **Encryption**.
 2. Select **Resume encryption**.
-3. Enter your vylk password, the password used when setup started, and the recovery key from that setup.
+3. Enter your password and the recovery key from that setup. If an earlier version started the setup, **Password used when setup started** asks for the password from then.
 
 ### Sign in with your recovery key
 
@@ -186,6 +189,10 @@ vylk asks you to change your password. Select **Change password** and choose a n
 
 ### Change your password
 
+While encryption is off, open **Preferences** > **Account**, and select **Change password**. If you forgot the password, [reset it on the server](server.md#reset-a-forgotten-password).
+
+With encryption on:
+
 1. Open **Preferences**, and then select **Encryption**.
 2. Select **Change password**.
 3. Select **Use password** or **Use recovery key**, and enter it.
@@ -193,7 +200,7 @@ vylk asks you to change your password. Select **Change password** and choose a n
 5. To keep other devices signed in, clear **Sign out other devices**.
 6. Select **Save password**.
 
-Use the new password to sign in on every device. Your recovery key does not change.
+Use the new password to sign in on every device. Your recovery key does not change. A new password must follow the [password rule](server.md#password-rule).
 
 ### Replace your recovery key
 

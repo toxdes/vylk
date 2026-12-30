@@ -1,17 +1,9 @@
 // A server that lies about the vault, against the real app: what must never leave the device,
 // and what must never be shown as the person's own.
 import {afterEach, beforeEach, expect, test, vi} from 'vitest';
-import {
-  PASSWORD,
-  newNote,
-  open,
-  openNoteID,
-  saveNote,
-  startServer,
-  syncSettled,
-} from './app-session.js';
+import {newNote, open, openNoteID, saveNote, startServer, syncSettled} from './app-session.js';
 import {click, fill, until, visible} from './user.js';
-import {encryptVault, installVaultPlatform} from './vault-platform.js';
+import {VAULT_PASSWORD, encryptVault, installVaultPlatform} from './vault-platform.js';
 
 vi.setConfig({testTimeout: 60000});
 const SECRET = 'The spare key is under the blue pot';
@@ -39,7 +31,7 @@ async function intercept(path, options, send) {
 
 async function signIn(session) {
   const {document} = session;
-  fill(document.querySelector('#login-password'), PASSWORD);
+  fill(document.querySelector('#login-password'), VAULT_PASSWORD);
   await click(document.querySelector('#login-form button[type="submit"]'));
   await until(() => expect(visible(document.querySelector('#dashboard'))).toBe(true));
 }
@@ -59,7 +51,8 @@ async function vaultWithNote() {
   return {session, id};
 }
 
-const leaked = () => bodies.filter((body) => body.includes(PASSWORD) || body.includes(SECRET));
+const leaked = () =>
+  bodies.filter((body) => body.includes(VAULT_PASSWORD) || body.includes(SECRET));
 const dialog = (session) => session.document.querySelector('#dataset-switch-modal');
 
 for (const mode of ['legacy', 'preparing'])

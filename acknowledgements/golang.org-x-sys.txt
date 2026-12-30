@@ -1,7 +1,7 @@
 Project: golang.org/x/sys
-Version: v0.50.0
+Version: v0.51.0
 License: BSD-3-Clause
-Source: https://pkg.go.dev/golang.org/x/sys@v0.50.0
+Source: https://pkg.go.dev/golang.org/x/sys@v0.51.0
 Used by: the server
 
 --- LICENSE ---

@@ -1,10 +1,29 @@
 // The browser platform and setup flow an encrypted vault needs, for tests on the real server.
+import {readFileSync} from 'node:fs';
 import {entropyToMnemonic, mnemonicToEntropy} from '@scure/bip39';
 import {wordlist} from '@scure/bip39/wordlists/english.js';
 import sodium from 'libsodium-wrappers-sumo';
 import {expect} from 'vitest';
 import {PASSWORD, syncSettled} from './app-session.js';
 import {click, disabled, fill, press, until, visible} from './user.js';
+
+// What encryptVault() chooses in place of PASSWORD, which the server knows.
+export const VAULT_PASSWORD = 'purple otter lamp';
+
+const kdfWorker = readFileSync(
+  new URL('../internal/web/static/js/core/vault-kdf-worker.js', import.meta.url),
+  'utf8',
+).replace(/^import .*$/m, '');
+
+// Runs the real worker's code in this process.
+export function startKDFWorker(onMessage) {
+  const self = {
+    VylkSodium: sodium,
+    postMessage: (data) => queueMicrotask(() => onMessage({data})),
+  };
+  new Function('self', kdfWorker)(self);
+  return (data) => self.onmessage({data});
+}
 
 // jsdom lacks Web Crypto, workers and the vendor scripts the browser loads by URL.
 export async function installVaultPlatform(window) {
@@ -32,7 +51,6 @@ export async function installVaultPlatform(window) {
       }
     }
   }).observe(window.document.head, {childList: true});
-  // Argon2id stays in the worker in production; here the derivation runs in-process.
   window.Worker = class {
     static started = 0;
     constructor() {
@@ -41,26 +59,11 @@ export async function installVaultPlatform(window) {
       this.onerror = null;
       this.terminated = false;
     }
-    postMessage({id, passphrase, salt, memoryKiB, iterations}) {
-      let message;
-      try {
-        message = {
-          id,
-          key: sodium.crypto_pwhash(
-            32,
-            passphrase,
-            new Uint8Array(salt),
-            iterations,
-            memoryKiB * 1024,
-            sodium.crypto_pwhash_ALG_ARGON2ID13,
-          ),
-        };
-      } catch (error) {
-        message = {id, error: error.message};
-      }
-      queueMicrotask(() => {
-        if (!this.terminated) this.onmessage?.({data: message});
+    postMessage(data) {
+      const send = startKDFWorker((event) => {
+        if (!this.terminated) this.onmessage?.(event);
       });
+      void send(data);
     }
     terminate() {
       this.terminated = true;
@@ -85,7 +88,30 @@ export async function openEncryptionPreferences(document) {
   await click(document.querySelector('#prefs-btn'));
   await click(document.querySelector('#prefs-tab-encryption'));
   await click(document.querySelector('#vault-open-setup'));
-  await until(() => expect(visible(document.querySelector('#vault-old-password'))).toBe(true));
+  await until(() =>
+    expect(
+      ['#password-modal', '#vault-setup-modal'].some((dialog) =>
+        visible(document.querySelector(dialog)),
+      ),
+    ).toBe(true),
+  );
+}
+
+export async function changePassword(document, current, next) {
+  fill(document.querySelector('#password-current'), current);
+  fill(document.querySelector('#password-new'), next);
+  fill(document.querySelector('#password-repeat'), next);
+  await click(document.querySelector('#password-save'));
+}
+
+// The first step of setup: choosing a password, or typing the one chosen before.
+export async function enterSetupPassword(document) {
+  if (visible(document.querySelector('#password-modal'))) {
+    await changePassword(document, PASSWORD, VAULT_PASSWORD);
+    return;
+  }
+  fill(document.querySelector('#vault-old-password'), VAULT_PASSWORD);
+  await click(document.querySelector('#vault-setup-continue'));
 }
 
 export async function bootstrap(session) {
@@ -109,9 +135,7 @@ export async function encryptVault(session) {
   // A sync caught by the migration keeps jsdom's IndexedDB sync lease (no Web Locks) for a minute.
   await syncSettled(session.app);
   await openEncryptionPreferences(document);
-  expect(document.querySelector('script[src="/vendor/bip39.min.js"]')).toBeNull();
-  fill(document.querySelector('#vault-old-password'), PASSWORD);
-  await click(document.querySelector('#vault-setup-continue'));
+  await enterSetupPassword(document);
   const recovery = await confirmSetup(document);
   await until(async () => expect((await bootstrap(session)).mode).toBe('encrypted'));
   // The setup dialog returns the page to a normal route before its reload.

@@ -96,5 +96,8 @@ not interface density.
   `info`. Each kind sets `--toast-tone`, which colours the icon, tint, border, and the outline action.
   Errors stay longer and are announced as alerts.
 - A failure that needs a decision opens the alert dialog (`errors.alert`).
+- Something about the whole page that stays until it is dealt with shows as a notice (`.notice`) under
+  the header. It lines up with the header and the cards at every width. `data-tone` (`danger` or
+  `warning`) tints it. With a title, the message takes the full width and the action has its own row.
 - Progress, loading, empty states, and metadata stay inline. They describe the current state, not a result.
   Loading uses the shared `.spinner`.

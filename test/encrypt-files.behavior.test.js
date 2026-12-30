@@ -1,7 +1,7 @@
 // Files added before encryption, against the real server: what says so, and encrypting them.
 import {IDBObjectStore} from 'fake-indexeddb';
 import {afterEach, expect, test, vi} from 'vitest';
-import {PASSWORD, json, open, startServer} from './app-session.js';
+import {json, open, startServer} from './app-session.js';
 import {
   noteWithFiles,
   openWithWorker,
@@ -10,7 +10,13 @@ import {
   workerChannel,
 } from './asset-helpers.js';
 import {click, fill, until, visible} from './user.js';
-import {encryptVault, installVaultPlatform, openEncryptionPreferences} from './vault-platform.js';
+import {
+  VAULT_PASSWORD,
+  encryptVault,
+  enterSetupPassword,
+  installVaultPlatform,
+  openEncryptionPreferences,
+} from './vault-platform.js';
 
 vi.setConfig({testTimeout: 60000});
 const WARNING = 'Not encrypted. Added before encryption was turned on.';
@@ -25,7 +31,7 @@ afterEach(async () => {
 
 async function signIn(session) {
   const {document} = session;
-  fill(document.querySelector('#login-password'), PASSWORD);
+  fill(document.querySelector('#login-password'), VAULT_PASSWORD);
   await click(document.querySelector('#login-form button[type="submit"]'));
   await until(() => expect(visible(document.querySelector('#dashboard'))).toBe(true));
 }
@@ -96,6 +102,8 @@ test('says which files are not encrypted, and encrypts the chosen ones', async (
     [text('a.txt', 'first secret'), text('b.txt', 'second secret')],
     async ({document}) => {
       await openEncryptionPreferences(document);
+      await enterSetupPassword(document);
+      await until(() => expect(visible(document.querySelector('#vault-setup-modal'))).toBe(true));
       expect(document.querySelector('#vault-files-note').textContent).toBe(
         'Your notes and file names will be encrypted. The contents of 2 files (25 bytes) stay unencrypted until you encrypt them in Preferences, Files.',
       );
@@ -334,7 +342,7 @@ test('a session that ended saves changes, then reloads to leave nothing decrypte
   session = await session.reload({startupSync: false});
   // Signing in goes back to the note, with the change.
   const again = session.document;
-  fill(again.querySelector('#login-password'), PASSWORD);
+  fill(again.querySelector('#login-password'), VAULT_PASSWORD);
   await click(again.querySelector('#login-form button[type="submit"]'));
   await until(() => expect(visible(again.querySelector('#note-content'))).toBe(true));
   await until(() => expect(again.querySelector('#note-content').value).toBe('Changed'));

@@ -14,18 +14,26 @@ import (
 
 	"vylk/internal/asset"
 	"vylk/internal/httpx"
-	notepkg "vylk/internal/note"
-	"vylk/internal/store"
 )
 
-// A vault reset keeps the old vault's files, which nothing can open any more, until its
-// archive expires. Preferences lists them so they can be deleted sooner.
+// Older versions could replace a vault whose password was lost. The old one's files, which
+// nothing can open any more, stay until its archive expires. Preferences lists them so they
+// can be deleted sooner.
+
+const vaultArchiveRetention = 30 * 24 * time.Hour
 
 const archivedFilesName = "assets.json"
 
 type vaultArchive struct {
 	path    string
 	created time.Time
+}
+
+// archivedFiles are the blobs of an archived vault, and the files they held.
+type archivedFiles struct {
+	Keys  []string `json:"keys"`
+	Files int      `json:"files"`
+	Bytes int64    `json:"bytes"`
 }
 
 type archivedAssets struct {
@@ -69,19 +77,8 @@ func (a *app) vaultArchives() ([]vaultArchive, error) {
 	return archives, nil
 }
 
-func writeArchivedFiles(archive string, files store.ForgottenAssets) error {
-	if len(files.Keys) == 0 {
-		return nil
-	}
-	data, err := json.Marshal(files)
-	if err != nil {
-		return err
-	}
-	return notepkg.WriteFile(filepath.Join(archive, archivedFilesName), data)
-}
-
-func readArchivedFiles(archive string) (store.ForgottenAssets, error) {
-	var files store.ForgottenAssets
+func readArchivedFiles(archive string) (archivedFiles, error) {
+	var files archivedFiles
 	data, err := os.ReadFile(filepath.Join(archive, archivedFilesName))
 	if err != nil {
 		return files, err
@@ -163,4 +160,40 @@ func (a *app) handleDeleteArchivedAssets(w http.ResponseWriter, r *http.Request)
 	}
 	a.publishChange("assets")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *app) cleanupVaultArchives(now time.Time) error {
+	a.noteMu.Lock()
+	defer a.noteMu.Unlock()
+	return a.cleanupVaultArchivesLocked(now)
+}
+
+func (a *app) cleanupVaultArchivesLocked(now time.Time) error {
+	archives, err := a.vaultArchives()
+	if err != nil {
+		return err
+	}
+	for _, archive := range archives {
+		if now.Sub(archive.created) < vaultArchiveRetention {
+			continue
+		}
+		if err := a.deleteArchivedFiles(archive.path); err != nil {
+			return err
+		}
+		if err := os.RemoveAll(archive.path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *app) vaultArchiveCleanupLoop() {
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+	for range ticker.C {
+		if err := a.cleanupVaultArchives(time.Now().UTC()); err != nil {
+			// Expiry is best-effort; an archive remains protected if cleanup fails.
+			continue
+		}
+	}
 }

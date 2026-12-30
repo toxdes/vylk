@@ -60,7 +60,7 @@
         "operationId": "login",
         "tags": ["Authentication"],
         "summary": "Sign in",
-        "description": "Creates a session for this device. Call `GET /api/vault/bootstrap` first to learn the vault mode. When `mode` is `legacy` or `preparing`, send `password`. When `mode` is `encrypted` or `cleaning`, omit `password` and send `proof` or `recovery_proof`. If you send both proofs, the server checks only `recovery_proof`. The body limit is 16 KiB.",
+        "description": "Creates a session for this device. Call `GET /api/vault/bootstrap` first to learn the vault mode. When `mode` is `encrypted` or `cleaning`, send `proof` or `recovery_proof`. When `mode` is `legacy` or `preparing`, send `proof` if the answer has `password`, and `password` if it does not. If you send both proofs for an encrypted vault, the server checks only `recovery_proof`. The body limit is 16 KiB.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -87,7 +87,8 @@
                   "instance_id": "95e9c24f3f492f0b776fa9f58b5837f0",
                   "ok": true,
                   "revision": "3a7403423c47610d",
-                  "version": "3.1.2"
+                  "version": "3.1.2",
+                  "starting_password": true
                 }
               }
             },
@@ -262,7 +263,8 @@
                   "revision": "3a7403423c47610d",
                   "vault_epoch": 0,
                   "vault_mode": "legacy",
-                  "version": "3.1.2"
+                  "version": "3.1.2",
+                  "starting_password": false
                 }
               }
             }
@@ -302,6 +304,231 @@
                     }
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/password": {
+      "post": {
+        "operationId": "changePassword",
+        "tags": ["Authentication"],
+        "summary": "Change the password",
+        "description": "Replaces the password of a plaintext vault. For an encrypted vault, use `POST /api/vault/credentials`. Send `current_password` while `VYLK_PASSWORD` signs in, and `current_proof` afterwards. Generate `password_id` and `salt` on the client. The server never receives the new password, so check on the client that it has at least 12 characters and is not in `GET /api/password/common`. On success, `VYLK_PASSWORD` never signs in to this database again. The server revokes the current session. Unless `sign_out_other_devices` is false, it also revokes every other session. Sign in again with the new proof. Failed attempts count toward the sign-in rate limit. The body limit is 16 KiB.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              },
+              "example": {
+                "current_password": "your-server-password",
+                "password_id": "_czcXBKjH4EmmKKl2q1TDQ",
+                "salt": "V2OdE0GPomvMRSmaTi4urQ",
+                "memory_kib": 65536,
+                "iterations": 3,
+                "proof": "p2_0cRkBqKE3CtQ6YlGru2jL-Bgg3UctyEN9ulTmE9g",
+                "sign_out_other_devices": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The password is changed. The response clears the `session` cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                },
+                "example": {
+                  "ok": true
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the `session` cookie.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_request": {
+                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "value": {
+                      "error": "invalid request",
+                      "code": "invalid_request"
+                    }
+                  },
+                  "invalid_password_change": {
+                    "summary": "`password_id`, `salt`, or `proof` is malformed, or the key derivation settings are out of range.",
+                    "value": {
+                      "error": "invalid password change",
+                      "code": "invalid_password_change"
+                    }
+                  },
+                  "starting_password_reused": {
+                    "summary": "The new password is `VYLK_PASSWORD`.",
+                    "value": {
+                      "error": "choose a password other than VYLK_PASSWORD",
+                      "code": "starting_password_reused"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_credentials": {
+                    "summary": "The password is wrong. The session stays valid.",
+                    "value": {
+                      "error": "wrong password",
+                      "code": "invalid_credentials"
+                    }
+                  },
+                  "vault_changes_disabled": {
+                    "summary": "The server runs with `VYLK_DISABLE_VAULT_CHANGES` set to true.",
+                    "value": {
+                      "error": "vault changes are disabled on this instance",
+                      "code": "vault_changes_disabled"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "vault_changed": {
+                    "summary": "The vault is encrypted, or encryption setup has started.",
+                    "value": {
+                      "error": "encryption was turned on; reload Vylk",
+                      "code": "vault_changed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "login_rate_limited": {
+                    "summary": "Too many failed attempts from this client address. Wait for the number of seconds in `retry_after`.",
+                    "value": {
+                      "error": "too many login attempts",
+                      "code": "login_rate_limited",
+                      "retry_after": 60
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next attempt.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "60"
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. The `code` field names the step that failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "vault_status_failed": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not read vault status",
+                      "code": "vault_status_failed"
+                    }
+                  },
+                  "password_change_failed": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not change the password",
+                      "code": "password_change_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/password/common": {
+      "get": {
+        "operationId": "getCommonPasswords",
+        "tags": ["Authentication"],
+        "summary": "Get the common passwords",
+        "description": "Returns the list to check a new password against. Each line is the first 8 hexadecimal digits of the SHA-256 of a common password of 12 or more characters, in lower case. Convert the new password to lower case before you hash it. This route needs no session.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "One prefix on each line.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "0012bfd6\n001ad8f2\n"
               }
             }
           }
@@ -2586,7 +2813,7 @@
         "operationId": "getVaultBootstrap",
         "tags": ["Encryption"],
         "summary": "Get the vault status",
-        "description": "Returns the vault mode and the public key derivation settings. This route needs no session. Before you read cached notes or a remembered key, compare `instance_id` with the value that you stored. In a plaintext vault, `vault_id`, `epoch`, and `kdf` are absent. `reset_available` is true when the vault is encrypted and the server has a password. It does not account for `VYLK_DISABLE_VAULT_CHANGES`.",
+        "description": "Returns the vault mode and the public key derivation settings. This route needs no session. Before you read cached notes or a remembered key, compare `instance_id` with the value that you stored. In a plaintext vault, `vault_id`, `epoch`, and `kdf` are absent. `password` is present when `mode` is `legacy` or `preparing` and someone chose a password. Without it, `VYLK_PASSWORD` signs in.",
         "security": [],
         "responses": {
           "200": {
@@ -2600,14 +2827,13 @@
                   "epoch": 1,
                   "instance_id": "95e9c24f3f492f0b776fa9f58b5837f0",
                   "kdf": {
+                    "id": "_czcXBKjH4EmmKKl2q1TDQ",
                     "algorithm": "argon2id13",
                     "iterations": 3,
                     "memoryKiB": 65536,
                     "salt": "V2OdE0GPomvMRSmaTi4urQ"
                   },
                   "mode": "encrypted",
-                  "require_strong_passwords": false,
-                  "reset_available": true,
                   "revision": "3a7403423c47610d",
                   "vault_id": "_czcXBKjH4EmmKKl2q1TDQ",
                   "version": "3.1.2"
@@ -2702,11 +2928,35 @@
       }
     },
     "/api/vault/keys": {
-      "get": {
+      "post": {
         "operationId": "getWrappedKeys",
         "tags": ["Encryption"],
         "summary": "Get the wrapped keys",
-        "description": "Returns the two encrypted copies of the vault key. Decrypt `wrapped_key` with the key derived from the encryption password, or `wrapped_recovery_key` with the key derived from the recovery key.",
+        "description": "Returns the two encrypted copies of the vault key for a correct password or recovery key. Decrypt `wrapped_key` with the key derived from the password, or `wrapped_recovery_key` with the key derived from the recovery key. If you send both proofs, the server checks only `recovery_proof`. Failed attempts count toward the sign-in rate limit. The body limit is 16 KiB.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "proof": {
+                    "$ref": "#/components/schemas/Proof",
+                    "description": "Proof derived from the password."
+                  },
+                  "recovery_proof": {
+                    "$ref": "#/components/schemas/Proof",
+                    "description": "Proof derived from the recovery key."
+                  }
+                }
+              },
+              "example": {
+                "proof": "p2_0cRkBqKE3CtQ6YlGru2jL-Bgg3UctyEN9ulTmE9g"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "The wrapped keys.",
@@ -2732,6 +2982,25 @@
               }
             }
           },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_request": {
+                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "value": {
+                      "error": "invalid request",
+                      "code": "invalid_request"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized.",
             "content": {
@@ -2745,6 +3014,25 @@
                     "value": {
                       "error": "unauthorized",
                       "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_credentials": {
+                    "summary": "The password is wrong. The session stays valid.",
+                    "value": {
+                      "error": "wrong password",
+                      "code": "invalid_credentials"
                     }
                   }
                 }
@@ -2767,6 +3055,35 @@
                     }
                   }
                 }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "login_rate_limited": {
+                    "summary": "Too many failed attempts from this client address. Wait for the number of seconds in `retry_after`.",
+                    "value": {
+                      "error": "too many login attempts",
+                      "code": "login_rate_limited",
+                      "retry_after": 60
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next attempt.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "60"
               }
             }
           },
@@ -2797,7 +3114,7 @@
         "operationId": "changeVaultCredentials",
         "tags": ["Encryption"],
         "summary": "Change a credential",
-        "description": "Replaces the encryption password or the recovery key. Encrypt the existing vault key again with the new credential. Do not generate a new vault key. With `kind` set to `master`, the request replaces the password, and you must send new key derivation settings. With `kind` set to `recovery`, the request replaces the recovery key. `current_recovery` selects which current credential proves access. It is independent of `kind`. On success, the server revokes the current session. Unless `sign_out_other_devices` is false, it also revokes every other session. Sign in again with the new credential. The body limit is 32 KiB.",
+        "description": "Replaces the password or the recovery key. Encrypt the existing vault key again with the new credential. Do not generate a new vault key. With `kind` set to `master`, the request replaces the password, and you must send new key derivation settings. With `kind` set to `recovery`, the request replaces the recovery key. `current_recovery` selects which current credential proves access. It is independent of `kind`. On success, the server revokes the current session. Unless `sign_out_other_devices` is false, it also revokes every other session. Sign in again with the new credential. With `rewrap` set to true, the password stays the same and only the key derivation settings and `wrapped_key` change. Every session then stays valid. Failed attempts count toward the sign-in rate limit. The body limit is 32 KiB.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2824,7 +3141,7 @@
         },
         "responses": {
           "200": {
-            "description": "The credential is changed. The response clears the `session` cookie.",
+            "description": "The credential is changed. Unless `rewrap` is true, the response clears the `session` cookie.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2861,7 +3178,7 @@
                     }
                   },
                   "invalid_vault_credentials": {
-                    "summary": "A proof or `wrapped_key` is malformed, or `kind` is not `master` or `recovery`.",
+                    "summary": "A proof or `wrapped_key` is malformed, `kind` is not `master` or `recovery`, or `rewrap` is set for the recovery key.",
                     "value": {
                       "error": "invalid vault credential change",
                       "code": "invalid_vault_credentials"
@@ -2872,6 +3189,13 @@
                     "value": {
                       "error": "invalid vault key derivation settings",
                       "code": "invalid_vault_kdf"
+                    }
+                  },
+                  "starting_password_reused": {
+                    "summary": "The new password is `VYLK_PASSWORD`.",
+                    "value": {
+                      "error": "choose a password other than VYLK_PASSWORD",
+                      "code": "starting_password_reused"
                     }
                   }
                 }
@@ -2892,13 +3216,6 @@
                       "error": "unauthorized",
                       "code": "authentication_required"
                     }
-                  },
-                  "invalid_credentials": {
-                    "summary": "`current_proof` is wrong.",
-                    "value": {
-                      "error": "current vault credential is incorrect",
-                      "code": "invalid_credentials"
-                    }
                   }
                 }
               }
@@ -2917,6 +3234,13 @@
                     "value": {
                       "error": "vault changes are disabled on this instance",
                       "code": "vault_changes_disabled"
+                    }
+                  },
+                  "invalid_credentials": {
+                    "summary": "`current_proof` is wrong. The session stays valid.",
+                    "value": {
+                      "error": "wrong password",
+                      "code": "invalid_credentials"
                     }
                   }
                 }
@@ -2942,6 +3266,35 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "login_rate_limited": {
+                    "summary": "Too many failed attempts from this client address. Wait for the number of seconds in `retry_after`.",
+                    "value": {
+                      "error": "too many login attempts",
+                      "code": "login_rate_limited",
+                      "retry_after": 60
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next attempt.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "60"
+              }
+            }
+          },
           "500": {
             "description": "Internal server error. The `code` field names the step that failed.",
             "content": {
@@ -2964,273 +3317,29 @@
         }
       }
     },
-    "/api/vault/reset": {
-      "post": {
-        "operationId": "resetVault",
-        "tags": ["Encryption"],
-        "summary": "Reset the vault",
-        "description": "Replaces an encrypted vault with a new, empty vault. Use this route only when the encryption password and the recovery key are both lost. It does not decrypt anything. The request needs no session. It needs the server password, `VYLK_PASSWORD`, in `password`. Generate new vault credentials on the client, as for `POST /api/vault/migration/start`. The server moves the old database and encrypted notes to an archive and deletes the archive after 30 days. It deletes all notes and the change feed, revokes every session, and returns a new session. `instance_id` stays the same. `vault_id` changes, and `epoch` increases. The body limit is 32 KiB. If the response is lost, read `GET /api/vault/bootstrap` before you retry.",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VaultReset"
-              },
-              "example": {
-                "password": "your-server-password",
-                "vault_id": "ZDjs0jd0FK2cJRMlqSpVKw",
-                "kdf_salt": "kDc-l8DIgsH8T6R2uAtb3w",
-                "kdf_memory_kib": 65536,
-                "kdf_iterations": 3,
-                "auth_proof": "KCEzRWwevRRVjHmKfFnHw0GvKOQWsLKY-2WDCV2twaw",
-                "recovery_proof": "Ov1bHpA5nWSGG9S1pg8So2sZmkNHGVwcB1OGgTuckDw",
-                "wrapped_key": {
-                  "v": 1,
-                  "nonce": "oLWV8NohFSiPWRKY",
-                  "ciphertext": "U5zN9F7iZcRfSBJxn9vPH1lDvR0VGTiy58cZ1X7MnMxEcn05llAjA57CWHNAB-PT"
-                },
-                "wrapped_recovery_key": {
-                  "v": 1,
-                  "nonce": "n1PUQNhS8_geJn5l",
-                  "ciphertext": "ZUvRpupL9JqEyK4qeZEptky5UfjmQoccKSa7EfDbZ0PfdTJcyzVxlxJOs4IAjSc_"
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The new vault is active. The response sets new `session` and `vylk-device` cookies.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": ["ok", "vault_id", "epoch", "archive_expires_at"],
-                  "properties": {
-                    "ok": {
-                      "type": "boolean",
-                      "const": true
-                    },
-                    "vault_id": {
-                      "$ref": "#/components/schemas/VaultID"
-                    },
-                    "epoch": {
-                      "type": "integer",
-                      "format": "int64",
-                      "description": "Epoch of the new vault."
-                    },
-                    "archive_expires_at": {
-                      "type": "string",
-                      "format": "date-time",
-                      "description": "Time when the server deletes the archive."
-                    }
-                  }
-                },
-                "example": {
-                  "archive_expires_at": "2026-12-22T02:41:08Z",
-                  "epoch": 2,
-                  "ok": true,
-                  "vault_id": "ZDjs0jd0FK2cJRMlqSpVKw"
-                }
-              }
-            },
-            "headers": {
-              "Set-Cookie": {
-                "description": "Two cookies: `session` and `vylk-device`. Store both.",
-                "schema": {
-                  "type": "string"
-                },
-                "example": [
-                  "vylk-device=fdd91647e9dd809fdaf557291a2acd92; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax",
-                  "session=81abd2fc412f40d7039912b972a6bb15; Path=/; Max-Age=15552000; HttpOnly; SameSite=Lax"
-                ]
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
-                    "value": {
-                      "error": "invalid request",
-                      "code": "invalid_request"
-                    }
-                  },
-                  "invalid_vault_reset": {
-                    "summary": "A vault ID, salt, proof, envelope, or key derivation setting is invalid.",
-                    "value": {
-                      "error": "invalid new vault credentials",
-                      "code": "invalid_vault_reset"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "invalid_credentials": {
-                    "summary": "`password` is not `VYLK_PASSWORD`.",
-                    "value": {
-                      "error": "wrong Vylk password",
-                      "code": "invalid_credentials"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "vault_changes_disabled": {
-                    "summary": "The server runs with `VYLK_DISABLE_VAULT_CHANGES` set to true.",
-                    "value": {
-                      "error": "vault changes are disabled on this instance",
-                      "code": "vault_changes_disabled"
-                    }
-                  },
-                  "vault_reset_unavailable": {
-                    "summary": "The server has no `VYLK_PASSWORD`.",
-                    "value": {
-                      "error": "new vault setup is not available",
-                      "code": "vault_reset_unavailable"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "vault_reset_unavailable": {
-                    "summary": "The vault is not encrypted, or encryption setup is not finished.",
-                    "value": {
-                      "error": "encrypted vault cannot be reset right now",
-                      "code": "vault_reset_unavailable"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "login_rate_limited": {
-                    "summary": "Too many failed attempts from this client address. Wait for the number of seconds in `retry_after`.",
-                    "value": {
-                      "error": "too many attempts",
-                      "code": "login_rate_limited",
-                      "retry_after": 60
-                    }
-                  }
-                }
-              }
-            },
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before the next attempt.",
-                "schema": {
-                  "type": "string"
-                },
-                "example": "60"
-              }
-            }
-          },
-          "503": {
-            "description": "Service unavailable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "note_file_recovery_blocked": {
-                    "summary": "An interrupted file operation needs recovery first.",
-                    "value": {
-                      "error": "encrypted file recovery is pending",
-                      "code": "note_file_recovery_blocked"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error. The `code` field names the step that failed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "vault_reset_failed": {
-                    "summary": "The server could not complete the request.",
-                    "value": {
-                      "error": "could not create the new vault",
-                      "code": "vault_reset_failed"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/vault/setup/verify-password": {
       "post": {
         "operationId": "verifyEncryptionSetupPassword",
         "tags": ["Migration"],
         "summary": "Verify the password",
-        "description": "Checks that `password` is the server password before encryption setup. Failed attempts count toward the sign-in rate limit. This route changes nothing on the server. It works before setup and while a started setup waits to resume.",
+        "description": "Checks the password before encryption setup. Failed attempts count toward the sign-in rate limit. This route changes nothing on the server. It works before setup and while a started setup waits to resume. A setup that an older version started has a password of its own, so derive the proof with `kdf` from `GET /api/vault/bootstrap`.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["password"],
+                "additionalProperties": false,
+                "required": ["proof"],
                 "properties": {
-                  "password": {
-                    "type": "string",
-                    "description": "The server password, `VYLK_PASSWORD`."
+                  "proof": {
+                    "$ref": "#/components/schemas/Proof",
+                    "description": "Proof derived from the password."
                   }
                 }
               },
               "example": {
-                "password": "your-server-password"
+                "proof": "p2_0cRkBqKE3CtQ6YlGru2jL-Bgg3UctyEN9ulTmE9g"
               }
             }
           }
@@ -3337,6 +3446,13 @@
                       "error": "encryption is already enabled",
                       "code": "vault_setup_unavailable"
                     }
+                  },
+                  "password_not_chosen": {
+                    "summary": "`VYLK_PASSWORD` is still the password. Choose another with `POST /api/password` first.",
+                    "value": {
+                      "error": "choose your own password before you encrypt your notes",
+                      "code": "password_not_chosen"
+                    }
                   }
                 }
               }
@@ -3351,10 +3467,11 @@
                 },
                 "examples": {
                   "login_rate_limited": {
-                    "summary": "Too many failed attempts from this client address.",
+                    "summary": "Too many failed attempts from this client address. Wait for the number of seconds in `retry_after`.",
                     "value": {
-                      "error": "too many attempts; please try again later",
-                      "code": "login_rate_limited"
+                      "error": "too many login attempts",
+                      "code": "login_rate_limited",
+                      "retry_after": 60
                     }
                   }
                 }
@@ -3397,7 +3514,7 @@
         "operationId": "startEncryptionMigration",
         "tags": ["Migration"],
         "summary": "Start encryption",
-        "description": "Starts converting a plaintext vault to an encrypted vault. Generate the vault ID, the salt, the vault key, the recovery key, both proofs, and both wrapped keys on the client. The server checks `old_password`, saves a backup of the notes, and pauses note writes. A repeated request with the same `vault_id` resumes the setup and keeps the credentials stored by the first request. Keep the setup secrets until `POST /api/vault/migration/commit` succeeds. No route cancels a started setup. The body limit is 32 KiB.",
+        "description": "Starts converting a plaintext vault to an encrypted vault. The password must be one that someone chose. Its `password` settings from `GET /api/vault/bootstrap` become the vault ID and the key derivation settings. Generate the vault key, the recovery key, `recovery_proof`, and both wrapped keys on the client. The server checks `auth_proof`, saves a backup of the notes, and pauses note writes. To resume a started setup, send only `auth_proof`. Keep the setup secrets until `POST /api/vault/migration/commit` succeeds. No route cancels a started setup. Failed attempts count toward the sign-in rate limit. The body limit is 32 KiB.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3406,10 +3523,6 @@
                 "$ref": "#/components/schemas/MigrationStart"
               },
               "example": {
-                "vault_id": "_czcXBKjH4EmmKKl2q1TDQ",
-                "kdf_salt": "V2OdE0GPomvMRSmaTi4urQ",
-                "kdf_memory_kib": 65536,
-                "kdf_iterations": 3,
                 "auth_proof": "p2_0cRkBqKE3CtQ6YlGru2jL-Bgg3UctyEN9ulTmE9g",
                 "recovery_proof": "l6nRkO9YgnXzpnilSnYfjT7ldRbz2ye-cc7Gulrv3Zc",
                 "wrapped_key": {
@@ -3421,8 +3534,7 @@
                   "v": 1,
                   "nonce": "LkRY8fymwwTd72ro",
                   "ciphertext": "co7KXuXDSyRdINUo2PSFYQVcOCtteJC-eUjR0U7qJrqTUhm8Smln9c_vov2ZbTiJ"
-                },
-                "old_password": "your-server-password"
+                }
               }
             }
           }
@@ -3470,9 +3582,9 @@
                     }
                   },
                   "invalid_vault_setup": {
-                    "summary": "`old_password` is wrong, or a vault ID, salt, proof, envelope, or key derivation setting is invalid.",
+                    "summary": "A new setup has an invalid `recovery_proof` or envelope.",
                     "value": {
-                      "error": "invalid vault setup or legacy password",
+                      "error": "invalid vault setup",
                       "code": "invalid_vault_setup"
                     }
                   }
@@ -3513,6 +3625,13 @@
                       "error": "vault changes are disabled on this instance",
                       "code": "vault_changes_disabled"
                     }
+                  },
+                  "invalid_credentials": {
+                    "summary": "The password is wrong. The session stays valid.",
+                    "value": {
+                      "error": "wrong password",
+                      "code": "invalid_credentials"
+                    }
                   }
                 }
               }
@@ -3527,7 +3646,7 @@
                 },
                 "examples": {
                   "vault_setup_already_started": {
-                    "summary": "The vault is encrypted, or a setup with another `vault_id` is in progress.",
+                    "summary": "The vault is encrypted, or a setup is in progress and the request carries new keys.",
                     "value": {
                       "error": "another vault setup is active",
                       "code": "vault_setup_already_started"
@@ -3546,6 +3665,68 @@
                       "error": "Finish or remove 1 upload first.",
                       "code": "uploads_unfinished",
                       "count": 1
+                    }
+                  },
+                  "password_not_chosen": {
+                    "summary": "`VYLK_PASSWORD` is still the password. Choose another with `POST /api/password` first.",
+                    "value": {
+                      "error": "choose your own password before you encrypt your notes",
+                      "code": "password_not_chosen"
+                    }
+                  },
+                  "vault_migration_not_started": {
+                    "summary": "The request has no keys, and no setup is in progress.",
+                    "value": {
+                      "error": "vault migration is not active",
+                      "code": "vault_migration_not_started"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "login_rate_limited": {
+                    "summary": "Too many failed attempts from this client address. Wait for the number of seconds in `retry_after`.",
+                    "value": {
+                      "error": "too many login attempts",
+                      "code": "login_rate_limited",
+                      "retry_after": 60
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next attempt.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "60"
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. The `code` field names the step that failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "vault_setup_failed": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not start encryption",
+                      "code": "vault_setup_failed"
                     }
                   }
                 }
@@ -3591,25 +3772,6 @@
                     "value": {
                       "error": "could not make a consistent local copy; free space and retry",
                       "code": "migration_backup_failed"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error. The `code` field names the step that failed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "vault_setup_failed": {
-                    "summary": "The server could not complete the request.",
-                    "value": {
-                      "error": "could not start encryption",
-                      "code": "vault_setup_failed"
                     }
                   }
                 }
@@ -9202,23 +9364,23 @@
         "properties": {
           "password": {
             "type": "string",
-            "description": "Server password, `VYLK_PASSWORD`. Plaintext vault and encryption setup only."
+            "description": "`VYLK_PASSWORD`. Only while nobody has chosen another password."
           },
           "proof": {
             "$ref": "#/components/schemas/Proof",
-            "description": "Proof derived from the encryption password. Encrypted vault only."
+            "description": "Proof derived from the password that someone chose."
           },
           "recovery_proof": {
             "$ref": "#/components/schemas/Proof",
             "description": "Proof derived from the recovery key. Encrypted vault only."
           }
         },
-        "description": "Send `password`, `proof`, or `recovery_proof`, depending on the vault mode."
+        "description": "Send `password`, `proof`, or `recovery_proof`, depending on the vault status."
       },
       "LoginResult": {
         "title": "Sign-in result",
         "type": "object",
-        "required": ["ok", "version", "revision", "instance_id"],
+        "required": ["ok", "version", "revision", "instance_id", "starting_password"],
         "properties": {
           "ok": {
             "type": "boolean",
@@ -9238,7 +9400,56 @@
           },
           "vault_keys": {
             "$ref": "#/components/schemas/VaultKeys",
-            "description": "Same as `GET /api/vault/keys`. Present when `mode` is `encrypted` or `cleaning`."
+            "description": "Same as `POST /api/vault/keys`. Present when `mode` is `encrypted` or `cleaning`."
+          },
+          "starting_password": {
+            "type": "boolean",
+            "description": "True when `VYLK_PASSWORD` is still the password, so the user must choose another. Always false when the server runs with `VYLK_DISABLE_VAULT_CHANGES` set to true."
+          }
+        }
+      },
+      "PasswordChange": {
+        "title": "Password change",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["password_id", "salt", "memory_kib", "iterations", "proof"],
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "description": "`VYLK_PASSWORD`, while it still signs in."
+          },
+          "current_proof": {
+            "$ref": "#/components/schemas/Proof",
+            "description": "Proof derived from the current password, when someone chose it."
+          },
+          "password_id": {
+            "$ref": "#/components/schemas/VaultID",
+            "description": "Salt of the HKDF step: 16 random bytes in unpadded base64url. It becomes the vault ID when encryption is turned on."
+          },
+          "salt": {
+            "$ref": "#/components/schemas/VaultID",
+            "description": "Argon2id salt: 16 random bytes in unpadded base64url."
+          },
+          "memory_kib": {
+            "type": "integer",
+            "minimum": 65536,
+            "maximum": 262144,
+            "description": "Argon2id memory cost in KiB."
+          },
+          "iterations": {
+            "type": "integer",
+            "minimum": 3,
+            "maximum": 10,
+            "description": "Argon2id time cost."
+          },
+          "proof": {
+            "$ref": "#/components/schemas/Proof",
+            "description": "Proof derived from the new password."
+          },
+          "sign_out_other_devices": {
+            "type": "boolean",
+            "default": true,
+            "description": "Revoke the sessions of every other device."
           }
         }
       },
@@ -10233,29 +10444,14 @@
       "Bootstrap": {
         "title": "Vault status",
         "type": "object",
-        "required": [
-          "mode",
-          "reset_available",
-          "require_strong_passwords",
-          "version",
-          "revision",
-          "instance_id"
-        ],
+        "required": ["mode", "version", "revision", "instance_id"],
         "properties": {
           "mode": {
             "$ref": "#/components/schemas/VaultMode"
           },
-          "reset_available": {
-            "type": "boolean",
-            "description": "True when `POST /api/vault/reset` can run."
-          },
           "instance_id": {
             "type": "string",
             "description": "Identity of the server database. Compare it with the value that you stored."
-          },
-          "require_strong_passwords": {
-            "type": "boolean",
-            "description": "True when the client must reject weak encryption passwords."
           },
           "version": {
             "type": "string",
@@ -10275,124 +10471,38 @@
             "description": "Current vault epoch. Absent in a plaintext vault."
           },
           "kdf": {
-            "type": "object",
-            "required": ["algorithm", "salt", "memoryKiB", "iterations"],
-            "properties": {
-              "algorithm": {
-                "type": "string",
-                "const": "argon2id13",
-                "description": "Key derivation function."
-              },
-              "salt": {
-                "$ref": "#/components/schemas/VaultID",
-                "description": "Salt. 16 bytes in unpadded base64url."
-              },
-              "memoryKiB": {
-                "type": "integer",
-                "minimum": 19456,
-                "maximum": 262144,
-                "description": "Memory cost in KiB."
-              },
-              "iterations": {
-                "type": "integer",
-                "minimum": 2,
-                "maximum": 10,
-                "description": "Time cost."
-              }
-            },
+            "$ref": "#/components/schemas/PasswordSettings",
             "description": "Argon2id settings for the password key. Absent in a plaintext vault."
-          }
-        }
-      },
-      "VaultSetup": {
-        "title": "Vault credentials",
-        "type": "object",
-        "required": [
-          "vault_id",
-          "kdf_salt",
-          "kdf_memory_kib",
-          "kdf_iterations",
-          "auth_proof",
-          "recovery_proof",
-          "wrapped_key",
-          "wrapped_recovery_key"
-        ],
-        "properties": {
-          "vault_id": {
-            "$ref": "#/components/schemas/VaultID",
-            "description": "New random vault ID."
           },
-          "kdf_salt": {
-            "$ref": "#/components/schemas/VaultID",
-            "description": "New random Argon2id salt. 16 bytes in unpadded base64url."
-          },
-          "kdf_memory_kib": {
-            "type": "integer",
-            "minimum": 19456,
-            "maximum": 262144,
-            "description": "Argon2id memory cost in KiB."
-          },
-          "kdf_iterations": {
-            "type": "integer",
-            "minimum": 2,
-            "maximum": 10,
-            "description": "Argon2id time cost."
-          },
-          "auth_proof": {
-            "$ref": "#/components/schemas/Proof",
-            "description": "Proof derived from the encryption password."
-          },
-          "recovery_proof": {
-            "$ref": "#/components/schemas/Proof",
-            "description": "Proof derived from the recovery key."
-          },
-          "wrapped_key": {
-            "$ref": "#/components/schemas/Envelope",
-            "description": "Vault key, encrypted with the password key."
-          },
-          "wrapped_recovery_key": {
-            "$ref": "#/components/schemas/Envelope",
-            "description": "Vault key, encrypted with the recovery key."
+          "password": {
+            "$ref": "#/components/schemas/PasswordSettings",
+            "description": "Settings of the password that someone chose before encryption. Absent while `VYLK_PASSWORD` signs in, and in an encrypted vault."
           }
         }
       },
       "MigrationStart": {
         "title": "Encryption setup",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/VaultSetup"
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["auth_proof"],
+        "properties": {
+          "auth_proof": {
+            "$ref": "#/components/schemas/Proof",
+            "description": "Proof derived from the password."
           },
-          {
-            "type": "object",
-            "required": ["old_password"],
-            "properties": {
-              "old_password": {
-                "type": "string",
-                "description": "The server password, `VYLK_PASSWORD`."
-              }
-            }
-          }
-        ],
-        "unevaluatedProperties": false
-      },
-      "VaultReset": {
-        "title": "Vault reset",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/VaultSetup"
+          "recovery_proof": {
+            "$ref": "#/components/schemas/Proof",
+            "description": "Proof derived from the recovery key. Required to start a setup. Omit it to resume one."
           },
-          {
-            "type": "object",
-            "required": ["password"],
-            "properties": {
-              "password": {
-                "type": "string",
-                "description": "The server password, `VYLK_PASSWORD`. Not the encryption password."
-              }
-            }
+          "wrapped_key": {
+            "$ref": "#/components/schemas/Envelope",
+            "description": "Vault key, encrypted with the password key. Required to start a setup. Omit it to resume one."
+          },
+          "wrapped_recovery_key": {
+            "$ref": "#/components/schemas/Envelope",
+            "description": "Vault key, encrypted with the recovery key. Required to start a setup. Omit it to resume one."
           }
-        ],
-        "unevaluatedProperties": false
+        }
       },
       "CredentialChange": {
         "title": "Credential change",
@@ -10403,7 +10513,7 @@
           "kind": {
             "type": "string",
             "enum": ["master", "recovery"],
-            "description": "`master` replaces the encryption password. `recovery` replaces the recovery key."
+            "description": "`master` replaces the password. `recovery` replaces the recovery key."
           },
           "current_proof": {
             "$ref": "#/components/schemas/Proof",
@@ -10428,13 +10538,13 @@
           },
           "kdf_memory_kib": {
             "type": "integer",
-            "minimum": 19456,
+            "minimum": 65536,
             "maximum": 262144,
             "description": "Argon2id memory cost in KiB. Required when `kind` is `master`."
           },
           "kdf_iterations": {
             "type": "integer",
-            "minimum": 2,
+            "minimum": 3,
             "maximum": 10,
             "description": "Argon2id time cost. Required when `kind` is `master`."
           },
@@ -10442,6 +10552,11 @@
             "type": "boolean",
             "default": true,
             "description": "Revoke the sessions of every other device."
+          },
+          "rewrap": {
+            "type": "boolean",
+            "default": false,
+            "description": "Keep the password and every session, and raise the cost of guessing it. Needs `kind` set to `master` and `current_recovery` left out."
           }
         }
       },
@@ -11157,6 +11272,38 @@
             "description": "Vault key, encrypted with the recovery key."
           }
         }
+      },
+      "PasswordSettings": {
+        "type": "object",
+        "required": ["id", "algorithm", "salt", "memoryKiB", "iterations"],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/VaultID",
+            "description": "Salt of the HKDF step. The same as `vault_id` once a vault exists."
+          },
+          "algorithm": {
+            "type": "string",
+            "const": "argon2id13",
+            "description": "Key derivation function."
+          },
+          "salt": {
+            "$ref": "#/components/schemas/VaultID",
+            "description": "Salt. 16 bytes in unpadded base64url."
+          },
+          "memoryKiB": {
+            "type": "integer",
+            "minimum": 19456,
+            "maximum": 262144,
+            "description": "Memory cost in KiB."
+          },
+          "iterations": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 10,
+            "description": "Time cost."
+          }
+        },
+        "title": "Key derivation settings"
       }
     }
   }

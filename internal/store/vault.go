@@ -28,7 +28,9 @@ type VaultConfig struct {
 	BackupReady        bool
 }
 
-func GetVaultConfig(db *sql.DB) (*VaultConfig, error) {
+func GetVaultConfig(db interface {
+	QueryRow(string, ...any) *sql.Row
+}) (*VaultConfig, error) {
 	var config VaultConfig
 	err := db.QueryRow(`SELECT mode, vault_id, kdf_salt, kdf_memory_kib, kdf_iterations,
 		auth_hash, recovery_hash, wrapped_key, wrapped_recovery_key, epoch, backup_path, backup_ready

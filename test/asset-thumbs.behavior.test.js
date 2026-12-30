@@ -1,9 +1,9 @@
 // Thumbnails against the real server: made on devices, stored beside the file, shown in lists.
 import {afterAll, beforeAll, expect, test, vi} from 'vitest';
-import {PASSWORD, json, newNote, open, openNoteID, saveNote, startServer} from './app-session.js';
+import {json, newNote, open, openNoteID, saveNote, startServer} from './app-session.js';
 import {fakeImages, pasteAndInsert} from './asset-helpers.js';
 import {all, click, fill, until, visible} from './user.js';
-import {encryptVault, installVaultPlatform} from './vault-platform.js';
+import {VAULT_PASSWORD, encryptVault, installVaultPlatform} from './vault-platform.js';
 
 vi.setConfig({testTimeout: 45000});
 let server;
@@ -199,7 +199,7 @@ test('in an encrypted vault thumbnails are sealed like the files they preview', 
     let writer = opened.session;
     await encryptVault(writer);
     writer = await writer.reload();
-    fill(writer.document.querySelector('#login-password'), PASSWORD);
+    fill(writer.document.querySelector('#login-password'), VAULT_PASSWORD);
     await click(writer.document.querySelector('#login-form button[type="submit"]'));
     await until(() => expect(visible(writer.document.querySelector('#dashboard'))).toBe(true));
 

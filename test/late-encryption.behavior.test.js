@@ -1,9 +1,9 @@
 // A device that was away while another turned encryption on, against the real server.
 import {afterEach, beforeEach, expect, test, vi} from 'vitest';
-import {PASSWORD, json, newNote, open, saveNote, startServer} from './app-session.js';
+import {json, newNote, open, saveNote, startServer} from './app-session.js';
 import {paste, relayXHR, vaultHeaders} from './asset-helpers.js';
 import {click, fill, until, visible} from './user.js';
-import {encryptVault, installVaultPlatform} from './vault-platform.js';
+import {VAULT_PASSWORD, encryptVault, installVaultPlatform} from './vault-platform.js';
 
 vi.setConfig({testTimeout: 60000});
 let server;
@@ -72,7 +72,7 @@ async function comeBack(device) {
   await device.session.reload({startupSync: false});
   await device.session.reload({startupSync: false});
   const {document} = device.session;
-  fill(document.querySelector('#login-password'), PASSWORD);
+  fill(document.querySelector('#login-password'), VAULT_PASSWORD);
   await click(document.querySelector('#login-form button[type="submit"]'));
   await until(() => expect(visible(document.querySelector('#login-screen'))).toBe(false));
 }

@@ -24,9 +24,9 @@ Text that you share with AI Assist goes to your AI service without end-to-end en
 
 Either one unlocks your notes. To sign in, the browser sends the server a proof of it, not the password or key itself.
 
-If you lose both the encryption password and the recovery key, nobody can decrypt your notes.
+If you lose both, nobody can decrypt your notes.
 
-Your encryption password starts as `VYLK_PASSWORD`, which the server knows. [Change it](how-to.md#change-your-password) after setup.
+The server knows `VYLK_PASSWORD`, so vylk asks you to choose your own password before it encrypts anything.
 
 A new password does not re-encrypt your notes. A wrapper or vault key that someone copied earlier still works. A wrapper is a copy of the vault key, locked with your password or recovery key.
 

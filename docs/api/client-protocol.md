@@ -23,8 +23,17 @@ the switching page's callbacks bound to the old identity until it reloads; clear
 the cache must not authorize old editor saves against the replacement database.
 Retain the application/service-worker cache; it contains no account or note data.
 
-Then log in using the configured password for
-`legacy`/`preparing`, or a derived proof for `encrypted`/`cleaning`. Retain the
+Then log in. If bootstrap has `password`, someone chose a password: derive its proof
+from those settings, with `id` in the place of the vault ID, and send `proof`. For
+`encrypted`/`cleaning`, derive the proof from `kdf` and `vault_id`. Otherwise, send
+`VYLK_PASSWORD` as `password`. Never send a chosen password itself. While
+`starting_password` in the login or check answer is true, `VYLK_PASSWORD` still opens
+the notes: ask for a new password. Change it with `POST /api/password` while
+encryption is off. The server cannot see a chosen password, so apply the rule in
+[Password rule](../llms/server.md#password-rule) before you derive;
+`GET /api/password/common` lists the first 8 hex digits of the SHA-256 of each common
+password, in lower case. Wrong passwords on signed-in routes answer 403
+`invalid_credentials`, not 401. Retain the
 `session` and `vylk-device` cookies. There is no Bearer token, API key, CORS API,
 or per-user account identifier. This is one person's instance, not a shared
 multi-user notes service. A native client's cookie jar represents its device.
@@ -179,8 +188,11 @@ files from before encryption take their nonces another way, described below.
 Derive a 32-byte root from the exact UTF-8 password using libsodium-compatible
 `crypto_pwhash`, algorithm `ARGON2ID13`. Use bootstrap `iterations` as opslimit
 and `memoryKiB * 1024` as memlimit; do not normalize password Unicode or
-substitute a generic library's default Argon2 parameters. New setup uses 19,456
-KiB and 2 iterations; the server accepts 19,456–262,144 KiB and 2–10 iterations.
+substitute a generic library's default Argon2 parameters. A new
+password uses 65,536 KiB and 3 iterations; the server accepts 65,536–262,144 KiB
+and 3–10 iterations. An older vault can answer with 19,456 KiB and 2 iterations.
+After you sign in to one, send `POST /api/vault/credentials` with the same password
+at today's cost and `rewrap: true`, which keeps every session.
 For compatibility with the browser client, limit passwords to 1,024 UTF-16
 code units; its KDF worker rejects longer strings.
 
@@ -233,9 +245,10 @@ and refresh bootstrap/keys; never relabel old ciphertext with a new epoch.
 
 ## Enabling encryption and resuming migration
 
-Drain or explicitly reconcile pending plaintext edits first. Start migration
-with the server password, generated vault ID, KDF parameters, both proofs, and
-both wrappers. Preserve those generated secrets across retries. `preparing`
+Drain or explicitly reconcile pending plaintext edits first. Someone must have chosen
+a password; the server answers `password_not_chosen` until then. The `id`, salt, and
+cost of that password become the vault ID and `kdf`. Start migration with its proof,
+the recovery proof, and both wrappers. Preserve those generated secrets across retries. `preparing`
 keeps plaintext readable but blocks note writes. A repeated start with the same
 ID resumes existing setup rather than changing its stored credentials.
 
@@ -259,21 +272,19 @@ It leaves the bytes of these files readable and marks each file `plain`. Seal
 operations that were queued before cutover, `asset.create` and `asset.rename` included,
 before you send them.
 
-## Credentials, reset, and security limits
+## Credentials and security limits
 
 Changing password or recovery key rewraps the existing vault key. It does not
 rotate that key or prevent an already-unlocked offline device from reading its
 cache. `sign_out_other_devices` defaults to true; current session is always
 revoked. The next login must derive against fresh bootstrap settings.
 
-The reset API creates a NEW EMPTY vault using `VYLK_PASSWORD`, when configured.
-It cannot decrypt the old notes. Old ciphertext and database are quarantined
-for 30 days, but still require the old key. Confirm irreversible access-loss
-consequences; do not automatically retry an ambiguous reset. Vault ID changes,
-epoch increments, server instance ID stays the same, and queue counters reset.
+`POST /api/vault/keys` returns the wrapped keys only for a correct current proof.
+Sign-in, credential changes, and this route share one limit on wrong attempts. There
+is no API to reset a password or a vault.
 
 `VYLK_DISABLE_VAULT_CHANGES=true` rejects setup, credential changes, migration
-mutations, reset, and device revocation at the API. It does not disable normal
+mutations, and device revocation at the API. It does not disable normal
 notes, existing vault reads/writes, preferences, or the client's own logout.
 
 E2EE hides titles, tags, bodies, files with their names, and properly encrypted local

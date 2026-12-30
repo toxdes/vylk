@@ -151,55 +151,145 @@
 
     // Called when the password is about to be typed.
     function prepareUnlock() {
-      if (!encrypted() || requiresSecureContext()) return;
+      if (!config || !chosen() || requiresSecureContext()) return;
       try {
         cryptography.prepareKDF();
-        root.VylkVaultLocal.preload().catch(() => {});
+        if (encrypted()) root.VylkVaultLocal.preload().catch(() => {});
       } catch (_) {
         // Signing in starts it again and reports the problem.
       }
     }
 
-    const kdfInputs = () => JSON.stringify([config.kdf, config.vault_id]);
+    // How the password someone chose is turned into what signs in; undefined while that is
+    // VYLK_PASSWORD, which is sent as it is.
+    const chosen = () => (encrypted() ? config.kdf : config.password);
+    const kdfInputs = () => JSON.stringify([config.mode, config.vault_id, chosen()]);
+    const derive = (passphrase) =>
+      encrypted()
+        ? cryptography.credential(passphrase, config.kdf.salt, config.vault_id, config.kdf)
+        : cryptography.passwordProof(passphrase, config.password);
 
     // Derives the credential while the server's vault settings are still being checked. Nothing
     // is sent, and unlock() ignores it if the settings turn out to have changed.
     function deriveEarly(passphrase) {
-      if (!encrypted() || requiresSecureContext()) return null;
-      const credential = cryptography.credential(
-        passphrase,
-        config.kdf.salt,
-        config.vault_id,
-        config.kdf,
-      );
+      if (!config || !chosen() || requiresSecureContext()) return null;
+      const credential = derive(passphrase);
       credential.catch(() => {});
       return {inputs: kdfInputs(), credential};
+    }
+
+    const login = (body) =>
+      apiClient.request('/api/login', {method: 'POST', body: JSON.stringify(body)});
+
+    async function signIn(passphrase, {early = null} = {}) {
+      if (encrypted()) return unlock(passphrase, {remember: true, early});
+      if (!chosen()) return login({password: passphrase});
+      const proof = await (early?.inputs === kdfInputs() ? early.credential : derive(passphrase));
+      const result = await login({proof});
+      cryptography.releaseKDF();
+      return result;
+    }
+
+    // Changes the password while encryption is off. changeCredential does it afterwards.
+    async function changePassword({current, next, signOutOthers = true}) {
+      const settings = await cryptography.newPassword(next);
+      const proof = config.password && (await derive(current));
+      try {
+        await apiClient.request('/api/password', {
+          method: 'POST',
+          body: JSON.stringify({
+            ...(proof ? {current_proof: proof} : {current_password: current}),
+            ...settings,
+            sign_out_other_devices: signOutOthers,
+          }),
+        });
+      } catch (error) {
+        if (!['network', 'timeout'].includes(error.kind)) throw error;
+        throw new Error(
+          'The server may have saved the new password. Reload, then try signing in with it.',
+        );
+      }
+      try {
+        const result = await login({proof: settings.proof});
+        await bootstrap();
+        return result;
+      } catch (_) {
+        throw new Error('Password saved, but sign-in did not finish. Reload and sign in with it.');
+      }
+    }
+
+    const cacheWrappers = (wrappers) =>
+      offlineStore.cacheVaultWrappers({...wrappers, kdf: config.kdf});
+
+    // Wraps the vault key for a new password, and proves that the password opens it.
+    async function wrapVerified(raw, credential, vaultID) {
+      const wrapped = await cryptography.wrapVaultKey(raw, credential.wrappingKey, vaultID);
+      const opened = await cryptography.unwrapRawVaultKey(wrapped, credential.wrappingKey, vaultID);
+      const same = opened.every((byte, index) => byte === raw[index]);
+      opened.fill(0);
+      if (!same) throw new Error('new vault credential did not verify');
+      return wrapped;
+    }
+
+    async function newMaster(passphrase, raw, vaultID) {
+      const salt = cryptography.toBase64(cryptography.randomBytes(16));
+      const credential = await cryptography.credential(passphrase, salt, vaultID);
+      return {
+        credential,
+        request: {
+          kind: 'master',
+          new_proof: credential.loginProof,
+          wrapped_key: await wrapVerified(raw, credential, vaultID),
+          kdf_salt: salt,
+          kdf_memory_kib: cryptography.kdf.memoryKiB,
+          kdf_iterations: cryptography.kdf.iterations,
+        },
+      };
+    }
+
+    // Guessing a password chosen in an older version is cheaper than it could be. Signing in is
+    // when that can change, as only the person knows the password. A failure waits for the next.
+    async function strengthen(passphrase, proof, raw, {vault_id: vaultID}) {
+      try {
+        const {request: change} = await newMaster(passphrase, raw, vaultID);
+        await apiClient.request('/api/vault/credentials', {
+          method: 'POST',
+          body: JSON.stringify({...change, current_proof: proof, rewrap: true}),
+        });
+        await bootstrap();
+        const wrappers = await offlineStore.cachedVaultWrappers();
+        if (wrappers?.vault_id === vaultID)
+          await cacheWrappers({...wrappers, wrapped_key: change.wrapped_key});
+      } catch (error) {
+        console.warn('could not strengthen the password', error);
+      } finally {
+        raw.fill(0);
+      }
     }
 
     async function unlock(passphrase, {remember = false, recovery = false, early = null} = {}) {
       if (!encrypted()) throw new Error('vault encryption is not active');
       const since = locks;
-      const credential = recovery
+      let credential = recovery
         ? await cryptography.recoveryCredential(passphrase, config.vault_id)
-        : await (early?.inputs === kdfInputs()
-            ? early.credential
-            : cryptography.credential(passphrase, config.kdf.salt, config.vault_id, config.kdf));
-      let login;
+        : await (early?.inputs === kdfInputs() ? early.credential : derive(passphrase));
+      let result;
       let wrappers;
       try {
-        login = await apiClient.request('/api/login', {
-          method: 'POST',
-          body: JSON.stringify(
-            recovery ? {recovery_proof: credential.loginProof} : {proof: credential.loginProof},
-          ),
-        });
-        wrappers = login.vault_keys || (await apiClient.request('/api/vault/keys'));
-        await offlineStore.cacheVaultWrappers(wrappers);
+        result = await login(
+          recovery ? {recovery_proof: credential.loginProof} : {proof: credential.loginProof},
+        );
+        wrappers = result.vault_keys;
+        await cacheWrappers(wrappers);
       } catch (error) {
         if (!['network', 'timeout'].includes(error.kind)) throw error;
         wrappers = await offlineStore.cachedVaultWrappers();
         if (!wrappers) throw error;
-        login = {ok: true, offline: true};
+        result = {ok: true, offline: true};
+        // Another device changed the password since this one last signed in.
+        const {kdf} = wrappers;
+        if (!recovery && kdf && kdf.salt !== config.kdf.salt)
+          credential = await cryptography.credential(passphrase, kdf.salt, config.vault_id, kdf);
       }
       if (wrappers.vault_id !== config.vault_id || wrappers.epoch !== config.epoch)
         throw new Error('vault keys changed during sign-in');
@@ -211,11 +301,18 @@
       try {
         const key = await cryptography.importRoot(rawKey);
         await setRoot(key, {remember: remember ? rawKey : null, since});
+        const settled = config.mode === 'encrypted' && !result.offline && !recovery;
+        if (settled && cryptography.weakerKDF(config.kdf))
+          void strengthen(passphrase, credential.loginProof, rawKey.slice(), config);
       } finally {
         rawKey.fill(0);
       }
-      return login;
+      return result;
     }
+
+    // The server hands out the wrapped keys only for a correct password or recovery key.
+    const requestKeys = (proof) =>
+      apiClient.request('/api/vault/keys', {method: 'POST', body: JSON.stringify(proof)});
 
     async function unwrapVerifiedCurrentCredential(currentSecret, currentRecovery) {
       if (!encrypted() || !unlocked() || config.mode !== 'encrypted')
@@ -224,7 +321,11 @@
       const currentCredential = currentRecovery
         ? await cryptography.recoveryCredential(currentSecret, vaultID)
         : await cryptography.credential(currentSecret, config.kdf.salt, vaultID, config.kdf);
-      const wrappers = await apiClient.request('/api/vault/keys');
+      const wrappers = await requestKeys(
+        currentRecovery
+          ? {recovery_proof: currentCredential.loginProof}
+          : {proof: currentCredential.loginProof},
+      );
       if (wrappers.vault_id !== vaultID || wrappers.epoch !== config.epoch)
         throw new Error('vault keys changed while updating credentials');
       const raw = await cryptography.unwrapRawVaultKey(
@@ -266,37 +367,27 @@
         currentRecovery,
       );
       try {
-        const salt = kind === 'master' ? cryptography.toBase64(cryptography.randomBytes(16)) : '';
-        const nextCredential =
-          kind === 'master'
-            ? await cryptography.credential(newSecret, salt, vaultID)
-            : await cryptography.recoveryCredential(newSecret, vaultID);
-        const wrapped = await cryptography.wrapVaultKey(raw, nextCredential.wrappingKey, vaultID);
-        const roundTrip = await cryptography.unwrapRawVaultKey(
-          wrapped,
-          nextCredential.wrappingKey,
-          vaultID,
-        );
-        try {
-          if (roundTrip.some((byte, index) => byte !== raw[index]))
-            throw new Error('new vault credential did not verify');
-        } finally {
-          roundTrip.fill(0);
+        let nextCredential;
+        let change;
+        if (kind === 'master') {
+          ({credential: nextCredential, request: change} = await newMaster(
+            newSecret,
+            raw,
+            vaultID,
+          ));
+        } else {
+          nextCredential = await cryptography.recoveryCredential(newSecret, vaultID);
+          change = {
+            kind,
+            new_proof: nextCredential.loginProof,
+            wrapped_key: await wrapVerified(raw, nextCredential, vaultID),
+          };
         }
         const changeRequest = {
-          kind,
+          ...change,
           current_proof: currentCredential.loginProof,
           current_recovery: currentRecovery,
-          new_proof: nextCredential.loginProof,
-          wrapped_key: wrapped,
           sign_out_other_devices: signOutOthers,
-          ...(kind === 'master'
-            ? {
-                kdf_salt: salt,
-                kdf_memory_kib: cryptography.kdf.memoryKiB,
-                kdf_iterations: cryptography.kdf.iterations,
-              }
-            : {}),
         };
         try {
           await apiClient.request('/api/vault/credentials', {
@@ -316,17 +407,14 @@
               ? nextCredential.loginProof
               : currentCredential.loginProof;
         try {
-          const login = await apiClient.request('/api/login', {
-            method: 'POST',
-            body: JSON.stringify(
-              kind === 'recovery' && currentRecovery
-                ? {recovery_proof: loginProof}
-                : {proof: loginProof},
-            ),
-          });
+          const result = await login(
+            kind === 'recovery' && currentRecovery
+              ? {recovery_proof: loginProof}
+              : {proof: loginProof},
+          );
           await bootstrap();
-          await offlineStore.cacheVaultWrappers(await apiClient.request('/api/vault/keys'));
-          return login;
+          await cacheWrappers(result.vault_keys);
+          return result;
         } catch (_) {
           throw new Error(
             'Credential saved, but sign-in did not finish. Reload and use the new credential.',
@@ -567,46 +655,40 @@
       }
     }
 
-    async function migrate({oldPassword, master, recoveryKey, onProgress = () => {}}) {
-      const existing = config?.mode === 'preparing';
-      let vaultID;
-      let salt;
-      let credential;
+    // Checks the password before setup shows a recovery key.
+    async function verifySetupPassword(password) {
+      const settings = config.mode === 'preparing' ? config.kdf : config.password;
+      const proof = await cryptography.passwordProof(password, settings);
+      await apiClient.request('/api/vault/setup/verify-password', {
+        method: 'POST',
+        body: JSON.stringify({proof}),
+      });
+    }
+
+    async function migrate({password, recoveryKey, onProgress = () => {}}) {
+      const resuming = config?.mode === 'preparing';
+      // The password that signs in now also opens the encrypted notes.
+      const settings = resuming ? config.kdf : config.password;
+      const vaultID = settings.id;
+      const credential = await cryptography.credential(password, settings.salt, vaultID, settings);
+      const recovery = await cryptography.recoveryCredential(recoveryKey, vaultID);
       let key;
-      if (existing) {
-        vaultID = config.vault_id;
-        salt = config.kdf.salt;
-        credential = await cryptography.credential(master, salt, vaultID, config.kdf);
-        const wrappers = await apiClient.request('/api/vault/keys');
+      if (resuming) {
+        const wrappers = await requestKeys({proof: credential.loginProof});
         key = await cryptography.unwrapVaultKey(
           wrappers.wrapped_key,
           credential.wrappingKey,
           vaultID,
         );
-        const recovery = await cryptography.recoveryCredential(recoveryKey, vaultID);
         await cryptography.unwrapVaultKey(
           wrappers.wrapped_recovery_key,
           recovery.wrappingKey,
           vaultID,
         );
-        await longRequest('/api/vault/migration/start', {
-          old_password: oldPassword,
-          vault_id: vaultID,
-          kdf_salt: salt,
-          kdf_memory_kib: config.kdf.memoryKiB,
-          kdf_iterations: config.kdf.iterations,
-          auth_proof: credential.loginProof,
-          recovery_proof: recovery.loginProof,
-          wrapped_key: wrappers.wrapped_key,
-          wrapped_recovery_key: wrappers.wrapped_recovery_key,
-        });
+        await longRequest('/api/vault/migration/start', {auth_proof: credential.loginProof});
       } else {
-        vaultID = cryptography.toBase64(cryptography.randomBytes(16));
-        salt = cryptography.toBase64(cryptography.randomBytes(16));
-        credential = await cryptography.credential(master, salt, vaultID);
         const rawKey = cryptography.randomBytes(32);
         key = await cryptography.importRoot(rawKey);
-        const recovery = await cryptography.recoveryCredential(recoveryKey, vaultID);
         const [wrappedKey, wrappedRecoveryKey] = await Promise.all([
           cryptography.wrapVaultKey(rawKey, credential.wrappingKey, vaultID),
           cryptography.wrapVaultKey(rawKey, recovery.wrappingKey, vaultID),
@@ -614,11 +696,6 @@
         rawKey.fill(0);
         onProgress('Making a temporary local copy of the vault…');
         await longRequest('/api/vault/migration/start', {
-          old_password: oldPassword,
-          vault_id: vaultID,
-          kdf_salt: salt,
-          kdf_memory_kib: cryptography.kdf.memoryKiB,
-          kdf_iterations: cryptography.kdf.iterations,
           auth_proof: credential.loginProof,
           recovery_proof: recovery.loginProof,
           wrapped_key: wrappedKey,
@@ -666,78 +743,12 @@
       onProgress('Removing active plaintext copies…');
       await longRequest('/api/vault/migration/commit', {});
       await bootstrap();
-      const login = await apiClient.request('/api/login', {
-        method: 'POST',
-        body: JSON.stringify({proof: credential.loginProof}),
-      });
-      await offlineStore.cacheVaultWrappers(await apiClient.request('/api/vault/keys'));
+      const result = await login({proof: credential.loginProof});
+      await cacheWrappers(result.vault_keys);
       fileKeys = await cryptography.assetKeys(key, vaultID);
       rootKey = key;
       keys = noteKeys;
-      return login;
-    }
-
-    async function reset({password, master, recoveryKey}) {
-      if (!encrypted() || !config.reset_available)
-        throw new Error('Starting a new vault is not available on this server.');
-
-      const vaultID = cryptography.toBase64(cryptography.randomBytes(16));
-      const salt = cryptography.toBase64(cryptography.randomBytes(16));
-      const credential = await cryptography.credential(master, salt, vaultID);
-      const recovery = await cryptography.recoveryCredential(recoveryKey, vaultID);
-      const rawKey = cryptography.randomBytes(32);
-      let requestStarted = false;
-      let resetCommitted = false;
-      try {
-        const [wrappedKey, wrappedRecoveryKey] = await Promise.all([
-          cryptography.wrapVaultKey(rawKey, credential.wrappingKey, vaultID),
-          cryptography.wrapVaultKey(rawKey, recovery.wrappingKey, vaultID),
-        ]);
-        requestStarted = true;
-        const result = await longRequest('/api/vault/reset', {
-          password,
-          vault_id: vaultID,
-          kdf_salt: salt,
-          kdf_memory_kib: cryptography.kdf.memoryKiB,
-          kdf_iterations: cryptography.kdf.iterations,
-          auth_proof: credential.loginProof,
-          recovery_proof: recovery.loginProof,
-          wrapped_key: wrappedKey,
-          wrapped_recovery_key: wrappedRecoveryKey,
-        });
-        resetCommitted = true;
-
-        await offlineStore.discardVaultLocalData();
-        await bootstrap();
-        const wrappers = await apiClient.request('/api/vault/keys');
-        if (
-          wrappers.vault_id !== vaultID ||
-          wrappers.epoch !== result.epoch ||
-          config.vault_id !== vaultID ||
-          config.epoch !== result.epoch
-        ) {
-          throw new Error('The new vault could not be verified. Reload and sign in again.');
-        }
-        await offlineStore.cacheVaultWrappers(wrappers);
-        await setRoot(await cryptography.importRoot(rawKey));
-        return result;
-      } catch (cause) {
-        if (resetCommitted) {
-          const error = new Error(
-            'The new vault was created, but this device could not finish setup.',
-          );
-          error.vaultResetState = 'created';
-          throw error;
-        }
-        if (requestStarted && !cause.status) {
-          const error = new Error('Vylk could not confirm whether the new vault was created.');
-          error.vaultResetState = 'unknown';
-          throw error;
-        }
-        throw cause;
-      } finally {
-        rawKey.fill(0);
-      }
+      return result;
     }
 
     return {
@@ -745,6 +756,7 @@
       assetKeys,
       bootstrap,
       changeCredential,
+      changePassword,
       config: () => config,
       encrypted,
       lock,
@@ -758,12 +770,13 @@
       accepts,
       openRemembered,
       resumeRemembered,
-      reset,
       sealTagSetting,
+      signIn,
       syncFetch,
       unlock,
       unlocked,
       verifyCredential,
+      verifySetupPassword,
     };
   }
 

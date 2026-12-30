@@ -60,33 +60,6 @@ func SwapAssetMetaTx(tx *sql.Tx, epoch int64) error {
 	return err
 }
 
-// ForgottenAssets are the blobs a new vault no longer lists, and the files they held.
-type ForgottenAssets struct {
-	Keys  []string `json:"keys"`
-	Files int      `json:"files"`
-	Bytes int64    `json:"bytes"`
-}
-
-// ForgetAssetsTx empties the asset tables for a new vault and returns every blob key they
-// named, so the caller can delete the blobs once nothing may restore them.
-func ForgetAssetsTx(tx *sql.Tx) (ForgottenAssets, error) {
-	var forgotten ForgottenAssets
-	if err := tx.QueryRow("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM assets WHERE replaces = ''").Scan(&forgotten.Files, &forgotten.Bytes); err != nil {
-		return forgotten, err
-	}
-	keys, err := blobKeys(tx, `SELECT blob_key FROM assets UNION SELECT thumb_key FROM assets WHERE thumb_key != ''`)
-	if err != nil {
-		return forgotten, err
-	}
-	forgotten.Keys = keys
-	for _, table := range []string{"assets", "asset_refs", "asset_changes", "vault_staged_assets"} {
-		if _, err := tx.Exec("DELETE FROM " + table); err != nil {
-			return forgotten, err
-		}
-	}
-	return forgotten, nil
-}
-
 func blobKeys(q interface {
 	Query(string, ...any) (*sql.Rows, error)
 }, query string) ([]string, error) {

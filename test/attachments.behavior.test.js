@@ -24,9 +24,11 @@ import {
 } from './asset-helpers.js';
 import {chooseItem, chooseView, click, fill, menuItems, press, until, visible} from './user.js';
 import {
+  VAULT_PASSWORD,
   bootstrap,
   confirmSetup,
   encryptVault,
+  enterSetupPassword,
   installVaultPlatform,
   openEncryptionPreferences,
 } from './vault-platform.js';
@@ -339,7 +341,7 @@ test('in an encrypted vault the server holds only sealed files, which the worker
     expect(await shown()).toEqual(['Off', expect.stringContaining('The server can read'), true]);
     await encryptVault(writer);
     writer = await writer.reload();
-    fill(writer.document.querySelector('#login-password'), PASSWORD);
+    fill(writer.document.querySelector('#login-password'), VAULT_PASSWORD);
     await click(writer.document.querySelector('#login-form button[type="submit"]'));
     await until(() => expect(visible(writer.document.querySelector('#dashboard'))).toBe(true));
     expect(await shown()).toEqual(['On', expect.stringContaining('The server cannot read'), false]);
@@ -435,8 +437,7 @@ test('turning on encryption waits for uploads, then hides the names of the files
       progress.push(document.querySelector('#vault-progress').textContent),
     ).observe(document.querySelector('#vault-progress'), {childList: true, characterData: true});
     await openEncryptionPreferences(document);
-    fill(document.querySelector('#vault-old-password'), PASSWORD);
-    await click(document.querySelector('#vault-setup-continue'));
+    await enterSetupPassword(document);
     await confirmSetup(document);
     await until(() =>
       expect(document.querySelector('#alert-message').textContent).toBe(
@@ -459,7 +460,7 @@ test('turning on encryption waits for uploads, then hides the names of the files
     expect(progress).toContain('Encrypting note Untitled… 0%');
 
     writer = await writer.reload();
-    fill(writer.document.querySelector('#login-password'), PASSWORD);
+    fill(writer.document.querySelector('#login-password'), VAULT_PASSWORD);
     await click(writer.document.querySelector('#login-form button[type="submit"]'));
     await until(() => expect(writer.app.hooks.assets.info(id)?.meta?.name).toBe('report.pdf'));
     const listed = await json(writer.fetchImpl, '/api/assets', {headers: vaultHeaders});

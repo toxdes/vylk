@@ -1,11 +1,32 @@
+import {readFileSync} from 'node:fs';
+import sodium from 'libsodium-wrappers-sumo';
 import {describe, expect, test} from 'vitest';
 import {entropyToMnemonic, mnemonicToEntropy} from '@scure/bip39';
 import {wordlist} from '@scure/bip39/wordlists/english.js';
+import {startKDFWorker} from './vault-platform.js';
 
 globalThis.VylkBIP39 = {entropyToMnemonic, mnemonicToEntropy, wordlist};
 await import('../internal/web/static/js/core/vault-crypto.js');
 
 const vault = globalThis.VylkVaultCrypto;
+
+// TestProofMatchesTheBrowser checks the server against the same file.
+const proofs = JSON.parse(
+  readFileSync(new URL('../internal/password/testdata/proofs.json', import.meta.url), 'utf8'),
+);
+test.each(proofs)('the proof of $password is the one the server makes', async (settings) => {
+  await sodium.ready;
+  globalThis.Worker = class {
+    postMessage = startKDFWorker((event) => this.onmessage(event));
+    terminate() {}
+  };
+  const {password, proof, id, salt, memoryKiB, iterations} = settings;
+  const params = {algorithm: 'argon2id13', id, salt, memoryKiB, iterations};
+  // Encrypting the notes later must not change what signs in.
+  const {loginProof} = await vault.credential(password, salt, id, params);
+  expect([await vault.passwordProof(password, params), loginProof]).toEqual([proof, proof]);
+  await expect(vault.passwordProof(password, {...params, memoryKiB: 1024})).rejects.toThrow('weak');
+});
 
 describe('vault note encryption', () => {
   test('authenticates the note ID, field, epoch and ciphertext', async () => {

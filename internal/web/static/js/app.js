@@ -997,6 +997,7 @@
     else if (modal.id === 'image-edit-modal') $('#image-edit-cancel').click();
     else if (modal.id === 'device-signout-modal') $('#device-signout-cancel').click();
     else if (modal.id === 'large-file-modal') $('#large-file-close').click();
+    else if (modal.id === 'password-modal') passwordDialog.dismiss();
     else if (modal.id === 'dataset-switch-modal') datasetSwitch.keepChanges();
     else if (modal.classList.contains('vault-credential-modal')) vaultSetup.closeDialog(modal);
     else modalController.close(modal);
@@ -1078,7 +1079,13 @@
       } catch (_) {}
     },
     switched: async () => {
-      for (const key of ['vylk-prefs', 'vylk-device-state', 'theme', LINK_PREVIEWS])
+      for (const key of [
+        'vylk-prefs',
+        'vylk-device-state',
+        'theme',
+        LINK_PREVIEWS,
+        window.VylkStartingPassword.KEY,
+      ])
         localStorage.removeItem(key);
       vaultSession.lock();
       setDashboardRoute({replace: true});
@@ -1370,8 +1377,47 @@
     closeModal,
     openEncryptionSettings: () => openPreferences({section: 'encryption'}),
   });
+  // A new password ends this device's session, so nothing may use it until the next one.
+  async function pauseForNewSession() {
+    credentialChangePaused = true;
+    await persistBeforeSessionExit();
+    syncCoordinator.cancelScheduled();
+    cancelActiveSyncRequests();
+    disconnectServerEvents();
+    await syncCoordinator.waitForIdle();
+  }
+  function resumeWithNewSession() {
+    credentialChangePaused = false;
+    if (authenticationRequired || (vaultSession.encrypted() && !vaultSession.unlocked())) return;
+    connectServerEvents();
+    scheduleSync();
+  }
+  const passwordDialog = window.VylkPasswordDialog.create({
+    document,
+    errors,
+    vaultSession,
+    openModal,
+    closeModal,
+    beforeChange: pauseForNewSession,
+    afterChange: resumeWithNewSession,
+    onChanged: (session) => {
+      startingPassword.update(session);
+      vaultSetup.refresh();
+      showToast('Password changed.', 'success');
+    },
+  });
+  const openPassphrasePreferences = () =>
+    preferencesDialog.open({route: 'push', section: 'encryption', detail: 'passphrase'});
+  const startingPassword = window.VylkStartingPassword.create({
+    document,
+    localStorage,
+    changePassword: () =>
+      vaultSession.encrypted() ? openPassphrasePreferences() : passwordDialog.open(),
+  });
+  $('#account-change-password').addEventListener('click', () => passwordDialog.open());
   const vaultSetup = window.VylkVaultSetup.bind({
     vaultSession,
+    passwordDialog,
     onRefresh: encryptionStatus.render,
     document,
     errors,
@@ -1404,21 +1450,10 @@
           `Finish or cancel ${queued === 1 ? '1 upload' : `${queued} uploads`} first.`,
         );
     },
-    beforeCredentialChange: async () => {
-      credentialChangePaused = true;
-      await persistBeforeSessionExit();
-      syncCoordinator.cancelScheduled();
-      cancelActiveSyncRequests();
-      disconnectServerEvents();
-      await syncCoordinator.waitForIdle();
-    },
-    afterCredentialChange: () => {
-      credentialChangePaused = false;
-      if (authenticationRequired || !vaultSession.unlocked()) return;
-      connectServerEvents();
-      scheduleSync();
-    },
-    onCredentialChanged: () => {
+    beforeCredentialChange: pauseForNewSession,
+    afterCredentialChange: resumeWithNewSession,
+    onCredentialChanged: (session) => {
+      startingPassword.update(session);
       vaultSetup.refresh();
       setPreferencesRoute({section: 'encryption', replace: true});
       showToast('Changes saved.', 'success');
@@ -1458,7 +1493,7 @@
     errors,
     showToast,
     onSignedIn: () => localStorage.removeItem('vylk-local-signout'),
-    api,
+    onSession: startingPassword.update,
     cacheVersion: cacheAppVersion,
     closeModal,
     clearDiagnostic: clearSyncDiagnostic,
@@ -1467,8 +1502,7 @@
     handleServerIdentity,
     loadPreferences: (...args) => loadPrefs(...args),
     openModal,
-    openPassphrasePreferences: () =>
-      preferencesDialog.open({route: 'push', section: 'encryption', detail: 'passphrase'}),
+    openPassphrasePreferences,
     restoreRoute: (...args) => restoreRoute(...args),
     scheduleSync,
     vaultSetup,
@@ -3713,7 +3747,7 @@
       if (vaultSession.config()?.mode === 'preparing') {
         showLoginScreen();
         if (!vaultSession.requiresSecureContext())
-          showToast('Sign in with your current Vylk password to resume encryption.');
+          showToast('Sign in to finish setting up encryption.');
         return;
       }
       let resumed = null;
@@ -3765,6 +3799,7 @@
       if (res && opened && !vaultSession.accepts(res)) return void lockRevokedSession();
       if (res) {
         cacheAppVersion(res);
+        startingPassword.update(res);
         await handleServerIdentity(res.instance_id);
         // Apply the saved theme and appearance variables before restoring the
         // authenticated screen. Rendering the dashboard first caused a brief

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"vylk/internal/auth"
+	"vylk/internal/password"
 	"vylk/internal/web"
 )
 
@@ -23,7 +24,7 @@ func TestCredentialChangeRespectsOtherDevicesChoice(t *testing.T) {
 				(id, mode, vault_id, kdf_salt, kdf_memory_kib, kdf_iterations, auth_hash,
 				recovery_hash, wrapped_key, wrapped_recovery_key, epoch)
 				VALUES (1, 'encrypted', ?, ?, 19456, 2, ?, ?, ?, ?, 1)`,
-				id, id, vaultProofHash(proofBytes), vaultProofHash(proofBytes), string(vaultTestEnvelope()), string(vaultTestEnvelope())); err != nil {
+				id, id, password.Hash(proofBytes), password.Hash(proofBytes), string(vaultTestEnvelope()), string(vaultTestEnvelope())); err != nil {
 				t.Fatal(err)
 			}
 			rl, err := auth.NewRateLimiter(db, false)
@@ -41,7 +42,7 @@ func TestCredentialChangeRespectsOtherDevicesChoice(t *testing.T) {
 			}
 			w := vaultTestRequest(t, http.MethodPost, "/api/vault/credentials",
 				vaultCredentialRequest{Kind: "master", CurrentProof: proof, NewProof: proof,
-					WrappedKey: vaultTestEnvelope(), KDFSalt: id, KDFMemoryKiB: 19456, KDFIterations: 2,
+					WrappedKey: vaultTestEnvelope(), KDFSalt: id, KDFMemoryKiB: password.MemoryKiB, KDFIterations: password.Iterations,
 					SignOutOthers: &signOutOthers}, func(w http.ResponseWriter, r *http.Request) {
 					r.AddCookie(&http.Cookie{Name: "session", Value: current})
 					a.auth(a.handleVaultCredentialChange)(w, r)
