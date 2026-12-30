@@ -395,11 +395,14 @@ export async function createApp({
     };
   }
   if (!realMarked) window.marked = {...window.marked, parse: () => ''};
+  const mediaListeners = new Set();
   window.matchMedia = (query) => ({
-    matches: media(query),
+    get matches() {
+      return media(query);
+    },
     media: query,
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener: (_, listener) => mediaListeners.add(listener),
+    removeEventListener: (_, listener) => mediaListeners.delete(listener),
   });
   window.__vylkImport = async (urlPath) => {
     window.eval(moduleScript(urlPath));
@@ -509,6 +512,8 @@ export async function createApp({
     window,
     hooks: window.__vylkTestHooks,
     reloads: () => reloads,
+    // Tells the app that `media` answers differently now, as resizing the window does.
+    mediaChanged: () => mediaListeners.forEach((listener) => listener({})),
     saveCalls,
     firstSaveStarted,
     releaseFirstSave,

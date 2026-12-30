@@ -103,6 +103,7 @@
   /* Smallest font size a mobile browser will not zoom into on focus. */
   --input-min-font-size: 1rem;
   --spinner-duration: 0.7s;
+  --boot-spinner-delay: 400ms;
   --attention-duration: 0.32s;
   --toast-enter-duration: 260ms;
   --toast-enter-ease: cubic-bezier(0.2, 0.9, 0.3, 1.15);
@@ -466,8 +467,17 @@ textarea:focus-visible {
 
 .boot-spinner {
   --spinner-size: var(--icon-size-lg);
+  /* A launch is usually over sooner, and a spinner that only flashes looks like a fault. */
+  animation:
+    spinner-spin var(--spinner-duration) linear infinite,
+    boot-spinner-in var(--motion-duration) var(--boot-spinner-delay) backwards;
 }
 
+@keyframes boot-spinner-in {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes spinner-spin {
   to {
     transform: rotate(360deg);
@@ -3969,15 +3979,6 @@ header .prefs-btn {
     flex-direction: column;
     gap: var(--space-2);
   }
-  .editor-panels:not(.panels-single) .panel-editor {
-    flex: 1 1 0;
-  }
-  .panel-resizer {
-    display: none !important;
-  }
-  .panel-preview {
-    min-height: 35%;
-  }
 }
 .editor-crumbs {
   display: flex;
@@ -4167,6 +4168,12 @@ header .prefs-btn {
    and the strike on a done item start at the text, not at the space after the box. */
 .preview li:has(> input[type='checkbox'], > p:first-child > input[type='checkbox']) {
   list-style: none;
+}
+
+/* A numbered one keeps its number there, so its box needs a gutter of its own. */
+.preview ol > li:has(> input[type='checkbox'], > p:first-child > input[type='checkbox']) {
+  padding-left: var(--doc-list-gutter);
+  list-style: inherit;
 }
 
 .preview-list-item-body:has(> input[type='checkbox']) {
@@ -5080,7 +5087,7 @@ zen-formula {
 .preview li:has(> input:checked),
 .preview li:has(> p > input:checked),
 .preview-list-item-body:has(> input:checked),
-#editor.is-rich .zen-block-todo[data-done='true'] {
+#editor.is-rich [data-type='todo_item'][data-done='true'] {
   color: var(--muted);
   text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
@@ -5090,18 +5097,18 @@ zen-formula {
    block or a float. Beside an inline block, the caret at the end of the text would be drawn
    there, so the editor uses a float. */
 .preview li:has(> input:checked, > p > input:checked) > :is(ul, ol),
-#editor.is-rich .zen-block-todo[data-done='true'] > .zen-list {
+#editor.is-rich [data-type='todo_item'][data-done='true'] > .zen-list {
   display: inline-block;
   width: 100%;
   color: var(--fg);
   vertical-align: top;
 }
 
-#editor.is-rich .zen-block-todo[data-done='true'] {
-  display: flow-root;
+#editor.is-rich [data-type='todo_item'][data-done='true'] {
+  display: flow-root list-item;
 }
 
-#editor.is-rich .zen-block-todo[data-done='true'] > .zen-list {
+#editor.is-rich [data-type='todo_item'][data-done='true'] > .zen-list {
   float: left;
 }
 
@@ -7451,7 +7458,14 @@ zen-formula {
   -webkit-text-fill-color: var(--muted);
 }
 
+/* Opaque, so the coloured copy does not show behind the selected text and blur it. Chromium
+   makes a fully opaque selection see-through, hence 99%. */
 .has-source-highlight #note-content::selection {
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--accent) 28%, var(--card-bg)) 99%,
+    transparent
+  );
   -webkit-text-fill-color: var(--fg);
 }
 
@@ -7915,6 +7929,11 @@ html.is-zen {
 
 #editor.is-rich .zen-list > li::marker {
   color: var(--muted);
+}
+
+/* A numbered to-do keeps its number in the gutter, so its box needs one of its own. */
+#editor.is-rich .zen-list-ordered > [data-type='todo_item'] {
+  padding-inline-start: var(--doc-list-gutter);
 }
 
 #editor.is-rich .zen-list + .zen-list {
@@ -10913,9 +10932,6 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
     border: 0;
     border-radius: 0;
   }
-  #editor:not(.zen-mode) .panel + .panel {
-    border-top: var(--hairline) solid var(--border);
-  }
   /* The view controls dock at the bottom, where the thumb is. */
   #editor:not(.zen-mode) .editor-toolbar {
     --icon-button-size: var(--control-touch-size);
@@ -10948,7 +10964,7 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
     --icon-size: var(--icon-size-xs);
     color: var(--muted);
   }
-  /* Side by side has no room on a phone; its shortcut still applies. */
+  /* Side by side has no room on a phone. */
   .view-control[data-panel='both'] {
     display: none;
   }

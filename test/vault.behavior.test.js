@@ -929,3 +929,75 @@ test('the encryption password and recovery key can be rotated', async () => {
     expect(visible(rotatedDocument.querySelector('#recovery-signin-notice'))).toBe(false),
   );
 });
+
+test('an encrypted launch shows the notes before the server answers, and locks if it refuses', async () => {
+  const server = await startVaultServer();
+  let release = null;
+  let held = null;
+  let otherVault = false;
+  const session = await openApp(server, {
+    intercept: async (path, options, send) => {
+      if (held) await held;
+      // The vault changed after the page read its settings.
+      if (path === '/api/check' && otherVault)
+        return Response.json({...(await (await send()).json()), vault_epoch: 99});
+      return send();
+    },
+  });
+  await newNote(session.document, 'Kept on this device');
+  await renameNote(session.document, 'Local note');
+  await saveNote(session);
+  await click(session.document.querySelector('#back-btn'));
+  await encryptVault(session);
+  let {document} = await session.reload({startupSync: false});
+  const signIn = async () => {
+    await fill(document.querySelector('#login-password'), PASSWORD);
+    await click(document.querySelector('#login-form button[type="submit"]'));
+    await until(() => expect(visible(document.querySelector('#login-screen'))).toBe(false));
+    await syncSettled(session.app);
+  };
+  const locked = () =>
+    until(async () => {
+      expect(visible(document.querySelector('#login-screen'))).toBe(true);
+      expect(await getRecord(session.indexedDB, 'keys', 'root')).toBeUndefined();
+    });
+  await signIn();
+  // The browser's storage was cleared of what it held before encryption.
+  await putRecord(session.indexedDB, 'keys', {id: 'clean-storage'});
+
+  // Launches at the dashboard while every request waits.
+  const launch = async () => {
+    held = new Promise((resolve) => (release = resolve));
+    const previous = session.app;
+    const started = session.start(new URL('/', previous.window.location.href).href, {
+      startupSync: false,
+    });
+    await until(() => expect(session.app).not.toBe(previous));
+    ({document} = session.app.window);
+    await until(() =>
+      expect(document.querySelector('.note-title')?.textContent).toBe('Local note'),
+    );
+    expect(document.querySelector('#app').classList.contains('booting')).toBe(false);
+    return async () => {
+      held = null;
+      release();
+      await started;
+    };
+  };
+  const answer = await launch();
+  await answer();
+  await syncSettled(session.app);
+  expect(visible(document.querySelector('#login-screen'))).toBe(false);
+
+  const answerOtherVault = await launch();
+  otherVault = true;
+  await answerOtherVault();
+  await locked();
+  otherVault = false;
+  await signIn();
+
+  const answerSignedOut = await launch();
+  await session.fetchImpl('/api/logout', {method: 'POST'});
+  await answerSignedOut();
+  await locked();
+});

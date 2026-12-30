@@ -129,6 +129,17 @@ textarea:focus-visible {
 
 .boot-spinner {
   --spinner-size: var(--icon-size-lg);
+
+  /* A launch is usually over sooner, and a spinner that only flashes looks like a fault. */
+  animation:
+    spinner-spin var(--spinner-duration) linear infinite,
+    boot-spinner-in var(--motion-duration) var(--boot-spinner-delay) backwards;
+}
+
+@keyframes boot-spinner-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @keyframes spinner-spin {

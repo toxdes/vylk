@@ -3717,7 +3717,13 @@
         return;
       }
       let resumed = null;
-      if (vaultSession.encrypted()) {
+      let opened = false;
+      if (early && vaultSession.encrypted()) {
+        const due = await window.VylkFreshStorage.due(offlineStore);
+        // On failure the server's answer decides what happens next.
+        opened = !due && (await vaultSession.openRemembered().catch(() => false));
+      }
+      if (vaultSession.encrypted() && !opened) {
         // A rejected session forgets the remembered key, and a replaced database rejects
         // every session, so the dataset check comes first.
         await bootstrapped;
@@ -3756,6 +3762,7 @@
       // Resuming a remembered vault has just checked the session.
       if (resumed && !resumed.offline) assertActiveDataset();
       const res = resumed && !resumed.offline ? resumed : await api('/api/check');
+      if (res && opened && !vaultSession.accepts(res)) return void lockRevokedSession();
       if (res) {
         cacheAppVersion(res);
         await handleServerIdentity(res.instance_id);

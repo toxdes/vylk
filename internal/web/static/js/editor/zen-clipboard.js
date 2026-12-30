@@ -208,7 +208,7 @@
       const text = /^(?:[-+*]|\d+[.)]) |^```/.test(parts[0] || '') ? '' : parts.shift() || '';
       items.push({
         marker: ordered ? `${number++}. ` : '- ',
-        lead: (ordered ? '' : checkboxOf(child)) + text,
+        lead: checkboxOf(child) + text,
         rest: parts,
       });
     }

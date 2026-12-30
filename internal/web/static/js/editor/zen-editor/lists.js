@@ -8,6 +8,7 @@
   const {fromOne, itemOf, itemsAt, joinList, levelOf, markerWidth, quoteOf, shift} =
     global.VylkZenListModel;
   const {contentOf} = doc;
+  const {isTask} = places;
 
   // The section a line is in. Its lists are its own.
   const sectionOf = (line) => line?.block.details?.anchor ?? -1;
@@ -330,20 +331,19 @@
     toggleTodos() {
       const {start, end} = this.selection();
       const [first, last] = [start, end].map((offset) => this.visibleLocation(offset).line);
-      const own = (line) => (line.block.type === 'todo' ? line.block : line.block.inner);
       const from = Math.max(0, this.itemLine(first));
-      const tasks = this.lines.slice(from, last + 1).filter((line) => own(line)?.type === 'todo');
+      const tasks = this.lines.slice(from, last + 1).filter((line) => isTask(contentOf(line)));
       if (!tasks.length) return false;
-      const done = !tasks.every((line) => own(line).checked);
+      const done = !tasks.every((line) => contentOf(line).checked);
       this.inOneStep(() => tasks.forEach(({index}) => this.toggleTodo(this.lines[index], done)));
       return true;
     }
 
     toggleTodo(line, done = null) {
-      const block = line.block.type === 'todo' ? line.block : line.block.inner;
-      if (block?.type !== 'todo') return;
+      const block = contentOf(line);
+      if (!isTask(block)) return;
       const next = done ?? !block.checked;
-      if (next === Boolean(block.checked)) return;
+      if (next === block.checked) return;
       const {start, end, direction} = this.selection();
       const box = line.text.match(/\[[ xX]?\]/);
       const at = this.offsets.prefix(line.index) + box.index + 1;

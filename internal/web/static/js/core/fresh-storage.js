@@ -68,6 +68,8 @@
     });
   }
 
+  const due = async (offlineStore) => Boolean(await survivors(offlineStore));
+
   // Resolves to null when nothing was cleared, or to whether the person must sign in again.
   // The page must then reload: its connections and its service worker are gone.
   async function run({offlineStore, indexedDB, localStorage, serviceWorker, storage, request}) {
@@ -105,5 +107,5 @@
     return {signIn: kept.forgotten};
   }
 
-  root.VylkFreshStorage = Object.freeze({run});
+  root.VylkFreshStorage = Object.freeze({due, run});
 })(globalThis);

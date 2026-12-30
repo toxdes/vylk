@@ -45,7 +45,7 @@
     leads(index) {
       const [line, below] = [this.lines[index], this.lines[index + 1]];
       const item = line.block.inner || line.block;
-      if (!below || !['bullet', 'ordered'].includes(item.type) || !doc.bare(item)) return '';
+      if (!below || !places.isList(item.type) || !doc.bare(item)) return '';
       const {block} = below;
       const level = line.block.levels.length - 1;
       const inside = block.levels[level]?.length > item.indent;

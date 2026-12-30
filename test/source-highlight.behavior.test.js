@@ -74,3 +74,34 @@ test('the coloured copy follows a scroll that a new last line caused', async () 
     window.close();
   }
 });
+
+test('placing the coloured copy reads every style before it writes one', async () => {
+  const {window} = new JSDOM('<div><textarea>one</textarea></div>', {pretendToBeVisual: true});
+  try {
+    const textarea = window.document.querySelector('textarea');
+    let resize;
+    window.ResizeObserver = class {
+      constructor(callback) {
+        resize = () => callback([{contentRect: {width: 360}}]);
+      }
+      observe() {}
+    };
+    globalThis.VylkSourceHighlight.create({window, textarea, wrap: textarea.parentElement});
+    const mirror = window.document.querySelector('.source-highlight');
+    const steps = [];
+    const compute = window.getComputedStyle.bind(window);
+    const watch = (style, kind) =>
+      new Proxy(style, {
+        get: (target, name) => (kind === 'read' && steps.push(kind), target[name]),
+        set: (target, name, value) => (steps.push('write'), (target[name] = value), true),
+      });
+    window.getComputedStyle = (element) => watch(compute(element), 'read');
+    Object.defineProperty(mirror, 'style', {value: watch(mirror.style, 'write')});
+    resize();
+    await new Promise((resolve) => window.requestAnimationFrame(resolve));
+    expect(steps).toContain('read');
+    expect(steps.lastIndexOf('read')).toBeLessThan(steps.indexOf('write'));
+  } finally {
+    window.close();
+  }
+});

@@ -544,4 +544,32 @@ describe('stored bodies', () => {
     await Promise.resolve();
     expect([title.textContent, body.textContent]).toEqual(['Groceries', bodies.b]);
   });
+
+  test('the split reader follows a new revision saved in the same second, and its age', async () => {
+    let content = 'First';
+    let time = new Date('2026-01-01T10:00:00Z');
+    const view = createDashboard({
+      deviceState: {get: () => 'split', set: () => {}},
+      now: () => time,
+      loadNote: async (id) => ({...note, id, content}),
+      renderNote: (markdown) => new JSDOM('').window.document.createTextNode(markdown),
+    });
+    const note = {id: 'a', title: 'A', tags: '', updated_at: '2026-01-01T10:00:00Z', revision: 1};
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const body = view.document.querySelector('.note-reader-body');
+    const age = view.document.querySelector('.note-reader-time');
+    view.dashboard.render([note], new Set());
+    await settled();
+    expect(body.textContent).toBe('First');
+    content = 'Second';
+    view.dashboard.render([{...note, revision: 2}], new Set());
+    await settled();
+    expect(body.textContent).toBe('Second');
+
+    const before = age.textContent;
+    time = new Date(time.getTime() + 5 * 60_000);
+    view.dashboard.refreshTimes();
+    expect(age.textContent).not.toBe(before);
+    expect(age.textContent).toContain('5');
+  });
 });

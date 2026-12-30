@@ -76,7 +76,9 @@ If files are in an S3 bucket with versioning, or in a backup, older versions of 
 
 After you sign in on a device, the browser keeps the vault key so that tabs, refreshes, and later visits do not ask for your password. The key is encrypted in an entry of the browser's cache storage, and the non-extractable key that opens it is in the browser's database. Anyone who uses that browser profile can read the notes cached on it.
 
-Signing out of a device deletes both. A browser can leave what a database held on the disk after deleting it, but that part does not open the vault without the deleted cache entry. The device also keeps the salt and the wrappers, with which someone who has the device can try to guess the password. Encrypted pending edits stay on the device, and they sync after the next unlock.
+When you open vylk, it shows the notes on the device at once and checks the session with the server afterwards. If the session was revoked, vylk locks the notes and deletes the key.
+
+Signing out of a device deletes both the key and its cache entry. A browser can leave what a database held on the disk after deleting it, but that part does not open the vault without the deleted cache entry. The device also keeps the salt and the wrappers, with which someone who has the device can try to guess the password. Encrypted pending edits stay on the device, and they sync after the next unlock.
 
 A device that kept notes before encryption, or a key that an older version stored, can still have them on its disk. vylk therefore clears all that the browser stores for it, once, and downloads the notes again. This happens when you open vylk with encryption on and all of these are true:
 

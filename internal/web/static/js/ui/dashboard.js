@@ -286,6 +286,8 @@
         const meta = mounted.get(note.id).querySelector('.note-meta');
         if (meta.textContent !== value) meta.textContent = value;
       }
+      const shown = shownNotes.find((note) => note.id === reader?.dataset.noteId);
+      if (shown) fillReaderTime(shown, time);
     }
 
     function renderReader() {
@@ -303,7 +305,9 @@
         currentButton = button;
       }
       if (!note) return;
-      const key = JSON.stringify([note.id, note.updated_at, note.title, note.tags, titleOnly]);
+      // The server's times are whole seconds, so two edits can share one.
+      const {id, revision, updated_at, title, tags} = note;
+      const key = JSON.stringify([id, revision, updated_at, title, tags, titleOnly]);
       if (reader.dataset.key === key) return;
       reader.dataset.key = key;
       const load = ++readerLoad;
@@ -325,6 +329,12 @@
         });
     }
 
+    function fillReaderTime({updated_at}, time) {
+      const label = reader.querySelector('.note-reader-time');
+      label.textContent = `Edited ${relativeTime(updated_at, time).toLocaleLowerCase()}`;
+      label.title = formatDate(updated_at);
+    }
+
     function fillReader(note) {
       const body = reader.querySelector('.note-reader-body');
       if (reader.dataset.noteId !== note.id) body.scrollTop = 0;
@@ -333,9 +343,7 @@
       reader.querySelector('.note-reader-tags').innerHTML = noteTags(note.tags)
         .map((tag) => tagChip(tag, 'tag'))
         .join('');
-      const time = reader.querySelector('.note-reader-time');
-      time.textContent = `Edited ${relativeTime(note.updated_at, now()).toLocaleLowerCase()}`;
-      time.title = formatDate(note.updated_at);
+      fillReaderTime(note, now());
       body.hidden = titleOnly;
       if (notice) notice.hidden = !titleOnly;
       if (titleOnly) {

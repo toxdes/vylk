@@ -10,6 +10,7 @@
   const forms = global.VylkZenForms;
   const {toHTML, toMarkdown} = global.VylkZenClipboard;
   const {contentOf} = doc;
+  const {isTask} = places;
   const {itemOf, quoteOf, writeItems} = global.VylkZenListModel;
 
   // Copy, cut and paste.
@@ -250,7 +251,12 @@
               body: block.body,
               checked: block.checked,
             }
-          : {...own, checked: false, depth: item.indent, body: block.row.trim()},
+          : {
+              ...own,
+              ...(isTask(item) && {checked: false}),
+              depth: item.indent,
+              body: block.row.trim(),
+            },
       );
       // The first line goes on the caret's item, unless it is an item itself.
       if (head.trim() && places.isList(pasted[0].type))

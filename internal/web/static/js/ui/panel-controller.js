@@ -25,6 +25,9 @@
     window,
   }) {
     let view = 'both';
+    // Split has no room on a phone, where it shows its Markdown pane until the window is wider.
+    let wanted = view;
+    const phone = window.matchMedia('(max-width: 640px)');
     let zen = false;
     // The editing view that preview returns to.
     let editView = 'editor';
@@ -70,7 +73,8 @@
 
     function setState(next, {focus = false} = {}) {
       cancelDrag();
-      const nextView = VIEWS.includes(next.view) ? next.view : view;
+      if (VIEWS.includes(next.view)) wanted = next.view;
+      const nextView = wanted === 'both' && phone.matches ? 'editor' : wanted;
       const nextZen = typeof next.zen === 'boolean' ? next.zen : zen;
       if (view === 'rich' && nextView !== 'rich') activateRich(false);
       if (EDIT_VIEWS.includes(nextView)) editView = nextView;
@@ -133,7 +137,7 @@
 
     const resizer = query('#panel-resizer');
     resizer.addEventListener('pointerdown', (event) => {
-      if (view !== 'both' || window.matchMedia('(max-width: 640px)').matches) return;
+      if (view !== 'both') return;
       event.preventDefault();
       resizer.setPointerCapture(event.pointerId);
       query('#editor-panels').classList.add('resizing');
@@ -162,6 +166,9 @@
       setRatio(ratios[event.key]);
     });
     applyRatio();
+    phone.addEventListener('change', () => {
+      if (wanted === 'both') setState({});
+    });
 
     return {
       // Applies this device's saved ratio after it arrives from the server.

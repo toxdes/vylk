@@ -113,7 +113,7 @@
 .preview li:has(> input:checked),
 .preview li:has(> p > input:checked),
 .preview-list-item-body:has(> input:checked),
-#editor.is-rich .zen-block-todo[data-done='true'] {
+#editor.is-rich [data-type='todo_item'][data-done='true'] {
   color: var(--muted);
   text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
@@ -123,18 +123,18 @@
    block or a float. Beside an inline block, the caret at the end of the text would be drawn
    there, so the editor uses a float. */
 .preview li:has(> input:checked, > p > input:checked) > :is(ul, ol),
-#editor.is-rich .zen-block-todo[data-done='true'] > .zen-list {
+#editor.is-rich [data-type='todo_item'][data-done='true'] > .zen-list {
   display: inline-block;
   width: 100%;
   color: var(--fg);
   vertical-align: top;
 }
 
-#editor.is-rich .zen-block-todo[data-done='true'] {
-  display: flow-root;
+#editor.is-rich [data-type='todo_item'][data-done='true'] {
+  display: flow-root list-item;
 }
 
-#editor.is-rich .zen-block-todo[data-done='true'] > .zen-list {
+#editor.is-rich [data-type='todo_item'][data-done='true'] > .zen-list {
   float: left;
 }
 

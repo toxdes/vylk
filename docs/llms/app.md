@@ -124,7 +124,7 @@ Select a view in the view switcher. Each view is an icon; the current one is hig
 | **Preview**  | The formatted note only                      | `Ctrl+3` |
 | **Split**    | The text and the formatted note side by side | `Ctrl+4` |
 
-On macOS, use `Command` in place of `Ctrl`. On a phone, the menu does not show Split.
+On macOS, use `Command` in place of `Ctrl`. A phone has no room for Split: the menu does not show it, and a note that opens in Split shows the Markdown text.
 
 In Split, drag the bar between the two panes to change their widths. In the preview, you can select task checkboxes and drag blocks to change their order.
 
@@ -146,16 +146,17 @@ The **Rich** view shows formatted text while the note stays Markdown. Type a pre
 
 The view writes Markdown in one style. If a note uses another, such as `*` bullets, underlined headings, `$$` formulas or reference links, your first edit in **Rich** view changes it to that style. The meaning stays the same.
 
-| Type                | Block              |
-| ------------------- | ------------------ |
-| `# `, `## `, `### ` | Heading 1, 2, or 3 |
-| `- ` or `* `        | Bulleted list      |
-| `1. `               | Numbered list      |
-| `[] ` or `- [ ] `   | Checklist item     |
-| `> `                | Quote              |
-| `---`               | Divider            |
-| `\|--`              | Table              |
-| Three backticks     | Code block         |
+| Type                | Block                   |
+| ------------------- | ----------------------- |
+| `# `, `## `, `### ` | Heading 1, 2, or 3      |
+| `- ` or `* `        | Bulleted list           |
+| `1. `               | Numbered list           |
+| `[] ` or `- [ ] `   | Checklist item          |
+| `1. [ ] `           | Numbered checklist item |
+| `> `                | Quote                   |
+| `---`               | Divider                 |
+| `\|--`              | Table                   |
+| Three backticks     | Code block              |
 
 - Type `/` at the start of a line or after a space to open the block menu. Type to filter it, use the arrow keys to choose an item, and press Enter to insert it. Press Escape to keep the typed text, or Tab to remove it. The menu lists items from A to Z. The block goes below the text you typed `/` after. On an empty line or in front of text, the line becomes the block.
 - Press Enter to start a new paragraph, or to continue a list, quote, callout, or section. On an empty line at the end of one, Enter leaves it; in a nested list or quote it moves out one level first. In an item that has items under it, the new item is the first of those. In a code block, Enter keeps the indentation, and a third Enter at the end, or typing the closing backticks on a line of their own, leaves the block. On an empty heading, Enter makes it text. In the last row of a table, press Enter twice to leave the table.

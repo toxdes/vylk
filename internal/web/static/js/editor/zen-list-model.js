@@ -6,6 +6,7 @@
   const doc = global.VylkZenDocument;
   const places = global.VylkZenPlaces;
   const {contentOf} = doc;
+  const {isTask, markerOf} = places;
 
   function itemOf(line) {
     const block = contentOf(line);
@@ -21,19 +22,13 @@
   // The source of a line before what it holds in those quotes.
   const quoteOf = (line, level = levelOf(line)) => places.quotePart(line.text, level);
 
-  // The dash or number of an item. `[ ]` without a dash counts as if it had one.
-  const markerOf = (item) => item.prefix.match(/^\s*([-+*]|\d+[.)])/)?.[1] || '-';
-
   // The item at the start of `text` with the dash or number of `like`, the item it now
   // follows. A box is content: only an empty item gains or loses one.
   function joinList(text, item, like) {
-    const box = item.type === 'todo';
-    const own = text.trimStart();
-    if (box && item.body.trim() && like.type === 'ordered') return own;
     const marker = markerOf(like);
-    const rest = own.replace(/^(?:[-+*]|\d+[.)])[ \t]*/, '');
+    const rest = text.trimStart().replace(/^(?:[-+*]|\d+[.)])[ \t]*/, '');
     if (item.body.trim()) return `${marker} ${rest}`;
-    return `${marker} ${like.type === 'todo' ? '[ ] ' : ''}`;
+    return `${marker} ${isTask(like) ? '[ ] ' : ''}`;
   }
 
   // A list right below text counts from 1: with any other number it would be that text.
@@ -53,7 +48,7 @@
 
   // Writes items as Markdown. A nested item starts at its parent's text, so it
   // nests in every reader: two spaces under `- `, three under `1. `. `outer`
-  // holds the text columns of the items around the first one.
+  // holds the text columns of the items around the first one. A `checked` item has a box.
   function writeItems(items, outer = []) {
     const contents = [...outer];
     const numbers = [];
@@ -66,7 +61,7 @@
       const bullet = kind === 'ordered' ? `${number}.` : marker || '-';
       const indent = contents[level - 1] || 0;
       contents.push(indent + bullet.length + 1);
-      const box = kind === 'todo' ? `[${checked ? 'x' : ' '}] ` : '';
+      const box = isTask({checked}) ? `[${checked ? 'x' : ' '}] ` : '';
       const prefix = `${' '.repeat(indent)}${bullet} ${box}`;
       return {text: prefix + body, prefix, content: contents.at(-1)};
     });

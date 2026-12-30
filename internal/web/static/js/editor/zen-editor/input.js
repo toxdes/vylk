@@ -387,14 +387,15 @@
         this.replaceRange(start, start + typed.length, '', {inputType: 'insertReplacementText'});
         this.setSelection(start);
         if (nests && places.isList(kind)) this.indent(this.selection(), 1);
-        const same = kind === own?.type;
+        const same = kind === own?.type || (kind === 'todo' && places.isTask(own));
         if (same && kind !== 'heading') return;
         const mark = {
           heading: `${typed} `,
           quote: '> ',
           bullet: '- ',
           ordered: `${typed} `,
-          todo: `- [${/x/i.test(typed) ? 'x' : ' '}] `,
+          // A numbered item keeps its number.
+          todo: `${own?.type === 'ordered' ? places.markerOf(own) : '-'} [${/x/i.test(typed) ? 'x' : ' '}] `,
         }[kind];
         this.remark(index, mark, 'insertReplacementText');
       });

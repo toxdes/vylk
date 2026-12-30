@@ -59,7 +59,14 @@
   -webkit-text-fill-color: var(--muted);
 }
 
+/* Opaque, so the coloured copy does not show behind the selected text and blur it. Chromium
+   makes a fully opaque selection see-through, hence 99%. */
 .has-source-highlight #note-content::selection {
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--accent) 28%, var(--card-bg)) 99%,
+    transparent
+  );
   -webkit-text-fill-color: var(--fg);
 }
 
@@ -544,6 +551,11 @@ html.is-zen {
 
 #editor.is-rich .zen-list > li::marker {
   color: var(--muted);
+}
+
+/* A numbered to-do keeps its number in the gutter, so its box needs one of its own. */
+#editor.is-rich .zen-list-ordered > [data-type='todo_item'] {
+  padding-inline-start: var(--doc-list-gutter);
 }
 
 #editor.is-rich .zen-list + .zen-list {

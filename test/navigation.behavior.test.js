@@ -36,11 +36,11 @@ for (const [width, media] of [
 
     for (const [key, view, target] of [
       ['3', 'Preview', preview],
+      // A phone has no room for Split, and shows its Markdown pane.
       ['4', 'Split', source],
       ['1', 'Rich', zen],
       ['2', 'Markdown', source],
     ]) {
-      // Phones hide Split from the view switcher; its shortcut still applies.
       if (view !== 'Split' || width > 640) {
         await chooseView(document, view);
         await until(() => expect(document.activeElement).toBe(target));
@@ -68,6 +68,31 @@ for (const [width, media] of [
     expect(document.querySelector('#editor').classList.contains('zen-mode')).toBe(true);
   });
 }
+
+test('Split shows its Markdown pane on a phone, and both panes once the window is wider', async () => {
+  let narrow = true;
+  const {document, app} = await openApp({
+    media: (query) => query.includes('max-width: 640px') && narrow,
+  });
+  await click(document.querySelector('#new-note-btn'));
+  const panes = () =>
+    ['editor', 'preview'].filter(
+      (name) => !document.querySelector(`.panel-${name}`).classList.contains('panel-hidden'),
+    );
+  await until(() => expect(panes()).toEqual(['editor']));
+  const resize = (value) => {
+    narrow = value;
+    app.mediaChanged();
+  };
+  resize(false);
+  expect(panes()).toEqual(['editor', 'preview']);
+  resize(true);
+  expect(panes()).toEqual(['editor']);
+  // A view chosen on the phone stays.
+  await chooseView(document, 'Preview');
+  resize(false);
+  expect(panes()).toEqual(['preview']);
+});
 
 test('deleting a note asks first, then removes it', async () => {
   const session = await openApp();

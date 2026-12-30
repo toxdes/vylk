@@ -128,7 +128,7 @@
             kind,
             depth: depth(own(line)),
             body: textOf(line).slice(prefix.length + (inner?.prefix.length || 0)),
-            checked: checked || inner?.checked,
+            checked: kind === 'todo' ? Boolean(checked || inner?.checked) : undefined,
           };
         }),
         outer.map((item) => item.content),

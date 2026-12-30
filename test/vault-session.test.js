@@ -164,11 +164,56 @@ describe('remembered vault unlock', () => {
     }
   });
 
+  test('opens the notes of this device without asking the server', async () => {
+    const {session, offlineStore, apiClient} = setup();
+    offlineStore.cachedVaultBootstrap = async () => ({
+      mode: 'encrypted',
+      vault_id: 'vault',
+      epoch: 2,
+    });
+    await session.restoreCached();
+    expect(await session.openRemembered()).toBe(true);
+    expect(session.unlocked()).toBe(true);
+    expect(apiClient.request).not.toHaveBeenCalled();
+    expect(session.accepts({vault_mode: 'encrypted', vault_epoch: 2})).toBe(true);
+    expect(session.accepts({vault_mode: 'encrypted', vault_epoch: 3})).toBe(false);
+    expect(session.accepts({vault_mode: 'legacy', vault_epoch: 2})).toBe(false);
+  });
+
+  test('an answer that arrives while the notes are opened does not mix two vaults', async () => {
+    const {session, offlineStore, apiClient} = setup();
+    offlineStore.cachedVaultBootstrap = async () => ({
+      mode: 'encrypted',
+      vault_id: 'vault',
+      epoch: 2,
+    });
+    await session.restoreCached();
+    apiClient.request.mockResolvedValue({mode: 'encrypted', vault_id: 'other', epoch: 9});
+    globalThis.VylkVaultCrypto.noteKeys.mockImplementation(async () => {
+      await session.bootstrap();
+      return {};
+    });
+    expect(await session.openRemembered()).toBe(true);
+    expect(offlineStore.unlockVaultLocal.mock.calls[0].slice(1, 4)).toEqual(['vault', null, 2]);
+  });
+
+  test.each([{}, {saved: {vaultID: 'vault', epoch: 1, key: {}}}, {marker: null}])(
+    'leaves a key that does not fit to the server check (%j)',
+    async (options) => {
+      const {session, offlineStore} = setup({saved: null, ...options});
+      await session.bootstrap();
+      expect(await session.openRemembered()).toBe(false);
+      expect(session.unlocked()).toBe(false);
+      expect(offlineStore.forgetRememberedVaultRoot).not.toHaveBeenCalled();
+    },
+  );
+
   test('never restores a remembered key in an insecure context', async () => {
     vi.stubGlobal('isSecureContext', false);
     const {session, offlineStore} = setup();
     await session.bootstrap();
     expect(await session.resumeRemembered()).toBeNull();
+    expect(await session.openRemembered()).toBe(false);
     expect(offlineStore.rememberedVaultRoot).not.toHaveBeenCalled();
   });
 });
