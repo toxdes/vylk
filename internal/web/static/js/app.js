@@ -623,6 +623,7 @@
   assetService = window.VylkAssets.create({
     window,
     queueOperation,
+    queuedOperations: () => pendingOperationsForNote('__assets__'),
     scheduleSync,
     prepareFile,
     makeThumb: imagePipeline.thumbnail,

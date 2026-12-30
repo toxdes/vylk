@@ -225,6 +225,56 @@ describe('asset service', () => {
     expect(later.info(id).meta.name).toBe('Annual.pdf');
   });
 
+  test.each([
+    ['as it is', undefined],
+    [
+      'encrypted',
+      {
+        epoch: 2,
+        sealMeta: async (_, meta) => ({sealed: meta}),
+        openMeta: async (_, {sealed}) => sealed,
+      },
+    ],
+  ])('keeps a new name the server does not have yet, for a file stored %s', async (_, cipher) => {
+    const id = 'a'.repeat(26);
+    const details = (name) => {
+      const meta = {name, mime: 'application/pdf', size: 1};
+      return cipher ? {sealed: meta} : meta;
+    };
+    const listing = (sequence, name) => ({
+      sequence,
+      assets: [{id, state: 'ready', size: 1, meta: details(name), epoch: cipher?.epoch, notes: []}],
+    });
+    let page = listing(3, 'q4.pdf');
+    const options = {
+      request: async () => page,
+      queuedOperations: async () => queued,
+      cipher: cipher && (() => cipher),
+    };
+    const assets = service(options);
+    await assets.refresh();
+    await assets.rename(id, 'Annual.pdf');
+    // Another device links the file, so the server lists it again.
+    page = listing(4, 'q4.pdf');
+    await assets.refresh();
+    expect(assets.info(id).meta).toMatchObject({name: 'Annual.pdf', size: 1});
+    // So does the next start without a connection.
+    const later = service({
+      ...options,
+      request: async () => {
+        throw new Error('offline');
+      },
+    });
+    await later.init();
+    expect(later.info(id).meta.name).toBe('Annual.pdf');
+
+    // Once sent, the server's name counts again.
+    queued = [];
+    page = listing(5, 'Final.pdf');
+    await assets.refresh();
+    expect(assets.info(id).meta.name).toBe('Final.pdf');
+  });
+
   test('renames a file that is still waiting to upload', async () => {
     const assets = service();
     const [markdown] = await assets.addFiles([new File(['hello'], 'notes.txt')]);

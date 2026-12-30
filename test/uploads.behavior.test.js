@@ -89,7 +89,10 @@ test('the status counts uploads and opens their list, where one pauses and goes 
 });
 
 test('manual sync counts notes and files together, and lists them until they are sent', async () => {
+  let listing = null;
   const session = await open(server, {
+    intercept: (path, options, send) =>
+      listing && path.startsWith('/api/assets?') ? Response.json(listing) : send(),
     preferences: {startView: 'split', interactivePreview: false, autoSave: false},
     realMarked: true,
     setupWindow: relayXHR,
@@ -112,24 +115,27 @@ test('manual sync counts notes and files together, and lists them until they are
   await click(pill(document));
   const dialog = await until(() => get(document, 'dialog', 'Pending changes'));
   const note = expect.stringMatching(/^Untitled, Trip:/);
-  const listed = () => rows(document).map(({name, detail}) => `${name}, ${detail}`);
-  expect(listed()).toEqual([note, 'map.txt, 2 KB', 'plan.txt, 1 KB']);
+  const shown = () => rows(document).map(({name, detail}) => `${name}, ${detail}`);
+  expect(shown()).toEqual([note, 'map.txt, 2 KB', 'plan.txt, 1 KB']);
   await click(get(dialog, 'button', 'Cancel: plan.txt'));
-  await until(() => expect(listed()).toEqual([note, 'map.txt, 2 KB']));
+  await until(() => expect(shown()).toEqual([note, 'map.txt, 2 KB']));
   expect(pill(document).textContent.trim()).toBe('2 pending');
 
   await click(get(dialog, 'button', 'Sync now'));
   await until(() => expect(visible(dialog)).toBe(false));
   await until(() => expect(visible(pill(document))).toBe(false));
-  const {assets} = await json(session.fetchImpl, '/api/assets');
-  expect(assets.find(({meta}) => meta.name === 'map.txt')?.state).toBe('ready');
+  const listed = await json(session.fetchImpl, '/api/assets');
+  expect(listed.assets.find(({meta}) => meta.name === 'map.txt')?.state).toBe('ready');
 
   // A new name for a file that is there is a change of its own.
   const id = source.value.match(/map\.txt\]\(\/assets\/([a-z2-7]{26})/)[1];
   await session.app.hooks.assets.rename(id, 'route.txt');
   await until(() => expect(pill(document).textContent.trim()).toBe('1 pending'));
+  // The server lists the file again, still by its old name.
+  listing = {...listed, sequence: listed.sequence + 1};
+  await session.app.hooks.assets.refresh();
   await click(pill(document));
-  await until(() => expect(listed()).toEqual(['route.txt, Renamed']));
+  await until(() => expect(shown()).toEqual(['route.txt, Renamed']));
 });
 
 test('a cancelled upload keeps its link, which can be replaced or removed', async () => {
