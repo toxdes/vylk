@@ -16,7 +16,7 @@
     pipeline,
     prepareFile,
     applyEdit,
-    removeAsset,
+    removeImage,
     confirmLarge,
     openModal,
     closeModal,
@@ -229,7 +229,8 @@
       if (focused) strip.querySelector('[aria-current]')?.focus();
     }
 
-    async function open(id, alt, element = null) {
+    // `index` says which of the note's images of this file it is.
+    async function open(id, alt, index) {
       const info = assets.info(id);
       let item;
       try {
@@ -243,7 +244,7 @@
         return;
       }
       session = {
-        from: {id, alt, element, meta: info.meta},
+        from: {id, alt, index, meta: info.meta},
         quality: info.meta.compressed ? 'compressed' : 'original',
         items: [item],
         index: 0,
@@ -258,8 +259,7 @@
       try {
         for (const {file, compress, alt, prepared} of entries) {
           const [link] = await assets.addFiles([file], {compress, prepared: await prepared});
-          const [id] = links.assetIDsIn(link);
-          added.push(alt ? links.repoint(link, id, id, alt) : link);
+          added.push(alt ? links.withCaption(link, alt) : link);
         }
         return {added};
       } catch (error) {
@@ -275,12 +275,14 @@
       if (!(error instanceof root.VylkAssets.AssetError)) console.error(error);
     }
 
-    // Asks once about the large files among those added without the image editor. One over
-    // the server's limit is not worth asking about.
+    // Asks once about the large files among those added without the image editor. Adding stops
+    // at the first file over the server's limit, so only those before it count.
     async function allowed(entries) {
       const limit = assets.limit();
-      if (limit && entries.some(({file}) => file.size > limit)) return true;
-      const large = entries.filter(({file}) => file.size > root.VylkAssets.LARGE_ADD_BYTES);
+      const over = limit ? entries.findIndex(({file}) => file.size > limit) : -1;
+      const large = entries
+        .slice(0, over < 0 ? undefined : over)
+        .filter(({file}) => file.size > root.VylkAssets.LARGE_ADD_BYTES);
       return (
         !large.length ||
         confirmLarge(large.map(({file}) => ({name: file.name || 'file', size: file.size})))
@@ -349,7 +351,7 @@
           });
           to = links.assetIDsIn(markdown)[0];
         }
-        applyEdit({from: from.id, to, alt});
+        applyEdit({from: from.id, index: from.index, to, alt});
         close();
       } catch (error) {
         session.saving = false;
@@ -398,7 +400,7 @@
     function removeCurrent() {
       const {from} = session;
       if (from) {
-        removeAsset({id: from.id, element: from.element});
+        removeImage({id: from.id, index: from.index});
         return close();
       }
       const [removed] = session.items.splice(session.index, 1);

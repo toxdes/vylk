@@ -19,7 +19,10 @@
       const fromBefore = Boolean(remembered && !remembered.file);
       if (records.some(({id}) => id === offlineStore.CLEAN_STORAGE) && !fromBefore) return null;
       if (await requestValue(stores.queue.count())) return null;
-      if ((await requestValue(stores.state.getAllKeys())).some(offlineStore.onlyOnThisDevice))
+      const held = await requestValue(stores.state.getAllKeys());
+      if (held.some(offlineStore.onlyOnThisDevice)) return null;
+      // Turning on encryption empties the server's tag settings; this device sends them again.
+      if (held.includes('tagSettings') && !held.includes(offlineStore.TAG_SETTINGS_SENT))
         return null;
       const marker = await requestValue(stores.state.get('vault-local-format'));
       return {

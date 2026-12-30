@@ -9769,6 +9769,14 @@
             "type": "integer",
             "format": "int64",
             "description": "Revision that you last read. Use 0 for a new note."
+          },
+          "asset_ids": {
+            "type": "array",
+            "maxItems": 10000,
+            "items": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "description": "Every file the note links to, replacing the previous set. Absent leaves the set unchanged."
           }
         }
       },
@@ -9907,7 +9915,7 @@
             "items": {
               "$ref": "#/components/schemas/AssetID"
             },
-            "description": "`note.save` only. Every file the note links to, replacing the previous set. Absent leaves the set unchanged."
+            "description": "`note.save` only. Accepted and ignored: the server reads which files the note links to from `content`."
           },
           "delete_assets": {
             "type": "boolean",

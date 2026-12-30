@@ -162,6 +162,9 @@ test.each([
   ],
   ['the server refused a change', () => offlineStore.setOfflineState('rejectedSync:1', {})],
   ['a file waits to be sent', putUpload],
+  // Turning on encryption empties the server's.
+  ['tag colours were not sent since', () => offlineStore.setOfflineState('tagSettings', {})],
+  ['a tag colour waits to be sent', () => offlineStore.saveTagSettings({}, {sent: false})],
   ['another tab is open', () => (tabs = 2)],
 ])('waits while %s', async (_, given) => {
   await usedBeforeEncryption();
@@ -169,6 +172,15 @@ test.each([
   expect(await run()).toBeNull();
   expect(cleared).not.toHaveBeenCalled();
   expect((await offlineStore.getLocalNote('note')).content).toBe('Readable');
+});
+
+test('clears once the server has the tag colours again', async () => {
+  await usedBeforeEncryption();
+  await offlineStore.saveTagSettings({}, {sent: true});
+  await offlineStore.saveTagSettings({}, {sent: false});
+  expect(await run()).toBeNull();
+  await offlineStore.saveTagSettings({}, {sent: true});
+  expect(await run()).toEqual({signIn: false});
 });
 
 test('waits when it cannot tell whether another tab is open', async () => {

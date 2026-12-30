@@ -5,10 +5,12 @@
   const ID = '[a-z2-7]{26}';
   const idPattern = new RegExp(`^${ID}$`);
   const pathPattern = new RegExp(`^/assets/(${ID})$`);
-  const referencePattern = new RegExp(`/assets/(${ID})(?![a-z2-7])`, 'g');
+  // An address can leave out the leading slash.
+  const referencePattern = new RegExp(`assets/(${ID})(?![a-z2-7])`, 'g');
 
-  // Every /assets/<id> in the text counts, in code blocks too: a missed reference could
-  // let a file be deleted as unused, while an extra one only keeps a file longer.
+  // Every assets/<id> in the text counts, in code blocks too: a missed reference could
+  // let a file be deleted as unused, while an extra one only keeps a file longer. The server
+  // reads readable notes in the same way (asset.LinkedIDs).
   function assetIDsIn(markdown) {
     const ids = new Set();
     for (const match of String(markdown || '').matchAll(referencePattern)) ids.add(match[1]);
@@ -54,15 +56,6 @@
   // writer's own and stay.
   const isFileName = (label) => /^\.(?=.*[a-z])[a-z0-9]{1,10}$/i.test(splitName(label).extension);
 
-  // Points this text's links to `from` at `to`; images of it take `alt` as their text.
-  function repoint(markdown, from, to, alt) {
-    if (!idPattern.test(from) || !idPattern.test(to)) return markdown;
-    const image = new RegExp(`!\\[(?:\\\\.|[^\\]\\\\])*\\]\\(/assets/${from}\\)`, 'g');
-    return String(markdown || '')
-      .replace(image, () => `![${escapeLabel(alt)}](/assets/${to})`)
-      .replace(new RegExp(`/assets/${from}(?![a-z2-7])`, 'g'), `/assets/${to}`);
-  }
-
   // An image's Markdown with `caption` as its text. A table cell ends at a bare pipe.
   function withCaption(raw, caption, inTable = false) {
     const label = escapeLabel(caption);
@@ -72,12 +65,79 @@
     );
   }
 
-  // The text with its code blanked out, so every offset stays.
+  const blank = (code) => code.replace(/[^\n]/g, ' ');
+  const listMark = /^(?:[-+*]|\d{1,9}[.)])(?=\s|$)/;
+  const rule = /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/;
+
+  // It can go on to the next line, but not into another block.
+  const codeSpan =
+    /(?<![\\`])(`+)(?!`)(?:(?!\n[ \t]*(?:\n|[-+*#>|]|\d+[.)]))[\s\S])*?(?<!`)\1(?!`)/g;
+
+  // The column where a line's text starts, counted from `column`. A tab ends at the next
+  // multiple of four.
+  function inset(text, column = 0) {
+    let width = column;
+    for (const char of text.match(/^[ \t]*/)[0]) width += char === '\t' ? 4 - (width % 4) : 1;
+    return width;
+  }
+
+  // The text with its code blanked out, so every offset stays: code in fences, code set in by
+  // four spaces, and code within a line.
   function proseOf(markdown) {
-    const blank = (code) => code.replace(/[^\n]/g, ' ');
-    return markdown
-      .replace(/^( {0,3})(`{3,}|~{3,})[^\n]*\n(?:[\s\S]*?\n)?(?: {0,3}\2|$(?![\s\S]))/gm, blank)
-      .replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, blank);
+    let quotes = 0;
+    // The columns where the text of the open list items starts.
+    let items = [];
+    let fence = null;
+    // Whether the line above is text, which a line that is set in goes on.
+    let inText = false;
+    const lines = markdown.split('\n').map((line) => {
+      // In a fence, further quote marks are code.
+      const marks = new RegExp(`^(?: {0,3}> ?){0,${fence ? quotes : ''}}`);
+      const [frame] = line.match(marks);
+      const depth = frame.split('>').length - 1;
+      if (depth !== quotes) {
+        fence = null;
+        items = [];
+        inText &&= depth < quotes;
+      }
+      quotes = depth;
+      let text = line.slice(frame.length);
+      let column = inset(text);
+      if (!text.trim()) {
+        inText = false;
+        return line;
+      }
+      if (fence && column >= fence.column) {
+        const end = text.trim();
+        const closes = column < fence.column + 4 && end.length >= fence.mark.length;
+        if (closes && !end.replaceAll(fence.mark[0], '')) fence = null;
+        return blank(line);
+      }
+      fence = null;
+      items = items.filter((item) => item <= column);
+      const isCode = () => column >= (items.at(-1) || 0) + 4;
+      if (isCode()) return inText ? line : blank(line);
+      text = text.trimStart();
+      while (listMark.test(text) && !rule.test(text)) {
+        const {length} = text.match(listMark)[0];
+        const after = text.slice(length);
+        const start = column + length;
+        text = after.trimStart();
+        column = inset(after, start);
+        inText = false;
+        items.push(text && column <= start + 4 ? column : start + 1);
+        if (text && isCode()) return line.slice(0, -text.length) + blank(text);
+      }
+      const mark = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
+      if (mark) {
+        fence = {mark, column: items.at(-1) || 0};
+        inText = false;
+        return blank(line);
+      }
+      inText = Boolean(text) && !rule.test(text) && !/^(?:#{1,6}(?:\s|$)|=+\s*$)/.test(text);
+      return line;
+    });
+    return lines.join('\n').replace(codeSpan, blank);
   }
 
   // An image's Markdown as a link, named `name` without a caption, or a link's as an image. A
@@ -87,14 +147,17 @@
     return (/^!\[\s*\]/.test(raw) ? withCaption(raw, name, inTable) : raw).slice(1);
   }
 
+  // A link or an image with an address, as a pattern. Its text holds no other link.
+  const linkTo = (address) => `!?\\[(?:\\\\.|[^[\\]\\\\])*\\]\\([^()\\s]*${address}[^)]*\\)`;
+
   // Changes the image of `id`, or with `link` the link to it, that is number `index` in this
   // text, not counting code.
   function changeNth(markdown, {id, index, link = false}, change) {
     if (!idPattern.test(id)) return markdown;
-    const address = `/assets/${id}(?![a-z2-7])`;
+    const address = `assets/${id}(?![a-z2-7])`;
     const target = new RegExp(
       [
-        `!?\\[(?:\\\\.|[^\\]\\\\])*\\]\\([^()\\s]*${address}[^)]*\\)`,
+        linkTo(address),
         `<https?://[^\\s<>]*${address}>`,
         `https?://[^\\s<>()[\\]]*${address}`,
       ].join('|'),
@@ -113,26 +176,28 @@
     );
   }
 
-  // Removes this text's images and links of `id`, keeping a link's text.
-  function unlink(markdown, id) {
-    if (!idPattern.test(id)) return markdown;
-    const label = `\\[((?:\\\\.|[^\\]\\\\])*)\\]\\(/assets/${id}\\)`;
-    return String(markdown || '')
-      .replace(new RegExp(`!${label}`, 'g'), '')
-      .replace(new RegExp(label, 'g'), '$1');
-  }
+  // What stays of an image's or a link's Markdown without its file: a link's text.
+  const withoutFile = (raw) => raw.match(/^\[((?:\\.|[^\]\\])*)\]/)?.[1] || '';
 
-  // Points this text's links to `from` at the file `link` (from markdownFor) adds. An image
-  // replaced by an image keeps its text; any other link takes the new file's name.
+  // Points this text's links to `from` at the file `link` (from markdownFor) adds, except in
+  // code. An image replaced by an image keeps its text; any other link takes the new file's
+  // name.
   function replaceWith(markdown, from, link) {
     const [to] = assetIDsIn(link);
     if (!idPattern.test(from) || !to) return markdown;
-    const linked = new RegExp(`(!?)\\[((?:\\\\.|[^\\]\\\\])*)\\]\\(/assets/${from}\\)`, 'g');
-    return String(markdown || '')
-      .replace(linked, (_, bang, label) =>
-        bang && link.startsWith('!') ? `![${label}](/assets/${to})` : link,
-      )
-      .replace(new RegExp(`/assets/${from}(?![a-z2-7])`, 'g'), `/assets/${to}`);
+    const source = String(markdown || '');
+    const address = `assets/${from}(?![a-z2-7])`;
+    let next = '';
+    let cursor = 0;
+    for (const {0: found, index} of proseOf(source).matchAll(
+      new RegExp(`${linkTo(address)}|${address}`, 'g'),
+    )) {
+      const raw = source.slice(index, index + found.length);
+      const keeps = !raw.startsWith('[') && (!raw.startsWith('!') || link.startsWith('!'));
+      next += source.slice(cursor, index) + (keeps ? raw.replace(from, to) : link);
+      cursor = index + raw.length;
+    }
+    return next + source.slice(cursor);
   }
 
   // Images, videos and audio embed; any other file links, which renders as a file chip.
@@ -187,10 +252,9 @@
     markdownFor,
     proseOf,
     replaceWith,
-    repoint,
     splitName,
-    unlink,
     withCaption,
     withEmbed,
+    withoutFile,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

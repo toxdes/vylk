@@ -170,7 +170,8 @@ server allows, the push fails with 400 `asset_too_large`, and `operation_index` 
 
 Keep the file index current with `GET /api/assets?since=`, on `assets` change hints and after
 each reconnect. Files are not in the note change feed. The server derives which notes
-use a file from the plaintext, or from the IDs that an encrypted save declares.
+use a file from the plaintext of each save, or from the `asset_ids` that an encrypted save
+declares. Name every linked file there: a file that no note uses can be deleted.
 
 To encrypt a file marked `plain`, call `POST /api/assets/{id}/copy`, upload the sealed bytes
 to the ID of the copy, and commit it. A 202 from the commit means that the original

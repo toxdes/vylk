@@ -9,6 +9,7 @@ import (
 	"log"
 	"maps"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -409,6 +410,10 @@ func (a *app) commitAsset(ctx context.Context, row store.Asset) error {
 	if err := a.assets.store.Put(ctx, row.BlobKey, a.assets.staging.Path(row.ID)); err != nil {
 		return err
 	}
+	// The staged bytes go last: the client may have dropped its copy when they all arrived.
+	if err := a.finishUpload(ctx, row); err != nil {
+		return err
+	}
 	if err := a.assets.staging.Remove(row.ID); err != nil {
 		log.Printf("remove staged upload %s: %v", row.ID, err)
 	}
@@ -416,7 +421,7 @@ func (a *app) commitAsset(ctx context.Context, row store.Asset) error {
 	if err := a.abortBucketUpload(ctx, row); err != nil {
 		log.Printf("abort upload %s: %v", row.ID, err)
 	}
-	return a.finishUpload(ctx, row)
+	return nil
 }
 
 // finishUpload announces a file whose blob is stored.
@@ -632,11 +637,20 @@ func (a *app) finishAssetDelete(ctx context.Context, row store.Asset) error {
 	return nil
 }
 
-// sweepAssets abandons stalled uploads, finishes interrupted and due deletions, drops encrypted
-// copies nobody finishes, deletes replaced thumbnails, applies the unused-files preference, retries failed commits and clears
-// stale partial uploads, here and in an S3 bucket.
+// sweepAssets retries failed commits, abandons stalled uploads, finishes interrupted and due
+// deletions, drops encrypted copies nobody finishes, deletes replaced thumbnails, applies the
+// unused-files preference and clears stale partial uploads, here and in an S3 bucket.
 func (a *app) sweepAssets(ctx context.Context, now time.Time) error {
 	stamp := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+	pending, err := store.PendingAssetIDs(a.db)
+	if err != nil {
+		return err
+	}
+	for id := range pending {
+		if err := a.retryCommit(ctx, id, stamp(now)); err != nil {
+			log.Printf("commit asset %s: %v", id, err)
+		}
+	}
 	abandoned, err := store.AbandonStaleUploads(a.db, stamp(now.Add(-assetAbandonAfter)))
 	if err != nil {
 		return err
@@ -677,15 +691,6 @@ func (a *app) sweepAssets(ctx context.Context, now time.Time) error {
 			return err
 		}
 	}
-	pending, err := store.PendingAssetIDs(a.db)
-	if err != nil {
-		return err
-	}
-	for id := range pending {
-		if err := a.retryCommit(ctx, id); err != nil {
-			log.Printf("commit asset %s: %v", id, err)
-		}
-	}
 	if err := a.assets.staging.Sweep(now.Add(-assetStagingTTL), func(id string) bool { return pending[id] }); err != nil {
 		return err
 	}
@@ -711,8 +716,8 @@ func (a *app) abandonDeviceUploads(device string) {
 }
 
 // retryCommit commits an upload whose bytes all arrived but whose commit failed. The client
-// has seen it complete and may have dropped its copy.
-func (a *app) retryCommit(ctx context.Context, id string) error {
+// has seen it complete and may have dropped its copy, so it is never abandoned.
+func (a *app) retryCommit(ctx context.Context, id, now string) error {
 	release, ok := a.assets.claim(id)
 	if !ok {
 		return nil
@@ -722,8 +727,20 @@ func (a *app) retryCommit(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	// The server stopped after it stored the file, before it recorded that.
+	if body, size, err := a.assets.store.Get(ctx, row.BlobKey); err == nil {
+		body.Close()
+		if row.State == store.AssetPending && size == row.Size {
+			return a.finishUpload(ctx, row)
+		}
+	}
 	// A row that changed state since the listing has no complete staged file.
-	if staged, err := a.assets.staging.Offset(id); err != nil || staged < row.Size {
+	if info, err := os.Stat(a.assets.staging.Path(id)); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil || info.Size() < row.Size {
+		return err
+	}
+	if err := store.TouchAssetProgress(a.db, id, now); err != nil {
 		return err
 	}
 	return a.commitAsset(ctx, row)

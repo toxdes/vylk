@@ -45,6 +45,7 @@
     document,
     assets,
     encrypted,
+    canEncrypt,
     storage,
     permissions,
     // Whether this browser asks the reader about persistent storage.
@@ -248,7 +249,7 @@
           ? `The server can read ${plural(plain, 'file')} added before encryption was turned on.`
           : 'The server cannot read file names or contents.';
       $('#files-encryption-plain').hidden = !on || !plain;
-      $('#files-encryption-setup').hidden = on;
+      $('#files-encryption-setup').hidden = on || !canEncrypt();
     }
 
     // Whether the browser may clear this device's unsynced changes and waiting uploads. Only
@@ -449,7 +450,7 @@
     // Edit note lists the files this note links, in the order they appear.
     function showNoteFiles(noteID, content) {
       const byID = new Map(describe(assets.list()).map((file) => [file.id, file]));
-      const at = (id) => content.indexOf(`/assets/${id}`);
+      const at = (id) => content.indexOf(`assets/${id}`);
       const files = root.VylkAssetLinks.assetIDsIn(content)
         .map((id) => byID.get(id))
         .filter(Boolean)

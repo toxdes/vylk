@@ -142,6 +142,57 @@ func TestTurningOnEncryptionEncryptsFileDetailsAndKeepsTheBytes(t *testing.T) {
 	}
 }
 
+func TestADirectEncryptedSaveNamesItsFiles(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	c.push(createAsset(testAssetID, 1), saveNote("note-a", 0))
+	c.upload(0, "x")
+	c.encrypt()
+	config, err := store.GetVaultConfig(c.app.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for revision, step := range []struct {
+		ids    any
+		status int
+		linked bool
+	}{
+		{[]string{testAssetID}, http.StatusOK, true},
+		{nil, http.StatusOK, true},
+		{[]string{}, http.StatusOK, false},
+		{[]string{"../x"}, http.StatusBadRequest, false},
+	} {
+		save := map[string]any{"id": "note-b", "summary": vaultTestEnvelope(), "body": vaultTestEnvelope(),
+			"epoch": config.Epoch, "base_revision": revision}
+		if step.ids != nil {
+			save["asset_ids"] = step.ids
+		}
+		body, _ := json.Marshal(save)
+		if response := c.do(http.MethodPost, "/api/notes", string(body), nil); response.Code != step.status {
+			t.Fatalf("save with files %v = %d: %s", step.ids, response.Code, response.Body.String())
+		}
+		if notes := c.list(0).Assets[0].Notes; (len(notes) == 1) != step.linked {
+			t.Fatalf("notes of the file after a save with %v = %v", step.ids, notes)
+		}
+	}
+}
+
+func TestLinkPreviewsNeedNoServerSettingWithEncryption(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	c.push(createAsset(testAssetID, 1), saveNote("note-a", 0))
+	c.upload(0, "x")
+	ask := func() *httptest.ResponseRecorder {
+		return c.do(http.MethodPost, "/api/link-preview", `{"url":"ftp://example.com/"}`,
+			map[string]string{"Content-Type": "application/json"})
+	}
+	if response := ask(); response.Code != http.StatusForbidden {
+		t.Fatalf("preview before encryption = %d: %s", response.Code, response.Body.String())
+	}
+	c.encrypt()
+	if response := ask(); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "invalid_address") {
+		t.Fatalf("preview with encryption on = %d: %s", response.Code, response.Body.String())
+	}
+}
+
 func TestEncryptionWaitsForUnfinishedUploads(t *testing.T) {
 	c := newAssetClient(t, 1<<20)
 	c.push(createAsset(testAssetID, 9))

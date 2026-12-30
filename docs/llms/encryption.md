@@ -31,7 +31,7 @@ The vault key is a random 256-bit key that the browser generates during setup. I
 
 The recovery key is 24 words generated from 32 random bytes. Either credential unlocks the vault. To sign in, the browser derives a proof from the credential and sends the proof, not the credential. The server stores a hash of each proof.
 
-The password that signs you in also unlocks your notes. There is no separate password for encryption. The server process knows `VYLK_PASSWORD`, so setup starts only after you choose your own password. vylk also refuses `VYLK_PASSWORD` as that choice. The browser turns a password that you choose into a proof, so the server never sees it, with or without encryption.
+The password that signs you in also unlocks your notes. There is no separate password for encryption. The server process knows `VYLK_PASSWORD`, so setup starts only after you choose your own password. vylk also refuses `VYLK_PASSWORD` as that choice. `vylk reset-password` handles the new password on the server, so change it once more in vylk before setup. The browser turns a password that you choose into a proof, so the server never sees it, with or without encryption.
 
 Passwords use Argon2id with 64 MiB of memory and 3 passes. Earlier versions used 19 MiB and 2 passes. When you sign in with such a password, the browser makes a new password wrapper at today's cost. You stay signed in on every device, and copies of the older wrapper stay easier to guess against.
 
@@ -219,7 +219,8 @@ The old recovery key stops working. Your other devices are signed out.
 Nobody can decrypt your notes, and a backup does not help, because the backup is encrypted too. To use vylk again, start with an empty notes list:
 
 1. Stop vylk.
-2. Move the notes folder and the `vylk.db` file to another folder. Do not delete them if you might find your password or recovery key later.
-3. Start vylk.
+2. Move the notes folder and every file whose name starts with `vylk.db` to another folder. Do not delete them if you might find your password or recovery key later.
+3. Set `VYLK_PASSWORD`, or the file that `VYLK_PASSWORD_FILE` names, to a new starting password. A database without a chosen password does not start without one.
+4. Start vylk, and choose your own password.
 
 vylk starts with no notes and no encryption. Each device shows **Notes database changed**. Select **Switch** on each device.

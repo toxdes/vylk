@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"vylk/internal/note"
@@ -37,6 +39,20 @@ type Store interface {
 var idPattern = regexp.MustCompile(`^[a-z2-7]{26}$`)
 
 func ValidID(id string) bool { return idPattern.MatchString(id) }
+
+var linkPattern = regexp.MustCompile(`assets/([a-z2-7]+)`)
+
+// LinkedIDs returns the files a note's text links to. Like assetIDsIn in the browser, it counts
+// every address, in code too: one too many only keeps a file longer.
+func LinkedIDs(text string) []string {
+	ids := map[string]bool{}
+	for _, match := range linkPattern.FindAllStringSubmatch(text, -1) {
+		if ValidID(match[1]) {
+			ids[match[1]] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(ids))
+}
 
 // LocalStore keeps blobs under one directory, sharded by the key's first two characters.
 type LocalStore struct{ dir string }

@@ -105,7 +105,7 @@ Continue? [y/N] `, path, notes)
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, "Password changed.")
+	fmt.Fprintln(out, "Password changed. This server handled it, so before you turn on encryption, change it once more in Vylk.")
 	return nil
 }
 

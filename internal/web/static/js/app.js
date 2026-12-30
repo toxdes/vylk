@@ -1612,8 +1612,11 @@
       }
       return null;
     },
-    write: (state) =>
-      offlineStore.setOfflineState('tagSettings', {scope: tagSettingsScope(), state}),
+    write(state) {
+      const scope = tagSettingsScope();
+      const sent = scope.encrypted && !state.pending.length;
+      return offlineStore.saveTagSettings({scope, state}, {sent});
+    },
   };
   const tagColors = window.VylkTagColors.create({
     remote: tagSettingsRemote,
@@ -3218,6 +3221,7 @@
     noteTitles: async (ids) =>
       new Map((await Promise.all(ids.map(getNoteSummary))).map((note) => [note?.id, note?.title])),
     openNote: (id) => {
+    canEncrypt: () => !vaultSession.config()?.changes_disabled,
       for (const id of ['#file-notes-modal', '#rename-file-modal', '#files-modal'])
         closeModal($(id));
       if (!isAppPreferencesRoute()) {
@@ -3273,14 +3277,28 @@
   const canEditNote = () =>
     Boolean(currentNoteId) && !$('#note-title').readOnly && !interactivePreviewSession.locked();
 
-  // Rich removes the very image, as a selected image is removed; elsewhere every link goes.
+  // The images of a file, or the links to it, in the note.
+  const shownIn = (view, tag, id) => [...$(view).querySelectorAll(`${tag}[data-asset-id="${id}"]`)];
+
+  // Which of them `element` is or holds.
+  function indexInNote(tag, element, id) {
+    const view = element.closest('#zen-source-editor') ? '#zen-source-editor' : '#preview';
+    return shownIn(view, tag, id).findIndex((one) => element.contains(one));
+  }
+
+  // Removes one image or link, not its copies elsewhere in the note.
   function removeAsset({id, element}) {
-    const frame = element?.closest('#zen-source-editor .zen-image');
+    const frame = element.closest('#zen-source-editor .zen-image');
     const zenEditor = frame && zenSourceIsActive() ? editorSource.zenEditor() : null;
     if (zenEditor?.selectImage(frame)) {
       zenEditor.deleteNodeSelection();
       zenEditor.settle();
-    } else changeSourceText((text) => window.VylkAssetLinks.unlink(text, id));
+      return;
+    }
+    const {changeNth, withoutFile} = window.VylkAssetLinks;
+    const link = element.matches('a');
+    const index = indexInNote(link ? 'a' : 'img', element, id);
+    changeSourceText((text) => changeNth(text, {id, index, link}, withoutFile));
   }
 
   function captionAsset({id, element, caption}) {
@@ -3293,16 +3311,10 @@
     }
     const {changeNth, withCaption} = window.VylkAssetLinks;
     changeSourceText((text) =>
-      changeNth(text, {id, index: indexInPreview('img', element, id)}, (raw, inTable) =>
+      changeNth(text, {id, index: indexInNote('img', element, id)}, (raw, inTable) =>
         withCaption(raw, caption, inTable),
       ),
     );
-  }
-
-  // Which of the preview's images of a file, or links to it, `element` is or holds.
-  function indexInPreview(tag, element, id) {
-    const all = [...$('#preview').querySelectorAll(`${tag}[data-asset-id="${id}"]`)];
-    return all.findIndex((one) => element.contains(one));
   }
 
   // Shows a link's file in the note, or an image, video or audio file as a link.
@@ -3317,7 +3329,7 @@
       zenEditor.announce(embed ? 'File shown in the note' : 'File shown as a link');
       return;
     }
-    const index = indexInPreview(embed ? 'a' : 'img', element, id);
+    const index = indexInNote(embed ? 'a' : 'img', element, id);
     changeSourceText((text) => changeNth(text, {id, index, link: embed}, change));
   }
 
@@ -3343,7 +3355,8 @@
     getEditor: () => (zenSourceIsActive() ? editorSource.zenEditor() : null),
     canEdit: canEditNote,
     canEditImage: (info) => imageEditor.edits(info),
-    editImage: (...image) => void imageEditor.open(...image),
+    editImage: (id, alt, element) =>
+      void imageEditor.open(id, alt, indexInNote('img', element, id)),
     captionAsset,
     embedAsset,
     renameAsset: (id) => renameFile.open(id),
@@ -3399,9 +3412,19 @@
     pipeline: imagePipeline,
     prepareFile: imagePipeline.prepare,
     confirmLarge: confirmLargeAdd,
-    applyEdit: ({from, to, alt}) =>
-      changeSourceText((text) => window.VylkAssetLinks.repoint(text, from, to, alt)),
-    removeAsset,
+    applyEdit({from, index, to, alt}) {
+      const {changeNth, withCaption} = window.VylkAssetLinks;
+      changeSourceText((text) =>
+        changeNth(text, {id: from, index}, (raw, inTable) =>
+          withCaption(raw, alt, inTable).replace(from, to),
+        ),
+      );
+    },
+    removeImage({id, index}) {
+      const view = zenSourceIsActive() ? '#zen-source-editor' : '#preview';
+      const element = shownIn(view, 'img', id)[index];
+      if (element) removeAsset({id, element});
+    },
     openModal,
     closeModal,
     showToast,

@@ -109,11 +109,12 @@ func createAsset(id string, size int) map[string]any {
 }
 
 func saveNote(id string, revision int64, assetIDs ...string) map[string]any {
-	if assetIDs == nil {
-		assetIDs = []string{}
+	content := "body"
+	for _, asset := range assetIDs {
+		content += fmt.Sprintf("\n[file](/assets/%s)", asset)
 	}
 	return map[string]any{"type": "note.save", "note_id": id, "base_revision": revision,
-		"title": "Note", "content": "body", "asset_ids": assetIDs}
+		"title": "Note", "content": content}
 }
 
 func hexSHA256(body string) string {
@@ -571,6 +572,110 @@ func TestSweepRetriesACommitThatFailed(t *testing.T) {
 	}
 	if _, err := os.Stat(c.blobPath()); err != nil {
 		t.Fatalf("blob missing after the sweep: %v", err)
+	}
+}
+
+func TestAFullyReceivedFileIsNeverAbandoned(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	bucket := &bucketStore{Store: c.app.assets.store, failPuts: 100}
+	c.app.assets.store = bucket
+	c.push(createAsset(testAssetID, 2))
+	c.upload(0, "ab")
+	later := time.Now().Add(assetAbandonAfter + time.Hour)
+	if err := c.app.sweepAssets(t.Context(), later); err != nil {
+		t.Fatal(err)
+	}
+	if got := assetState(t, c, testAssetID); got != store.AssetPending {
+		t.Fatalf("state after a week without the bucket = %s, want pending", got)
+	}
+	bucket.failPuts = 0
+	if err := c.app.sweepAssets(t.Context(), later.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := assetState(t, c, testAssetID); got != store.AssetReady {
+		t.Fatalf("state once the bucket is back = %s, want ready", got)
+	}
+}
+
+func TestSweepRecordsAFileStoredBeforeAStop(t *testing.T) {
+	for stored, want := range map[string]string{"ab": store.AssetReady, "a": store.AssetPending} {
+		c := newAssetClient(t, 1<<20)
+		c.push(createAsset(testAssetID, 2))
+		if err := os.MkdirAll(filepath.Dir(c.blobPath()), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(c.blobPath(), []byte(stored), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.app.sweepAssets(t.Context(), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if got := assetState(t, c, testAssetID); got != want {
+			t.Fatalf("state with %d of 2 bytes stored = %s, want %s", len(stored), got, want)
+		}
+	}
+}
+
+func TestAnEmptyFileIsReadyOnlyAfterItsUpload(t *testing.T) {
+	for _, sent := range []bool{true, false} {
+		c := newAssetClient(t, 1<<20)
+		c.push(createAsset(testAssetID, 0))
+		want := store.AssetAbandoned
+		if sent {
+			want = store.AssetReady
+			if response := c.upload(0, ""); response.Code != http.StatusNoContent {
+				t.Fatalf("empty upload = %d: %s", response.Code, response.Body.String())
+			}
+		}
+		if err := c.app.sweepAssets(t.Context(), time.Now().Add(assetAbandonAfter+time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if got := assetState(t, c, testAssetID); got != want {
+			t.Fatalf("state after a week, sent %v = %s, want %s", sent, got, want)
+		}
+	}
+}
+
+func TestTheServerReadsWhichFilesAReadableNoteLinks(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	c.push(createAsset(testAssetID, 1))
+	revision := int64(0)
+	sync := func(content string, ids any) {
+		t.Helper()
+		save := saveNote("note-a", revision)
+		save["content"] = content
+		if ids != nil {
+			save["asset_ids"] = ids
+		}
+		if got := c.push(save); got[0] != "applied" {
+			t.Fatalf("save = %v", got)
+		}
+	}
+	direct := func(content string, _ any) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"id": "note-a", "title": "Note", "content": content, "base_revision": revision})
+		if response := c.do(http.MethodPost, "/api/notes", string(body), nil); response.Code != http.StatusOK {
+			t.Fatalf("direct save = %d: %s", response.Code, response.Body.String())
+		}
+	}
+	for _, step := range []struct {
+		save    func(string, any)
+		content string
+		ids     any
+		linked  bool
+	}{
+		{sync, "![a](/assets/" + testAssetID + ")", nil, true},
+		{sync, "none", []string{testAssetID}, false},
+		{sync, "[a](assets/" + testAssetID + ")", []string{}, true},
+		{sync, "/assets/" + testAssetID + "x", nil, false},
+		{direct, "`/assets/" + testAssetID + "`", nil, true},
+		{direct, "none", nil, false},
+	} {
+		step.save(step.content, step.ids)
+		revision++
+		if notes := c.list(0).Assets[0].Notes; (len(notes) == 1) != step.linked {
+			t.Fatalf("notes of the file after %q = %v", step.content, notes)
+		}
 	}
 }
 

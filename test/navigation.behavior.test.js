@@ -319,6 +319,9 @@ test('a public demo offers no change of its password or encryption', async () =>
     await click(document.querySelector('#prefs-tab-account'));
     expect(visible(document.querySelector('#prefs-restore-defaults'))).toBe(true);
     expect(visible(document.querySelector('#account-password-row'))).toBe(false);
+    await click(document.querySelector('#prefs-tab-files'));
+    expect(document.querySelector('#files-encryption-state').textContent).toBe('Off');
+    expect(document.querySelector('#files-encryption-setup').hidden).toBe(true);
   } finally {
     await demo.stop();
   }

@@ -422,6 +422,49 @@ test('an image in a note is edited and removed from its menu', async () => {
   expect(source.value).toBe(`${link}\n\nBetween`);
 });
 
+test('editing an image changes that one, not its copies or code', async () => {
+  const writer = await openApp();
+  const {document} = writer;
+  const source = await newNote(document, 'Shot:');
+  source.selectionStart = source.selectionEnd = source.value.length;
+  await pasteAndInsert(document, source, [png('shot.png')]);
+  await until(() => expect(source.value).toContain('/assets/'));
+  const [id] = ids(source.value);
+  await saveNote(writer);
+  await until(() =>
+    expect(writer.app.hooks.assets.info(id)).toMatchObject({state: 'ready', local: false}),
+  );
+  const image = (alt) => `![${alt}](/assets/${id})`;
+  const text = (first, second) =>
+    `\`${image('Code')}\`\n\n    ${image('Code')}\n\n${first}\n\n${second}\n\nEnd`;
+  const edit = async (view, index, change) => {
+    await until(() =>
+      expect(document.querySelectorAll(`${view} .asset-more`).length).toBeGreaterThan(index),
+    );
+    await click(document.querySelectorAll(`${view} .asset-more`)[index]);
+    await chooseItem(document, 'Edit image…');
+    await dialog(document).opened();
+    await change();
+    await until(() => expect(dialog(document).modal.classList).toContain('hidden'));
+  };
+  const rename = (alt) => async () => {
+    fill(document.querySelector('#image-edit-alt'), alt);
+    await click(document.querySelector('#image-edit-save'));
+  };
+  fill(source, text(image('One'), image('Two')));
+  await edit('#preview', 1, rename('2'));
+  expect(source.value).toBe(text(image('One'), image('2')));
+  await edit('#preview', 0, () => click(document.querySelector('#image-edit-remove')));
+  expect(source.value).toBe(text('', image('2')));
+
+  fill(source, text(image('One'), image('Two')).replace(/ {4}.*\n\n/, ''));
+  await chooseView(document, 'Rich');
+  await edit('#zen-source-editor', 1, rename('2'));
+  await edit('#zen-source-editor', 0, () => click(document.querySelector('#image-edit-remove')));
+  await chooseView(document, 'Markdown');
+  expect(source.value).toBe(`\`${image('Code')}\`\n\n${image('2')}\n\nEnd`);
+});
+
 test('in Rich view, an image on its own line drags like its block; a touch still scrolls', async () => {
   const writer = await openApp();
   const {document} = writer;

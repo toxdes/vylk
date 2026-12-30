@@ -11,6 +11,7 @@ import (
 
 	"vylk/internal/httpx"
 	notepkg "vylk/internal/note"
+	"vylk/internal/notesync"
 	"vylk/internal/store"
 )
 
@@ -146,6 +147,7 @@ type vaultSaveRequest struct {
 	Body         json.RawMessage `json:"body"`
 	Epoch        int64           `json:"epoch"`
 	BaseRevision *int64          `json:"base_revision"`
+	AssetIDs     *[]string       `json:"asset_ids"`
 }
 
 func (a *app) handleVaultSaveNote(w http.ResponseWriter, r *http.Request) {
@@ -154,7 +156,7 @@ func (a *app) handleVaultSaveNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !notepkg.ValidID(request.ID) || request.BaseRevision == nil || *request.BaseRevision < 0 ||
-		!validVaultSummary(request.Summary) || !validVaultEnvelope(request.Body) {
+		!validVaultSummary(request.Summary) || !validVaultEnvelope(request.Body) || !notesync.ValidAssetIDs(request.AssetIDs) {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_encrypted_note", "invalid encrypted note")
 		return
 	}
@@ -169,7 +171,7 @@ func (a *app) handleVaultSaveNote(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusServiceUnavailable, "note_file_recovery_blocked", "encrypted file recovery is pending")
 		return
 	}
-	n, err := a.saveVaultNote(request.ID, request.Summary, request.Body, request.Epoch, *request.BaseRevision)
+	n, err := a.saveVaultNote(request)
 	if errors.Is(err, store.ErrRevisionConflict) {
 		httpx.WriteAPIError(w, http.StatusConflict, "note_revision_conflict", "note changed on another device")
 		return

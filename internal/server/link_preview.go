@@ -13,12 +13,18 @@ import (
 // proxies and logs in front of the server do not record.
 func (a *app) handleLinkPreview(fetcher *linkpreview.Fetcher) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		vault, err := store.GetVaultConfig(a.db)
+		if err != nil {
+			httpx.WriteAPIError(w, http.StatusInternalServerError, "link_preview_failed", "could not read preferences")
+			return
+		}
 		prefs, err := store.GetPrefs(a.db)
 		if err != nil {
 			httpx.WriteAPIError(w, http.StatusInternalServerError, "link_preview_failed", "could not read preferences")
 			return
 		}
-		if !prefs.LinkPreviews {
+		// With encryption on, each device decides, and does not ask while it has them off.
+		if (vault == nil || vault.Mode == store.VaultPreparing) && !prefs.LinkPreviews {
 			httpx.WriteAPIError(w, http.StatusForbidden, "link_previews_disabled", "link previews are off")
 			return
 		}

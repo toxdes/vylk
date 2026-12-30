@@ -407,6 +407,17 @@ describe('asset service', () => {
     expect(assets.info(id)).toBeNull();
   });
 
+  test('sends an empty file too, which the server takes in with its last piece', async () => {
+    const assets = service();
+    const [markdown] = await assets.addFiles([new File([], 'empty.txt')]);
+    const id = markdown.slice(-27, -1);
+    server.announce(id, 0);
+    assets.resume();
+    await settle();
+    expect(server.requests).toEqual(['HEAD', 'PATCH 0']);
+    expect(assets.info(id)).toBeNull();
+  });
+
   test('resumes an interrupted upload from the bytes the server holds', async () => {
     const assets = service();
     const [markdown] = await assets.addFiles([new File(['0123456789'], 'a.bin')]);

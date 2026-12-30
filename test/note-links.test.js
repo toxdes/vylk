@@ -32,6 +32,8 @@ describe('note links', () => {
       '```',
       '[[Shopping list]]',
       '```',
+      '',
+      '    [[Shopping list]]',
       '\\[[Shopping list]]',
       '![[Shopping list]]',
       '[[Shopping list]](/elsewhere)',

@@ -19,12 +19,12 @@ vylk takes its settings from environment variables. It has no configuration file
 | `VYLK_DIR`                      | `./notes`               | Notes folder.                                                              |
 | `VYLK_DB`                       | `./vylk.db`             | Database file.                                                             |
 | `VYLK_ASSET_DIR`                | `VYLK_DIR/.vylk-assets` | Folder for attached files.                                                 |
-| `VYLK_ASSET_MAX_SIZE`           | No limit                | Largest file to accept, such as `500M` or `2G`.                            |
+| `VYLK_ASSET_MAX_SIZE`           | 5 TiB                   | Largest file to accept, such as `500M` or `2G`.                            |
 | `VYLK_ASSET_STORE`              | `local`                 | `local`, or `s3` to keep files in an [S3 bucket](#s3-storage).             |
 | `VYLK_APP_NAME`                 | `VYLK`                  | Name shown in the app.                                                     |
 | `VYLK_NO_BROWSER`               | None                    | `1` does not open a browser.                                               |
 | `VYLK_TRUST_PROXY`              | None                    | `1` when every request comes through your reverse proxy.                   |
-| `VYLK_REQUIRE_STRONG_PASSWORDS` | `false`                 | `true` refuses a weak `VYLK_PASSWORD`.                                     |
+| `VYLK_REQUIRE_STRONG_PASSWORDS` | `false`                 | `true` refuses a weak `VYLK_PASSWORD` until the server has notes.          |
 | `VYLK_DISABLE_VAULT_CHANGES`    | `false`                 | `true` blocks encryption, password, and device changes. Use it for a demo. |
 | `VYLK_AI_CONCURRENCY`           | `4`                     | AI requests at the same time, from 1 to 8.                                 |
 | `VYLK_AI_DEBUG`                 | None                    | `1` logs AI requests, including note text.                                 |

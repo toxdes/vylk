@@ -28,6 +28,9 @@
     const SEARCH_BATCH = 200;
     // Marks storage that never held readable notes. See VylkFreshStorage.
     const CLEAN_STORAGE = 'clean-storage';
+    // Marks tag settings that the server holds, encrypted. Their record is sealed, so whether
+    // it waits to be sent is kept beside it.
+    const TAG_SETTINGS_SENT = 'tagSettingsSent';
     const onlyOnThisDevice = (key) => /^(unresolvedConflict|rejectedSync):/.test(key);
     let summariesReady = null;
 
@@ -700,6 +703,17 @@
       );
     }
 
+    function saveTagSettings(value, {sent}) {
+      return withOfflineStore(['state'], 'readwrite', async (stores) => {
+        await requestValue(stores.state.put({key: 'tagSettings', value}));
+        await requestValue(
+          sent
+            ? stores.state.put({key: TAG_SETTINGS_SENT, value: true})
+            : stores.state.delete(TAG_SETTINGS_SENT),
+        );
+      });
+    }
+
     function unresolvedConflictKey(noteID) {
       return `unresolvedConflict:${noteID}`;
     }
@@ -1179,6 +1193,7 @@
     return Object.freeze({
       CLEAN_STORAGE,
       onlyOnThisDevice,
+      TAG_SETTINGS_SENT,
       checkServerIdentity,
       inspectDataset,
       switchDataset,
@@ -1217,6 +1232,7 @@
       saveLocalNoteAndQueue,
       searchNotes,
       setOfflineState,
+      saveTagSettings,
       setUnresolvedConflict,
       supersedeQueuedNoteOperations,
       syncDeviceID,

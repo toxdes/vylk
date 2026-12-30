@@ -312,6 +312,8 @@
       // The server holds none of a file added on this page until its first upload starts.
       let offset = entry.fresh && !entry.encrypts && known(id) ? 0 : undefined;
       entry.fresh = false;
+      // The server takes a file in with its last piece, so an empty file sends one as well.
+      let sends = !entry.size;
       for (;;) {
         if (offset === undefined) {
           const head = await sendTo(entry, 'HEAD');
@@ -320,8 +322,8 @@
           if (head.status !== 200) return 'retry';
           offset = Number(head.offset);
         }
-        if (offset >= entry.size) return finish(entry, record);
-        if (!offset && (await bucket.takesUploads())) {
+        if (offset >= entry.size && !sends) return finish(entry, record);
+        if (entry.size && !offset && (await bucket.takesUploads())) {
           const outcome = await sendParts(entry, record);
           if (outcome !== 'server') return outcome;
         }
@@ -337,6 +339,7 @@
           (result.status === 409 && result.code === 'upload_offset_mismatch')
         ) {
           offset = Number(result.offset);
+          sends = false;
           continue;
         }
         if (result.status === 404) return missing(entry);

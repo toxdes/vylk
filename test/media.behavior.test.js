@@ -422,6 +422,19 @@ test('a large file is confirmed before it is added, unless the image editor open
   expect(text('#large-file-cancel')).toBe('Cancel');
   await click(document.querySelector('#large-file-cancel'));
   await until(() => expect(modal.classList).toContain('hidden'));
+
+  // Adding stops at a file over the server's limit, so only those before it are asked about.
+  const limit = vi.spyOn(writer.app.hooks.assets, 'limit').mockReturnValue(10 * MB);
+  paste(document, source, [
+    file('first.zip', 'application/zip', 6 * MB),
+    file('over.zip', 'application/zip', 11 * MB),
+    file('last.zip', 'application/zip', 6 * MB),
+  ]);
+  await opened();
+  expect(text('#large-file-copy')).toMatch(/^first\.zip is 6 MB\./);
+  await click(document.querySelector('#large-file-cancel'));
+  await until(() => expect(modal.classList).toContain('hidden'));
+  limit.mockRestore();
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(addFiles).not.toHaveBeenCalled();
   expect(document.querySelector('#image-edit-modal').classList).toContain('hidden');
