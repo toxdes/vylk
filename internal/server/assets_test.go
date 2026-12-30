@@ -480,6 +480,17 @@ func TestSweepKeepsPartialUploadsThatAreStillPending(t *testing.T) {
 	if err := os.WriteFile(c.app.assets.staging.Path(orphan), []byte("zz"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	passing, err := c.app.assets.staging.CreatePassing()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = passing.Close()
+	if err := c.app.sweepAssets(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(passing.Name()); err != nil {
+		t.Fatalf("a thumbnail on its way to the store was swept: %v", err)
+	}
 	if err := c.app.sweepAssets(context.Background(), time.Now().Add(assetStagingTTL+time.Hour)); err != nil {
 		t.Fatal(err)
 	}
@@ -489,12 +500,23 @@ func TestSweepKeepsPartialUploadsThatAreStillPending(t *testing.T) {
 	if _, err := os.Stat(c.app.assets.staging.Path(orphan)); !os.IsNotExist(err) {
 		t.Fatalf("orphaned partial upload kept: %v", err)
 	}
+	if _, err := os.Stat(passing.Name()); !os.IsNotExist(err) {
+		t.Fatalf("a thumbnail left by a crash was kept: %v", err)
+	}
 }
 
 type bucketStore struct {
 	asset.Store
 	abortedBefore []time.Time
 	failPuts      int
+	failDeletes   bool
+}
+
+func (b *bucketStore) Delete(ctx context.Context, key string) error {
+	if b.failDeletes {
+		return errors.New("bucket unavailable")
+	}
+	return b.Store.Delete(ctx, key)
 }
 
 func (b *bucketStore) Put(ctx context.Context, key, stagedPath string) error {

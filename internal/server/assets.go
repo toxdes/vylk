@@ -357,7 +357,7 @@ func (a *app) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 	controller := http.NewResponseController(w)
 	extend := func() { _ = controller.SetReadDeadline(time.Now().Add(assetIdleTimeout)) }
 	extend()
-	staged, err := a.assets.staging.Write(row.ID, offset, row.Size, r.Body, sum, extend)
+	staged, err := a.assets.staging.Write(row.ID, offset, row.Size, r.Body, r.ContentLength, sum, extend)
 	_ = controller.SetWriteDeadline(time.Now().Add(assetIdleTimeout))
 	now := time.Now().UTC().Format(time.RFC3339)
 	if touchErr := store.TouchAssetProgress(a.db, row.ID, now); touchErr != nil {
@@ -628,7 +628,7 @@ func (a *app) finishAssetDelete(ctx context.Context, row store.Asset) error {
 }
 
 // sweepAssets abandons stalled uploads, finishes interrupted and due deletions, drops encrypted
-// copies nobody finishes, applies the unused-files preference, retries failed commits and clears
+// copies nobody finishes, deletes replaced thumbnails, applies the unused-files preference, retries failed commits and clears
 // stale partial uploads, here and in an S3 bucket.
 func (a *app) sweepAssets(ctx context.Context, now time.Time) error {
 	stamp := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
@@ -638,6 +638,9 @@ func (a *app) sweepAssets(ctx context.Context, now time.Time) error {
 	}
 	if abandoned > 0 {
 		a.publishChange("assets")
+	}
+	if err := a.deleteBlobs(ctx); err != nil {
+		log.Printf("delete replaced thumbnails: %v", err)
 	}
 	due, err := store.DueAssetDeletes(a.db, stamp(now))
 	if err != nil {

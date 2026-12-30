@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"strconv"
@@ -201,7 +202,9 @@ func (a *app) bulkNotes(w http.ResponseWriter, r *http.Request, encrypted bool) 
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "load_notes_failed", message)
 		return
 	}
-	httpx.WriteJSON(w, map[string]any{"notes": notes, "missing": missing})
+	if err := httpx.WriteJSONList(w, "notes", notes, map[string]any{"missing": missing}); err != nil {
+		log.Printf("send notes: %v", err)
+	}
 }
 
 func (a *app) readBatch(ids []string, encrypted bool) ([]any, []string, error) {

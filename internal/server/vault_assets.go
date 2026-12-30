@@ -1,10 +1,8 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 
 	"vylk/internal/asset"
@@ -71,13 +69,6 @@ func (a *app) handleVaultMigrationAssetsStage(w http.ResponseWriter, r *http.Req
 		return
 	}
 	httpx.WriteJSON(w, map[string]any{"ok": true})
-}
-
-// deleteBlob removes an object nothing points at; a failure only leaves an orphan.
-func (a *app) deleteBlob(key string) {
-	if err := a.assets.store.Delete(context.Background(), key); err != nil {
-		log.Printf("delete file %s: %v", key, err)
-	}
 }
 
 // refuseUnfinishedUploads writes the refusal when an upload is still unfinished: the device

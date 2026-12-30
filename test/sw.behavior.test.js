@@ -31,6 +31,18 @@ test('rejects an update shell served from a different deployment revision', asyn
   expect(worker.self.skipWaiting).not.toHaveBeenCalled();
 });
 
+test('uploads and saves go past the worker, which would hold on to their bodies', async () => {
+  const fetchImpl = async (request) => assetResponse(request);
+  const routes = [];
+  const addRoutes = vi.fn(async (route) => routes.push(route));
+  await loadWorker({caches: createCacheStorage(), fetchImpl}).install({addRoutes});
+  expect(routes).toEqual([{condition: {not: {requestMethod: 'GET'}}, source: 'network'}]);
+  // A browser that does not know such a rule still installs the worker.
+  const refused = loadWorker({caches: createCacheStorage(), fetchImpl});
+  await refused.install({addRoutes: () => Promise.reject(new TypeError('unknown condition'))});
+  expect(refused.self.skipWaiting).toHaveBeenCalled();
+});
+
 test('serves required vault UI scripts after an offline reload', async () => {
   const caches = createCacheStorage();
   let offline = false;
@@ -142,9 +154,12 @@ function loadWorker({revision = 'new', caches, fetchImpl, indexedDB = undefined,
   vm.runInNewContext(serviceWorkerSource, context);
   return {
     self,
-    async install() {
+    async install(event = {}) {
       const promises = [];
-      handlers.get('install')({waitUntil: (promise) => promises.push(Promise.resolve(promise))});
+      handlers.get('install')({
+        ...event,
+        waitUntil: (promise) => promises.push(Promise.resolve(promise)),
+      });
       return Promise.all(promises);
     },
     async activate() {

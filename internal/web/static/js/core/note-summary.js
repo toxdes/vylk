@@ -45,6 +45,10 @@
       .trim();
   }
 
+  // A part cut from a string keeps the whole string in memory; joining its characters makes a
+  // new one.
+  const own = (text) => text.split('').join('');
+
   // Plain-text preview of the body: Markdown syntax removed, a heading repeating the title skipped.
   function snippet(content, title) {
     const parts = [];
@@ -57,7 +61,7 @@
       parts.push(line);
       if (parts.join(' ').length >= SNIPPET_LENGTH) break;
     }
-    return parts.join(' · ').slice(0, SNIPPET_LENGTH);
+    return own(parts.join(' · ').slice(0, SNIPPET_LENGTH));
   }
 
   // The first body line holding a search term, cut to start near the match.
@@ -73,7 +77,7 @@
       );
       if (!Number.isFinite(at)) continue;
       const start = Math.max(0, at - EXCERPT_LEAD);
-      return `${start ? '…' : ''}${line.slice(start, start + SNIPPET_LENGTH)}`;
+      return `${start ? '…' : ''}${own(line.slice(start, start + SNIPPET_LENGTH))}`;
     }
     return '';
   }

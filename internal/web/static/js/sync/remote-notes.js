@@ -218,12 +218,20 @@
             ({deleted, note_id, revision}) =>
               deleted || (!guards.has(note_id) && held.get(note_id) !== revision),
           );
-          const ids = changes.filter((change) => !change.deleted).map((change) => change.note_id);
-          const downloaded = await download(ids);
-          for (const id of ids)
-            if (!downloaded.has(id)) throw new Error('could not download changed notes');
-          const applied = await applyChangePage(changes, downloaded, nextSince);
-          if (applied.size) changed = true;
+          // Each batch is stored before the next is downloaded. The cursor is saved with the
+          // last one, so an interrupted page is read again.
+          let index = 0;
+          do {
+            const batch = changes.slice(index, index + downloadBatchSize);
+            index += downloadBatchSize;
+            const ids = batch.filter((change) => !change.deleted).map((change) => change.note_id);
+            const downloaded = await download(ids);
+            for (const id of ids)
+              if (!downloaded.has(id)) throw new Error('could not download changed notes');
+            const last = index >= changes.length;
+            const applied = await applyChangePage(batch, downloaded, last ? nextSince : null);
+            if (applied.size) changed = true;
+          } while (index < changes.length);
         }
         since = nextSince;
         if (!page.hasMore) return {changed};

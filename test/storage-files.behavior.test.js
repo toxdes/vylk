@@ -389,6 +389,31 @@ async function storageScenario(target, place) {
   });
 }
 
+test('a session that ended leaves no dialog over the sign-in screen', async () => {
+  let ended = false;
+  const session = await openApp({
+    intercept: (_path, _options, send) =>
+      ended ? Response.json({error: ''}, {status: 401}) : send(),
+  });
+  const {app, document} = session;
+  await noteWithFiles(session, 'Files', [new File(['kept'], 'kept.txt', {type: 'text/plain'})]);
+  await until(() => expect(app.hooks.assets.list()[0]?.state).toBe('ready'));
+  await click(document.querySelector('#back-btn'));
+  await click(document.querySelector('#prefs-btn'));
+  await click(document.querySelector('#prefs-tab-files'));
+  await click(document.querySelector('#storage-manage-files'));
+  await click(() => document.querySelector('#files-table button.tag'));
+  await until(() => expect(visible(document.querySelector('#file-notes-modal'))).toBe(true));
+  ended = true;
+  await app.hooks.api('/api/check').catch(() => {});
+  await until(() => expect(visible(document.querySelector('#login-screen'))).toBe(true));
+  await until(() => {
+    for (const id of ['#prefs-modal', '#files-modal', '#file-notes-modal'])
+      expect(document.querySelector(id).classList).toContain('hidden');
+  });
+  expect(app.reloads()).toBe(0);
+});
+
 // A browser's storage permission: what it grants, and whether it can ask the reader.
 function deviceStorage({asks}) {
   const browser = {

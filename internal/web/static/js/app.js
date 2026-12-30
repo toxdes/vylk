@@ -515,8 +515,7 @@
       return;
     }
     vaultSetup?.closeForRoute();
-    closeModal($('#shortcut-reset-modal'));
-    closeModal($('#prefs-modal'));
+    leaveDialogs();
     showLoginScreen();
     if (window.isSecureContext === false) {
       void vaultSession
@@ -542,8 +541,10 @@
     const operation = {revision, promise: null};
     sessionLock = operation;
     operation.promise = (async () => {
+      let saved = false;
       try {
         await persistBeforeSessionExit();
+        saved = true;
       } finally {
         if (revision === apiClient.authenticationRevision()) {
           vaultSession.lock();
@@ -551,8 +552,11 @@
           if (revision === apiClient.authenticationRevision()) {
             if (broadcast)
               syncCoordinationChannel?.postMessage({type: 'session-locked', sender: syncTabID});
-            closeModal($('#prefs-modal'));
+            leaveDialogs();
             showLoginScreen();
+            // Decrypted text stays in the editor, the lists and the dialogs until the page goes.
+            // Changes that could not be saved are only on this page, so then it stays.
+            if (saved && vaultSession.encrypted()) window.location.reload();
           }
         }
       }
@@ -1020,21 +1024,29 @@
     document,
     window,
     routed: (modal) => modal.id === 'prefs-modal',
-    onEscape: (modal) => {
-      if (modal.id === 'conflict-modal') conflictResolver.close();
-      else if (modal.id === 'prefs-modal') closePreferences();
-      else if (modal.id === 'login-recovery-modal') $('#login-recovery-close').click();
-      else if (modal.id === 'login-recovery-entry-modal') $('#login-recovery-entry-close').click();
-      else if (modal.id === 'login-recovery-lost-modal') $('#login-recovery-lost-close').click();
-      else if (modal.id === 'delete-note-modal') $('#delete-note-cancel').click();
-      else if (modal.id === 'image-edit-modal') $('#image-edit-cancel').click();
-      else if (modal.id === 'device-signout-modal') $('#device-signout-cancel').click();
-      else if (modal.id === 'large-file-modal') $('#large-file-close').click();
-      else if (modal.id === 'dataset-switch-modal') datasetSwitch.keepChanges();
-      else if (modal.classList.contains('vault-credential-modal')) vaultSetup.closeDialog(modal);
-      else modalController.close(modal);
-    },
+    onEscape: dismissModal,
   });
+  function dismissModal(modal) {
+    if (modal.id === 'conflict-modal') conflictResolver.close();
+    else if (modal.id === 'prefs-modal') closePreferences();
+    else if (modal.id === 'login-recovery-modal') $('#login-recovery-close').click();
+    else if (modal.id === 'login-recovery-entry-modal') $('#login-recovery-entry-close').click();
+    else if (modal.id === 'login-recovery-lost-modal') $('#login-recovery-lost-close').click();
+    else if (modal.id === 'delete-note-modal') $('#delete-note-cancel').click();
+    else if (modal.id === 'image-edit-modal') $('#image-edit-cancel').click();
+    else if (modal.id === 'device-signout-modal') $('#device-signout-cancel').click();
+    else if (modal.id === 'large-file-modal') $('#large-file-close').click();
+    else if (modal.id === 'dataset-switch-modal') datasetSwitch.keepChanges();
+    else if (modal.classList.contains('vault-credential-modal')) vaultSetup.closeDialog(modal);
+    else modalController.close(modal);
+  }
+  // Nothing of a session stays in front of the sign-in screen, whose own dialogs do.
+  function leaveDialogs() {
+    if (!screens.login.classList.contains('hidden')) return;
+    for (const modal of modalController.stack())
+      if (modal.id === 'prefs-modal') closeModal(modal);
+      else dismissModal(modal);
+  }
   const openModal = modalController.open;
   const closeModal = modalController.close;
 
@@ -2165,6 +2177,7 @@
   function resetInteractivePreviewSession() {
     cancelPendingPreviewRender();
     interactivePreviewSession.reset();
+    window.VylkMediaPlayer.release();
     previewModel.reset();
     $('#preview').replaceChildren();
     previewRenderer.invalidate({metadata: true});
@@ -3769,7 +3782,7 @@
       cancelActiveSyncRequests();
       disconnectServerEvents();
       vaultSession.lock();
-      closeModal($('#prefs-modal'));
+      leaveDialogs();
       showLoginScreen();
     } catch (error) {
       console.warn('could not check vault access', error);

@@ -513,52 +513,67 @@ func UnusedAssets(db *sql.DB, before string) ([]Asset, error) {
 	return queryAssets(db, "a.state IN ('ready', 'abandoned') AND a.unreferenced_since <= ?", before)
 }
 
-// SetAssetThumb points a ready asset at its thumbnail and returns the key it replaced.
-func SetAssetThumb(db *sql.DB, id, key string) (string, error) {
+// SetAssetThumb points a ready asset at its thumbnail and lists the one it replaces for deletion.
+func SetAssetThumb(db *sql.DB, id, key string) error {
 	tx, err := db.Begin()
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer tx.Rollback()
-	var old string
-	err = tx.QueryRow("SELECT thumb_key FROM assets WHERE id = ? AND state = 'ready'", id).Scan(&old)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrAssetNotReady
+	if err := dropThumbsTx(tx, "id = ?", id); err != nil {
+		return err
 	}
+	result, err := tx.Exec("UPDATE assets SET thumb_key = ? WHERE id = ? AND state = 'ready'", key, id)
 	if err != nil {
-		return "", err
+		return err
 	}
-	if _, err := tx.Exec("UPDATE assets SET thumb_key = ? WHERE id = ?", key, id); err != nil {
-		return "", err
+	if changed, err := result.RowsAffected(); err != nil {
+		return err
+	} else if changed == 0 {
+		return ErrAssetNotReady
 	}
 	if err := touchAssetTx(tx, id); err != nil {
-		return "", err
+		return err
 	}
-	return old, tx.Commit()
+	return tx.Commit()
 }
 
-// ClearAssetThumbs forgets every thumbnail and returns their keys for deletion.
-func ClearAssetThumbs(db *sql.DB) ([]string, error) {
+// ClearAssetThumbs forgets every thumbnail, lists them for deletion and counts them.
+func ClearAssetThumbs(db *sql.DB) (int, error) {
 	tx, err := db.Begin()
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	defer tx.Rollback()
-	keys, err := blobKeys(tx, "SELECT thumb_key FROM assets WHERE thumb_key != ''")
-	if err != nil {
-		return nil, err
-	}
 	ids, err := blobKeys(tx, "SELECT id FROM assets WHERE thumb_key != ''")
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	for _, id := range ids {
 		if err := touchAssetTx(tx, id); err != nil {
-			return nil, err
+			return 0, err
 		}
 	}
-	if _, err := tx.Exec("UPDATE assets SET thumb_key = '' WHERE thumb_key != ''"); err != nil {
-		return nil, err
+	if err := dropThumbsTx(tx, "TRUE"); err != nil {
+		return 0, err
 	}
-	return keys, tx.Commit()
+	if _, err := tx.Exec("UPDATE assets SET thumb_key = '' WHERE thumb_key != ''"); err != nil {
+		return 0, err
+	}
+	return len(ids), tx.Commit()
+}
+
+func dropThumbsTx(tx *sql.Tx, where string, args ...any) error {
+	_, err := tx.Exec("INSERT INTO dropped_blobs (blob_key) SELECT thumb_key FROM assets WHERE thumb_key != '' AND "+where, args...)
+	return err
+}
+
+// DroppedBlobs lists the blobs nothing points at that are still to be deleted.
+func DroppedBlobs(db *sql.DB) ([]string, error) {
+	return blobKeys(db, "SELECT blob_key FROM dropped_blobs")
+}
+
+func ForgetDroppedBlob(db *sql.DB, key string) error {
+	_, err := db.Exec("DELETE FROM dropped_blobs WHERE blob_key = ?", key)
+	return err
 }

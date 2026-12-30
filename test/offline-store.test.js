@@ -1,3 +1,5 @@
+import {setFlagsFromString} from 'node:v8';
+import {runInNewContext} from 'node:vm';
 import {afterEach, beforeEach, describe, expect, test} from 'vitest';
 import {indexedDB} from 'fake-indexeddb';
 import {markOperationAttempted} from './offline-store-fixture.js';
@@ -112,6 +114,20 @@ describe('offline store', () => {
       'hit',
     ]);
     expect(await store.searchNotes(['body'], {signal: AbortSignal.abort()})).toBeNull();
+  });
+
+  test('what a search found does not keep the notes it came from in memory', async () => {
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc');
+    const {excerpt, snippet} = globalThis.VylkNoteSummary;
+    const used = () => (collect(), process.memoryUsage().heapUsed);
+    const before = used();
+    const kept = Array.from({length: 32}, (_, index) => {
+      const body = `${index} plain words that mention a needle ${Buffer.alloc(2 ** 20, 'x')}`;
+      return [excerpt(body, ['needle']), snippet(body, '')];
+    });
+    expect(used() - before).toBeLessThan(8 * 2 ** 20);
+    expect(kept[5][0]).toMatch(/^5 plain words that mention a needle x+$/);
   });
 
   test('keeps unresolved and rejected edits bound to the original database', async () => {

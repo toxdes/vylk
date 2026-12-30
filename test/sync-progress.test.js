@@ -463,3 +463,53 @@ test('manual sync downloads in the background and uploads only when asked', asyn
   expect(queued).toHaveLength(0);
   expect(dependencies.finishStatus).toHaveBeenLastCalledWith('online');
 });
+
+test('a page of changes is stored a batch at a time, and an interrupted one is read again', async () => {
+  const changes = Array.from({length: 60}, (_, index) => ({
+    note_id: `n${index}`,
+    revision: 1,
+    deleted: index === 59,
+  }));
+  const state = new Map();
+  const notes = new Map([['n59', {id: 'n59', revision: 0}]]);
+  // How many notes are stored when each batch is asked for.
+  const storedAt = [];
+  let broken = true;
+  const table = (map, keyOf) => ({
+    get: (key) => map.get(key),
+    getAllKeys: () => [...map.keys()],
+    put: (value) => map.set(keyOf(value), value),
+    delete: (key) => map.delete(key),
+  });
+  vi.stubGlobal('VylkIndexedDB', {uniqueKeys: async () => new Set()});
+  const remote = globalThis.VylkRemoteNotes.create({
+    api: async (path) => {
+      if (path.startsWith('/api/sync?')) return {changes, nextSequence: 60, hasMore: false};
+      storedAt.push(notes.size);
+      if (broken && storedAt.length === 2) throw new Error('offline');
+      const ids = decodeURIComponent(path.split('ids=')[1]).split(',');
+      return {notes: ids.map((id) => ({id, revision: 1})), missing: []};
+    },
+    getCurrentNoteID: () => null,
+    getOfflineState: async (key) => state.get(key)?.value,
+    handleServerIdentity: async () => false,
+    isDirty: () => false,
+    requestValue: async (value) => value,
+    withOfflineStore: async (_names, _mode, work) =>
+      work({
+        notes: table(notes, (note) => note.id),
+        note_meta: table(notes, (note) => note.id),
+        queue: {index: () => null},
+        state: table(state, (entry) => entry.key),
+      }),
+  });
+  await expect(remote.pull()).rejects.toThrow('offline');
+  expect(state.has('syncSequence')).toBe(false);
+  broken = false;
+  await expect(remote.pull()).resolves.toEqual({changed: true});
+  // The first try stored 25, which the second does not ask for again.
+  expect(storedAt).toEqual([1, 26, 26, 51]);
+  expect([notes.size, notes.has('n59')]).toEqual([59, false]);
+  expect(state.get('syncSequence').value).toBe(60);
+  vi.unstubAllGlobals();
+});

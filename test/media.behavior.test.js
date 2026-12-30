@@ -197,6 +197,21 @@ test('a video and a sound show in place, and load only when they are played', as
   expect(shown(player(document, 'video'))).toBe('0.2');
 });
 
+test('opening another note lets go of what the last one played', async () => {
+  const writer = await openApp({thumbnails: false});
+  const {document} = writer;
+  await noteWith(writer, [file('talk.ogg', 'application/ogg')]);
+  await until(() => expect(player(document, 'audio')).not.toBeNull());
+  const audio = player(document, 'audio');
+  await until(() => expect(get(audio, 'button', 'Play')).toBeTruthy());
+  await click(get(audio, 'button', 'Play'));
+  await until(() => expect(audio.classList).toContain('is-playing'));
+  await click(document.querySelector('#back-btn'));
+  await newNote(document, 'Another');
+  expect(audio.isConnected).toBe(false);
+  expect(audio.querySelector('audio').hasAttribute('src')).toBe(false);
+});
+
 test('in Rich view a player keeps playing through edits and keys stay out of the note', async () => {
   const writer = await openApp();
   const {document} = writer;

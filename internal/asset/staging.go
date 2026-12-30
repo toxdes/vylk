@@ -75,8 +75,9 @@ func (s *Staging) Offset(id string) (int64, error) {
 // is sum, up to total bytes in all. It returns the staged size, which grows only by a whole piece
 // unless the disk fails.
 // A client may resume from an earlier offset than the server holds; a later one fails.
+// length is the size the piece declares, or -1; it only sizes the buffer.
 // progress runs after every read, so a slow piece can extend its deadlines.
-func (s *Staging) Write(id string, offset, total int64, body io.Reader, sum string, progress func()) (int64, error) {
+func (s *Staging) Write(id string, offset, total int64, body io.Reader, length int64, sum string, progress func()) (int64, error) {
 	file, err := os.OpenFile(s.Path(id), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return 0, err
@@ -98,6 +99,10 @@ func (s *Staging) Write(id string, offset, total int64, body io.Reader, sum stri
 	}
 	limit := min(left, PieceBytes)
 	var piece bytes.Buffer
+	if length > 0 {
+		// ReadFrom doubles a buffer without MinRead bytes to spare, even just to find the end.
+		piece.Grow(int(min(length, limit)) + bytes.MinRead)
+	}
 	if _, err := piece.ReadFrom(&progressReader{io.LimitReader(body, limit+1), progress}); err != nil {
 		return info.Size(), err
 	}
@@ -125,6 +130,13 @@ func (s *Staging) Remove(id string) error {
 	return err
 }
 
+// Files staged under this prefix are only on their way to the store.
+const passingPrefix = "thumb-"
+
+// CreatePassing creates a file for bytes that go to the store at once. The caller removes it;
+// Sweep removes one that a crash left.
+func (s *Staging) CreatePassing() (*os.File, error) { return os.CreateTemp(s.dir, passingPrefix) }
+
 // Sweep removes staged files untouched since before, keeping the IDs in keep.
 func (s *Staging) Sweep(before time.Time, keep func(id string) bool) error {
 	entries, err := os.ReadDir(s.dir)
@@ -133,14 +145,14 @@ func (s *Staging) Sweep(before time.Time, keep func(id string) bool) error {
 	}
 	for _, entry := range entries {
 		id, ok := strings.CutSuffix(entry.Name(), ".part")
-		if !ok || entry.IsDir() || keep(id) {
+		if entry.IsDir() || ok && keep(id) || !ok && !strings.HasPrefix(entry.Name(), passingPrefix) {
 			continue
 		}
 		info, err := entry.Info()
 		if err != nil || !info.ModTime().Before(before) {
 			continue
 		}
-		if err := s.Remove(id); err != nil {
+		if err := os.Remove(filepath.Join(s.dir, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}

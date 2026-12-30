@@ -144,7 +144,10 @@
       }
     }
 
-    return {close, open};
+    // The open dialogs, the one in front first.
+    const stack = () => [...openModals].reverse();
+
+    return {close, open, stack};
   }
 
   root.VylkModal = {create};

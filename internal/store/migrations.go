@@ -74,6 +74,7 @@ var Migrations = []Migration{
 	{Version: 33, Up: migrateDropUnusedRows},
 	{Version: 34, Up: migrateAssetUploadID},
 	{Version: 35, Up: migratePlainAssets},
+	{Version: 36, Up: migrateDroppedBlobs},
 }
 
 // asset_changes keeps one row per asset ID, so a client can catch up from a sequence and
@@ -665,6 +666,12 @@ func migrateDropUnusedRows(tx *sql.Tx) error {
 // upload_id names the bucket's unfinished upload while a browser sends a file straight there.
 func migrateAssetUploadID(tx *sql.Tx) error {
 	_, err := tx.Exec(`ALTER TABLE assets ADD COLUMN upload_id TEXT NOT NULL DEFAULT ''`)
+	return err
+}
+
+// migrateDroppedBlobs lists blobs to delete, so that one the store could not delete is tried again.
+func migrateDroppedBlobs(tx *sql.Tx) error {
+	_, err := tx.Exec("CREATE TABLE dropped_blobs (blob_key TEXT PRIMARY KEY)")
 	return err
 }
 

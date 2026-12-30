@@ -103,6 +103,9 @@ async function assetResponse(request, id) {
 }
 
 self.addEventListener('install', (e) => {
+  // Chromium keeps the body of every request this worker sees until the worker stops, so
+  // uploads and saves go past it where the browser can do that.
+  e.addRoutes?.({condition: {not: {requestMethod: 'GET'}}, source: 'network'}).catch(() => {});
   e.waitUntil(
     (async () => {
       // This cache is revision-specific, so a failed install cannot modify the

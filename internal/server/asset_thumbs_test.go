@@ -93,3 +93,34 @@ func TestTurningOnEncryptionDropsPlaintextThumbnails(t *testing.T) {
 		t.Fatal("the file still lists a thumbnail")
 	}
 }
+
+func TestAThumbnailTheStoreCouldNotDeleteIsDeletedLater(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	bucket := &bucketStore{Store: c.app.assets.store}
+	c.app.assets.store = bucket
+	c.push(createAsset(testAssetID, 1))
+	c.upload(0, "x")
+	c.putThumb(jpegThumb)
+	replaced := c.thumbPath()
+	bucket.failDeletes = true
+	if response := c.putThumb(jpegThumb + " again"); response.Code != http.StatusNoContent {
+		t.Fatalf("replacement = %d", response.Code)
+	}
+	// Encryption does not start while a plaintext thumbnail is still stored.
+	plain := c.thumbPath()
+	if response := c.startEncryption(); response.Code != http.StatusInternalServerError {
+		t.Fatalf("start = %d: %s", response.Code, response.Body.String())
+	}
+	bucket.failDeletes = false
+	if err := c.app.sweepAssets(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{replaced, plain} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("thumbnail kept: %v", err)
+		}
+	}
+	if left, err := store.DroppedBlobs(c.app.db); err != nil || len(left) != 0 {
+		t.Fatalf("still to delete: %v, %v", left, err)
+	}
+}

@@ -272,6 +272,11 @@ export async function createApp({
     runScripts: 'outside-only',
   });
   const {window} = dom;
+  // jsdom cannot reload; it reports each try.
+  let reloads = 0;
+  dom.virtualConsole.on('jsdomError', (error) => {
+    if (error.message.includes('navigation')) reloads++;
+  });
   if (setupWindow) await setupWindow(window);
   // jsdom's selector engine walks the whole tree for '#id'; its getElementById is indexed.
   // Plain id lookups dominate app startup, so route them through the index.
@@ -500,6 +505,7 @@ export async function createApp({
   return {
     window,
     hooks: window.__vylkTestHooks,
+    reloads: () => reloads,
     saveCalls,
     firstSaveStarted,
     releaseFirstSave,

@@ -123,3 +123,32 @@ func TestCredentialRevocationChoiceIsAtomic(t *testing.T) {
 		t.Fatal("other sessions not revoked")
 	}
 }
+
+func TestCleanupForgetsOldLoginAttempts(t *testing.T) {
+	db, err := store.OpenDB(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := store.InitDB(db); err != nil {
+		t.Fatal(err)
+	}
+	limiter, err := auth.NewRateLimiter(db, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ip := range []string{"192.0.2.1", "192.0.2.2"} {
+		if err := limiter.RecordLoginAttempt(ip, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().UTC().Add(-auth.LoginAttemptWindow - time.Minute).Format(time.RFC3339)
+	if _, err := db.Exec("UPDATE rate_limits SET updated_at = ? WHERE ip = '192.0.2.1'", old); err != nil {
+		t.Fatal(err)
+	}
+	auth.NewSessionStore(db).Cleanup()
+	var left string
+	if err := db.QueryRow("SELECT group_concat(ip) FROM rate_limits").Scan(&left); err != nil || left != "192.0.2.2" {
+		t.Fatalf("attempts left = %q, %v; want only the recent one", left, err)
+	}
+}

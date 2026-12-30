@@ -1,4 +1,5 @@
 // Files added before encryption, against the real server: what says so, and encrypting them.
+import {IDBObjectStore} from 'fake-indexeddb';
 import {afterEach, expect, test, vi} from 'vitest';
 import {PASSWORD, json, open, startServer} from './app-session.js';
 import {
@@ -291,4 +292,50 @@ test('stops without a word when another device encrypted the file first', async 
   await assets.encrypt([id]);
   expect(assets.uploads()).toEqual([]);
   expect(document.querySelector('#toast-region').textContent).toBe('');
+});
+
+const endSession = (session) =>
+  intercept(session, (url) =>
+    url === '/api/vault/bootstrap' ? null : Response.json({error: ''}, {status: 401}),
+  );
+
+test('a session that ended keeps the page while its changes cannot be saved', async () => {
+  const {session} = await vaultWith([text('a.txt', 'secret')]);
+  const {app, document} = session;
+  await click(document.querySelector('#dashboard .note-item'));
+  await until(() => expect(visible(document.querySelector('#note-content'))).toBe(true));
+  const source = document.querySelector('#note-content');
+  endSession(session);
+
+  // Changes that cannot be saved exist only on this page, which then stays.
+  fill(source, 'Changed');
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+    throw new Error('disk full');
+  });
+  await app.hooks.api('/api/check').catch(() => {});
+  await until(() => expect(visible(document.querySelector('#login-screen'))).toBe(true));
+  await until(() =>
+    expect(document.querySelector('#toast-region').textContent).toContain('Keep this tab open'),
+  );
+  put.mockRestore();
+  expect(app.reloads()).toBe(0);
+  expect(source.value).toBe('Changed');
+});
+
+test('a session that ended saves changes, then reloads to leave nothing decrypted', async () => {
+  let {session} = await vaultWith([text('a.txt', 'secret')]);
+  const {app, document} = session;
+  await click(document.querySelector('#dashboard .note-item'));
+  await until(() => expect(visible(document.querySelector('#note-content'))).toBe(true));
+  fill(document.querySelector('#note-content'), 'Changed');
+  endSession(session);
+  await app.hooks.api('/api/check').catch(() => {});
+  await until(() => expect(app.reloads()).toBe(1));
+  session = await session.reload({startupSync: false});
+  // Signing in goes back to the note, with the change.
+  const again = session.document;
+  fill(again.querySelector('#login-password'), PASSWORD);
+  await click(again.querySelector('#login-form button[type="submit"]'));
+  await until(() => expect(visible(again.querySelector('#note-content'))).toBe(true));
+  await until(() => expect(again.querySelector('#note-content').value).toBe('Changed'));
 });
