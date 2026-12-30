@@ -194,7 +194,9 @@
       // Encrypted, but the server still deletes the readable copies.
       const cleaning = mode === 'cleaning';
       document.querySelector('#login-forgot-password').hidden = !encrypted;
-      document.querySelector('#account-password-row').hidden = mode !== 'legacy';
+      // A public demo refuses every change, so it offers none.
+      const fixed = Boolean(vaultSession.config()?.changes_disabled);
+      document.querySelector('#account-password-row').hidden = fixed || mode !== 'legacy';
       const loginLabel = document.querySelector('label[for="login-password"]');
       const loginSecret = document.querySelector('#login-password');
       loginLabel.textContent = 'Password';
@@ -217,11 +219,11 @@
           : mode === 'preparing'
             ? 'Finish setup to encrypt your notes.'
             : 'The server can read your notes.';
-      document.querySelector('#vault-inactive').hidden = encrypted;
-      document.querySelector('#vault-active').hidden = !encrypted || cleaning;
+      document.querySelector('#vault-inactive').hidden = fixed || encrypted;
+      document.querySelector('#vault-active').hidden = fixed || !encrypted || cleaning;
       const insecure = root.isSecureContext === false;
       document.querySelector('#vault-open-setup').disabled = insecure;
-      document.querySelector('.vault-secure-context-note').hidden = !insecure;
+      document.querySelector('.vault-secure-context-note').hidden = fixed || !insecure;
       document.querySelector('#vault-title').textContent =
         mode === 'preparing' ? 'Resume encryption' : 'Set up encryption';
       onRefresh();
@@ -242,6 +244,10 @@
       if (root.isSecureContext === false) return;
       refresh();
       await showEncryption();
+      if (vaultSession.config()?.changes_disabled) {
+        onDismiss();
+        return;
+      }
       if (setupInitialized) {
         openModal(setupModal);
         return;

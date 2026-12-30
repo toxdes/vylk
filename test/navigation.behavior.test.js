@@ -304,6 +304,26 @@ test('browser history moves between Preferences and its encryption dialog', asyn
   await until(() => expect(visible(prefsModal(document))).toBe(true));
 });
 
+test('a public demo offers no change of its password or encryption', async () => {
+  const demo = await startServer({VYLK_DISABLE_VAULT_CHANGES: 'true'});
+  try {
+    const {app, document} = await open(demo, {
+      url: 'http://localhost:8080/preferences/encryption/setup',
+    });
+    await until(() => expect(dialogOpen(prefsModal(document))).toBe(true));
+    await until(() => expect(app.window.location.pathname).toBe('/preferences/encryption'));
+    expect(visible(document.querySelector('#starting-password-notice'))).toBe(false);
+    expect(visible(document.querySelector('#password-modal'))).toBe(false);
+    expect(visible(document.querySelector('#vault-status-copy'))).toBe(true);
+    expect(visible(document.querySelector('#vault-open-setup'))).toBe(false);
+    await click(document.querySelector('#prefs-tab-account'));
+    expect(visible(document.querySelector('#prefs-restore-defaults'))).toBe(true);
+    expect(visible(document.querySelector('#account-password-row'))).toBe(false);
+  } finally {
+    await demo.stop();
+  }
+});
+
 test('closing a directly linked encryption dialog returns to Preferences', async () => {
   const {app, document} = await openApp({
     url: 'http://localhost:8080/preferences/encryption/setup',

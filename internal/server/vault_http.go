@@ -28,6 +28,9 @@ func (a *app) handleVaultBootstrap(w http.ResponseWriter, r *http.Request) {
 	if current.Chosen != nil && (config == nil || config.Mode == store.VaultPreparing) {
 		answer["password"] = passwordSettings(current.Chosen.KDF)
 	}
+	if a.disableVaultChanges {
+		answer["changes_disabled"] = true
+	}
 	httpx.WriteJSON(w, answer)
 }
 

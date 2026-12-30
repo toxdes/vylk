@@ -10477,6 +10477,10 @@
           "password": {
             "$ref": "#/components/schemas/PasswordSettings",
             "description": "Settings of the password that someone chose before encryption. Absent while `VYLK_PASSWORD` signs in, and in an encrypted vault."
+          },
+          "changes_disabled": {
+            "type": "boolean",
+            "description": "True when `VYLK_DISABLE_VAULT_CHANGES` is set: the server refuses changes to the password and to encryption. Absent otherwise."
           }
         }
       },
