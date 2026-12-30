@@ -5,12 +5,14 @@ const {
   assetIDFromURL,
   assetIDsIn,
   breaksAround,
-  captionNth,
+  changeNth,
   isFileName,
   markdownFor,
   repoint,
   splitName,
   unlink,
+  withCaption,
+  withEmbed,
 } = globalThis.VylkAssetLinks;
 const a = 'ab3dkq7mzx2vlp5r6yfh4wncte';
 const b = 'cd3dkq7mzx2vlp5r6yfh4wncte';
@@ -123,12 +125,35 @@ describe('asset links', () => {
     const text = ['```', image('x'), '```', `\`${image('x')}\``, `| ${image('x')} | b |`].join(
       '\n',
     );
-    expect(captionNth(text, a, 0, 'one | [two]')).toBe(
+    const captionNth = (markdown, index, caption) =>
+      changeNth(markdown, {id: a, index}, (raw, inTable) => withCaption(raw, caption, inTable));
+    expect(captionNth(text, 0, 'one | [two]')).toBe(
       text.replace(`| ${image('x')}`, `| ${image('one \\| \\[two\\]')}`),
     );
-    expect(captionNth(text, a, 1, 'none')).toBe(text);
-    expect(captionNth(`${image('a \\] b')} ${image('b')}`, a, 1, '')).toBe(
+    expect(captionNth(text, 1, 'none')).toBe(text);
+    expect(captionNth(`${image('a \\] b')} ${image('b')}`, 1, '')).toBe(
       `${image('a \\] b')} ${image('')}`,
     );
+  });
+
+  test('a picture becomes a link and a link a picture, only where asked', () => {
+    const show = (markdown, index, embed) =>
+      changeNth(markdown, {id: a, index, link: embed}, (raw, inTable) =>
+        withEmbed(raw, embed, 'My | talk.mp3', inTable),
+      );
+    const [player, link] = [`![Intro](/assets/${a})`, `[Intro](/assets/${a})`];
+    const text = `${link} ${player} ${link} ${player}`;
+    expect(show(text, 1, false)).toBe(`${link} ${player} ${link} ${link}`);
+    expect(show(text, 1, true)).toBe(`${link} ${player} ${player} ${player}`);
+    expect(show(text, 2, true)).toBe(text);
+    // Without a caption the link takes the file's name.
+    expect(show(`![](/assets/${a})`, 0, false)).toBe(`[My | talk.mp3](/assets/${a})`);
+    expect(show(`| ![](/assets/${a}) |`, 0, false)).toBe(`| [My \\| talk.mp3](/assets/${a}) |`);
+    // A pasted address is a link too, but not the one inside a picture or another link.
+    const address = `https://vylk.test/assets/${a}`;
+    expect(show(`![x](${address}) [${address}](${address}) ${address}.`, 1, true)).toBe(
+      `![x](${address}) [${address}](${address}) ![](/assets/${a}).`,
+    );
+    expect(show(`<${address}>`, 0, true)).toBe(`![](/assets/${a})`);
   });
 });

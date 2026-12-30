@@ -74,10 +74,12 @@
     const fetchFile = root.VylkAssetFetch.create(fetch, () => bucket.reachable());
     let database = null;
     let sequence = 0;
+    // What this device saved is read once, before the first listing.
+    let opened = null;
     let following = null;
     let behind = false;
-    // From the last listing: the server's per-file limit, where it keeps files, and the files a
-    // vault reset left.
+    // From the last listing: the server's per-file limit, which this device saves, where it
+    // keeps files, and the files a vault reset left.
     let maxSize = 0;
     let storage = '';
     let archived = null;
@@ -168,6 +170,10 @@
         gone.add(id);
       },
       onError: onUploadError,
+      announce: async ({id, size, meta}) => {
+        await queueCreate(id, size, meta);
+        scheduleSync();
+      },
       channel,
       XMLHttpRequest,
     });
@@ -181,6 +187,7 @@
       const rows = saved.filter((row) => row.id !== INDEX_STATE);
       for (const row of await Promise.all(rows.map(openRow))) server.set(row.id, row);
       sequence = state.sequence;
+      maxSize = state.max_size || 0;
       bucket.reaches = state.bucket === true;
       notify(rows.map((row) => row.id));
     }
@@ -200,6 +207,7 @@
           id: INDEX_STATE,
           sequence,
           epoch: cipher()?.epoch ?? 0,
+          max_size: maxSize,
           bucket: bucket.reaches,
         }),
       );
@@ -364,9 +372,20 @@
       return request('/api/assets/archived', {method: 'DELETE'});
     }
 
+    // Shows the files this device knows of, without the server.
+    function open() {
+      opened ||= (async () => {
+        await uploads.load();
+        await loadIndex().catch(() => {});
+      })().catch((error) => {
+        opened = null;
+        throw error;
+      });
+      return opened;
+    }
+
     async function init() {
-      await uploads.load();
-      await loadIndex().catch(() => {});
+      await open();
       await refresh().catch(() => {});
       uploads.run();
     }
@@ -411,7 +430,7 @@
         changed.push(id);
       }
       uploads.dropCancelled();
-      const before = sequence;
+      const before = `${sequence} ${maxSize}`;
       sequence = Number(page.sequence) || 0;
       maxSize = Number(page.max_size) || 0;
       storage = page.storage || '';
@@ -420,7 +439,7 @@
         notify([]);
       }
       if (changed.length) notify(changed);
-      if (fresh || changed.length || sequence !== before)
+      if (fresh || changed.length || `${sequence} ${maxSize}` !== before)
         await saveIndex(page, fresh).catch(() => {});
     }
 
@@ -606,11 +625,7 @@
             throw new AssetError('Not enough space on this device to add this file.');
           throw error;
         }
-        await queueOperation({
-          type: 'asset.create',
-          note_id: '__assets__',
-          asset: {id, size: record.size, meta: stored.meta},
-        });
+        await queueCreate(id, record.size, stored.meta);
         notify([id]);
         inserted.push(
           links.markdownFor({
@@ -622,6 +637,14 @@
       }
       // The upload starts once the sync that pushes asset.create completes.
       return inserted;
+    }
+
+    function queueCreate(id, size, meta) {
+      return queueOperation({
+        type: 'asset.create',
+        note_id: '__assets__',
+        asset: {id, size, meta},
+      });
     }
 
     // Every note shows the name the file has, so a rename changes no note. It works offline: the
@@ -664,6 +687,7 @@
       unknown.clear();
       gone.clear();
       listed = false;
+      opened = null;
       sequence = 0;
       notify([]);
     }
@@ -692,6 +716,7 @@
       limit: () => maxSize,
       list,
       onServerChange,
+      open,
       pauseUpload: uploads.pause,
       read,
       refresh,
@@ -711,6 +736,7 @@
       },
       // Redraws every file, after a change to the preference for thumbnails.
       redraw: () => notify([]),
+      refuseUpload: uploads.refuse,
       uploadPercent: uploads.percent,
       uploads: () =>
         uploads

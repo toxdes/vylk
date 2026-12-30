@@ -215,7 +215,7 @@ func TestAssetCreateRejectsFilesOverTheLimit(t *testing.T) {
 		{"client_sequence": 1, "op_id": "op-1", "type": "asset.create", "note_id": "__assets__",
 			"asset": map[string]any{"id": testAssetID, "size": 11, "meta": map[string]any{"name": "big.bin"}}}}})
 	response := c.do(http.MethodPost, "/api/sync/push", string(body), nil)
-	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), `"permanent":true`) {
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), `"permanent":true`) || !strings.Contains(response.Body.String(), `"code":"asset_too_large"`) {
 		t.Fatalf("oversized create = %d: %s", response.Code, response.Body.String())
 	}
 	if statuses := c.push(createAsset(testAssetID, 10)); statuses[0] != "applied" {

@@ -84,15 +84,8 @@
                 result.response.status === 413 ? Math.max(1, Math.floor(maxOperations / 2)) : 1;
               continue;
             }
-            if (
-              await quarantine(
-                operations[0],
-                typeof result.data === 'string' ? result.data : result.data?.error,
-              )
-            ) {
-              showToast('A local change needs attention before it can sync.', 'warning');
-              continue;
-            }
+            const {error = result.data, code} = result.data || {};
+            if (await quarantine(operations[0], error, code)) continue;
           }
           throw apiErrorFromPayload(
             result.data,

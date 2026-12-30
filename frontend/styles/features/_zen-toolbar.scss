@@ -91,11 +91,6 @@
   background: var(--surface-hover);
 }
 
-.zen-suggest-row.is-disabled {
-  color: var(--muted);
-  cursor: default;
-}
-
 /* What tells two rows of one name apart, such as a note's date. */
 .zen-suggest-detail {
   flex: none;

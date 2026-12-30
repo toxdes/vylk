@@ -114,6 +114,11 @@ func (a *app) assetUploader(r *http.Request) assetUploader {
 	return assetUploader{device, name}
 }
 
+// An asset.create for a file over VYLK_ASSET_MAX_SIZE is refused with this code.
+const assetTooLarge = "asset_too_large"
+
+var errAssetTooLarge = errors.New("file is larger than this server allows")
+
 func (a *app) assetSizeAllowed(op *notesync.AssetCreate, encrypted bool) bool {
 	return a.assets != nil && op.Size <= a.assets.storedLimit(encrypted)
 }

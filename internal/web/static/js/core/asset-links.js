@@ -80,18 +80,37 @@
       .replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, blank);
   }
 
-  // Captions the image of `id` that is number `index` in this text, not counting code.
-  function captionNth(markdown, id, index, caption) {
+  // An image's Markdown as a link, named `name` without a caption, or a link's as an image. A
+  // link can be a bare address.
+  function withEmbed(raw, embed, name, inTable = false) {
+    if (embed) return raw.startsWith('[') ? `!${raw}` : `![](/assets/${assetIDsIn(raw)[0]})`;
+    return (/^!\[\s*\]/.test(raw) ? withCaption(raw, name, inTable) : raw).slice(1);
+  }
+
+  // Changes the image of `id`, or with `link` the link to it, that is number `index` in this
+  // text, not counting code.
+  function changeNth(markdown, {id, index, link = false}, change) {
     if (!idPattern.test(id)) return markdown;
-    const image = new RegExp(`!\\[(?:\\\\.|[^\\]\\\\])*\\]\\(/assets/${id}[^)]*\\)`, 'g');
-    const match = [...proseOf(markdown).matchAll(image)][index];
+    const address = `/assets/${id}(?![a-z2-7])`;
+    const target = new RegExp(
+      [
+        `!?\\[(?:\\\\.|[^\\]\\\\])*\\]\\([^()\\s]*${address}[^)]*\\)`,
+        `<https?://[^\\s<>]*${address}>`,
+        `https?://[^\\s<>()[\\]]*${address}`,
+      ].join('|'),
+      'g',
+    );
+    const match = [...proseOf(markdown).matchAll(target)].filter(
+      ([raw]) => raw.startsWith('!') !== link,
+    )[index];
     if (!match) return markdown;
-    const start = match.index;
-    const end = start + match[0].length;
-    const line = markdown.lastIndexOf('\n', start - 1) + 1;
-    const inTable = /^[ \t]*\|/.test(markdown.slice(line, start));
-    const next = withCaption(markdown.slice(start, end), caption, inTable);
-    return markdown.slice(0, start) + next + markdown.slice(end);
+    const from = match.index;
+    const end = from + match[0].length;
+    const line = markdown.lastIndexOf('\n', from - 1) + 1;
+    const inTable = /^[ \t]*\|/.test(markdown.slice(line, from));
+    return (
+      markdown.slice(0, from) + change(markdown.slice(from, end), inTable) + markdown.slice(end)
+    );
   }
 
   // Removes this text's images and links of `id`, keeping a link's text.
@@ -159,7 +178,7 @@
   root.VylkAssetLinks = Object.freeze({
     assetIDFromURL,
     breaksAround,
-    captionNth,
+    changeNth,
     captionOf,
     escapeLabel,
     isFileName,
@@ -172,5 +191,6 @@
     splitName,
     unlink,
     withCaption,
+    withEmbed,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -14,7 +14,6 @@
     backdrop: hasBackdrop = false,
     // On a phone the list sits above the keyboard, its best match nearest the thumb.
     docks = false,
-    usable = () => true,
     draw,
     emptyText = '',
     onChoose,
@@ -67,9 +66,7 @@
         row.setAttribute('role', 'option');
         row.setAttribute('aria-selected', String(selected));
         row.classList.toggle('is-selected', selected);
-        row.classList.toggle('is-disabled', !usable(item));
-        if (usable(item)) row.dataset.index = String(position);
-        else row.setAttribute('aria-disabled', 'true');
+        row.dataset.index = String(position);
         draw(row, item, state);
         list.append(row);
       });
@@ -160,11 +157,10 @@
     }
 
     function move(direction) {
-      const enabled = state.items.map((_, index) => index).filter((n) => usable(state.items[n]));
-      if (!enabled.length) return;
-      const current = enabled.indexOf(state.index);
-      const next = current < 0 && direction < 0 ? -1 : current + direction;
-      state.index = enabled.at(next % enabled.length);
+      const {length} = state.items;
+      if (!length) return;
+      const next = state.index < 0 && direction < 0 ? -1 : state.index + direction;
+      state.index = (next + length) % length;
       render();
     }
 
@@ -183,7 +179,7 @@
       const chosen = state.items[state.index];
       if (event.key === 'Enter') {
         // With no row to choose, the text stays and Enter starts a new line.
-        if (!chosen || !usable(chosen)) {
+        if (!chosen) {
           close();
           return false;
         }
@@ -209,14 +205,14 @@
     // A row is chosen on a finished tap. A finger that moves or scrolls the list
     // is browsing, not choosing. It runs on the click, not on pointerup: a touch
     // ends with a click, which would otherwise land on the editor once the list closes.
-    const enabledRow = (event) => event.target.closest?.('.zen-suggest-row[data-index]');
+    const rowAt = (event) => event.target.closest?.('.zen-suggest-row');
     list.addEventListener('pointerdown', (event) => {
       event.preventDefault();
-      const row = enabledRow(event);
+      const row = rowAt(event);
       if (row) press = {row, x: event.clientX, y: event.clientY, top: panel.scrollTop};
     });
     list.addEventListener('click', (event) => {
-      const row = enabledRow(event);
+      const row = rowAt(event);
       const tap =
         row &&
         // Assistive technology clicks without a press.

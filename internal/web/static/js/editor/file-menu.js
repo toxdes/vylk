@@ -17,6 +17,7 @@
     canEditImage,
     editImage,
     captionAsset,
+    embedAsset,
     renameAsset,
     replaceAsset,
     removeAsset,
@@ -27,8 +28,9 @@
 
     // A file the server doesn't have yet can't open from anywhere but the note. One whose
     // bytes will never come can be replaced. Open shows a file, so one the browser would only
-    // save offers just Download.
+    // save offers just Download. `caption` is null for a link.
     function items(info, {editable, caption = null}) {
+      const show = root.VylkAssetView.showLabel(info?.id);
       const reachable = Boolean(info?.local || info?.state === 'ready');
       const shows = root.VylkAssetResponsePolicy.opensInline(info?.meta?.mime);
       const lost = !info?.local && ['gone', 'abandoned'].includes(info?.state);
@@ -48,6 +50,11 @@
             action: 'caption',
             icon: 'caption',
           },
+        editable &&
+          show &&
+          (caption === null
+            ? {label: show, action: 'embed', icon: root.VylkLinkTargets.iconOf(info.meta)}
+            : {label: 'Show as link', action: 'link', icon: 'link'}),
         editable && !lost && info?.meta?.name && {label: 'Rename', action: 'rename', icon: 'edit'},
         !lost && {label: 'Copy link', action: 'copy', icon: 'copy', disabled: !reachable},
         editable && {label: 'Remove from note', action: 'remove', icon: 'trash', danger: true},
@@ -110,6 +117,13 @@
       else if (action === 'replace') replaceAsset(file.link.dataset.assetId);
       else if (action === 'open') root.VylkAssetView.open(file.link.dataset.assetId, window);
       else if (action === 'download') void download(file.link.dataset.assetId, name);
+      else if (['embed', 'link'].includes(action))
+        embedAsset({
+          id: file.link.dataset.assetId,
+          element: file.link,
+          embed: action === 'embed',
+          name,
+        });
       else if (action === 'rename') {
         // The dialog gives the focus back to what had it.
         (editor || file.trigger).focus();

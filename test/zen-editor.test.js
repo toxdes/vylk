@@ -1,4 +1,4 @@
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 import {createZen, checkEdits} from './zen-fixture.js';
 
 test('block prefixes become block elements without visible syntax', () => {
@@ -346,13 +346,13 @@ test('the slash menu opens after whitespace and puts the block below the text', 
   expect(editor.value).toBe('/ead');
 });
 
-test('the slash menu stays closed in code and keeps the text of unsupported rows', () => {
-  const {editor, window, type, key} = createZen('```\n\n```', 4, 4);
+test('the slash menu stays closed in code and keeps text that matches nothing', () => {
+  const {editor, type, key} = createZen('```\n\n```', 4, 4);
   type('/');
   expect(editor.slash.isOpen()).toBe(false);
   editor.setValue('/date', 5, 5);
   editor.slash.sync();
-  expect(window.document.querySelector('.zen-suggest-row.is-disabled')).not.toBeNull();
+  expect(editor.slash.isOpen()).toBe(true);
   key('Enter');
   expect(editor.value).toBe('/date');
   editor.setValue('new', 3, 3);
@@ -529,22 +529,23 @@ test('a slash command runs on a tap, not when a swipe starts on it', () => {
   expect(editor.value).toBe('# ');
 });
 
-test('the slash menu lists items A to Z, marks unbuilt ones Soon and starts on one that inserts', () => {
+test('the slash menu lists items A to Z, each of which inserts something, and starts on the first', () => {
   const {window, type} = createZen('');
   type('/');
   const rows = [...window.document.querySelectorAll('.zen-suggest-row')];
   const labels = rows.map((row) => row.querySelector('.zen-suggest-label').textContent);
   expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
-  for (const row of rows)
-    expect(row.querySelector('.caps-tag')?.textContent ?? null).toBe(
-      row.classList.contains('is-disabled') ? 'Soon' : null,
-    );
-  expect(rows.some((row) => row.classList.contains('is-disabled'))).toBe(true);
-  const selected = window.document.querySelector('.zen-suggest-row.is-selected');
-  expect(selected.classList.contains('is-disabled')).toBe(false);
-  expect(rows.indexOf(selected)).toBe(
-    rows.findIndex((row) => !row.classList.contains('is-disabled')),
-  );
+  expect(window.document.querySelector('.zen-suggest-row.is-selected')).toBe(rows[0]);
+  labels.forEach((label, index) => {
+    const {editor, window: page, type: write} = createZen('');
+    const acted = vi.fn();
+    page.document.addEventListener('zen-slash-action', acted);
+    write('/');
+    const row = page.document.querySelectorAll('.zen-suggest-row')[index];
+    row.dispatchEvent(new page.MouseEvent('click', {bubbles: true}));
+    expect(editor.value.startsWith('/'), label).toBe(false);
+    expect(acted.mock.calls.length > 0 || editor.value !== '', label).toBe(true);
+  });
 });
 
 test('an action item removes the query and asks the app to act', () => {
@@ -556,7 +557,6 @@ test('an action item removes the query and asks the app to act', () => {
   type('/attach');
   const selected = window.document.querySelector('.zen-suggest-row.is-selected');
   expect(selected.querySelector('.zen-suggest-label').textContent).toBe('Attach files…');
-  expect(selected.classList.contains('is-disabled')).toBe(false);
   expect(key('Enter').defaultPrevented).toBe(true);
   expect(actions).toEqual(['attach-files']);
   expect(editor.value).toBe('Intro ');

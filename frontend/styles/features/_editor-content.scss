@@ -858,6 +858,21 @@
   outline-offset: var(--focus-offset);
 }
 
+/* A player shows its name below it, which the outline leaves out like a caption. */
+#editor.is-rich .zen-image.is-media {
+  display: block;
+
+  &:is(.is-node-selected, .is-range-selected) {
+    outline: none;
+
+    > .media-player {
+      border-radius: var(--radius-card);
+      outline: var(--focus-outline);
+      outline-offset: var(--focus-offset);
+    }
+  }
+}
+
 /* The picture's place in the text holds the caret but takes no room. In a table cell the
    caret also shows there. */
 #editor.is-rich .zen-image-place {

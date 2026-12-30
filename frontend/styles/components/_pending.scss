@@ -1,5 +1,6 @@
-/* Files on their way to the server: icon, name, progress and state, with two actions at the end. */
-.upload-list {
+/* What still has to leave this device, notes first: icon, name and state, and for a file its
+   progress and two actions at the end. */
+.pending-list {
   max-height: calc(22 * var(--font-size));
   margin: 0 0 var(--space-4);
   padding: 0;
@@ -23,12 +24,12 @@
   }
 }
 
-.upload-icon {
+.pending-icon {
   grid-row: 1 / span 3;
   color: var(--muted);
 }
 
-.upload-title {
+.pending-title {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -36,7 +37,7 @@
 }
 
 // Keeps its text for screen readers inside the list's scrolling area.
-.upload-direct {
+.pending-direct {
   position: relative;
   flex: none;
 
@@ -45,14 +46,30 @@
   }
 }
 
-.upload-name {
+.pending-name {
   overflow: hidden;
   font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.upload-progress {
+.pending-note {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+
+  &:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+}
+
+.pending-progress {
   grid-column: 2;
 
   &[hidden] {
@@ -60,21 +77,27 @@
   }
 }
 
-[data-state='paused'] > .upload-progress::before {
+[data-state='paused'] > .pending-progress::before {
   background: var(--muted);
 }
 
-.upload-detail {
+.pending-detail {
   grid-column: 2;
   color: var(--muted);
   font-size: var(--text-xs);
 }
 
-[data-state='failed'] > .upload-detail {
+.pending-title:has(> .pending-note) + .pending-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-state='failed'] > .pending-detail {
   color: var(--status-error);
 }
 
-.upload-actions {
+.pending-actions {
   display: flex;
   grid-row: 1 / span 3;
   grid-column: 3;

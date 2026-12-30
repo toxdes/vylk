@@ -64,6 +64,7 @@ test('@ lists the notes and files that fit, best first, and Enter links the firs
     'shop-front.webp',
     'Bike shop hours',
     'New note “shop”',
+    'New file…',
   ]);
   expect(highlighted(zen.window)).toBe('Shopping list');
   expect(panel(zen.window).querySelector('b').textContent).toBe('Shop');
@@ -95,6 +96,7 @@ test('the arrows, Tab and a click choose a row; Escape and moving away keep the 
 
   zen = await start();
   zen.key('ArrowUp');
+  zen.key('ArrowUp');
   zen.key('Enter');
   expect(zen.editor.value).toBe('[shop](/made)');
   expect(zen.service.created).toEqual(['shop']);
@@ -111,10 +113,10 @@ test('the arrows, Tab and a click choose a row; Escape and moving away keep the 
   await type(zen, 's');
   expect(rows(zen.window)).toBeNull();
   await type(zen, ' @di');
-  expect(rows(zen.window)).toEqual(['Diary', 'Diary', 'New note “di”']);
+  expect(rows(zen.window)).toEqual(['Diary', 'Diary', 'New note “di”', 'New file…']);
   // A title that a note already has offers no second one.
   await type(zen, 'ary');
-  expect(rows(zen.window)).toEqual(['Diary', 'Diary']);
+  expect(rows(zen.window)).toEqual(['Diary', 'Diary', 'New file…']);
 
   zen = await start();
   zen.key('ArrowLeft');
@@ -136,6 +138,7 @@ test('the list ranks names by how they match, then by date', async () => {
     'Diary',
     'Diary',
     'This | that',
+    'New file…',
   ]);
   await type(zen, 'h');
   // The start of a word comes before the middle of a newer name.
@@ -154,10 +157,33 @@ test('on a phone the best match is at the bottom, and the arrows follow the scre
   expect(highlighted(zen.window)).toBe('Shopping list');
 });
 
+test('New file takes what was typed away and asks the app for a file to link', async () => {
+  const zen = note('Meet |');
+  const asked = [];
+  zen.window.document.addEventListener('zen-slash-action', ({detail}) => asked.push(detail));
+  await type(zen, '@shop');
+  zen.key('ArrowUp');
+  expect(highlighted(zen.window)).toBe('New file…');
+  zen.key('Enter');
+  expect(asked).toEqual([{action: 'link-file'}]);
+  expect(shown(zen)).toBe('Meet |');
+  expect(rows(zen.window)).toBeNull();
+
+  // With nothing to link to, Enter ends the line.
+  zen.window.VylkLinkTargets.connect({
+    notes: async () => [],
+    files: () => [],
+    currentNoteID: () => null,
+  });
+  await type(zen, '@');
+  expect(rows(zen.window)).toEqual(['New file…']);
+  expect(highlighted(zen.window)).toBeNull();
+});
+
 test('Enter after a name nobody has creates that note', async () => {
   const zen = note('Meet me |');
   await type(zen, '@noon');
-  expect(rows(zen.window)).toEqual(['New note “noon”']);
+  expect(rows(zen.window)).toEqual(['New note “noon”', 'New file…']);
   expect(highlighted(zen.window)).toBe('New note “noon”');
   zen.key('Enter');
   expect(zen.editor.value).toBe('Meet me [noon](/made)');
@@ -167,7 +193,7 @@ test('Enter after a name nobody has creates that note', async () => {
 test('Enter after several words that match nothing ends the line, and creates no note', async () => {
   let zen = note('|');
   await type(zen, 'mail @kim today');
-  expect(rows(zen.window)).toEqual(['New note “kim today”']);
+  expect(rows(zen.window)).toEqual(['New note “kim today”', 'New file…']);
   expect(highlighted(zen.window)).toBeNull();
   expect(zen.key('Enter').defaultPrevented).toBe(false);
   expect(zen.service.created).toEqual([]);

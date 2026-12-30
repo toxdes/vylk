@@ -128,9 +128,9 @@ test('a video and a sound show in place, and load only when they are played', as
   const media = video.querySelector('video');
   expect([media.getAttribute('width'), media.getAttribute('height')]).toEqual(['960', '540']);
   expect(media.style.getPropertyValue('--asset-preview')).toMatch(/^url\("data:image/);
-  expect(data(video, '.media-name')).toBe('walk.webm');
+  expect(video.parentElement.dataset.name).toBe('walk.webm');
   expect(data(video, '.media-note')).toMatch(/^0:40, \d+ (bytes|KB)$/);
-  expect(data(audio, '.media-name')).toBe('talk.ogg');
+  expect(audio.parentElement.dataset.name).toBe('talk.ogg');
   expect(data(audio, '.media-time')).toBe('0:00 / 0:40');
   expect(audio.querySelector('.media-wave path').getAttribute('d')).toMatch(/^M0\.5 0V100M1\.5 0/);
   // The hidden image never fetches the file.
@@ -192,6 +192,8 @@ test('a video and a sound show in place, and load only when they are played', as
   fill(source, `${source.value}\n\n![Again](/assets/${talk})`);
   const copies = () => [...document.querySelectorAll('#preview .media-player.is-audio')];
   await until(() => expect(copies().map(shown)).toEqual(['0.8', '0.8']));
+  // A caption takes the place of the name below a player.
+  expect(copies().map((copy) => copy.parentElement.dataset.name)).toEqual(['talk.ogg', undefined]);
   setVolume(copies()[1], '0.3');
   expect(copies().map(shown)).toEqual(['0.3', '0.3']);
   expect(shown(player(document, 'video'))).toBe('0.2');
@@ -261,6 +263,7 @@ test('in Rich view a player keeps playing through edits and keys stay out of the
     'Open',
     'Download',
     'Edit caption',
+    'Show as link',
     'Rename',
     'Copy link',
     'Remove from note',
@@ -327,6 +330,7 @@ test('a video can be removed but not edited, and says when it cannot play', asyn
     'Open',
     'Download',
     'Add caption',
+    'Show as link',
     'Rename',
     'Copy link',
     'Remove from note',

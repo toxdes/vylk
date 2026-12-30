@@ -2021,6 +2021,17 @@
                       "op_id": "op-1"
                     }
                   },
+                  "asset_too_large": {
+                    "summary": "An `asset.create` is for a file over `VYLK_ASSET_MAX_SIZE`. Do not retry it. An encrypted vault's error has only `error` and `code`.",
+                    "value": {
+                      "error": "file is larger than this server allows",
+                      "code": "asset_too_large",
+                      "permanent": true,
+                      "operation_index": 0,
+                      "client_sequence": 1,
+                      "op_id": "op-1"
+                    }
+                  },
                   "invalid_encrypted_operation": {
                     "summary": "An operation is invalid or holds a plaintext field. Encrypted vault only.",
                     "value": {

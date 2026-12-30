@@ -14,6 +14,8 @@
     web,
     // Points this note's links to one note at another.
     relink,
+    // Shows the image, video or audio file a link leads to in the note.
+    embed,
     editLink,
     place,
     showToast,
@@ -53,12 +55,28 @@
     const titleOf = (link, href) =>
       link.dataset.assetId ? root.VylkAssetView.nameOf(link) : addressOf(href);
 
+    // What shows a linked file in this note, or ''.
+    const showLabel = (link) =>
+      link.dataset.assetId && editable(link)
+        ? root.VylkAssetView.showLabel(link.dataset.assetId)
+        : '';
+
     function addressCard(link) {
       const {href} = link;
       const content = element('div', 'link-card', '');
       const title = element('a', 'link-card-title', titleOf(link, href));
       Object.assign(title, {href, target: '_blank', rel: 'noopener noreferrer'});
       content.append(title);
+      const show = showLabel(link);
+      if (!show) return content;
+      content.classList.add('has-action');
+      const button = element('button', 'btn-secondary', show);
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        card.hide();
+        embed(link);
+      });
+      content.append(button);
       return content;
     }
 
@@ -96,14 +114,14 @@
         content.append(...noteCard(note));
         return content;
       }
-      content.classList.add('is-missing');
+      content.classList.add('has-action');
       content.append(element('span', 'link-card-detail', 'Note not found'));
       if (!editable(link)) return content;
       const button = element('button', 'btn-secondary', 'Create');
       button.type = 'button';
       button.addEventListener('click', () => {
         const focused = document.activeElement === button;
-        content.classList.remove('is-missing');
+        content.classList.remove('has-action');
         content.replaceChildren(...noteCard(createNote(link)));
         card.reposition();
         if (focused) content.querySelector('a').focus();
@@ -122,7 +140,8 @@
         const link = target.closest?.(':is(.preview, #zen-source-editor) a[href]');
         // The link box already shows where a link leads.
         if (!link || document.querySelector('#zen-link-popup:not([hidden])')) return null;
-        return link.dataset.noteId || previewable(link) ? link : null;
+        const file = link.matches('.asset-file.is-words') && showLabel(link);
+        return link.dataset.noteId || previewable(link) || file ? link : null;
       },
     });
 
@@ -170,6 +189,7 @@
       if (getEditor() !== editor || editor.documentRevision !== revision) return;
       const missing = note === null;
       const locked = !canEdit();
+      const show = showLabel(link);
       const named = /^\[/.test(editor.source.slice(start, labelStart));
       const title = missing
         ? 'Note not found'
@@ -185,6 +205,7 @@
         items: [
           !missing && {label: 'Open', action: 'open', icon: 'external-link'},
           missing && !locked && {label: 'Create', action: 'create', icon: 'plus'},
+          !locked && show && {label: show, action: 'embed', icon: 'eye'},
           !locked && {label: 'Edit link', action: 'edit', icon: 'edit'},
           !missing && {label: 'Copy link', action: 'copy', icon: 'copy'},
           !locked && named && {label: 'Remove link', action: 'remove', icon: 'unlink'},
@@ -196,6 +217,7 @@
           if (action === 'copy') return void copy(href);
           if (getEditor() !== editor || editor.documentRevision !== revision) return;
           if (action === 'create') createNote(link);
+          else if (action === 'embed') embed(link);
           else if (action === 'remove') unlink(editor, at);
           else {
             editor.focus();

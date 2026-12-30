@@ -23,9 +23,10 @@
       icon: 'alert-circle',
     },
   };
-  // Uploads take the place of the status, except of these.
-  const OUTRANKS_UPLOADS = ['offline', 'unsaved', 'reconnected'];
-  const UPLOAD_STATES = {
+  // What still has to leave this device takes the place of the status, except of these.
+  const OUTRANKS_PENDING = ['offline', 'unsaved', 'reconnected'];
+  const PENDING_STATES = {
+    pending: {label: 'pending', icon: 'cloud-upload'},
     uploading: {label: 'Uploading', icon: 'cloud-upload'},
     paused: {label: 'Upload paused', icon: 'player-pause'},
     failed: {label: 'Upload failed', icon: 'alert-circle'},
@@ -84,7 +85,7 @@
     let statusGeneration = 0;
     let currentStatus = 'online';
     let shownStatus = 'online';
-    let uploads = null;
+    let pending = null;
     let reconnectedTimer = null;
     let pausedMessage = '';
     let diagnostic = {detail: '', responseStatus: 0};
@@ -117,24 +118,26 @@
       });
       for (const button of selectAll('.offline-btn')) button.hidden = state !== 'offline';
       shownStatus = state;
-      drawUploads();
+      drawPending();
     }
 
-    // `next` is what uploads are doing, with their percentage, or null.
-    function showUploads(next) {
-      uploads = next;
-      drawUploads();
+    // `next` is how many changes wait for a manual sync, or what uploads are doing, or null.
+    function showPending(next) {
+      pending = next;
+      drawPending();
     }
 
-    function drawUploads() {
-      const shown = uploads && !OUTRANKS_UPLOADS.includes(shownStatus);
-      for (const button of selectAll('.uploads-btn')) {
+    function drawPending() {
+      const shown = pending && !OUTRANKS_PENDING.includes(shownStatus);
+      for (const button of selectAll('.pending-btn')) {
         button.hidden = !shown;
         if (!shown) continue;
-        const {label, icon} = UPLOAD_STATES[uploads.state];
-        const text = uploads.state === 'uploading' ? `${label} ${uploads.percent}%` : label;
-        button.dataset.state = `upload-${uploads.state}`;
-        button.title = `${text}. Select to see your uploads.`;
+        const {state, count, percent} = pending;
+        const {label, icon} = PENDING_STATES[state];
+        const text =
+          {pending: `${count} ${label}`, uploading: `${label} ${percent}%`}[state] || label;
+        button.dataset.state = state;
+        button.title = `${text}. Select to see your changes.`;
         button.setAttribute('aria-label', button.title);
         button.querySelector('.sync-indicator-label').textContent = text;
         button.querySelector('use').setAttribute('href', `#icon-${icon}`);
@@ -362,7 +365,7 @@
       showSyncComplete,
       showSyncPaused,
       showToast,
-      showUploads,
+      showPending,
       statusCheckIsCurrent,
     };
   }

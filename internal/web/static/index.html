@@ -468,12 +468,6 @@ SOFTWARE.
       <symbol id="icon-filter" viewBox="0 0 24 24">
         <path d="M4 6h16M7 12h10M10 18h4" />
       </symbol>
-      <symbol id="icon-tag" viewBox="0 0 24 24">
-        <path d="M7.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
-        <path
-          d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3z"
-        />
-      </symbol>
       <symbol id="icon-pin" viewBox="0 0 24 24">
         <path d="M15 4.5l-4 4l-4 1.5l-1.5 1.5l7 7l1.5 -1.5l1.5 -4l4 -4" />
         <path d="M9 15l-4.5 4.5" />
@@ -698,18 +692,6 @@ SOFTWARE.
             <div class="header-right">
               <button
                 type="button"
-                class="sync-indicator unsynced-btn"
-                data-state="unsynced"
-                aria-haspopup="dialog"
-                aria-controls="unsynced-modal"
-                hidden
-              >
-                <svg class="icon sync-indicator-icon" aria-hidden="true">
-                  <use href="#icon-cloud-upload"></use></svg
-                ><span class="sync-indicator-label">0 pending</span>
-              </button>
-              <button
-                type="button"
                 class="icon-btn e2e-status"
                 aria-haspopup="dialog"
                 aria-controls="e2e-modal"
@@ -719,9 +701,9 @@ SOFTWARE.
               </button>
               <button
                 type="button"
-                class="sync-indicator uploads-btn"
+                class="sync-indicator pending-btn"
                 aria-haspopup="dialog"
-                aria-controls="uploads-modal"
+                aria-controls="pending-modal"
                 hidden
               >
                 <svg class="icon sync-indicator-icon" aria-hidden="true">
@@ -2993,50 +2975,26 @@ SOFTWARE.
         </form>
       </div>
 
-      <div id="unsynced-modal" class="modal hidden" aria-hidden="true">
+      <div id="pending-modal" class="modal hidden" aria-hidden="true">
         <div class="modal-backdrop"></div>
         <div
           class="modal-body"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="unsynced-title"
-          aria-describedby="unsynced-copy"
+          aria-labelledby="pending-title"
           tabindex="-1"
         >
           <div class="modal-heading">
-            <h3 id="unsynced-title">Pending changes</h3>
-            <button id="unsynced-close" class="modal-close" type="button" aria-label="Close">
-              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
-            </button>
-          </div>
-          <p id="unsynced-copy" class="modal-copy">Notes with changes only on this device.</p>
-          <ul id="unsynced-list" class="unsynced-list" aria-labelledby="unsynced-title"></ul>
-          <p id="unsynced-empty" class="modal-copy" hidden>Everything is synced.</p>
-          <div class="modal-actions">
-            <button id="unsynced-cancel" class="btn-secondary" type="button">Close</button>
-            <button id="unsynced-sync" class="btn-primary" type="button" autofocus>Sync now</button>
-          </div>
-        </div>
-      </div>
-      <div id="uploads-modal" class="modal hidden" aria-hidden="true">
-        <div class="modal-backdrop"></div>
-        <div
-          class="modal-body"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="uploads-title"
-          tabindex="-1"
-        >
-          <div class="modal-heading">
-            <h3 id="uploads-title">Uploads</h3>
+            <h3 id="pending-title">Pending changes</h3>
             <button class="modal-close" type="button" aria-label="Close">
               <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
             </button>
           </div>
-          <ul id="uploads-list" class="upload-list" aria-labelledby="uploads-title"></ul>
-          <p id="uploads-empty" class="modal-copy" hidden>All files are uploaded.</p>
+          <ul id="pending-list" class="pending-list" aria-labelledby="pending-title"></ul>
+          <p id="pending-empty" class="modal-copy" hidden>Everything is synced.</p>
           <div class="modal-actions">
-            <button id="uploads-close" class="btn-secondary" type="button" autofocus>Close</button>
+            <button id="pending-close" class="btn-secondary" type="button">Close</button>
+            <button id="pending-sync" class="btn-primary" type="button">Sync now</button>
           </div>
         </div>
       </div>
@@ -3446,18 +3404,6 @@ SOFTWARE.
             <div class="header-right">
               <button
                 type="button"
-                class="sync-indicator unsynced-btn"
-                data-state="unsynced"
-                aria-haspopup="dialog"
-                aria-controls="unsynced-modal"
-                hidden
-              >
-                <svg class="icon sync-indicator-icon" aria-hidden="true">
-                  <use href="#icon-cloud-upload"></use></svg
-                ><span class="sync-indicator-label">0 pending</span>
-              </button>
-              <button
-                type="button"
                 class="icon-btn e2e-status"
                 aria-haspopup="dialog"
                 aria-controls="e2e-modal"
@@ -3467,9 +3413,9 @@ SOFTWARE.
               </button>
               <button
                 type="button"
-                class="sync-indicator uploads-btn"
+                class="sync-indicator pending-btn"
                 aria-haspopup="dialog"
-                aria-controls="uploads-modal"
+                aria-controls="pending-modal"
                 hidden
               >
                 <svg class="icon sync-indicator-icon" aria-hidden="true">
@@ -3829,7 +3775,7 @@ SOFTWARE.
     <script src="/js/ui/preferences.js"></script>
     <script src="/js/ui/data-table.js"></script>
     <script src="/js/ui/storage-files.js"></script>
-    <script src="/js/ui/uploads-dialog.js"></script>
+    <script src="/js/ui/pending-dialog.js"></script>
     <script src="/js/ui/rename-file.js"></script>
     <script src="/js/ui/preferences-dialog.js"></script>
     <script src="/js/ui/preferences-store.js"></script>

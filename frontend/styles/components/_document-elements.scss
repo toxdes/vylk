@@ -212,7 +212,7 @@
   color: var(--muted);
 }
 
-/* A label on a picture or video: its status, its Download button, or a video's name. */
+/* A label on a picture or video: its status, its Download button, or a video's length and size. */
 .asset-frame[data-status]::after,
 .asset-frame > .asset-load,
 .media-label {
@@ -233,12 +233,21 @@
   inset-block-end: var(--space-2);
 }
 
-/* A picture's caption, on the line below it. */
-.preview .asset-caption {
+/* A picture's caption, on the line below it. A player without one shows its file's name there. */
+.preview .asset-caption,
+.asset-frame[data-name]::after {
   display: block;
   margin-block-start: var(--doc-space-1);
   color: var(--muted);
   font-size: var(--doc-text-sm);
+}
+
+/* No wider than the player, which keeps the menu button on its corner. */
+.asset-frame[data-name]::after {
+  content: attr(data-name);
+  width: 0;
+  min-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* An image that is not on this device loads when its Download button, or the picture, is chosen. */

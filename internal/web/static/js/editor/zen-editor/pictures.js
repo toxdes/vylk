@@ -78,14 +78,24 @@
     }
 
     captionImage(frame, caption) {
-      const line = this.lineAt(frame);
-      const image = line && lineImages(this, line.index).find((entry) => entry.frame === frame);
-      if (!image) return;
-      const raw = this.textBetween(image.start, image.end);
-      const inTable = line.block.type === 'table';
-      const next = global.VylkAssetLinks.withCaption(raw, caption, inTable);
-      this.replaceRange(image.start, image.end, next, {inputType: 'insertReplacementText'});
-      this.setSelection(image.start);
+      this.rewriteObject(frame, (raw, inTable) =>
+        global.VylkAssetLinks.withCaption(raw, caption, inTable),
+      );
+    }
+
+    // Changes the Markdown of a picture or a file, by its frame, or of a link.
+    rewriteObject(element, change) {
+      const line = this.lineAt(element);
+      const place =
+        line &&
+        (element.matches('.zen-image')
+          ? lineImages(this, line.index).find((entry) => entry.frame === element)
+          : this.linkPlace(line, element));
+      if (!place) return;
+      const raw = this.textBetween(place.start, place.end);
+      const next = change(raw, line.block.type === 'table');
+      this.replaceRange(place.start, place.end, next, {inputType: 'insertReplacementText'});
+      this.setSelection(place.start);
     }
 
     // Where the block of a whole-line image starts, so dragging the image moves it. An image

@@ -68,7 +68,7 @@
         return null;
       const index = items.length || brackets || words === 1 ? 0 : -1;
       if (query.trim() && !exact) items.push(targets.createItem(query));
-      return items.length ? {items, index} : null;
+      return {items: [...items, targets.newFile], index: items.length ? index : -1};
     }
 
     function show(found) {
@@ -142,7 +142,14 @@
     function insert(item, {start, caret}) {
       const editor = getEditor();
       close();
-      if (editor) write(editor, start, caret, targets.use(item));
+      if (!editor) return;
+      if (item.kind !== 'new-file') return write(editor, start, caret, targets.use(item));
+      editor.replaceRange(start, caret, '', {inputType: 'deleteContentBackward'});
+      editor.settle();
+      const detail = {action: 'link-file'};
+      editor.element.dispatchEvent(
+        new window.CustomEvent('zen-slash-action', {bubbles: true, detail}),
+      );
     }
 
     return {

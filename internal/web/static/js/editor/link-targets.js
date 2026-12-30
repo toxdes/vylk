@@ -2,7 +2,8 @@
   'use strict';
 
   // What a link can point at: the notes and files on this device, a new note, or an address.
-  // The list at the caret and the link box both choose from here.
+  // The list at the caret and the link box both choose from here. The list also offers a file
+  // that is not in vylk yet.
   const LIMIT = 6;
   let service = null;
   let notes = [];
@@ -31,11 +32,14 @@
     return loading;
   }
 
+  const fileIcons = {image: 'image', video: 'video', audio: 'music'};
+  const iconOf = (meta) => fileIcons[root.VylkAssets.kindOf(meta)] || 'paperclip';
+
   function files() {
     return (service?.files() || []).map((file) => ({
       kind: 'file',
       id: file.id,
-      icon: file.kind === 'file' ? 'paperclip' : root.VylkLinkTargets.fileIcons[file.kind],
+      icon: fileIcons[file.kind] || 'paperclip',
       label: file.name,
       match: file.name.toLocaleLowerCase(),
       updated: file.createdAt || '',
@@ -80,6 +84,8 @@
     icon: 'plus',
     label: typed.trim().replace(/\s+/g, ' '),
   });
+
+  const newFile = {kind: 'new-file', icon: 'cloud-upload', label: 'New file…'};
 
   // A web, email, phone or in-app address as a person types it, or null.
   function address(typed) {
@@ -128,7 +134,8 @@
   function draw(row, item, typed) {
     const document = row.ownerDocument;
     const [icon, label] = root.VylkZenSuggest.lead(document, item.icon);
-    if (item.kind === 'create') label.textContent = `New note “${item.label}”`;
+    if (item.kind === 'new-file') label.textContent = item.label;
+    else if (item.kind === 'create') label.textContent = `New note “${item.label}”`;
     else if (item.kind === 'address') label.textContent = item.label;
     else emphasize(document, label, item.label, typed);
     row.append(icon, label);
@@ -144,10 +151,11 @@
     connect,
     createItem,
     draw,
-    fileIcons: {image: 'image', video: 'video', audio: 'music'},
     find,
+    iconOf,
     load,
     nameOf,
+    newFile,
     use,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

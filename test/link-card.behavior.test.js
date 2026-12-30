@@ -12,7 +12,13 @@ import {all, until} from './user.js';
 
 vi.stubGlobal('location', {href: 'https://vylk.test/'});
 
-function setup({found, editable = true, value = '', web = {enabled: () => false}} = {}) {
+function setup({
+  found,
+  editable = true,
+  value = '',
+  web = {enabled: () => false},
+  embed = vi.fn(),
+} = {}) {
   const {window} = new JSDOM(
     `<div id="preview" class="preview"><a href="/gone" data-note-id="gone">mine</a>
        <a href="https://site.example/page/">site</a> <a href="/style.css">here</a>
@@ -27,6 +33,7 @@ function setup({found, editable = true, value = '', web = {enabled: () => false}
     window,
     getEditor: () => editor,
     canEdit: () => editable,
+    embed,
     web,
     notes: {find: async () => found, when: () => 'Yesterday'},
     place: vi.fn(),
@@ -161,6 +168,7 @@ test('the card of the link at the caret names its address without asking for the
   globalThis.VylkAssetView = {
     hasMenu: (link) => !link.matches('.is-words'),
     nameOf: () => 'q4.pdf',
+    showLabel: () => '',
   };
   file.classList.add('is-words');
   document.querySelector('#preview').append(file);
@@ -169,4 +177,39 @@ test('the card of the link at the caret names its address without asking for the
   file.classList.remove('is-words');
   card.pin(file, {});
   expect(shown()).toBeNull();
+});
+
+test('a link in your own words to a picture, video or sound can show it in the note', async () => {
+  const embed = vi.fn();
+  const {document, mine, panel, point, shown, tap} = setup({embed, value: '[talk](x)'});
+  const file = document.createElement('a');
+  Object.assign(file, {className: 'asset-file is-words', href: '/assets/x'});
+  file.dataset.assetId = 'x';
+  document.querySelector('#preview').append(file);
+  const view = {hasMenu: () => false, nameOf: () => 'talk.mp3', showLabel: () => 'Show player'};
+  globalThis.VylkAssetView = view;
+  expect(await point(file)).toBe('talk.mp3Show player');
+  panel.querySelector('button').click();
+  expect(embed).toHaveBeenCalledWith(file);
+  expect(shown()).toBeNull();
+
+  // The reader changes nothing, and any other file has no card of its own.
+  document.querySelector('.note-reader-body').append(file);
+  expect(await point(file)).toBeNull();
+  document.querySelector('#preview').append(file);
+  view.showLabel = () => '';
+  expect(await point(file)).toBeNull();
+
+  view.showLabel = () => 'Show player';
+  mine.dataset.assetId = 'x';
+  delete mine.dataset.noteId;
+  expect(await tap('/assets/x', 1)).toEqual([
+    'Open',
+    'Show player',
+    'Edit link',
+    'Copy link',
+    'Remove link',
+  ]);
+  all(document, 'menuitem', 'Show player')[0].click();
+  expect(embed).toHaveBeenLastCalledWith(mine);
 });

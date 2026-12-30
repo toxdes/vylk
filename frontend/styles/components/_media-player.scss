@@ -133,12 +133,10 @@
   display: none;
 }
 
-/* The name, with the length and size or a problem below it. Clicks go to the video, and the
-   menu button keeps its corner. */
+/* The length and size, or a problem. Clicks go to the video, and the menu button keeps its
+   corner. */
 .media-label {
   inset-block-start: var(--space-2);
-  display: grid;
-  gap: var(--space-0-5);
   max-width: calc(100% - var(--control-touch-size) - var(--space-4));
   pointer-events: none;
   transition: opacity var(--control-duration) var(--control-ease);
@@ -155,20 +153,6 @@
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--card-bg);
-}
-
-.media-name {
-  display: block;
-  overflow: hidden;
-  color: var(--fg);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.is-audio .media-name {
-  margin-block-end: var(--space-1);
 }
 
 .is-audio .media-track {
@@ -215,7 +199,7 @@
   opacity: 0;
 }
 
-.media-note {
+.is-audio .media-note {
   display: block;
   color: var(--muted);
 }

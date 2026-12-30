@@ -44,6 +44,8 @@
     onCancelled,
     // Reports an upload that can never finish.
     onError,
+    // Tells the server of a file again.
+    announce,
     channel,
     XMLHttpRequest,
   }) {
@@ -78,11 +80,13 @@
         meta,
         size: record.size,
         paused: Boolean(record.paused),
+        // The server took no file like this; only the person sends it again.
+        refused: Boolean(record.refused),
         sent: 0,
         // The encrypted copy's own ID.
         copy: '',
         percent: 0,
-        error: '',
+        error: record.refused || '',
         direct: false,
         ...more,
       });
@@ -127,8 +131,14 @@
         kept.add(id);
         const entry = entries.get(id);
         if (!entry) enter(record, record.meta && (await openMeta(id, record.meta, record.epoch)));
-        else if (entry.paused === Boolean(record.paused)) continue;
+        else if (
+          entry.paused === Boolean(record.paused) &&
+          entry.refused === Boolean(record.refused)
+        )
+          continue;
         else {
+          if (entry.refused !== Boolean(record.refused)) entry.error = record.refused || '';
+          entry.refused = Boolean(record.refused);
           entry.paused = Boolean(record.paused);
           if (entry.paused) entry.controller?.abort(STOPPED);
         }
@@ -208,6 +218,7 @@
         if (
           !entry.active &&
           !entry.paused &&
+          !entry.refused &&
           !(entry.retryAt > now) &&
           !(encrypting && entry.encrypts)
         )
@@ -529,6 +540,24 @@
       if (!paused) run();
     }
 
+    // Keeps a file whose asset.create the server refused, with the reason.
+    async function refuse(id, reason) {
+      const entry = entries.get(id);
+      if (entry) Object.assign(entry, {refused: true, error: reason});
+      await change(id, {refused: reason});
+      notify([id]);
+      tell({type: 'changed'});
+    }
+
+    async function sendAgain(entry) {
+      const {id} = entry;
+      Object.assign(entry, {refused: false, error: ''});
+      notify([id]);
+      await change(id, {refused: ''});
+      tell({type: 'changed'});
+      await announce(await read(id));
+    }
+
     function tryAgain(id) {
       const entry = entries.get(id);
       if (!entry) return;
@@ -634,12 +663,15 @@
       pause: (id) => setPaused(id, true),
       percent,
       read,
+      refuse,
       reset,
       resume: (id) => setPaused(id, false),
       run,
       tryAgain(id) {
+        const entry = entries.get(id);
+        if (entry?.refused) return sendAgain(entry);
         tell({type: 'retry', id});
-        tryAgain(id);
+        return tryAgain(id);
       },
     };
   }

@@ -23,7 +23,7 @@ In **Rich** view:
 
 1. Type `@` at the start of a line or after a space. To link in the middle of a word, type `[[` instead.
 2. Type part of the name of a note or a file. With nothing typed, the list shows the notes you edited last.
-3. Press Enter to use the highlighted name, or select another one. To make a new note, select **New note**. If nothing matches a name of one word, **New note** is highlighted. For a longer name, select it. Press Escape to keep the text as you typed it.
+3. Press Enter to use the highlighted name, or select another one. To make a new note, select **New note**. If nothing matches a name of one word, **New note** is highlighted. For a longer name, select it. To add a file from your device as a link, select **New file…**. Press Escape to keep the text as you typed it.
 
 To give a link a text of your own, or to link to a web page:
 
@@ -56,6 +56,7 @@ Every file has a menu (⋯) with its size, type and date. To open it, point to a
 - **Open** the file in a new tab, if the browser can show it. To open a file that shows as a row or a link without the menu, Ctrl-click it (Cmd-click on a Mac).
 - **Download** the file.
 - **Edit image…**, and then select **Save**. An image that was compressed cannot go back to its original quality, and a GIF cannot be edited.
+- **Show as link** to show an image, video or audio file as a link in the text. To go back, open the link's menu and select **Show image**, **Show video** or **Show player**.
 - **Add caption** or **Edit caption** for an image. In **Rich** view, you can also click a caption and type in it.
 - **Rename** the file. Every note that uses it shows the new name. The extension stays.
 - **Copy link**.
@@ -63,7 +64,7 @@ Every file has a menu (⋯) with its size, type and date. To open it, point to a
 
 In **Rich** view, you can also remove an image: select it and press Backspace or Delete. To select an image, click it, or press Backspace just after it or at the start of the line below it. Typing while an image is selected starts a new paragraph after it. To move an image that is on its own line, drag it; on a touch screen, drag its block handle instead.
 
-To play a video or audio file, select **Play**. Drag the position (for audio, the waveform), or use the arrow keys to move 5 seconds. Each file keeps its own volume until you close or reload vylk. The file loads only when you play it; until then, a video shows its name, length and size and, with **Thumbnails** on, one of its frames. Which formats play depends on the browser: one that the browser adding the file cannot play becomes a link, and audio longer than 20 minutes shows no waveform.
+To play a video or audio file, select **Play**. Drag the position (for audio, the waveform), or use the arrow keys to move 5 seconds. Its name shows below it. Each file keeps its own volume until you close or reload vylk. The file loads only when you play it; until then, a video shows its length and size and, with **Thumbnails** on, one of its frames. Which formats play depends on the browser: one that the browser adding the file cannot play becomes a link, and audio longer than 20 minutes shows no waveform.
 
 **Rich** view and the preview show the name a file has now. A link within text that has words of its own, such as `[Q4 numbers](/assets/…)`, keeps them. In **Markdown** view, a link keeps the name it was written with.
 
@@ -71,7 +72,7 @@ If a note links a deleted file that can still be restored, the note says so and 
 
 To keep notes quick to open, vylk does not download their images on its own, except those you added on this page. Such an image shows a blurred preview, or its thumbnail with **Thumbnails** on. Select it to download and show it in full.
 
-While files upload, the status shows how far they are, such as **Uploading 43%**. Select it to see each file, and to pause, resume or cancel its upload. An upload that failed says why; vylk tries it again on its own, or at once when you select **Try again**. When you cancel an upload, the note keeps its link, which shows as deleted: select it, and then choose **Replace with a file…** or **Remove from note**.
+While files upload, the status shows how far they are, such as **Uploading 43%**. Select it to see each file, and to pause, resume or cancel its upload. An upload that failed says why; vylk tries it again on its own, or at once when you select **Try again**. A file larger than the server allows stays on your device until you cancel it. When you cancel an upload, the note keeps its link, which shows as deleted: select it, and then choose **Replace with a file…** or **Remove from note**.
 
 You can work in other notes while files upload. If you reload or close vylk, uploads continue from where they stopped when you open it again in the same browser. An upload that makes no progress for 7 days, even a paused one, cannot be completed. Right after you add a large file, vylk needs a moment to save it on your device; if you leave during that time, the browser asks you first, because the file would not be added.
 
@@ -158,7 +159,7 @@ The view writes Markdown in one style. If a note uses another, such as `*` bulle
 - Text typed at the end of bold, italic, underlined, or struck-through text continues that style. Press the style's shortcut again to stop. Text typed after a link or inline code is plain.
 - Point at a block to show its handle in the left gutter. It hides while you type. Drag the handle to move the block, or click it for **Move up**, **Move down**, **Duplicate** and **Delete**, and in a list **Indent** and **Outdent**. A list item moves with everything in it. On a phone the handle follows the block with the caret. The **⋯** button in the bottom bar opens the same menu; in a table, that button is **Table actions**. In a list on a phone, **Outdent** and **Indent** are next to it. Press `Alt+Shift+Up` or `Alt+Shift+Down` to move the current block or all selected blocks, or `Alt+F10` for the menu.
 - Press Escape to close a menu or to deselect a block. To leave the editor with the keyboard, press Escape and then Tab. The focus moves to the view switch.
-- Type `/` at the start of a line or after a space to open the block menu. Type to filter it, use the arrow keys to choose an item, and press Enter to insert it. Press Escape to keep the typed text, or Tab to remove it. The menu lists items from A to Z. Items marked **Soon** are not available yet. The block goes below the text you typed `/` after. On an empty line or in front of text, the line becomes the block.
+- Type `/` at the start of a line or after a space to open the block menu. Type to filter it, use the arrow keys to choose an item, and press Enter to insert it. Press Escape to keep the typed text, or Tab to remove it. The menu lists items from A to Z. The block goes below the text you typed `/` after. On an empty line or in front of text, the line becomes the block.
 - Select text to open the formatting toolbar. Its first button lists the text styles: text and headings 1 to 3. The other buttons are bold, italic, strikethrough, underline, links, quotes, inline code, code blocks, lists, checklists, and dividers. The quote button puts several lines in a quote as they are, lists and headings included, and takes them out again. A format applies to all selected text, table cells included; code, formulas, and pictures stay as they are. On a touch screen the toolbar takes the place of the bar at the bottom of the screen. The link dialog takes separate text and URL fields, so a link's text can contain spaces.
 - To add a collapsible section, type `/` and choose **Collapsible section**. Type the title, then press Enter to start the body. Select the triangle to collapse or expand it. In Markdown the section is `<details>` and `<summary>` HTML, with `open` when it is open; GitHub and other Markdown tools render it.
 - To add a callout, type `/` and choose **Callout**, or type `> [!TIP]` and press Space. Select the icon and label at the top to switch between **Note**, **Tip**, **Important**, **Warning**, and **Caution**. The body works like a quote. In Markdown a callout is a GitHub alert, `> [!NOTE]` followed by `> ` lines; GitHub and other Markdown tools render it. An HTML comment line directly above an alert is kept as written and hidden in Preview.
@@ -195,7 +196,7 @@ Manual sync keeps your changes on this device until you sync them. The device st
 2. In **Sync**, select **Manual**.
 3. Select **Turn off sync**. vylk asks for this confirmation once on each device.
 
-The header shows how many notes have pending changes, for example **2 pending**. To see those notes, select that button. To sync them, select **Sync now** or press `Ctrl+S`.
+The header shows how many notes and files have pending changes, for example **3 pending**. To see them, select that button. To sync them, select **Sync now** or press `Ctrl+S`. Files upload only after you sync, and the header then shows their progress.
 
 To return to automatic sync, select **Automatic** in **Sync**. vylk sends the pending changes immediately.
 

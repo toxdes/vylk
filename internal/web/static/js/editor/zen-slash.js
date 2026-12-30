@@ -1,9 +1,8 @@
 (function (global) {
   'use strict';
 
-  // Listed A to Z. Commands without a Zen DOM model stay visible but disabled,
-  // marked Soon; placeholder Markdown would falsely present them as working
-  // insertions. `hidden` rows appear only in search results.
+  // Listed A to Z. A `block` item converts the line; an `action` item asks the app to do
+  // something. `hidden` rows appear only in search results.
   const slashItems = [
     {
       label: 'Heading 1',
@@ -48,10 +47,9 @@
       icon: 'check-square',
       block: 'todo',
     },
-    {label: 'Insert media…', match: 'insert media', icon: 'image'},
     {
       label: 'Attach files…',
-      match: 'attach files upload image photo picture video audio',
+      match: 'attach files upload insert media image photo picture video audio',
       icon: 'cloud-upload',
       action: 'attach-files',
     },
@@ -86,31 +84,19 @@
       icon: 'minus',
       block: 'divider',
     },
-    {label: 'Date', match: 'date time', icon: 'tag'},
-    {label: 'Diagram', match: 'diagram media mermaid', icon: 'image'},
     {
       label: 'LaTeX math block',
       match: 'latex math block quote formula equation',
       icon: 'code',
       block: 'math',
     },
-    {label: 'Page', match: 'page table', icon: 'layout-grid', hidden: true},
   ].sort((a, b) => a.label.localeCompare(b.label));
 
   function create({document, window, getEditor}) {
     let dismissed = null;
 
-    // A block item converts the line; an action item asks the app to do something.
-    const usable = (item) => Boolean(item?.block || item?.action);
-
-    // The highlight starts on the first item that can be inserted.
-    const result = (items) => ({
-      items,
-      index: Math.max(0, items.findIndex(usable)),
-    });
-
     function matches(query) {
-      if (!query) return result(slashItems.filter((item) => !item.hidden));
+      if (!query) return slashItems.filter((item) => !item.hidden);
       const full = query.toLowerCase().trim();
       const tokens = full.split(/\s+/).filter(Boolean);
       const scored = slashItems.map((item, index) => {
@@ -126,11 +112,10 @@
         if (item.label.toLowerCase().startsWith(full)) score += 1000;
         return {item, index, score, prefix};
       });
-      const found = scored
+      return scored
         .filter((entry) => entry.prefix)
         .sort((a, b) => b.score - a.score || a.index - b.index)
         .map((entry) => entry.item);
-      return result(found);
     }
 
     const menu = global.VylkZenSuggest.create({
@@ -139,18 +124,11 @@
       getEditor,
       label: 'Insert a block',
       backdrop: true,
-      usable,
       emptyText: 'No results found',
       draw(row, item) {
         const [icon, label] = global.VylkZenSuggest.lead(document, item.icon);
         label.textContent = item.label;
         row.append(icon, label);
-        if (usable(item)) return;
-        // Not built yet: listed as a reminder, marked Soon.
-        const soon = document.createElement('span');
-        soon.className = 'caps-tag';
-        soon.textContent = 'Soon';
-        row.append(soon);
       },
       onChoose: insert,
       onDismiss: ({start}) => (dismissed = start),
@@ -184,7 +162,14 @@
       dismissed = null;
       if (!valid) return close();
       const query = prefix.slice(slash + 1);
-      const next = {...matches(query), query, start, caret: selection.start, line: location.line};
+      const next = {
+        items: matches(query),
+        index: 0,
+        query,
+        start,
+        caret: selection.start,
+        line: location.line,
+      };
       // A new query highlights its best match; the same query keeps the row the arrows chose.
       const shown = menu.state();
       if (shown?.query === query)

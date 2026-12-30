@@ -343,3 +343,100 @@ test('a caption is added, changed and removed from the menu, in Preview and in R
     [...document.querySelectorAll(`${rich} .zen-md-image-alt`)].map((alt) => alt.textContent),
   ).toEqual(['First', 'Build passing']);
 });
+
+test('a player becomes a link and comes back from its menu, in Preview and in Rich', async () => {
+  const writer = await open(server, {
+    preferences: {startView: 'split', interactivePreview: false},
+    realMarked: true,
+    setupWindow: relayXHR,
+  });
+  const {document} = writer;
+  const id = 'ab3dkq7mzx2vlp5r6yfh4wncte';
+  const {info} = writer.app.hooks.assets;
+  const talk = {id, state: 'ready', size: 10, meta: {name: 'talk.mp3', mime: 'audio/mpeg'}};
+  const shown = vi
+    .spyOn(writer.app.hooks.assets, 'info')
+    .mockImplementation((asset) => (asset === id ? talk : info(asset)));
+  const player = `![talk.mp3](/assets/${id})`;
+  const source = await newNote(document, `Listen to ${player} now\n\n${player}`);
+  const menuOf = (view, selector) => click(() => document.querySelector(`${view} ${selector}`));
+
+  await menuOf('#preview', '.media-more');
+  await chooseItem(document, 'Show as link');
+  expect(source.value).toBe(`Listen to ${player.slice(1)} now\n\n${player}`);
+  await menuOf('#preview', 'a.asset-file');
+  expect(menuItems(document)).toEqual([
+    'Open',
+    'Download',
+    'Show player',
+    'Rename',
+    'Copy link',
+    'Remove from note',
+  ]);
+  await chooseItem(document, 'Show player');
+  expect(source.value).toBe(`Listen to ${player} now\n\n${player}`);
+
+  await chooseView(document, 'Rich');
+  const rich = '#zen-source-editor';
+  const editor = writer.app.hooks.zenEditor();
+  await menuOf(rich, '.media-more');
+  await chooseItem(document, 'Show as link');
+  expect(editor.value).toBe(`Listen to ${player.slice(1)} now\n\n${player}`);
+  expect(document.activeElement).toBe(document.querySelector(rich));
+  await menuOf(rich, 'a.asset-file');
+  await chooseItem(document, 'Show player');
+  expect(editor.value).toBe(`Listen to ${player} now\n\n${player}`);
+
+  // Words of your own stay, and the card of the link brings the player back.
+  editor.replaceRange(0, editor.length, `Listen to [my talk](/assets/${id}) now`);
+  await until(() => expect(document.querySelector(`${rich} a.is-words`)).not.toBeNull());
+  editor.setSelection(13);
+  document.dispatchEvent(new document.defaultView.Event('selectionchange'));
+  await click(() => get(document.querySelector('#hover-card'), 'button', 'Show player'));
+  expect(editor.value).toBe(`Listen to ![my talk](/assets/${id}) now`);
+
+  // Any other file, and one that is deleted, only link.
+  for (const other of [
+    {...talk, meta: {name: 'q4.pdf', mime: 'application/pdf'}},
+    {...talk, deleteAfter: '2030-01-01T00:00:00Z'},
+  ]) {
+    shown.mockImplementation(() => other);
+    expect(document.defaultView.VylkAssetView.showLabel(id)).toBe('');
+  }
+});
+
+test('New file in the list for links puts a link in the text, also for a sound', async () => {
+  const writer = await open(server, {
+    preferences: {startView: 'split', interactivePreview: false},
+    realMarked: true,
+    setupWindow: relayXHR,
+  });
+  const {document} = writer;
+  const window = document.defaultView;
+  await newNote(document, 'Listen to  now');
+  await chooseView(document, 'Rich');
+  const editor = writer.app.hooks.zenEditor();
+  editor.setSelection(10);
+  const picker = document.querySelector('input[type=file][multiple]');
+  const opened = vi.spyOn(picker, 'click').mockImplementation(() => {});
+  const ask = (action) =>
+    editor.element.dispatchEvent(
+      new window.CustomEvent('zen-slash-action', {bubbles: true, detail: {action}}),
+    );
+  ask('link-file');
+  expect(opened).toHaveBeenCalledOnce();
+  expect(picker.multiple).toBe(false);
+  vi.spyOn(writer.app.hooks.assets, 'addFiles').mockResolvedValue([
+    '![talk.mp3](/assets/ab3dkq7mzx2vlp5r6yfh4wncte)',
+  ]);
+  Object.defineProperty(picker, 'files', {
+    configurable: true,
+    value: [new File(['x'], 'talk.mp3', {type: 'audio/mpeg'})],
+  });
+  picker.dispatchEvent(new window.Event('change'));
+  await until(() =>
+    expect(editor.value).toBe('Listen to [talk.mp3](/assets/ab3dkq7mzx2vlp5r6yfh4wncte) now'),
+  );
+  ask('attach-files');
+  expect(picker.multiple).toBe(true);
+});

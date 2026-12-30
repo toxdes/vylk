@@ -151,7 +151,7 @@
     hasPendingOperations,
     latestLaterOperation,
     nextLocalPinOrder,
-    pendingNoteIDs,
+    pendingChanges,
     pendingOperations,
     pendingOperationsForNote,
     putLocalNote,
@@ -236,6 +236,7 @@
     requestFrame: (callback) => requestAnimationFrame(callback),
     window,
   });
+  let pendingDialog = null;
   const beginSyncStatusPresentation = () => {
     if (!isDirty) feedback.beginStatusPresentation();
   };
@@ -243,13 +244,13 @@
   const clearSyncDiagnostic = feedback.clearDiagnostic;
   const finishSyncStatusPresentation = (state) => {
     feedback.finishStatusPresentation(isDirty && state !== 'offline' ? 'saving' : state);
-    void refreshUnsynced();
+    void pendingDialog?.refresh();
   };
   const hideSyncPaused = feedback.hideSyncPaused;
   const setSyncDiagnostic = feedback.setDiagnostic;
   const setSyncStatus = (state) => {
     feedback.setStatus(isDirty && !['offline', 'unsaved'].includes(state) ? 'saving' : state);
-    void refreshUnsynced();
+    void pendingDialog?.refresh();
   };
 
   // Manual sync is a per-device choice; devices that never chose fall back to the old
@@ -274,71 +275,6 @@
     void setIdleSyncStatus();
   }
 
-  // In manual sync, a header button counts the notes waiting to sync and lists them.
-  let unsyncedGeneration = 0;
-  async function unsyncedNotes() {
-    const ids = await pendingNoteIDs();
-    ids.delete('__prefs__');
-    if (!ids.size) return [];
-    const summaries = await getNoteSummaries({deleted: true});
-    const byID = new Map(summaries.map((note) => [note.id, note]));
-    return [...ids].map((id) => byID.get(id) || {id, title: '', deleted: true});
-  }
-
-  async function refreshUnsynced() {
-    const generation = ++unsyncedGeneration;
-    let notes = [];
-    try {
-      notes = manualSync() ? await unsyncedNotes() : [];
-    } catch (_) {
-      return;
-    }
-    if (generation !== unsyncedGeneration) return;
-    const label = `${notes.length} pending`;
-    for (const button of document.querySelectorAll('.unsynced-btn')) {
-      button.hidden = notes.length === 0;
-      button.querySelector('.sync-indicator-label').textContent = label;
-      button.title = `${notes.length} ${notes.length === 1 ? 'note' : 'notes'} waiting to sync`;
-    }
-    if (!$('#unsynced-modal').classList.contains('hidden')) renderUnsyncedList(notes);
-  }
-
-  function renderUnsyncedList(notes) {
-    const list = $('#unsynced-list');
-    list.replaceChildren(
-      ...notes.map((note) => {
-        const item = document.createElement('li');
-        const open = document.createElement('button');
-        open.type = 'button';
-        open.className = 'unsynced-note';
-        const title = document.createElement('span');
-        title.className = 'unsynced-note-title';
-        title.textContent = note.deleted ? 'Deleted note' : note.title || 'Untitled';
-        open.append(title);
-        // Untitled notes are told apart by their opening text.
-        if (note.snippet) {
-          const snippet = document.createElement('span');
-          snippet.className = 'unsynced-note-snippet';
-          snippet.textContent = note.snippet;
-          open.append(snippet);
-        }
-        open.disabled = Boolean(note.deleted);
-        open.addEventListener('click', () => {
-          closeModal($('#unsynced-modal'));
-          void openNote(note.id);
-        });
-        item.append(open);
-        return item;
-      }),
-    );
-    $('#unsynced-empty').hidden = notes.length > 0;
-    $('#unsynced-sync').disabled = notes.length === 0;
-  }
-
-  async function openUnsynced() {
-    renderUnsyncedList(await unsyncedNotes());
-    openModal($('#unsynced-modal'));
-  }
   const showSyncPaused = feedback.showSyncPaused;
   const showSyncComplete = feedback.showSyncComplete;
   const showToast = feedback.showToast;
@@ -761,18 +697,24 @@
 
   // Files pasted, dropped or picked are stored and linked at the caret. Images open in the
   // image editor first, so the caret is kept for when they are inserted. Until then the note
-  // can change, here or on another device, or another note can open.
-  async function insertFiles(files) {
+  // can change, here or on another device, or another note can open. `asLink` links a file
+  // within the text, whatever it is.
+  async function insertFiles(files, {asLink = false} = {}) {
     if (interactivePreviewSession.locked()) return;
+    const {withEmbed} = window.VylkAssetLinks;
     const noteID = currentNoteId;
     let at = editorSourceSelection();
     let text = editorSource.editedText();
     await imageEditor.add(files, {
       compress: prefs.imageQuality !== 'original',
-      insert: (links) => {
+      insert: (added) => {
+        const links = asLink
+          ? added.map((link) => (link[0] === '!' ? withEmbed(link, false, 'File') : link))
+          : added;
         if (currentNoteId !== noteID) return void addLinksToNote(noteID, links);
         const moved = window.VylkZenText.movedOffset(text, editorSource.editedText());
-        at = insertLinks(links, {start: moved(at.start), end: moved(at.end)});
+        const place = {start: moved(at.start), end: moved(at.end)};
+        at = asLink ? insertInText(links.join(' '), place) : insertLinks(links, place);
         text = editorSource.editedText();
       },
     });
@@ -821,6 +763,21 @@
     return id;
   }
 
+  // Inserts a link within the text at `at` and returns the caret after it.
+  function insertInText(link, at) {
+    const zenEditor = zenSourceIsActive() ? editorSource.zenEditor() : null;
+    if (zenEditor) {
+      zenEditor.setSelection(at.start, at.end);
+      const {line} = zenEditor.visibleLocation(zenEditor.selection().start);
+      const inCell = zenEditor.lines[line].block.type === 'table';
+      zenEditor.replaceSelection(inCell ? link.replace(/\|/g, '\\|') : link, 'insertFromPaste');
+      zenEditor.settle();
+      return zenEditor.selection();
+    }
+    changeSourceText((text) => text.slice(0, at.start) + link + text.slice(at.end));
+    return {start: at.start + link.length, end: at.start + link.length};
+  }
+
   // Inserts links at `at` and returns the caret after them.
   function insertLinks(inserted, at) {
     const zenEditor = zenSourceIsActive() ? editorSource.zenEditor() : null;
@@ -854,17 +811,19 @@
     return {start: start + text.length, end: start + text.length};
   }
 
-  // Attach files in the block menu picks files to insert at the caret.
+  // Attach files in the block menu picks files to insert at the caret, and New file in the
+  // list for links picks one to link there.
   const filePicker = Object.assign(document.createElement('input'), {type: 'file', multiple: true});
   filePicker.hidden = true;
   document.body.append(filePicker);
   filePicker.addEventListener('change', () => {
     const files = [...filePicker.files];
     filePicker.value = '';
-    if (files.length) void insertFiles(files);
+    if (files.length) void insertFiles(files, {asLink: !filePicker.multiple});
   });
   document.addEventListener('zen-slash-action', (event) => {
-    if (event.detail?.action === 'attach-files') filePicker.click();
+    filePicker.multiple = event.detail.action !== 'link-file';
+    filePicker.click();
   });
 
   function pastedFiles(transfer, kind) {
@@ -1254,6 +1213,25 @@
   });
   const applySyncAcknowledgement = syncAcknowledgements.apply;
 
+  // Takes a change the server refuses out of the queue. A file stays with its upload, which
+  // says why.
+  async function setAsideRefused(operation, reason, code) {
+    if (operation.type !== 'asset.create') {
+      const taken = await quarantineQueueOperation(operation, reason);
+      if (taken) showToast('A local change needs attention before it can sync.', 'warning');
+      return taken;
+    }
+    const {id} = operation.asset;
+    const name = assetService.info(id)?.meta?.name || 'A file';
+    const why =
+      code === 'asset_too_large'
+        ? 'Larger than this server allows'
+        : 'The server did not accept this file';
+    await assetService.refuseUpload(id, why);
+    showToast(`${name} was not uploaded. ${why}.`, 'warning');
+    return quarantineQueueOperation(operation, reason);
+  }
+
   const flushPendingChanges = window.VylkSyncPusher.create({
     APIError,
     apiErrorFromPayload,
@@ -1263,7 +1241,7 @@
     getDeviceID: syncDeviceID,
     getInstanceID: () => getOfflineState('serverInstanceID'),
     initialBatchLimit: syncPushBatchLimit,
-    quarantine: quarantineQueueOperation,
+    quarantine: setAsideRefused,
     repairSequenceGap: repairSyncSequenceGap,
     requireAuthentication,
     serialize: outgoingSyncOperation,
@@ -2042,39 +2020,6 @@
     window,
   });
 
-  for (const button of document.querySelectorAll('.unsynced-btn'))
-    button.addEventListener('click', () => void openUnsynced());
-  const closeUnsynced = () => closeModal($('#unsynced-modal'));
-  $('#unsynced-close').addEventListener('click', closeUnsynced);
-  $('#unsynced-cancel').addEventListener('click', closeUnsynced);
-  $('#unsynced-modal .modal-backdrop').addEventListener('click', closeUnsynced);
-  $('#unsynced-sync').addEventListener('click', async function () {
-    const spinner = document.createElement('span');
-    spinner.className = 'spinner';
-    spinner.setAttribute('aria-hidden', 'true');
-    this.prepend(spinner);
-    this.disabled = true;
-    try {
-      if (isDirty) await saveCurrentNote(false);
-      let synced = await syncNow({upload: true});
-      // A background sync already running answers "not now" rather than failing; wait for
-      // it, then upload.
-      if (!synced && !syncCoordinator.failed()) {
-        await syncCoordinator.waitForIdle();
-        synced = await syncNow({upload: true});
-      }
-      if (synced) {
-        closeUnsynced();
-        showToast('Changes synced.', 'success');
-      } else if (!syncCoordinator.failed())
-        // Offline already has its own banner and toast; this covers the other failures.
-        showToast('Could not sync. Your changes are saved on this device. Try again.', 'error');
-    } finally {
-      spinner.remove();
-      this.disabled = false;
-      await refreshUnsynced();
-    }
-  });
   $('#note-title').addEventListener('input', () => {
     markDirty();
     scheduleSave();
@@ -3178,11 +3123,33 @@
     setRoute: setPreferencesRoute,
   });
 
-  window.VylkUploadsDialog.create({
+  // Sends everything this device holds, for a person who asked for it.
+  async function syncPending() {
+    if (isDirty) await saveCurrentNote(false);
+    let synced = await syncNow({upload: true});
+    // A background sync already running answers "not now" rather than failing; wait for
+    // it, then upload.
+    if (!synced && !syncCoordinator.failed()) {
+      await syncCoordinator.waitForIdle();
+      synced = await syncNow({upload: true});
+    }
+    if (synced) showToast('Changes synced.', 'success');
+    else if (!syncCoordinator.failed())
+      // Offline already has its own banner and toast; this covers the other failures.
+      showToast('Could not sync. Your changes are saved on this device. Try again.', 'error');
+    return synced;
+  }
+
+  pendingDialog = window.VylkPendingDialog.create({
     document,
     window,
     assets: assetService,
-    showUploads: feedback.showUploads,
+    manualSync,
+    pendingChanges,
+    noteSummaries: () => getNoteSummaries({deleted: true}),
+    openNote,
+    sync: syncPending,
+    showPending: feedback.showPending,
     openModal,
     closeModal,
   });
@@ -3271,9 +3238,34 @@
       zenEditor.focus();
       return;
     }
-    const images = [...$('#preview').querySelectorAll(`img[data-asset-id="${id}"]`)];
-    const index = images.indexOf(element.querySelector('img[data-asset-id]'));
-    changeSourceText((text) => window.VylkAssetLinks.captionNth(text, id, index, caption));
+    const {changeNth, withCaption} = window.VylkAssetLinks;
+    changeSourceText((text) =>
+      changeNth(text, {id, index: indexInPreview('img', element, id)}, (raw, inTable) =>
+        withCaption(raw, caption, inTable),
+      ),
+    );
+  }
+
+  // Which of the preview's images of a file, or links to it, `element` is or holds.
+  function indexInPreview(tag, element, id) {
+    const all = [...$('#preview').querySelectorAll(`${tag}[data-asset-id="${id}"]`)];
+    return all.findIndex((one) => element.contains(one));
+  }
+
+  // Shows a link's file in the note, or an image, video or audio file as a link.
+  function embedAsset({id, element, embed, name}) {
+    const {changeNth, withEmbed} = window.VylkAssetLinks;
+    const change = (raw, inTable) => withEmbed(raw, embed, name, inTable);
+    if (element.closest('#zen-source-editor') && zenSourceIsActive()) {
+      const zenEditor = editorSource.zenEditor();
+      zenEditor.rewriteObject(element.closest('.zen-image') || element, change);
+      zenEditor.settle();
+      zenEditor.focus();
+      zenEditor.announce(embed ? 'File shown in the note' : 'File shown as a link');
+      return;
+    }
+    const index = indexInPreview(embed ? 'a' : 'img', element, id);
+    changeSourceText((text) => changeNth(text, {id, index, link: embed}, change));
   }
 
   // Picks a file to take the place of one that is gone, wherever this note links it.
@@ -3300,6 +3292,7 @@
     canEditImage: (info) => imageEditor.edits(info),
     editImage: (...image) => void imageEditor.open(...image),
     captionAsset,
+    embedAsset,
     renameAsset: (id) => renameFile.open(id),
     replaceAsset,
     removeAsset,
@@ -3334,6 +3327,13 @@
       read: window.VylkWebPreviews.create({request: api}).read,
     },
     relink: relinkNote,
+    embed: (link) =>
+      embedAsset({
+        id: link.dataset.assetId,
+        element: link,
+        embed: true,
+        name: window.VylkAssetView.nameOf(link),
+      }),
     editLink: (at) => zenToolbar.editLink(at),
     place: (card, rect) => window.VylkZenToolbar.placeNearSelection(window, card, rect, 0, 6, true),
     showToast,
@@ -3714,6 +3714,7 @@
       await restoreCachedStartup();
       const startupRoute = navigationController.routeGeneration();
       localStartupReady = true;
+      assetService.open().catch((error) => console.warn('could not load files', error));
       $('#app').classList.remove('booting');
 
       await bootstrapped;

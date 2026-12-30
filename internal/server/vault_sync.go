@@ -78,8 +78,12 @@ func (a *app) handleVaultSyncPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, operation := range request.Operations {
-		if !validateVaultOperation(operation) || (operation.Type == "asset.create" && !a.assetSizeAllowed(operation.Asset, true)) {
+		if !validateVaultOperation(operation) {
 			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_encrypted_operation", "invalid encrypted sync operation")
+			return
+		}
+		if operation.Type == "asset.create" && !a.assetSizeAllowed(operation.Asset, true) {
+			httpx.WriteAPIError(w, http.StatusBadRequest, assetTooLarge, errAssetTooLarge.Error())
 			return
 		}
 	}

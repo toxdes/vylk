@@ -808,10 +808,18 @@
       );
     }
 
-    function pendingNoteIDs() {
-      return withOfflineStore(['queue'], 'readonly', (stores) =>
-        root.VylkIndexedDB.uniqueKeys(stores.queue.index('note_id')),
-      );
+    // The IDs of the notes and files with changes to send, without reading any note.
+    function pendingChanges() {
+      return withOfflineStore(['queue'], 'readonly', async (stores) => {
+        const byNote = stores.queue.index('note_id');
+        const notes = await root.VylkIndexedDB.uniqueKeys(byNote);
+        notes.delete('__prefs__');
+        const ofFiles = notes.delete('__assets__')
+          ? await requestValue(byNote.getAll('__assets__'))
+          : [];
+        const files = new Set(ofFiles.flatMap(({asset}) => (asset ? [asset.id] : [])));
+        return {notes, files};
+      });
     }
 
     function pendingOperations() {
@@ -923,22 +931,25 @@
           queueOperationPayload(queued) !== queueOperationPayload(operation)
         )
           return false;
-        await requestValue(
-          stores.state.put({
-            key: rejectedSyncKey(operation.note_id),
-            value: {
-              op_id: operation.op_id,
-              client_sequence: operation.client_sequence,
-              note_id: operation.note_id,
-              type: operation.type,
-              reason: reason || 'server rejected the operation',
-              rejected_at: new Date().toISOString(),
-            },
-          }),
-        );
+        // A refused file is kept with its upload.
+        if (operation.type !== 'asset.create')
+          await requestValue(
+            stores.state.put({
+              key: rejectedSyncKey(operation.note_id),
+              value: {
+                op_id: operation.op_id,
+                client_sequence: operation.client_sequence,
+                note_id: operation.note_id,
+                type: operation.type,
+                reason: reason || 'server rejected the operation',
+                rejected_at: new Date().toISOString(),
+              },
+            }),
+          );
         queued.type = 'noop';
         delete queued.note;
         delete queued.prefs;
+        delete queued.asset;
         delete queued.base_revision;
         queued.rejected = true;
         queued.rejected_reason = reason || 'server rejected the operation';
@@ -1134,7 +1145,7 @@
       nextLocalPinOrder,
       openOfflineDB,
       hasPendingOperations,
-      pendingNoteIDs,
+      pendingChanges,
       pendingOperations,
       pendingOperationsForNote,
       putLocalNote,

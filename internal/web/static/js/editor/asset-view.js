@@ -191,15 +191,19 @@
     });
   }
 
-  // The hidden <img> stays: it names the file for selection, removal and refreshes.
+  // The hidden <img> stays: it names the file for selection, removal and refreshes. The name
+  // shows below the player as a caption does, unless the file has one.
   function applyMedia(frame, img, info, kind) {
     const id = img.dataset.assetId;
     const meta = info?.meta || {};
+    const name = meta.name || img.alt || (kind === 'video' ? 'Video' : 'Audio');
+    if (root.VylkAssetLinks.captionOf(img.alt)) delete frame.dataset.name;
+    else frame.dataset.name = name;
     root.VylkMediaPlayer.mount(frame, {
       id,
       kind,
       meta,
-      name: meta.name || img.alt || (kind === 'video' ? 'Video' : 'Audio'),
+      name,
       note: status(info),
       size: info ? root.VylkAssets.formatBytes(info.size) : '',
       playable: !info || info.local || info.state === 'ready',
@@ -222,7 +226,10 @@
     const missing = applyNotice(frame, img, info);
     const media = !missing && (kind === 'video' || kind === 'audio');
     frame.classList.toggle('is-media', media);
-    if (!media) root.VylkMediaPlayer.unmount(frame);
+    if (!media) {
+      root.VylkMediaPlayer.unmount(frame);
+      delete frame.dataset.name;
+    }
     // A deleted file brings its own actions, and an audio player has the button in its row.
     menuButton(img, !missing && kind !== 'audio');
     if (missing || media) {
@@ -332,6 +339,15 @@
     return alone || root.VylkAssetLinks.isFileName(label);
   }
 
+  // What brings a link's file back into the note, or '' for one that only links.
+  const SHOW = {image: 'Show image', video: 'Show video', audio: 'Show player'};
+  function showLabel(id) {
+    const info = service?.info(id);
+    if (!info || info.deleteAfter || (!info.local && ['gone', 'abandoned'].includes(info.state)))
+      return '';
+    return SHOW[root.VylkAssets.kindOf(info.meta)] || '';
+  }
+
   const nameOf = (link) =>
     service?.info(link.dataset.assetId)?.meta?.name || link.dataset.label || 'File';
 
@@ -399,6 +415,7 @@
     nameOf,
     open,
     refresh,
+    showLabel,
     showsName,
     status,
   });

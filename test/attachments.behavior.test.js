@@ -133,6 +133,34 @@ test('a file over the server limit is refused before a link is inserted', async 
   expect(source.value).toBe('x');
 });
 
+test('offline, the files and the size limit are those of the last visit', async () => {
+  let away = false;
+  const session = await openApp({
+    intercept: (path, options, send) => (away ? offline() : send()),
+  });
+  const {assets: ids} = await noteWithFiles(session, 'Seen:', [new File(['hi'], 'seen.txt')]);
+  const names = () => session.app.hooks.assets.list().map(({name}) => name);
+  await until(async () => {
+    const {assets} = await json(session.fetchImpl, '/api/assets');
+    expect(assets.find((row) => row.id === ids[0])?.state).toBe('ready');
+  });
+  await session.app.hooks.assets.refresh();
+
+  away = true;
+  await session.reload({startupSync: false});
+  await until(() => expect(names()).toContain('seen.txt'));
+  const source = session.document.querySelector('#note-content');
+  await until(() => expect(visible(source)).toBe(true));
+  const text = source.value;
+  paste(session.document, source, [new File([new Uint8Array((1 << 20) + 1)], 'big.bin')]);
+  await until(() =>
+    expect(session.document.querySelector('#toast-region').textContent).toContain(
+      'big.bin is larger than 1 MB, the limit on this server.',
+    ),
+  );
+  expect(source.value).toBe(text);
+});
+
 test.each([
   ['a photo', 'xy3dkq7mzx2vlp5r6yfh4wncte', 255],
   ['a see-through image', 'xz3dkq7mzx2vlp5r6yfh4wncte', 100],
@@ -747,6 +775,7 @@ test('GIFs can be removed but not edited, which would lose their animation', asy
     'Open',
     'Download',
     'Add caption',
+    'Show as link',
     'Rename',
     'Copy link',
     'Remove from note',

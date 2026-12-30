@@ -139,22 +139,27 @@
       if (!file && open) return;
       event.preventDefault();
       if (!file && !this.touched) return;
+      const place = this.linkPlace(line, link);
+      if (!place) return;
+      const detail = {link, open, ...place};
+      this.element.dispatchEvent(
+        new global.CustomEvent(file ? 'zen-file-click' : 'zen-link-tap', {bubbles: true, detail}),
+      );
+    }
+
+    // Where the Markdown of a link in `line` and its text are, and its address.
+    linkPlace(line, link) {
       const anchors = [...line.element.querySelectorAll('.zen-md-link')];
       const entry = inline.links(line.element)[Math.max(0, anchors.indexOf(link))];
-      if (!entry) return;
+      if (!entry) return null;
       const base = this.offsets.prefix(line.index);
-      const detail = {
-        link,
+      return {
         href: entry.href,
-        open,
         start: base + entry.start,
         end: base + entry.end,
         labelStart: base + entry.labelStart,
         labelEnd: base + entry.labelEnd,
       };
-      this.element.dispatchEvent(
-        new global.CustomEvent(file ? 'zen-file-click' : 'zen-link-tap', {bubbles: true, detail}),
-      );
     }
 
     finishPointerSelection() {

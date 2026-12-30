@@ -40,14 +40,14 @@ func (a *app) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for index, operation := range request.Operations {
-		err := notesync.Validate(operation)
+		err, code := notesync.Validate(operation), "invalid_sync_operation"
 		if err == nil && operation.Type == "asset.create" && !a.assetSizeAllowed(operation.Asset, false) {
-			err = errors.New("file is larger than this server allows")
+			err, code = errAssetTooLarge, assetTooLarge
 		}
 		if err != nil {
 			httpx.WriteJSONStatus(w, http.StatusBadRequest, map[string]any{
 				"error":           err.Error(),
-				"code":            "invalid_sync_operation",
+				"code":            code,
 				"permanent":       true,
 				"operation_index": index,
 				"client_sequence": operation.ClientSequence,

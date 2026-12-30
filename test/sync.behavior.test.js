@@ -125,12 +125,12 @@ test('manual sync keeps edits on the device through a reload until Sync', async 
   expect(await serverContent(session, noteID)).toBe('Draft kept only on this device');
 
   // The header lists the waiting note and can sync it.
-  const reminder = reloadedDocument.querySelector('#dashboard .unsynced-btn');
+  const reminder = reloadedDocument.querySelector('#dashboard .pending-btn');
   await until(() => expect(visible(reminder)).toBe(true));
   expect(normalized(reminder.textContent)).toBe('1 pending');
   await click(reminder);
   const list = await until(() => get(reloadedDocument, 'dialog', 'Pending changes'));
-  expect(list.querySelectorAll('.unsynced-note')).toHaveLength(1);
+  expect(list.querySelectorAll('.pending-note')).toHaveLength(1);
   await click(get(list, 'button', 'Sync now'));
   await until(() => expect(visible(list)).toBe(false));
   await until(async () => expect(await serverContent(session, noteID)).toBe(unsynced));
