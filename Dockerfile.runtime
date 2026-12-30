@@ -27,7 +27,8 @@ FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6
 
 ENV PORT=8080 \
     VYLK_DIR=/data/notes \
-    VYLK_DB=/data/vylk.db
+    VYLK_DB=/data/vylk.db \
+    VYLK_NO_BROWSER=1
 
 VOLUME ["/data"]
 EXPOSE 8080
