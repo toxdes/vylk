@@ -72,7 +72,7 @@ for (const [width, media] of [
 test('Split shows its Markdown pane on a phone, and both panes once the window is wider', async () => {
   let narrow = true;
   const {document, app} = await openApp({
-    media: (query) => query.includes('max-width: 640px') && narrow,
+    media: (query) => /max-width: (640px|40em)/.test(query) && narrow,
   });
   await click(document.querySelector('#new-note-btn'));
   const panes = () =>
@@ -92,6 +92,14 @@ test('Split shows its Markdown pane on a phone, and both panes once the window i
   await chooseView(document, 'Preview');
   resize(false);
   expect(panes()).toEqual(['preview']);
+
+  // The dashboard's split layout is a list there too, and says so.
+  await click(document.querySelector('#back-btn'));
+  await click(() => document.querySelector('.note-layout [data-layout="split"]'));
+  const layout = () => document.querySelector('.note-layout [aria-pressed="true"]').dataset.layout;
+  expect(layout()).toBe('split');
+  resize(true);
+  expect(layout()).toBe('list');
 });
 
 test('deleting a note asks first, then removes it', async () => {

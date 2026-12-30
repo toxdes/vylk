@@ -62,7 +62,9 @@
       if (
         measurementCache?.source === source &&
         measurementCache.position === position &&
-        measurementCache.metricsKey === metricsKey
+        measurementCache.metricsKey === metricsKey &&
+        // An exact measurement goes on to use the mirror, which the highlighter does not need.
+        (!exact || measurementCache.mirrored)
       ) {
         return {
           top: textareaRect.top + measurementCache.offsetTop - textarea.scrollTop,
@@ -169,6 +171,7 @@
         offsetTop,
         height: caretRect.height || lineHeight,
         lineHeight,
+        mirrored: true,
       };
       return {
         top: textareaRect.top + offsetTop - textarea.scrollTop,

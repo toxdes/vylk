@@ -268,7 +268,7 @@
     function applyLayout() {
       browser?.setAttribute('data-layout', activeLayout());
       for (const option of layoutGroup?.querySelectorAll('[data-layout]') || [])
-        option.setAttribute('aria-pressed', String(option.dataset.layout === layout));
+        option.setAttribute('aria-pressed', String(option.dataset.layout === activeLayout()));
       renderReader();
     }
 
@@ -325,7 +325,10 @@
       void Promise.resolve(loadNote?.(note.id))
         .catch(() => null)
         .then((full) => {
-          if (load === readerLoad) fillReader(full || note);
+          if (load !== readerLoad) return;
+          // The next render tries a body that could not be read again.
+          if (!full) delete reader.dataset.key;
+          fillReader(full || note);
         });
     }
 

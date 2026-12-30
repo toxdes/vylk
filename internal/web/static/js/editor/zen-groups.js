@@ -39,7 +39,7 @@
     if (element.dataset[name] !== value) element.dataset[name] = value;
   }
 
-  const listStart = (prefix) => Number.parseInt(prefix, 10) || 1;
+  const listStart = (prefix) => Number.parseInt(prefix, 10);
 
   function listContainer(type, block, nested, first, used, owner = null) {
     const list = container(

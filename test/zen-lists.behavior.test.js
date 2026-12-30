@@ -297,3 +297,8 @@ test('a numbered task shows its number and a box to tick', () => {
   boxes[0].click();
   expect(editor.value).toBe('1. [x] one\n2. two\n3. [x] three');
 });
+
+test('a list that starts at zero shows zero', () => {
+  const {element} = createZen('0. a\n1. b');
+  expect(element.querySelector('ol').getAttribute('start')).toBe('0');
+});
