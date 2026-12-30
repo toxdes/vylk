@@ -1,5 +1,11 @@
 import {describe, expect, test} from 'vitest';
+import * as marked from '../internal/web/static/vendor/marked.min.js';
+import '../internal/web/static/js/editor/zen-callout-types.js';
+import '../internal/web/static/js/editor/math-render.js';
+import '../internal/web/static/js/editor/preview-markdown.js';
 import '../internal/web/static/js/core/asset-links.js';
+
+globalThis.marked = marked;
 
 const {
   assetIDFromURL,
@@ -8,10 +14,10 @@ const {
   changeNth,
   isFileName,
   markdownFor,
-  replaceWith,
   splitName,
   withCaption,
   withEmbed,
+  withFile,
   withoutFile,
 } = globalThis.VylkAssetLinks;
 const a = 'ab3dkq7mzx2vlp5r6yfh4wncte';
@@ -91,36 +97,55 @@ describe('asset links', () => {
     expect(remove(`[${image}](https://example.com)`, 0, false)).toBe('[](https://example.com)');
   });
 
-  test('a file takes the place of a missing one everywhere but in code', () => {
-    const text = [
-      `![Hall \`1\`](/assets/${a} "t") [old.pdf](assets/${a}) https://vylk.test/assets/${a}`,
-      `\`/assets/${a}\``,
-      '',
-      `    ![in code](/assets/${a})`,
-    ].join('\n');
-    const replaced = (first, second) =>
-      text
-        .replace(`![Hall \`1\`](/assets/${a} "t")`, first)
-        .replace(`[old.pdf](assets/${a})`, second)
-        .replace(`test/assets/${a}`, `test/assets/${b}`);
-    const image = `![new.png](/assets/${b})`;
-    expect(replaceWith(text, a, image)).toBe(replaced(`![Hall \`1\`](/assets/${b} "t")`, image));
-    const file = `[new.zip](/assets/${b})`;
-    expect(replaceWith(text, a, file)).toBe(replaced(file, file));
+  // The server reads the same addresses (TestLinkedIDsReadsEveryFormOfAnAddress).
+  test.each([
+    `\\/assets\\/${a}`,
+    `/assets&#47;${a}`,
+    `/assets&#x2F;${a}`,
+    `/assets&sol;${a}`,
+    `/assets/&#97;${a.slice(1)}`,
+    `/%61ssets/%61${a.slice(1)}`,
+    `/assets/./${a}`,
+    `/assets/x/../${a}`,
+    `/assets/%2e/${a}`,
+    `/assets/x/&period;./${a}`,
+  ])('counts a file whose address is written as %s', (address) => {
+    expect(assetIDsIn(`![a](${address})`)).toEqual([a]);
   });
 
-  // `¤` stands for code.
+  test('a file takes the place of one link to a missing one', () => {
+    const picture = `![Hall \`1\`](/assets/${a} "t")`;
+    const link = `[old.pdf](assets/${a})`;
+    const bare = `https://vylk.test/assets/${a}`;
+    const text = `${picture} ${link} ${bare} ${picture}`;
+    const replace = (index, isLink, file) =>
+      changeNth(text, {id: a, index, link: isLink}, (raw) => withFile(raw, file));
+    const image = `![new.png](/assets/${b})`;
+    const other = `[new.zip](/assets/${b})`;
+    expect(replace(1, false, image)).toBe(
+      `${picture} ${link} ${bare} ![Hall \`1\`](/assets/${b} "t")`,
+    );
+    expect(replace(0, false, other)).toBe(`${other} ${link} ${bare} ${picture}`);
+    expect(replace(0, true, image)).toBe(`${picture} ${image} ${bare} ${picture}`);
+    expect(replace(1, true, other)).toBe(`${picture} ${link} ${other} ${picture}`);
+  });
+
+  // `¤` stands for what is not an image.
   test.each([
     ['a fence, and one within a list', '```\n¤\n```\nb\n- c\n  1. d\n\n     ~~~\n     ¤\n     ~~~'],
+    ['a fence in a quote in a list', '- > ```\n  > ¤\n  > ```\n\n1. > a\n   >\n   >     ¤'],
+    ['a fence in a quote in a list in a quote', '> 1. > ```\n>    > ¤'],
+    ['a fence in a section', '<details>\n<summary>a</summary>\n```\n¤\n```\n</details>'],
+    ['code in a table', '| a |\n| - |\n| `¤` |'],
     ['text set in after a blank line', 'a\n\n    ¤\n\n    ¤\nb'],
-    ['text set in after a heading or a rule', '# a\n    ¤\n---\n\t¤'],
     ['text set in further than its list item', '- a\n\n      ¤\n1. b\n\n       ¤\n\n   c'],
     ['a list item that starts with code', '-     ¤\n- a'],
-    ['text in a quote', '> a\n>\n>     ¤\n>\n> b'],
     ['a fence in a quote ends with it', '> ```\n> > ¤\n\nb'],
-  ])('leaves code alone: %s', (_, shape) => {
-    const text = shape.replaceAll('¤', `/assets/${a}`);
-    expect(replaceWith(text, a, `![](/assets/${b})`)).toBe(text);
+    ['a comment, math and HTML', '<!-- ¤ -->\n\n$$\n¤\n$$\n\n<div>\n¤\n</div>'],
+  ])('leaves alone what is not an image: %s', (_, shape) => {
+    const image = `![x](/assets/${a})`;
+    const text = `${shape.replaceAll('¤', image)}\n\n`;
+    expect(changeNth(text + image, {id: a, index: 0}, withoutFile)).toBe(text);
   });
 
   test.each([
@@ -131,8 +156,10 @@ describe('asset links', () => {
     ['a lone backtick in two list items', '- a ` b\n- ¤ ` c'],
     ['an escaped backtick', '\\`¤ `b`'],
   ])('takes no text for code: %s', (_, shape) => {
-    const text = (id) => shape.replaceAll('¤', `/assets/${id}`);
-    expect(replaceWith(text(a), a, `![](/assets/${b})`)).toBe(text(b));
+    const text = shape.replaceAll('¤', `![x](/assets/${a})`);
+    expect(changeNth(text, {id: a, index: 0}, () => 'new')).toBe(
+      text.replace(`![x](/assets/${a})`, 'new'),
+    );
   });
 
   test('a file beside another gets a line of its own, but not within text or a table', () => {

@@ -511,6 +511,7 @@ type bucketStore struct {
 	abortedBefore []time.Time
 	failPuts      int
 	failDeletes   bool
+	onPut         func()
 }
 
 func (b *bucketStore) Delete(ctx context.Context, key string) error {
@@ -527,6 +528,9 @@ func (b *bucketStore) Put(ctx context.Context, key, stagedPath string) error {
 	if b.failPuts > 0 {
 		b.failPuts--
 		return errors.New("bucket unavailable")
+	}
+	if b.onPut != nil {
+		b.onPut()
 	}
 	return b.Store.Put(ctx, key, stagedPath)
 }
@@ -670,6 +674,7 @@ func TestTheServerReadsWhichFilesAReadableNoteLinks(t *testing.T) {
 		{sync, "/assets/" + testAssetID + "x", nil, false},
 		{direct, "`/assets/" + testAssetID + "`", nil, true},
 		{direct, "none", nil, false},
+		{direct, `![a](\/assets\/` + testAssetID + ")", nil, true},
 	} {
 		step.save(step.content, step.ids)
 		revision++
@@ -995,6 +1000,38 @@ func TestSigningOutADeviceAbandonsItsUploads(t *testing.T) {
 	}
 	if got := assetState(t, c, second); got != store.AssetAbandoned {
 		t.Fatalf("after logout: %s, want abandoned", got)
+	}
+}
+
+func TestSigningOutKeepsAFileThatFullyArrived(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	bucket := &bucketStore{Store: c.app.assets.store, failPuts: 1}
+	c.app.assets.store = bucket
+	second := "cd3dkq7mzx2vlp5r6yfh4wncte"
+	c.push(createAsset(testAssetID, 2), createAsset(second, 2))
+	c.upload(0, "ab")
+	device, err := c.app.sessions.DeviceID(c.token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A sign-out can also come while the file moves to the bucket.
+	bucket.onPut = func() {
+		if _, err := store.AbandonDeviceUploads(c.app.db, device); err != nil {
+			t.Error(err)
+		}
+	}
+	c.app.abandonDeviceUploads(device)
+	if got := assetState(t, c, second); got != store.AssetAbandoned {
+		t.Fatalf("a file that never arrived = %s, want abandoned", got)
+	}
+	if got := assetState(t, c, testAssetID); got != store.AssetPending {
+		t.Fatalf("a file whose bytes all arrived = %s, want pending", got)
+	}
+	if err := c.app.sweepAssets(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := assetState(t, c, testAssetID); got != store.AssetReady {
+		t.Fatalf("state after the next sweep = %s, want ready", got)
 	}
 }
 

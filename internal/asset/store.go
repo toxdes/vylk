@@ -6,12 +6,14 @@ import (
 	"encoding/base32"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"vylk/internal/note"
@@ -40,15 +42,38 @@ var idPattern = regexp.MustCompile(`^[a-z2-7]{26}$`)
 
 func ValidID(id string) bool { return idPattern.MatchString(id) }
 
-var linkPattern = regexp.MustCompile(`assets/([a-z2-7]+)`)
+// Browsers drop "./" and "folder/../" from an address.
+var linkPattern = regexp.MustCompile(`assets/(?:(?:\.|[^\s/()<>]+/\.\.)/)*([a-z2-7]+)`)
+
+var (
+	entityPattern  = regexp.MustCompile(`(?i)&(?:#(\d{1,7}|x[0-9a-f]{1,6})|sol|period);`)
+	escapePattern  = regexp.MustCompile("\\\\([!-/:-@[-`{-~])")
+	percentPattern = regexp.MustCompile(`(?i)%([2-7][0-9a-f])`)
+)
+
+// plainAddresses undoes the ways Markdown, HTML and URLs have to write a character of an address
+// differently, such as `\/`, `&#47;` and `%2F` for a slash.
+func plainAddresses(text string) string {
+	if !strings.ContainsAny(text, `&\%`) {
+		return ""
+	}
+	text = entityPattern.ReplaceAllStringFunc(text, html.UnescapeString)
+	text = escapePattern.ReplaceAllString(text, "$1")
+	return percentPattern.ReplaceAllStringFunc(text, func(code string) string {
+		char, _ := strconv.ParseUint(code[1:], 16, 8)
+		return string(rune(char))
+	})
+}
 
 // LinkedIDs returns the files a note's text links to. Like assetIDsIn in the browser, it counts
 // every address, in code too: one too many only keeps a file longer.
 func LinkedIDs(text string) []string {
 	ids := map[string]bool{}
-	for _, match := range linkPattern.FindAllStringSubmatch(text, -1) {
-		if ValidID(match[1]) {
-			ids[match[1]] = true
+	for _, form := range []string{text, plainAddresses(text)} {
+		for _, match := range linkPattern.FindAllStringSubmatch(form, -1) {
+			if ValidID(match[1]) {
+				ids[match[1]] = true
+			}
 		}
 	}
 	return slices.Sorted(maps.Keys(ids))

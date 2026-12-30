@@ -405,7 +405,44 @@
 
   let extensions = null;
 
+  // What Preview reads in a note or in a part of it.
+  function lexer() {
+    const {tokenizer, extensions} = root.VylkPreviewMarkdown;
+    const options = {gfm: true, breaks: true, extensions: extensions(), tokenizer: tokenizer()};
+    return new root.marked.Lexer(options);
+  }
+
+  // Tokens that show their text as it is written, or not at all.
+  const literalTypes = new Set(['code', 'codespan', 'comment', 'def', 'html', 'math']);
+
+  // For each offset, in order, whether the text there is code or otherwise not read as Markdown.
+  // The parser itself says so: a mark at each offset ends up in one of its tokens.
+  function literalAt(source, offsets) {
+    if (!offsets.length) return [];
+    let mark = 0xe000;
+    while (source.includes(String.fromCharCode(mark))) mark++;
+    const sign = String.fromCharCode(mark);
+    let marked = '';
+    let cursor = 0;
+    for (const [index, offset] of offsets.entries()) {
+      marked += `${source.slice(cursor, offset)}${sign}${index}${sign}`;
+      cursor = offset;
+    }
+    const literal = offsets.map(() => false);
+    const pattern = new RegExp(`${sign}(\\d+)${sign}`, 'g');
+    const read = (value) => {
+      if (!value || typeof value !== 'object') return;
+      if (literalTypes.has(value.type))
+        for (const [, index] of value.raw.matchAll(pattern)) literal[index] = true;
+      else Object.values(value).forEach(read);
+    };
+    read([...lexer().lex(marked + source.slice(cursor))]);
+    return literal;
+  }
+
   root.VylkPreviewMarkdown = {
+    lexer,
+    literalAt,
     tokenizer: () => textTokenizer(root.marked),
     describe,
     annotate,

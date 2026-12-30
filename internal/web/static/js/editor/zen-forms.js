@@ -196,9 +196,7 @@
 
   // What Preview reads in a note or in a part of it, whose links are defined by `links`.
   function lexer(links) {
-    const {tokenizer, extensions} = global.VylkPreviewMarkdown;
-    const options = {gfm: true, breaks: true, extensions: extensions(), tokenizer: tokenizer()};
-    const made = new global.marked.Lexer(options);
+    const made = global.VylkPreviewMarkdown.lexer();
     Object.assign(made.tokens.links, links);
     return made;
   }

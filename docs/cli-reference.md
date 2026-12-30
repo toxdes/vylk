@@ -24,7 +24,7 @@ vylk takes its settings from environment variables. It has no configuration file
 | `VYLK_APP_NAME`                 | `VYLK`                  | Name shown in the app.                                                     |
 | `VYLK_NO_BROWSER`               | None                    | `1` does not open a browser.                                               |
 | `VYLK_TRUST_PROXY`              | None                    | `1` when every request comes through your reverse proxy.                   |
-| `VYLK_REQUIRE_STRONG_PASSWORDS` | `false`                 | `true` refuses a weak `VYLK_PASSWORD` until the server has notes.          |
+| `VYLK_REQUIRE_STRONG_PASSWORDS` | `false`                 | `true` refuses a weak `VYLK_PASSWORD`.                                     |
 | `VYLK_DISABLE_VAULT_CHANGES`    | `false`                 | `true` blocks encryption, password, and device changes. Use it for a demo. |
 | `VYLK_AI_CONCURRENCY`           | `4`                     | AI requests at the same time, from 1 to 8.                                 |
 | `VYLK_AI_DEBUG`                 | None                    | `1` logs AI requests, including note text.                                 |

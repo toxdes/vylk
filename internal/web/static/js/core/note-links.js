@@ -41,36 +41,46 @@
     const source = String(markdown || '');
     if (!source.includes('[[')) return source;
     const titles = byTitle(notes);
-    const lines = source.split('\n');
-    const prose = root.VylkAssetLinks.proseOf(source).split('\n');
-    for (const [index, line] of prose.entries()) {
-      if (!line.includes('[[')) continue;
-      const links = root.VylkMarkdownLinks.ranges(line);
-      let next = '';
-      let cursor = 0;
+    const found = [];
+    let offset = 0;
+    for (const line of source.split('\n')) {
+      const links = line.includes('[[') ? root.VylkMarkdownLinks.ranges(line) : [];
       for (const match of line.matchAll(/(?<![\\!])\[\[([^[\]\n]+)(?<!\\)\]\](?!\()/g)) {
         const start = match.index;
         const end = start + match[0].length;
         const note = titles.get(normalizeTitle(match[1].replace(/\\\|/g, '|')));
         if (!note || links.some((link) => link.start < end && link.end > start)) continue;
-        next += `${lines[index].slice(cursor, start)}[${match[1].trim()}](/${note.id})`;
-        cursor = end;
+        const link = `[${match[1].trim()}](/${note.id})`;
+        found.push({start: offset + start, end: offset + end, link});
       }
-      if (cursor) lines[index] = next + lines[index].slice(cursor);
+      offset += line.length + 1;
     }
-    return lines.join('\n');
+    // The start and the end of each: a code span can begin or end within it.
+    const literal = root.VylkPreviewMarkdown.literalAt(
+      source,
+      found.flatMap(({start, end}) => [start + 2, end - 2]),
+    );
+    let next = '';
+    let cursor = 0;
+    for (const [index, {start, end, link}] of found.entries()) {
+      if (literal[2 * index] || literal[2 * index + 1]) continue;
+      next += source.slice(cursor, start) + link;
+      cursor = end;
+    }
+    return next + source.slice(cursor);
   }
 
   // Points this text's links to the note `from` at the note `to`.
   function repoint(markdown, from, to) {
     const source = String(markdown || '');
+    const ends = [...source.matchAll(/\]\(<?\/([\w-]{1,64})(?=[)>\s])/g)]
+      .filter(([, id]) => id === from)
+      .map((match) => match.index + match[0].length);
+    const literal = root.VylkPreviewMarkdown.literalAt(source, ends);
     let next = '';
     let cursor = 0;
-    for (const match of root.VylkAssetLinks.proseOf(source).matchAll(
-      /\]\(<?\/([\w-]{1,64})(?=[)>\s])/g,
-    )) {
-      if (match[1] !== from) continue;
-      const end = match.index + match[0].length;
+    for (const [index, end] of ends.entries()) {
+      if (literal[index]) continue;
       next += source.slice(cursor, end - from.length) + to;
       cursor = end;
     }

@@ -114,7 +114,8 @@
 
     function choose(action, editor, file, name) {
       if (action === 'restore') void restoreAsset(file.link.dataset.assetId);
-      else if (action === 'replace') replaceAsset(file.link.dataset.assetId);
+      else if (action === 'replace')
+        replaceAsset({id: file.link.dataset.assetId, element: file.link});
       else if (action === 'open') root.VylkAssetView.open(file.link.dataset.assetId, window);
       else if (action === 'download') void download(file.link.dataset.assetId, name);
       else if (['embed', 'link'].includes(action))

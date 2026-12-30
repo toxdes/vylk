@@ -91,16 +91,8 @@ func Main() {
 		log.Fatalf("vault config: %v", err)
 	}
 	vaultConfig := current.Vault
-	var holdsNotes bool
-	if err := db.QueryRow("SELECT EXISTS (SELECT 1 FROM notes)").Scan(&holdsNotes); err != nil {
-		log.Fatalf("read notes: %v", err)
-	}
-	warning, err := validateRuntimeCredentials(config, current, holdsNotes)
-	if err != nil {
+	if err := validateRuntimeCredentials(config, current); err != nil {
 		log.Fatal(err)
-	}
-	if warning != "" {
-		log.Print(warning)
 	}
 
 	sessions := auth.NewSessionStore(db)

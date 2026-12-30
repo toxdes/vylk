@@ -94,7 +94,7 @@ If a file never finished uploading from another device, open its menu and choose
 
 ### Restore or replace a deleted file
 
-If a note links a deleted file that can still be restored, the note says so and until when. Select **Restore**, or save the note: a saved link brings the file back. Once the file is gone, the note shows its name and **(deleted)**. Select it, and then choose **Replace with a file…** or **Remove from note**.
+If a note links a deleted file that can still be restored, the note says so and until when. Select **Restore**, or save the note: a saved link brings the file back. Once the file is gone, the note shows its name and **(deleted)**. Select it, and then choose **Replace with a file…** or **Remove from note**. Other links to the same file in the note stay as they are.
 
 ### Manage files
 

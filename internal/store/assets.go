@@ -302,7 +302,7 @@ func MarkAssetReady(db *sql.DB, id, now string) (bool, error) {
 		return false, err
 	}
 	defer tx.Rollback()
-	result, err := tx.Exec("UPDATE assets SET state = 'ready', upload_id = '', progress_at = ? WHERE id = ? AND state = 'pending'", now, id)
+	result, err := tx.Exec("UPDATE assets SET state = 'ready', upload_id = '', progress_at = ? WHERE id = ? AND state IN ('pending', 'abandoned')", now, id)
 	if err != nil {
 		return false, err
 	}
@@ -464,48 +464,68 @@ func PendingAssetIDs(db *sql.DB) (map[string]bool, error) {
 }
 
 // AbandonStaleUploads marks pending uploads with no bytes since before as abandoned.
-func AbandonStaleUploads(db *sql.DB, before string) (int, error) {
+func AbandonStaleUploads(db *sql.DB, before string) ([]string, error) {
 	return abandonUploads(db, "progress_at < ?", before)
 }
 
 // AbandonDeviceUploads marks a signed-out device's pending uploads as abandoned: nothing
 // else holds their bytes. Any device can go on with an encrypted copy, so those stay.
-func AbandonDeviceUploads(db *sql.DB, device string) (int, error) {
+func AbandonDeviceUploads(db *sql.DB, device string) ([]string, error) {
 	return abandonUploads(db, "replaces = '' AND uploader_device = ?", device)
 }
 
-func abandonUploads(db *sql.DB, condition string, value string) (int, error) {
+func abandonUploads(db *sql.DB, condition string, value string) ([]string, error) {
 	tx, err := db.Begin()
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	defer tx.Rollback()
 	rows, err := tx.Query("SELECT id FROM assets WHERE state = 'pending' AND "+condition, value)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	var ids []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return 0, err
+			return nil, err
 		}
 		ids = append(ids, id)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, err
+		return nil, err
 	}
 	for _, id := range ids {
 		if _, err := tx.Exec("UPDATE assets SET state = ? WHERE id = ?", AssetAbandoned, id); err != nil {
-			return 0, err
+			return nil, err
 		}
 		if err := touchAssetTx(tx, id); err != nil {
-			return 0, err
+			return nil, err
 		}
 	}
-	return len(ids), tx.Commit()
+	return ids, tx.Commit()
+}
+
+// ResumeAbandonedUpload makes an abandoned upload pending again: all its bytes are here.
+func ResumeAbandonedUpload(db *sql.DB, id string) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec("UPDATE assets SET state = 'pending' WHERE id = ? AND state = 'abandoned'", id)
+	if err != nil {
+		return err
+	}
+	if changed, err := result.RowsAffected(); err != nil || changed == 0 {
+		return err
+	}
+	if err := touchAssetTx(tx, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // UnusedAssets lists finished or abandoned assets no note has used since before.

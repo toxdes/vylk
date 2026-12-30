@@ -183,6 +183,36 @@ test('clears once the server has the tag colours again', async () => {
   expect(await run()).toEqual({signIn: false});
 });
 
+test('tries again a day later when the browser keeps a database', async () => {
+  await usedBeforeEncryption();
+  const keeps = new Proxy(indexedDB, {
+    get: (target, name) =>
+      name === 'deleteDatabase'
+        ? () => {
+            const request = {};
+            queueMicrotask(() => request.onerror());
+            return request;
+          }
+        : target[name].bind(target),
+  });
+  const request = vi.fn(async () => true);
+  vi.useFakeTimers({toFake: ['Date']});
+  try {
+    expect(await run({request, indexedDB: keeps})).toEqual({signIn: false});
+    // The page reloads now, and must not do so forever.
+    expect(await freshStorage.due(offlineStore)).toBe(false);
+    expect(await run({request, indexedDB: keeps})).toBeNull();
+    vi.advanceTimersByTime(25 * 60 * 60 * 1000);
+    expect(await run({request})).toEqual({signIn: false});
+    vi.advanceTimersByTime(25 * 60 * 60 * 1000);
+    offlineStore = newStore();
+    expect(await run({request})).toBeNull();
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('waits when it cannot tell whether another tab is open', async () => {
   await usedBeforeEncryption();
   expect(await run({serviceWorker: undefined})).toBeNull();

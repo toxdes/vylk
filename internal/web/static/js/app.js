@@ -3369,16 +3369,21 @@
     changeSourceText((text) => changeNth(text, {id, index, link: embed}, change));
   }
 
-  // Picks a file to take the place of one that is gone, wherever this note links it.
-  function replaceAsset(id) {
+  // Picks a file to take the place of one that is gone, where `element` shows it.
+  function replaceAsset({id, element}) {
     const noteID = currentNoteId;
+    const link = element.matches('a');
+    const index = indexInNote(link ? 'a' : 'img', element, id);
+    const {changeNth, withFile} = window.VylkAssetLinks;
     const picker = Object.assign(document.createElement('input'), {type: 'file'});
     picker.addEventListener('change', () => {
       if (!picker.files.length || currentNoteId !== noteID) return;
       void imageEditor.add([picker.files[0]], {
         compress: prefs.imageQuality !== 'original',
-        insert: ([link]) =>
-          changeSourceText((text) => window.VylkAssetLinks.replaceWith(text, id, link)),
+        insert: ([file]) =>
+          changeSourceText((text) =>
+            changeNth(text, {id, index, link}, (raw) => withFile(raw, file)),
+          ),
       });
     });
     picker.click();

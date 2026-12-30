@@ -158,7 +158,7 @@ test('a link to a file that no longer exists can be replaced or removed', async 
   expect(preview.querySelector('.asset-caption').textContent).toBe('Main hall');
   expect(preview.querySelector('a.asset-file').classList).toContain('is-gone');
 
-  // An image takes the picked image and keeps its text; the file takes the new name.
+  // An image takes the picked image and keeps its text; a file's link takes the new name.
   const frame = preview.querySelector('.asset-frame.is-gone');
   expect(frame.getAttribute('aria-label')).toBe('Main hall (deleted)');
   frame.dispatchEvent(
@@ -173,9 +173,23 @@ test('a link to a file that no longer exists can be replaced or removed', async 
   await choose(document, 'Replace with a file…');
   await until(() => expect(visible(document.querySelector('#image-edit-modal'))).toBe(true));
   await click(document.querySelector('#image-edit-save'));
-  await until(() => expect(source.value).not.toContain(GONE));
+  await until(() => expect(source.value).not.toContain(`![Main hall](/assets/${GONE})`));
   const [, id] = source.value.match(/\/assets\/([a-z2-7]{26})/);
-  expect(source.value).toBe(`![Main hall](/assets/${id})\n\n![hall.webp](/assets/${id})\n`);
+  expect(source.value).toBe(`![Main hall](/assets/${id})\n\n[old.pdf](/assets/${GONE})\n`);
+
+  // The other link to the file is replaced on its own.
+  await until(() => expect(preview.querySelectorAll('.is-gone')).toHaveLength(1));
+  await click(preview.querySelector('a.asset-file.is-gone'));
+  pickNext(document, photo());
+  await choose(document, 'Replace with a file…');
+  await until(() => expect(visible(document.querySelector('#image-edit-modal'))).toBe(true));
+  await click(document.querySelector('#image-edit-save'));
+  await until(() => expect(source.value).not.toContain(GONE));
+  expect(source.value).toMatch(
+    new RegExp(
+      `^!\\[Main hall\\]\\(/assets/${id}\\)\n\n!\\[hall\\.webp\\]\\(/assets/[a-z2-7]{26}\\)\n$`,
+    ),
+  );
 
   // Rich: the image and the chip open the same menu.
   fill(source, `![Main hall](/assets/${GONE})\n\n[old.pdf](/assets/${GONE})\n\nEnd`);

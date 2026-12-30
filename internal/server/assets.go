@@ -655,7 +655,7 @@ func (a *app) sweepAssets(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	if abandoned > 0 {
+	if len(abandoned) > 0 {
 		a.publishChange("assets")
 	}
 	if err := a.deleteBlobs(ctx); err != nil {
@@ -703,16 +703,34 @@ func (a *app) sweepAssets(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// abandonDeviceUploads ends a signed-out device's pending uploads, which it can no longer finish.
+// abandonDeviceUploads ends a signed-out device's pending uploads, which it can no longer
+// finish. One that fully arrived waits for its commit. The check comes after the change, so a
+// last piece that arrives in between is seen.
 func (a *app) abandonDeviceUploads(device string) {
 	abandoned, err := store.AbandonDeviceUploads(a.db, device)
 	if err != nil {
 		log.Printf("abandon uploads from device %s: %v", device, err)
 		return
 	}
-	if abandoned > 0 {
+	for _, id := range abandoned {
+		row, err := store.GetAsset(a.db, id)
+		if err == nil && a.fullyStaged(row) {
+			err = store.ResumeAbandonedUpload(a.db, id)
+		}
+		if err != nil {
+			log.Printf("keep upload %s: %v", id, err)
+		}
+	}
+	if len(abandoned) > 0 {
 		a.publishChange("assets")
 	}
+}
+
+// fullyStaged says whether every byte of an upload waits here for its commit. An empty file
+// has a staged file too.
+func (a *app) fullyStaged(row store.Asset) bool {
+	info, err := os.Stat(a.assets.staging.Path(row.ID))
+	return err == nil && info.Size() >= row.Size
 }
 
 // retryCommit commits an upload whose bytes all arrived but whose commit failed. The client
@@ -735,10 +753,8 @@ func (a *app) retryCommit(ctx context.Context, id, now string) error {
 		}
 	}
 	// A row that changed state since the listing has no complete staged file.
-	if info, err := os.Stat(a.assets.staging.Path(id)); errors.Is(err, os.ErrNotExist) {
+	if !a.fullyStaged(row) {
 		return nil
-	} else if err != nil || info.Size() < row.Size {
-		return err
 	}
 	if err := store.TouchAssetProgress(a.db, id, now); err != nil {
 		return err

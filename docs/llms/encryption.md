@@ -90,7 +90,7 @@ A device that kept notes before encryption, or a key that an older version store
 - No change, file, or conflict waits on the device.
 - No other vylk tab is open.
 
-Settings of the device stay. If the key came from an older version, the device asks for your password once. The clearing uses `Clear-Site-Data`, which browsers follow as well as they can, so still encrypt the disk of a device that others can take.
+Settings of the device stay. If the key came from an older version, the device asks for your password once. The clearing uses `Clear-Site-Data`, which browsers follow as well as they can. If the browser reports that it kept a database, vylk tries again a day later. So still encrypt the disk of a device that others can take.
 
 Signing out another device revokes its sessions on the server. An offline device learns this when it reconnects. Revocation cannot delete the notes or keys that the device already holds.
 

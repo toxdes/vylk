@@ -128,25 +128,22 @@ func TestValidateRuntimeCredentials(t *testing.T) {
 		return runtimeConfig{Password: password, RequireStrongPasswords: true}
 	}
 	for name, test := range map[string]struct {
-		config           runtimeConfig
-		current          store.SignIn
-		holdsNotes       bool
-		refused, warning bool
+		config  runtimeConfig
+		current store.SignIn
+		refused bool
 	}{
-		"no password":                      {runtimeConfig{}, starting, false, true, false},
-		"no password, one was chosen":      {runtimeConfig{}, chosen, true, false, false},
-		"no password, encrypted":           {runtimeConfig{}, encrypted, false, false, false},
-		"weak password":                    {runtimeConfig{Password: "password"}, starting, false, false, false},
-		"strict, weak password":            {strict("Password!"), starting, false, true, false},
-		"strict, weak password in use":     {strict("Password!"), starting, true, false, true},
-		"strict, weak password not used":   {strict("Password!"), chosen, false, false, false},
-		"strict, good password":            {strict("purple otter lamp"), starting, false, false, false},
-		"fixed vault, encryption started":  {runtimeConfig{DisableVaultChanges: true}, preparing, true, true, false},
-		"fixed vault, encryption finished": {runtimeConfig{DisableVaultChanges: true}, encrypted, false, false, false},
+		"no password":                      {runtimeConfig{}, starting, true},
+		"no password, one was chosen":      {runtimeConfig{}, chosen, false},
+		"no password, encrypted":           {runtimeConfig{}, encrypted, false},
+		"weak password":                    {runtimeConfig{Password: "password"}, starting, false},
+		"strict, weak password":            {strict("Password!"), starting, true},
+		"strict, weak password not used":   {strict("Password!"), chosen, false},
+		"strict, good password":            {strict("purple otter lamp"), starting, false},
+		"fixed vault, encryption started":  {runtimeConfig{DisableVaultChanges: true}, preparing, true},
+		"fixed vault, encryption finished": {runtimeConfig{DisableVaultChanges: true}, encrypted, false},
 	} {
-		warning, err := validateRuntimeCredentials(test.config, test.current, test.holdsNotes)
-		if (err != nil) != test.refused || (warning != "") != test.warning {
-			t.Errorf("%s: warning = %q, error = %v", name, warning, err)
+		if err := validateRuntimeCredentials(test.config, test.current); (err != nil) != test.refused {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
