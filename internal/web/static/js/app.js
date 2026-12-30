@@ -413,6 +413,7 @@
     aiController?.close();
     editorSessionGeneration++;
     currentNoteId = null;
+    window.VylkRemoteImages.enter(null);
     currentRevision = 0;
     currentBaseRevision = null;
     isDirty = false;
@@ -636,7 +637,6 @@
     channel: window.BroadcastChannel ? new window.BroadcastChannel('vylk-assets') : null,
   });
   window.VylkAssetView.connect(assetService, document);
-  window.VylkRemoteImages.connect(document);
   // A reload would lose a file that is not saved on this device yet.
   window.addEventListener('beforeunload', (event) => {
     if (!assetService.adding()) return;
@@ -1086,6 +1086,7 @@
         'vylk-device-state',
         'theme',
         LINK_PREVIEWS,
+        ...window.VylkRemoteImages.KEYS,
         window.VylkStartingPassword.KEY,
       ])
         localStorage.removeItem(key);
@@ -1782,6 +1783,9 @@
     onOpenPreferences: () => openPreferences({section: 'home'}),
     onPin: (noteID) => void toggleNotePin(noteID),
     // The split view's preview uses the editor's Markdown pipeline and preview styles.
+    onRead: (noteID) => {
+      if (!currentNoteId) window.VylkRemoteImages.enter(noteID);
+    },
     renderNote: (markdown) => {
       const template = document.createElement('template');
       if (window.marked?.parse)
@@ -1858,6 +1862,7 @@
     resetInteractivePreviewSession();
     editorSessionGeneration++;
     currentNoteId = newLocalNoteID();
+    window.VylkRemoteImages.enter(currentNoteId);
     currentRevision = 0;
     currentBaseRevision = null;
     isDirty = false;
@@ -1882,6 +1887,7 @@
     resetInteractivePreviewSession();
     editorSessionGeneration++;
     currentNoteId = data.id;
+    window.VylkRemoteImages.enter(data.id);
     currentRevision = data.revision || 0;
     currentBaseRevision = data.base_revision ?? null;
     isDirty = false;
@@ -2148,6 +2154,7 @@
       updateAIButton();
       zenToolbar.hide();
       editButtons.schedule();
+      window.VylkRemoteImages.refresh();
       if (panelController.view() === 'rich') editorSource.resumeZenWriting();
       return syncInteractivePreviewMode();
     },
@@ -3020,6 +3027,7 @@
     const defaults = {...DEFAULT_PREFS};
     delete defaults.revision;
     localStorage.removeItem(LINK_PREVIEWS);
+    window.VylkRemoteImages.reset();
     return preferencesStore.saveMany(defaults);
   }
 
@@ -3213,6 +3221,7 @@
     document,
     assets: assetService,
     encrypted: () => vaultSession.encrypted(),
+    canEncrypt: () => !vaultSession.config()?.changes_disabled,
     storage: navigator.storage,
     permissions: navigator.permissions,
     // Chromium decides alone; it is also the only engine with this event.
@@ -3221,7 +3230,6 @@
     noteTitles: async (ids) =>
       new Map((await Promise.all(ids.map(getNoteSummary))).map((note) => [note?.id, note?.title])),
     openNote: (id) => {
-    canEncrypt: () => !vaultSession.config()?.changes_disabled,
       for (const id of ['#file-notes-modal', '#rename-file-modal', '#files-modal'])
         closeModal($(id));
       if (!isAppPreferencesRoute()) {
@@ -3246,6 +3254,34 @@
     closeModal,
     showToast,
   });
+
+  const imageSites = window.VylkImageSites.create({document, openModal, closeModal});
+  window.VylkRemoteImages.connect({
+    document,
+    window,
+    areas: [
+      {
+        area: $('#editor'),
+        after: $('#editor .note-strip'),
+        note: () => currentNoteId,
+        view: () =>
+          panelController.view() === 'rich'
+            ? $('#zen-source-editor')
+            : isPreviewVisible()
+              ? $('#preview')
+              : null,
+      },
+      {
+        area: $('#note-reader'),
+        after: $('#note-reader .note-reader-meta'),
+        note: () => $('#note-reader').dataset.noteId,
+        view: () => $('#note-reader .note-reader-body'),
+      },
+    ],
+    manage: imageSites.open,
+    onChange: imageSites.render,
+  });
+  imageSites.render();
 
   // Changes the text being edited. Only the stretch that changed is replaced, as one edit
   // that undo reverts.

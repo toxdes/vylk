@@ -47,7 +47,7 @@ In **Markdown** view, type `[[` and `]]` around the title of a note, such as `[[
 3. If you added images, the image editor opens. For each image, you can crop it (drag a corner or an edge of the crop area), turn it, choose its **Quality**, and enter a **Caption**, which shows below the image. To leave an image out, select **Remove image**.
 4. Select **Insert** or press Enter. vylk adds a link to each file at the cursor.
 
-Other files need no dialog: GIFs, videos and audio show in the note. Files picked together are added in that order. Any other file shows as a row with its name, size and type when it is alone on its line, and as a link within text. If such a file is larger than 5 MB, vylk asks before it adds and uploads it; **Cancel** adds none of the files you picked with it. **Compressed** stores an image as WebP; **Original** keeps it as it is. **Preferences** > **Files** > **Image quality** sets which one the editor starts with.
+Other files need no dialog: GIFs, videos and audio show in the note. Files picked together are added in that order. Any other file shows as a row with its name, size and type when it is alone on its line, and as a link within text. If such a file is larger than 5 MB, vylk asks before it adds and uploads it; **Cancel** adds none of the files you picked with it. **Compressed** stores an image as WebP; **Original** keeps the picture and its details as they are, and drops only extra data that the camera or phone added after it, such as padding, a motion photo's video, and second copies. **Preferences** > **Files** > **Image quality** sets which one the editor starts with.
 
 When you add several images, select one in the row below the picture to edit it. **Quality for all images** applies to every image whose **Quality** is **Same as all**.
 
@@ -70,7 +70,13 @@ In **Rich** view, you can also remove an image: select it and press Backspace or
 
 ### Load images from other sites
 
-An image with an address on another site, such as `![Map](https://example.com/map.png)`, does not load on its own, because loading it tells that site your IP address and when you open the note. A button shows in its place. Select **Load from example.com** to load every image from that site, now and later, on this device. The choice stays in this browser until you clear its data for vylk. Images load only over HTTPS.
+An image with an address on another site, such as `![Map](https://example.com/map.png)`, does not load on its own, because loading it tells that site your IP address and when you open the note. Its place shows **Image from example.com**, and a line above the note counts the hidden images. Your own files always load, also from S3-compatible storage.
+
+- Select **Load images**, or a hidden image, to load them all until you leave the note. An image that you then add from another site stays hidden.
+- To load a site's images from now on, select the arrow next to **Load images**, and then **Always allow example.com**. With several sites, select one of them or all of them under **Always allow**.
+- To change the list, select **Manage allowed sites…** in that menu, or **Manage** in **Preferences** > **Editor** > **Images from other sites**. To allow a site and its subdomains, add `*.example.com`. **Always load** loads images from every site.
+
+These choices stay in this browser until you clear its data for vylk. Images load only over HTTPS.
 
 ### View images, video, and audio
 

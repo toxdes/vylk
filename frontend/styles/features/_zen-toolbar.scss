@@ -167,6 +167,23 @@
   animation: overlay-content-in var(--overlay-enter-duration) var(--overlay-enter-ease);
 }
 
+.zen-menu.is-fitted {
+  width: fit-content;
+  min-width: calc(14 * var(--font-size));
+}
+
+.zen-menu-heading {
+  padding: var(--space-1) var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.zen-menu-separator {
+  margin: var(--space-1) 0;
+  border: 0;
+  border-top: var(--hairline) solid var(--border);
+}
+
 // What the menu acts on, above its actions.
 .zen-menu-header {
   display: grid;

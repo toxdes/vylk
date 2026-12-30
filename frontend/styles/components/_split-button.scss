@@ -1,0 +1,27 @@
+/* An action and, behind its arrow, a menu of its variants. */
+.split-button {
+  display: inline-flex;
+  flex: none;
+}
+
+.split-button > .btn-secondary {
+  --icon-size: var(--icon-size-sm);
+
+  min-height: var(--control-compact-height);
+}
+
+.split-button > :first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.split-button > :last-child {
+  margin-inline-start: calc(-1 * var(--hairline));
+  padding-inline: var(--space-1-5);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.split-button > :focus-visible {
+  z-index: 1;
+}

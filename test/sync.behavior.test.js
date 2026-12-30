@@ -344,6 +344,8 @@ test('a replaced encrypted dataset keeps the remembered key until the switch is 
     {key: 'serverInstanceID', value: oldDataset},
   ]);
 
+  session.app.window.localStorage.setItem('vylk-image-sites', '["old.test"]');
+
   replaced = true;
   const reloaded = await session.start(session.app.window.location.href, {startupSync: false});
   const document = reloaded.document;
@@ -368,6 +370,7 @@ test('a replaced encrypted dataset keeps the remembered key until the switch is 
   // The app reloads itself after the switch; jsdom cannot, so reload as the browser would.
   const fresh = (await session.reload({startupSync: false})).document;
   await until(() => expect(visible(loginScreen(fresh))).toBe(true));
+  expect(fresh.defaultView.localStorage.getItem('vylk-image-sites')).toBeNull();
 });
 
 test('a replaced dataset keeps pending edits until the original data returns', async () => {

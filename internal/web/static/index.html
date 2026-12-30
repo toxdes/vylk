@@ -1368,8 +1368,24 @@ SOFTWARE.
                       ><small
                         >Shows the page title and image. The server fetches the page.</small
                       ></span
-                    ><input class="switch" type="checkbox" id="pref-link-previews" /></label
-                  ><label class="pref-control"
+                    ><input class="switch" type="checkbox" id="pref-link-previews"
+                  /></label>
+                  <div class="pref-row">
+                    <span
+                      ><strong>Images from other sites</strong
+                      ><small id="pref-image-sites-summary"></small
+                    ></span>
+                    <button
+                      id="pref-image-sites"
+                      class="btn-secondary"
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-label="Manage images from other sites"
+                    >
+                      Manage
+                    </button>
+                  </div>
+                  <label class="pref-control"
                     ><span><strong>Switcher position</strong></span
                     ><span class="select"
                       ><select id="pref-view-controls-position">
@@ -2842,6 +2858,71 @@ SOFTWARE.
         </form>
       </div>
 
+      <div id="image-sites-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="image-sites-title"
+          aria-describedby="image-sites-copy"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="image-sites-title">Images from other sites</h3>
+            <button id="image-sites-close" class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <div class="segmented" role="radiogroup" aria-labelledby="image-sites-title">
+            <label><input type="radio" name="image-sites-policy" value="ask" />Ask first</label
+            ><label
+              ><input type="radio" name="image-sites-policy" value="always" />Always load</label
+            >
+          </div>
+          <p id="image-sites-copy" class="modal-copy">
+            A site can see your IP address and when you open a note with its images. This setting
+            applies to this device.
+          </p>
+          <section id="image-sites-allowed" class="image-sites-allowed">
+            <h4 id="image-sites-allowed-title">Always load from</h4>
+            <ul
+              id="image-sites-list"
+              class="scroll-list"
+              aria-labelledby="image-sites-allowed-title"
+            ></ul>
+            <form id="image-sites-form" novalidate>
+              <div class="image-sites-add">
+                <div class="label-input">
+                  <input
+                    id="image-sites-name"
+                    class="label-input__control"
+                    type="text"
+                    inputmode="url"
+                    placeholder=" "
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    enterkeyhint="done"
+                    aria-describedby="image-sites-error"
+                  />
+                  <label class="label-input__label" for="image-sites-name"
+                    >example.com or *.example.com</label
+                  >
+                </div>
+                <button class="btn-secondary" type="submit">Add</button>
+              </div>
+              <p id="image-sites-error" class="label-input__error" role="alert" hidden>
+                Enter a site, such as example.com.
+              </p>
+            </form>
+          </section>
+          <div class="modal-actions">
+            <button id="image-sites-done" class="btn-primary" type="button">Done</button>
+          </div>
+        </div>
+      </div>
+
       <div id="image-edit-modal" class="modal hidden" aria-hidden="true">
         <div class="modal-backdrop"></div>
         <div
@@ -3887,6 +3968,7 @@ SOFTWARE.
     <script src="/js/ui/storage-files.js"></script>
     <script src="/js/ui/pending-dialog.js"></script>
     <script src="/js/ui/rename-file.js"></script>
+    <script src="/js/ui/image-sites.js"></script>
     <script src="/js/ui/preferences-dialog.js"></script>
     <script src="/js/ui/preferences-store.js"></script>
     <script src="/js/ui/appearance.js"></script>

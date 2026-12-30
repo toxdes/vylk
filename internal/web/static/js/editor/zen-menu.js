@@ -156,10 +156,19 @@
         menu.append(header);
       }
       for (const item of state.items) {
+        if (item.heading || item.separator) {
+          const part = document.createElement(item.heading ? 'div' : 'hr');
+          part.className = `zen-menu-${item.heading ? 'heading' : 'separator'}`;
+          if (item.heading) part.setAttribute('role', 'presentation');
+          part.textContent = item.heading || '';
+          menu.append(part);
+          continue;
+        }
         const button = document.createElement('button');
         button.type = 'button';
         button.className = `menu-item zen-menu-item${item.danger ? ' danger' : ''}`;
         button.dataset.menuAction = item.action;
+        if (item.name) button.setAttribute('aria-label', item.name);
         const radio = typeof item.checked === 'boolean';
         button.setAttribute('role', radio ? 'menuitemradio' : 'menuitem');
         if (radio) button.setAttribute('aria-checked', String(item.checked));
@@ -202,12 +211,15 @@
     // `items` is a flat list; `icon` leads an item, a boolean `checked` makes it
     // a radio item, `disabled` blocks it. `onBack` turns the popover into a submenu with a Back row.
     // `current` is the action to focus first.
+    // `{heading}` names the items below it, which take a `name` of their own for screen readers,
+    // and `{separator}` sets items apart. A `fitted` menu is as wide as its longest item.
     // An optional `header` ({title, lines} or an element) names what the menu acts on.
     // A `sheet` rises from the bottom of a phone's screen instead of opening at an anchor.
     function open({
       anchor = null,
       current = null,
       editor,
+      fitted = false,
       focusOnClose = 'trigger',
       header = null,
       items,
@@ -238,6 +250,7 @@
         trigger,
       };
       menu.hidden = false;
+      menu.classList.toggle('is-fitted', fitted);
       backdrop.hidden = !sheet;
       release = global.VylkBackButton.watch(window, menu);
       menu.setAttribute('aria-label', label);

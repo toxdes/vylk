@@ -930,6 +930,7 @@ describe('editor display preferences', () => {
     await app.hooks.savePref('contentWidth', 'wide');
     await app.hooks.savePref('fontFamily', 'Aptos');
     await app.hooks.savePref('showTags', true);
+    app.window.VylkRemoteImages.save(['pictures.test'], true);
 
     app.window.document.querySelector('#prefs-btn').click();
     app.window.document.querySelector('#prefs-tab-account').click();
@@ -963,6 +964,9 @@ describe('editor display preferences', () => {
     expect(app.window.document.querySelector('#pref-content-width').value).toBe('standard');
     expect(app.window.document.querySelector('#pref-font').value).toBe('system-sans');
     expect(app.window.document.querySelector('#pref-show-tags').checked).toBe(false);
+    expect(app.window.document.querySelector('#pref-image-sites-summary').textContent).toBe(
+      'Hidden until you load them.',
+    );
 
     app.hooks.cancelScheduledSync();
     const pending = await app.hooks.pendingOperations();
