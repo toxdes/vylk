@@ -1,9 +1,9 @@
-# Implementing a VYLK client
+# Implementing a vylk client
 
 The [OpenAPI specification](openapi.json) describes every backend API route.
 This guide explains the stateful protocols that individual route schemas cannot
 express. Serve requests from your instance's base URL, not the documentation site.
-The API is currently unversioned; pin your client to a tested VYLK release and
+The API is currently unversioned; pin your client to a tested vylk release and
 ignore additional response fields. Do not send unknown request fields.
 
 ## Transport and authentication
@@ -36,7 +36,7 @@ with `Content-Type: application/json`. Errors normally contain `error` and
 and SSE setup failures can be plain text. Session renewal can add `Set-Cookie`
 to authenticated responses, not just login. Preserve each cookie header.
 
-VYLK also sends `X-Content-Type-Options: nosniff`,
+vylk also sends `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: same-origin`, and its app-oriented `Content-Security-Policy`
 on all responses. Note lists, sync, preferences, and AI session responses
 over 1 KiB are gzipped when the request sends `Accept-Encoding: gzip`; vault,
@@ -138,13 +138,43 @@ head does not necessarily produce `resetRequired`; identity is essential.
 Matching identity does not detect restoration of an older snapshot of the same
 database; the protocol does not guarantee server rollback detection.
 
+## Files
+
+A note links to a file by `/assets/{id}`. The client chooses the ID: 128 random bits as
+26 characters of lowercase base32. Queue an `asset.create` operation before the save that
+links to the file. The server accepts bytes only after it applied that operation, and
+other devices see the file as `ready` only after its last byte.
+
+There are two ways to send the bytes:
+
+- Through the server: send pieces of at most 16 MiB with `PATCH /api/assets/{id}/upload`,
+  one at a time, each with its offset and SHA-256. On `upload_offset_mismatch`, continue
+  from the offset in the answer.
+- Straight to the S3 bucket, when the server uses one and your client can reach it: list the
+  missing parts with `POST /api/assets/{id}/parts`, sign each with
+  `POST /api/assets/{id}/parts/sign`, and send them. Repeat until no parts are left.
+
+Both ways continue after a restart. An upload without progress for 7 days is abandoned.
+Ask `GET /api/assets/room` before you add a large file. When a file is larger than the
+server allows, the push fails with 400 `asset_too_large`, and `operation_index` names its
+`asset.create`. Send a `noop` in its place, so that the sequence has no gap.
+
+Keep the file index current with `GET /api/assets?since=`, on `assets` change hints and after
+each reconnect. Files are not in the note change feed. The server derives which notes
+use a file from the plaintext, or from the IDs that an encrypted save declares.
+
+To encrypt a file marked `plain`, call `POST /api/assets/{id}/copy`, upload the sealed bytes
+to the ID of the copy, and commit it. A 202 from the commit means that the original
+could not be deleted yet; the server tries again every hour.
+
 ## Encryption wire format
 
 All binary values use strict, unpadded base64url. The vault ID and Argon2 salt
 decode to 16 bytes; login and recovery proofs decode to 32 bytes. JSON envelopes
 are objects: `{"v":1,"nonce":"...","ciphertext":"..."}`. AES-256-GCM uses
 a fresh random 12-byte nonce for every encryption, a 128-bit authentication tag,
-and ciphertext with that 16-byte tag appended. Never reuse a nonce under a key.
+and ciphertext with that 16-byte tag appended. Never reuse a nonce under a key. Only
+files from before encryption take their nonces another way, described below.
 
 Derive a 32-byte root from the exact UTF-8 password using libsodium-compatible
 `crypto_pwhash`, algorithm `ARGON2ID13`. Use bootstrap `iterations` as opslimit
@@ -178,12 +208,24 @@ JSON `["vylk",1,"<vault-id>","<note-id>","summary",<epoch>]` or the same
 array with `"body"`. There must be no whitespace in the encoded AAD,
 and epoch is a JSON integer, not a string.
 Tag settings reuse the summary key. Their plaintext is UTF-8 JSON with string
-`name` and string `color`, and their AAD is
+`name`, string `color`, and an optional nonnegative number `bar`, the tag's
+place in the tag bar. Their AAD is
 `["vylk",1,"<vault-id>","tag-setting","<row-id>",<epoch>]`.
-The browser additionally uses `vylk/v1/local` for its encrypted offline cache;
-native clients can use a separately designed protected local storage format.
+The browser additionally uses `vylk/v1/local-xchacha20` for its encrypted offline
+cache; native clients can use a separately designed protected local storage format.
 
-Send `X-Vylk-Vault-Protocol: 1` on note/tag/sync routes in encrypted mode.
+Files use the labels `vylk/v1/asset-content` for bytes and `vylk/v1/asset-meta` for
+names and other details. A stored file is the 8 bytes `VYLKAST1`, then one record
+per 1 MiB of plaintext (at least one): a 12-byte nonce, the ciphertext, and the
+16-byte tag. The AAD of a record is
+`["vylk",1,"<vault-id>","<file-id>","chunk",1048576,<index>,<final>,<epoch>]`,
+with `<final>` true only for the last one; a thumbnail uses `"thumb-chunk"`. New
+files take random nonces. A file from before encryption is sealed in parts that
+may be repeated, so its nonces are the first 12 bytes of HMAC-SHA-256 over the
+AAD, a zero byte, and the plaintext of the record, with the 256-bit key labelled
+`vylk/v1/asset-nonce`.
+
+Send `X-Vylk-Vault-Protocol: 1` on note/tag/file/sync routes in encrypted mode.
 Auth, keys, preferences, migration, and SSE do not require that header.
 Encrypted saves contain `summary`, `body`, and `epoch`, never plaintext fields.
 Search and tag filtering happen locally after decryption. On stale epoch, stop
@@ -206,8 +248,16 @@ Restaging clears verification. Commit only after all notes are verified.
 Commit revokes sessions and removes plaintext storage/indexes/old sync payloads.
 Log in with the new proof. Queue counters survive this migration; do not reset
 an existing queue's sequence to 1. A `vault_cleanup_pending` 500 means cutover
-already committed and server restart resumes cleanup. Do not restart setup or
-resume plaintext writes in that state. There is no migration abort endpoint.
+already committed; the server retries the cleanup every 30 seconds and when it
+starts. Do not restart setup or resume plaintext writes in that state. A plaintext
+write that was still arriving at cutover is refused: `encrypted_client_required` (426),
+or `asset_not_ready` (409) for a thumbnail. There is no migration abort endpoint.
+
+List files with `migration/assets/next` and send their sealed details with
+`migration/assets`, until the list is empty. Commit needs both the notes and the files.
+It leaves the bytes of these files readable and marks each file `plain`. Seal
+operations that were queued before cutover, `asset.create` and `asset.rename` included,
+before you send them.
 
 ## Credentials, reset, and security limits
 
@@ -226,11 +276,11 @@ epoch increments, server instance ID stays the same, and queue counters reset.
 mutations, reset, and device revocation at the API. It does not disable normal
 notes, existing vault reads/writes, preferences, or the client's own logout.
 
-E2EE hides titles, tags, bodies, and properly encrypted local pending edits, not
-IDs, timestamps, pins, preferences, sizes, or traffic patterns. It does not
+E2EE hides titles, tags, bodies, files with their names, and properly encrypted local
+pending edits, not IDs, timestamps, pins, preferences, sizes, or traffic patterns. It does not
 prevent a compromised server from distributing a modified browser app that
 steals keys. The protocol does not provide general ciphertext rollback
-detection. Back up the database and notes directory together.
+detection. Back up the database, notes directory, and files together.
 
 ## BYOK AI
 
@@ -239,6 +289,8 @@ AI is disabled by default through the synchronized `aiEnabled` preference. All
 return `403 ai_disabled`. Disable cancels provider calls and discards temporary
 sessions. Configuration and usage rows remain in SQLite. AI emits `ai` change hints
 over the existing event stream; clients should refresh configuration metadata.
+
+### Configurations
 
 `GET /api/ai/configurations` returns an array of `{id, name, url, model, has_key,
 checked, is_default, revision}`. Saved API keys are never returned. Create with
@@ -267,6 +319,8 @@ records usage. Check may consume tokens. URL/key/model edits invalidate the chec
 The first successful configuration becomes default; later changes require
 `POST /api/ai/configurations/{id}/default`. Deleting a default with `DELETE` does
 not select another provider. Configuration changes cancel affected sessions.
+
+### Sessions and planning
 
 Create a session with `POST /api/ai/sessions` and `{note_id, scope, text}`. Scope
 is `none`, `selection`, or `note`; text must be empty for none. An empty selection
@@ -318,6 +372,8 @@ pending plans, in-flight planning, and the running job but keeps the session. Br
 cancel a background job; closing AI sends DELETE. Keep controls locked until
 cancellation is acknowledged. `POST .../turn` remains a synchronous single-call
 compatibility path; use planning/jobs for the editor.
+
+### Provider contract
 
 The backend owns the system prompt and conversation. Results arrive complete after validation;
 there is no token streaming to the client. Normal editing requests allow up to two bounded
@@ -387,6 +443,8 @@ correction above can generate an additional automatic provider call.
 Snapshot/version and turn-lease checks prevent late cancelled results from
 modifying another query. Reviews and follow-ups cannot change a running snapshot.
 
+### Streaming and capacity
+
 Normal requests to OpenRouter use provider-side SSE streaming internally. The
 backend assembles and validates the complete JSON answer before returning any
 review hunks; a stream completion marker and finished response are required.
@@ -429,6 +487,8 @@ unknown and retains existing bounded section defaults. Neither metadata nor the
 planner caps normal generation output, and arbitrary expansion or long reasoning
 can still exhaust provider limits.
 
+### Proposal labels
+
 Each review hunk has a stable human-readable `ref` (`@1`, `@2`, `@2.1`, …), separate
 from its internal ID. Labels are allocated in note order when validated results
 are published and are never renumbered or reused within the session.
@@ -465,6 +525,8 @@ authorize edits outside shared scope or acceptance of a note edit; applying prop
 still requires the explicit review controls.
 The editor highlights changed words within diff lines with bounded, cached
 intraline comparisons; larger changes fall back to a focused highlight.
+
+### Review
 
 Send `{action, hunk_id?, version}` to `POST /api/ai/sessions/{id}/review`, with
 action `accept`, `reject`, `accept_all`, `reject_all`, `undo`, or `finalize`. Review stages edits
@@ -505,6 +567,8 @@ Same-content sync acknowledgements update the note-save revision fence without
 cancelling AI. A new unsaved note being absent from a remote snapshot is not a
 remote deletion.
 
+### Limits
+
 Limits: 32 configurations, four open sessions, 1 MiB frozen/shared text, at most
 64 sections and 512 combined hunks, 64 KiB of combined section explanations,
 20 turns, 16 KiB prompts, and 256 KiB per
@@ -534,6 +598,8 @@ rather than silently truncating editable text. Completion waits use bounded
 than ten minutes (610 seconds).
 Provider deadlines are reported as timeouts, separately from session/browser
 cancellation, and usage outcomes distinguish `timeout` from `cancelled`.
+
+### Debugging and usage
 
 For temporary provider debugging, start the server with `VYLK_AI_DEBUG=1`.
 `ai_debug` JSON entries go to server stderr, correlating request bodies, response
@@ -574,7 +640,9 @@ Every dispatched Test, Check, turn, or section creates an `ai_usage` record with
 note/session/query attribution (sections share a turn ID), timestamps, outcome, latency, and reported input,
 output, total, cached, and reasoning token counts. Unreported counts stay NULL;
 cancelled/failed requests may still have incurred provider usage. Historical rows
-survive note/configuration deletion. No usage-statistics UI is included yet.
+survive note/configuration deletion. The app does not show these statistics.
+
+### Thinking and structured output
 
 AI thinking controls are discovered during configuration Test/Check using OpenRouter's
 model catalog or Ollama's model metadata, with no additional generation. A bounded 15-minute, 64-entry cache
@@ -628,7 +696,7 @@ Proposal revisions give a brief confirmation about the suggestions, while questi
 remain normal conversation replies. No extra generation request is used to combine
 replies.
 
-AI request recovery and provider profiles:
+### Recovery and provider profiles
 
 - Session metadata includes the current `job` snapshot atomically with the draft.
   Job start is idempotent for the same frozen plan ID and original version,

@@ -1,0 +1,24 @@
+# vylk
+
+> A self-hosted Markdown notes app for one person: a single Go program with a web app that works offline, optional end-to-end encryption, file attachments on disk or in S3, and AI Assist with your own API key.
+
+These pages are for AI agents. They hold the complete detail, including limits and error messages. The pages for people at https://vylk.app/docs/ are short on purpose.
+
+## Install and run
+
+- [Getting started](https://vylk.app/docs/getting-started.md): install commands for each system and Docker
+- [Running a vylk server](https://vylk.app/docs/llms/server.md): settings, S3, HTTPS, files on disk, startup errors, backup, restore, and updates
+
+## Use
+
+- [The vylk app](https://vylk.app/docs/llms/app.md): notes, views, the Rich editor, files, sync, conflicts, and AI Assist
+- [End-to-end encryption](https://vylk.app/docs/llms/encryption.md): keys, setup, recovery, and security limits
+
+## Build a client
+
+- [OpenAPI specification](https://vylk.app/docs/api/openapi.json): every route, body, and error code
+- [Client protocol](https://vylk.app/docs/api/client-protocol.md): sign-in order, sync, uploads, and the encryption format
+
+## Optional
+
+- [Source code](https://github.com/toxdes/vylk)
