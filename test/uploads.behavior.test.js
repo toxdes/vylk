@@ -246,6 +246,8 @@ test('marks only the files that go straight to the bucket, and says what that me
     {...file, id: 'a', direct: true},
     {...file, id: 'b', direct: false},
   ]);
+  // The status is drawn again after each sync.
+  await session.app.hooks.syncNow({});
   await click(document.querySelector('.pending-btn'));
   const marks = [...document.querySelectorAll('.pending-direct')];
   expect(marks.map(visible)).toEqual([true, false]);
