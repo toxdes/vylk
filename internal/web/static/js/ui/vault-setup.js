@@ -811,7 +811,6 @@
             password: oldPassword.value,
             master: chosen,
             recoveryKey,
-            remember: false,
           });
         } else {
           await beforeMigration();
@@ -819,7 +818,6 @@
             oldPassword: verifiedSetupPassword,
             master: chosen,
             recoveryKey,
-            remember: false,
             onProgress: showProgress,
           });
         }

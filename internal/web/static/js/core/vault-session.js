@@ -64,7 +64,7 @@
       return cached;
     }
 
-    async function setRoot(key, {remember = false, resuming = false, since = locks} = {}) {
+    async function setRoot(key, {remember = null, resuming = false, since = locks} = {}) {
       const [noteKeys, assetKeys] = await Promise.all([
         cryptography.noteKeys(key, config.vault_id),
         cryptography.assetKeys(key, config.vault_id),
@@ -119,7 +119,7 @@
         return null;
       }
       try {
-        await setRoot(saved.key, {remember: true, resuming: true, since});
+        await setRoot(saved.key, {resuming: true, since});
       } catch (error) {
         // Signed out meanwhile, here or in another tab.
         if (since !== locks || !(await offlineStore.rememberedVaultRoot())) return null;
@@ -182,12 +182,17 @@
       }
       if (wrappers.vault_id !== config.vault_id || wrappers.epoch !== config.epoch)
         throw new Error('vault keys changed during sign-in');
-      const key = await cryptography.unwrapVaultKey(
+      const rawKey = await cryptography.unwrapRawVaultKey(
         recovery ? wrappers.wrapped_recovery_key : wrappers.wrapped_key,
         credential.wrappingKey,
         config.vault_id,
       );
-      await setRoot(key, {remember, since});
+      try {
+        const key = await cryptography.importRoot(rawKey);
+        await setRoot(key, {remember: remember ? rawKey : null, since});
+      } finally {
+        rawKey.fill(0);
+      }
       return login;
     }
 
@@ -541,13 +546,7 @@
       }
     }
 
-    async function migrate({
-      oldPassword,
-      master,
-      recoveryKey,
-      remember = false,
-      onProgress = () => {},
-    }) {
+    async function migrate({oldPassword, master, recoveryKey, onProgress = () => {}}) {
       const existing = config?.mode === 'preparing';
       let vaultID;
       let salt;
@@ -642,7 +641,7 @@
       }
       await sealFileDetails(key, vaultID, onProgress);
       onProgress('Encrypting local offline edits…');
-      await offlineStore.unlockVaultLocal(key, vaultID, remember, 1);
+      await offlineStore.unlockVaultLocal(key, vaultID, null, 1);
       onProgress('Removing active plaintext copies…');
       await longRequest('/api/vault/migration/commit', {});
       await bootstrap();
@@ -657,7 +656,7 @@
       return login;
     }
 
-    async function reset({password, master, recoveryKey, remember = false}) {
+    async function reset({password, master, recoveryKey}) {
       if (!encrypted() || !config.reset_available)
         throw new Error('Starting a new vault is not available on this server.');
 
@@ -699,7 +698,7 @@
           throw new Error('The new vault could not be verified. Reload and sign in again.');
         }
         await offlineStore.cacheVaultWrappers(wrappers);
-        await setRoot(await cryptography.importRoot(rawKey), {remember});
+        await setRoot(await cryptography.importRoot(rawKey));
         return result;
       } catch (cause) {
         if (resetCommitted) {

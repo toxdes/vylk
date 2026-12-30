@@ -2647,6 +2647,60 @@
         }
       }
     },
+    "/api/vault/clear-browser": {
+      "post": {
+        "operationId": "clearBrowser",
+        "tags": ["Encryption"],
+        "summary": "Clear browser storage",
+        "description": "Makes the browser delete everything it stores for this site: databases, caches, settings, and the service worker. The session cookie stays. The app calls it once on a device that kept notes before encryption. Send pending changes first.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Vylk-Vault-Protocol",
+            "in": "header",
+            "required": true,
+            "description": "Set it to `1`. Pages of other sites cannot send this header, so they cannot clear a browser.",
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The browser clears its storage. The response has no body.",
+            "headers": {
+              "Clear-Site-Data": {
+                "description": "Browsers obey it on HTTPS and localhost.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"storage\""
+              }
+            }
+          },
+          "426": {
+            "description": "Upgrade required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "encrypted_client_required": {
+                    "summary": "The request has no `X-Vylk-Vault-Protocol: 1` header.",
+                    "value": {
+                      "error": "update Vylk to clear this browser",
+                      "code": "encrypted_client_required"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/vault/keys": {
       "get": {
         "operationId": "getWrappedKeys",

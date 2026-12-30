@@ -1,19 +1,21 @@
-import {afterEach, describe, expect, test} from 'vitest';
+import {afterEach, describe, expect, test, vi} from 'vitest';
 import {indexedDB} from 'fake-indexeddb';
 import sodium from 'libsodium-wrappers-sumo';
+import {createCacheStorage} from './cache-storage.js';
 
 await import('../internal/web/static/js/core/indexeddb.js');
 await import('../internal/web/static/js/core/vault-crypto.js');
 await import('../internal/web/static/js/core/vault-local.js');
+await import('../internal/web/static/js/core/remembered-key.js');
 await import('../internal/web/static/js/core/note-summary.js');
 await import('../internal/web/static/js/core/offline-store.js');
 await sodium.ready;
 globalThis.VylkSodium = sodium;
+globalThis.caches = createCacheStorage();
 
 const vaultID = globalThis.VylkVaultCrypto.toBase64(crypto.getRandomValues(new Uint8Array(16)));
-const rootKey = await globalThis.VylkVaultCrypto.importRoot(
-  crypto.getRandomValues(new Uint8Array(32)),
-);
+const rawKey = crypto.getRandomValues(new Uint8Array(32));
+const rootKey = await globalThis.VylkVaultCrypto.importRoot(rawKey);
 const databases = [];
 
 function makeStore(databaseName) {
@@ -129,7 +131,7 @@ describe('encrypted offline store', () => {
     });
     await store.setOfflineState('private-state', {text: 'Secret state'});
 
-    await store.unlockVaultLocal(rootKey, vaultID, true, 1);
+    await store.unlockVaultLocal(rootKey, vaultID, rawKey, 1);
     expect(await raw(databaseName, 'keys', 'root')).toBeTruthy();
     await store.forgetRememberedVaultRoot();
     expect(await raw(databaseName, 'keys', 'root')).toBeUndefined();
@@ -172,7 +174,7 @@ describe('encrypted offline store', () => {
     const databaseName = `vault-reset-test-${crypto.randomUUID()}`;
     databases.push(databaseName);
     const store = makeStore(databaseName);
-    await store.unlockVaultLocal(rootKey, vaultID, true, 1);
+    await store.unlockVaultLocal(rootKey, vaultID, rawKey, 1);
     await store.putLocalNote({id: 'old-note', title: 'Old vault secret', content: 'offline text'});
     await store.queueOperation({
       type: 'note.save',
@@ -192,15 +194,95 @@ describe('encrypted offline store', () => {
     await store.closeOfflineDatabaseConnection();
   });
 
+  describe('the remembered key', () => {
+    const cached = async () => (await caches.open('vylk-remembered-key')).keys();
+    const derived = (key) => globalThis.VylkVaultCrypto.deriveBytes(key, vaultID, 'test');
+
+    async function remember() {
+      const databaseName = `vault-remember-test-${crypto.randomUUID()}`;
+      databases.push(databaseName);
+      const store = makeStore(databaseName);
+      await store.unlockVaultLocal(rootKey, vaultID, rawKey, 1);
+      return {databaseName, store};
+    }
+
+    test('is stored encrypted, apart from the key that opens it, and goes at sign-out', async () => {
+      const {databaseName, store} = await remember();
+      const record = await raw(databaseName, 'keys', 'root');
+      expect(record.key.algorithm).toMatchObject({name: 'AES-GCM', length: 256});
+      expect(record.key.extractable).toBe(false);
+      expect(Object.keys(record).sort()).toEqual(['epoch', 'file', 'id', 'key', 'vaultID']);
+      const [entry] = await cached();
+      const cache = await caches.open('vylk-remembered-key');
+      const bytes = new Uint8Array(await (await cache.match(entry)).arrayBuffer());
+      expect(Buffer.from(bytes).includes(Buffer.from(rawKey))).toBe(false);
+
+      const opened = await store.rememberedVaultRoot();
+      expect(opened).toMatchObject({vaultID, epoch: 1});
+      expect(opened.key.extractable).toBe(false);
+      expect(await derived(opened.key)).toEqual(await derived(rootKey));
+
+      await store.forgetRememberedVaultRoot();
+      expect(await cached()).toEqual([]);
+      await store.closeOfflineDatabaseConnection();
+    });
+
+    test.each([
+      ['entry gone', async (cache, entry) => cache.delete(entry)],
+      ['entry damaged', async (cache, entry) => cache.put(entry, new Response(new Uint8Array(60)))],
+    ])('with its %s, asks for the password', async (_, damage) => {
+      const {store} = await remember();
+      const cache = await caches.open('vylk-remembered-key');
+      await damage(cache, (await cached())[0]);
+      expect(await store.rememberedVaultRoot()).toBeUndefined();
+      await store.forgetRememberedVaultRoot();
+      await store.closeOfflineDatabaseConnection();
+    });
+
+    test('of another vault or epoch does not open', async () => {
+      const {databaseName, store} = await remember();
+      const record = await raw(databaseName, 'keys', 'root');
+      const {open} = globalThis.VylkRememberedKey;
+      expect(await open(record)).toMatchObject({vaultID});
+      expect(await open({...record, epoch: 2})).toBeUndefined();
+      expect(await open({...record, vaultID: 'other'})).toBeUndefined();
+      await store.forgetRememberedVaultRoot();
+      await store.closeOfflineDatabaseConnection();
+    });
+
+    test('goes when the notes of its vault are discarded', async () => {
+      const {store} = await remember();
+      await store.discardVaultLocalData();
+      expect(await cached()).toEqual([]);
+      await store.closeOfflineDatabaseConnection();
+    });
+
+    test('a browser that refuses to store it still unlocks', async () => {
+      const databaseName = `vault-refused-test-${crypto.randomUUID()}`;
+      databases.push(databaseName);
+      const store = makeStore(databaseName);
+      vi.spyOn(caches, 'open').mockRejectedValue(new Error('no space'));
+      try {
+        await store.unlockVaultLocal(rootKey, vaultID, rawKey, 1);
+        await store.putLocalNote({id: 'note', title: 'Kept'});
+        expect(await raw(databaseName, 'keys', 'root')).toBeUndefined();
+        await store.forgetRememberedVaultRoot();
+      } finally {
+        vi.restoreAllMocks();
+        await store.closeOfflineDatabaseConnection();
+      }
+    });
+  });
+
   test('a remembered key another tab deleted is not saved again', async () => {
     const databaseName = `vault-resume-test-${crypto.randomUUID()}`;
     databases.push(databaseName);
     const [resuming, other] = [makeStore(databaseName), makeStore(databaseName)];
-    await other.unlockVaultLocal(rootKey, vaultID, true, 1);
-    await resuming.unlockVaultLocal(rootKey, vaultID, true, 1, {resuming: true});
+    await other.unlockVaultLocal(rootKey, vaultID, rawKey, 1);
+    await resuming.unlockVaultLocal(rootKey, vaultID, null, 1, {resuming: true});
     await other.forgetRememberedVaultRoot();
     await expect(
-      resuming.unlockVaultLocal(rootKey, vaultID, true, 1, {resuming: true}),
+      resuming.unlockVaultLocal(rootKey, vaultID, null, 1, {resuming: true}),
     ).rejects.toThrow('deleted');
     expect(await other.rememberedVaultRoot()).toBeUndefined();
     for (const store of [resuming, other]) await store.closeOfflineDatabaseConnection();
@@ -210,7 +292,7 @@ describe('encrypted offline store', () => {
     const databaseName = `vault-epoch-test-${crypto.randomUUID()}`;
     databases.push(databaseName);
     const store = makeStore(databaseName);
-    await store.unlockVaultLocal(rootKey, vaultID, true, 1);
+    await store.unlockVaultLocal(rootKey, vaultID, rawKey, 1);
     await store.putLocalNote({id: 'old-note', title: 'Old epoch note', content: 'offline text'});
     const nextVaultID = globalThis.VylkVaultCrypto.toBase64(
       crypto.getRandomValues(new Uint8Array(16)),
@@ -219,7 +301,7 @@ describe('encrypted offline store', () => {
       crypto.getRandomValues(new Uint8Array(32)),
     );
 
-    await store.unlockVaultLocal(nextRootKey, nextVaultID, true, 2);
+    await store.unlockVaultLocal(nextRootKey, nextVaultID, rawKey, 2);
 
     expect(await store.getNoteSummaries()).toEqual([]);
     await store.closeOfflineDatabaseConnection();

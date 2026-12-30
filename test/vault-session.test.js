@@ -72,7 +72,7 @@ describe('remembered vault unlock', () => {
       expect(offlineStore.unlockVaultLocal).toHaveBeenCalledWith(
         expect.anything(),
         'vault',
-        true,
+        null,
         2,
         {resuming: true},
       );
@@ -147,7 +147,8 @@ describe('remembered vault unlock', () => {
       });
       Object.assign(globalThis.VylkVaultCrypto, {
         credential: derive,
-        unwrapVaultKey: async () => ({}),
+        unwrapRawVaultKey: async () => new Uint8Array(32),
+        importRoot: async () => ({}),
       });
       await session.bootstrap();
       const early = session.deriveEarly('password');

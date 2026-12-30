@@ -147,6 +147,7 @@ export const vaultHeaders = {'X-Vylk-Vault-Protocol': '1'};
 
 export async function workerReader(session, {fetch = session.fetchImpl} = {}) {
   await import('../internal/web/static/js/core/vault-crypto.js');
+  await import('../internal/web/static/js/core/remembered-key.js');
   await import('../internal/web/static/js/core/asset-fetch.js');
   await import('../internal/web/static/js/core/asset-reader.js');
   await import('../internal/web/static/js/core/asset-response-policy.js');

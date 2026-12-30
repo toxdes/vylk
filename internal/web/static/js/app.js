@@ -3671,6 +3671,7 @@
   renderShortcutPreferences();
 
   // --- Init ---
+  const SIGN_IN_AGAIN = 'vylk-sign-in-again';
   async function init() {
     let localStartupReady = false;
     starting = true;
@@ -3721,9 +3722,25 @@
         // every session, so the dataset check comes first.
         await bootstrapped;
         if (reloadIfStale()) return;
+        if (vaultSession.config().mode === 'encrypted') {
+          const cleared = await window.VylkFreshStorage.run({
+            offlineStore,
+            indexedDB: window.indexedDB,
+            localStorage,
+            serviceWorker: navigator.serviceWorker,
+            storage: navigator.storage,
+            request: (...args) => apiClient.request(...args),
+          });
+          if (cleared?.signIn) window.sessionStorage.setItem(SIGN_IN_AGAIN, '1');
+          if (cleared) return window.location.reload();
+        }
         resumed = await vaultSession.resumeRemembered();
         if (!resumed) {
           showLoginScreen();
+          if (window.sessionStorage.getItem(SIGN_IN_AGAIN)) {
+            window.sessionStorage.removeItem(SIGN_IN_AGAIN);
+            showToast('Sign in again to finish the security update.');
+          }
           $('#app').classList.remove('booting');
           return;
         }

@@ -98,7 +98,9 @@
       const matches = () => keys?.vaultID === vaultID && keys.epoch === epoch;
       if (matches()) return keys;
       const since = clears;
-      const saved = await readRecord(indexedDB, 'vylk-offline', 'keys', 'root');
+      const saved = await root.VylkRememberedKey.open(
+        await readRecord(indexedDB, 'vylk-offline', 'keys', 'root'),
+      );
       if (saved?.vaultID === vaultID && saved.epoch === epoch) {
         const read = {vaultID, epoch, ...(await vault.assetKeys(saved.key, vaultID))};
         if (since !== clears) return null;

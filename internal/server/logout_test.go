@@ -53,3 +53,29 @@ func TestLogoutClearsUnknownSessionWithoutRevokingOtherDevices(t *testing.T) {
 		t.Fatalf("valid session logout = %d; token remains valid = %v", response.Code, sessions.Valid(token))
 	}
 }
+
+func TestClearBrowserAnswersOnlyTheApp(t *testing.T) {
+	assets, err := web.New(web.DefaultName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := testDatabase(t)
+	handler := newHandler(&app{db: db, sessions: auth.NewSessionStore(db)}, assets, 0)
+	for header, want := range map[string]int{"": http.StatusUpgradeRequired, "1": http.StatusNoContent} {
+		request := httptest.NewRequest(http.MethodPost, "/api/vault/clear-browser", nil)
+		if header != "" {
+			request.Header.Set("X-Vylk-Vault-Protocol", header)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != want {
+			t.Fatalf("header %q = %d, want %d", header, response.Code, want)
+		}
+		if cleared := response.Header().Get("Clear-Site-Data") == `"storage"`; cleared != (want == http.StatusNoContent) {
+			t.Fatalf("header %q cleared the browser: %v", header, cleared)
+		}
+		if len(response.Result().Cookies()) != 0 {
+			t.Fatal("clearing the browser changed the session")
+		}
+	}
+}

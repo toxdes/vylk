@@ -1,6 +1,7 @@
 importScripts(
   '/js/core/asset-response-policy.js',
   '/js/core/vault-crypto.js',
+  '/js/core/remembered-key.js',
   '/js/core/asset-fetch.js',
   '/js/core/asset-reader.js',
 );
@@ -83,7 +84,14 @@ const assetReader = VylkAssetReader.create({
   origin: self.location.origin,
   setTimeout: (...args) => setTimeout(...args),
 });
-self.addEventListener('message', (e) => assetReader.receive(e.data, e.source));
+self.addEventListener('message', (e) => {
+  if (e.data?.type !== 'vylk-count-tabs') return assetReader.receive(e.data, e.source);
+  e.waitUntil(
+    self.clients
+      .matchAll({type: 'window', includeUncontrolled: true})
+      .then((tabs) => e.ports[0].postMessage(tabs.length)),
+  );
+});
 
 // Never the app shell for a file, unless the vault must be unlocked to open it.
 async function assetResponse(request, id) {

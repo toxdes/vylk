@@ -26,6 +26,9 @@
     const {excerpt, matches, summarize} = root.VylkNoteSummary;
     // Bodies read per transaction while searching; small enough to keep memory flat.
     const SEARCH_BATCH = 200;
+    // Marks storage that never held readable notes. See VylkFreshStorage.
+    const CLEAN_STORAGE = 'clean-storage';
+    const onlyOnThisDevice = (key) => /^(unresolvedConflict|rejectedSync):/.test(key);
     let summariesReady = null;
 
     function openOfflineDB() {
@@ -253,6 +256,9 @@
           expectedInstanceID ||= previous || null;
           return {changed: true, lostEncryption};
         }
+        if (!sealed(config.mode)) await requestValue(stores.keys.delete(CLEAN_STORAGE));
+        else if (!previous && !seen && !marker)
+          await requestValue(stores.keys.put({id: CLEAN_STORAGE}));
         if (config.instance_id) {
           expectedInstanceID = config.instance_id;
           boundDatasetIdentity = config.instance_id;
@@ -290,6 +296,7 @@
           return true;
         },
       );
+      if (cleared) await clearRememberedKey();
       lockVaultLocal();
       // Keep this page fenced until reload: its timers and in-flight callbacks
       // still belong to the previous dataset, even though clearing succeeded.
@@ -381,9 +388,7 @@
         if (previous && changed) {
           const records = await requestValue(stores.state.getAll());
           const pending = await requestValue(stores.queue.openCursor());
-          const guarded = records.some(
-            ({key}) => key.startsWith('unresolvedConflict:') || key.startsWith('rejectedSync:'),
-          );
+          const guarded = records.some(({key}) => onlyOnThisDevice(key));
           if (pending || guarded) return {blocked: true};
         }
         if (changed) {
@@ -409,17 +414,25 @@
       );
     }
 
+    // The record goes even when the browser refuses the cache, and opens nothing without it.
+    const clearRememberedKey = () =>
+      root.VylkRememberedKey.clear().catch((error) =>
+        console.warn('could not delete the remembered key', error),
+      );
+
     async function forgetRememberedVaultRoot() {
+      // A key of another dataset stays.
+      await rememberedRecord();
+      await clearRememberedKey();
       await withBoundTransaction(['keys'], 'readwrite', (stores) =>
         requestValue(stores.keys.delete('root')),
       );
     }
 
-    async function rememberedVaultRoot() {
-      return withBoundTransaction(['keys'], 'readonly', (stores) =>
-        requestValue(stores.keys.get('root')),
-      );
-    }
+    const rememberedRecord = () =>
+      withBoundTransaction(['keys'], 'readonly', (stores) => requestValue(stores.keys.get('root')));
+
+    const rememberedVaultRoot = async () => root.VylkRememberedKey.open(await rememberedRecord());
 
     async function cachedVaultBootstrap() {
       const db = await openOfflineDB();
@@ -499,12 +512,12 @@
       });
     }
 
-    // `resuming` keeps a remembered key only while it is still there: signing out in another
-    // tab deletes it.
+    // `remember` is the vault key's bytes on a device that stays signed in. `resuming` keeps the
+    // remembered key only while it is still there: signing out in another tab deletes it.
     async function unlockVaultLocal(
       rootKey,
       vaultID,
-      remember = false,
+      remember = null,
       epoch = 1,
       {resuming = false} = {},
     ) {
@@ -524,6 +537,13 @@
         allowPlaintext: !encrypted,
       });
       try {
+        // Without it, this device asks for the password on the next visit.
+        const record =
+          remember &&
+          (await root.VylkRememberedKey.seal(remember, vaultID, epoch).catch((error) => {
+            console.warn('could not remember the vault key', error);
+            return null;
+          }));
         if (!encrypted) await migrateVaultLocal(cryptor, vaultID, epoch);
         cryptor.setAllowPlaintext(false);
         await withBoundTransaction(['keys', 'state'], 'readwrite', async (stores) => {
@@ -535,10 +555,10 @@
           ) {
             throw new Error('local vault changed during unlock');
           }
-          if (resuming && !(await requestValue(stores.keys.get('root'))))
-            throw new Error('the remembered key was deleted');
-          if (remember)
-            await requestValue(stores.keys.put({id: 'root', vaultID, epoch, key: rootKey}));
+          if (resuming) {
+            if (!(await requestValue(stores.keys.get('root'))))
+              throw new Error('the remembered key was deleted');
+          } else if (record) await requestValue(stores.keys.put(record));
           else await requestValue(stores.keys.delete('root'));
           await requestValue(
             stores.state.put({key: 'vault-local-format', value: 1, vaultID, epoch}),
@@ -1116,6 +1136,7 @@
     async function discardVaultLocalData(preserveMetadataFor = null) {
       beforeClear();
       lockVaultLocal();
+      await clearRememberedKey();
       const db = await openOfflineDB();
       summariesReady = null;
       const names = ['notes', 'note_meta', 'queue', 'state', 'keys'].filter((name) =>
@@ -1125,8 +1146,10 @@
         // Sign-in may already have cached the incoming vault's bootstrap and
         // wrappers. Keep only those matching it, never the old root or note data.
         const retained = [];
-        const identity = await requestValue(stores.keys.get('dataset-identity'));
-        if (identity) retained.push(identity);
+        for (const id of ['dataset-identity', CLEAN_STORAGE]) {
+          const record = await requestValue(stores.keys.get(id));
+          if (record) retained.push(record);
+        }
         if (preserveMetadataFor && stores.keys) {
           for (const id of ['bootstrap', 'wrappers']) {
             const record = await requestValue(stores.keys.get(id));
@@ -1154,6 +1177,8 @@
     }
 
     return Object.freeze({
+      CLEAN_STORAGE,
+      onlyOnThisDevice,
       checkServerIdentity,
       inspectDataset,
       switchDataset,

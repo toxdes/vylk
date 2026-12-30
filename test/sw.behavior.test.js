@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {fileURLToPath} from 'node:url';
 import {IDBFactory} from 'fake-indexeddb';
 import {expect, test, vi} from 'vitest';
+import {createCacheStorage} from './cache-storage.js';
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const serviceWorkerSource = fs.readFileSync(
@@ -70,49 +71,6 @@ test('serves required vault UI scripts after an offline reload', async () => {
   }
 });
 
-function cacheKey(request) {
-  return typeof request === 'string'
-    ? new URL(request, 'http://localhost:8080/').href
-    : request.url;
-}
-
-function createCacheStorage() {
-  const entries = new Map();
-  const caches = {
-    async open(name) {
-      if (!entries.has(name)) {
-        const values = new Map();
-        entries.set(name, {
-          async match(request) {
-            const response = values.get(cacheKey(request));
-            return response?.clone();
-          },
-          async put(request, response) {
-            values.set(cacheKey(request), response.clone());
-          },
-          values,
-        });
-      }
-      return entries.get(name);
-    },
-    async match(request) {
-      for (const cache of entries.values()) {
-        const response = await cache.match(request);
-        if (response) return response;
-      }
-      return undefined;
-    },
-    async keys() {
-      return [...entries.keys()];
-    },
-    async delete(name) {
-      return entries.delete(name);
-    },
-    entries,
-  };
-  return caches;
-}
-
 function loadWorker({revision = 'new', caches, fetchImpl, indexedDB = undefined, windows = []}) {
   const handlers = new Map();
   const self = {
@@ -121,7 +79,7 @@ function loadWorker({revision = 'new', caches, fetchImpl, indexedDB = undefined,
       handlers.set(type, handler);
     },
     skipWaiting: vi.fn(async () => {}),
-    clients: {claim: vi.fn(async () => {}), matchAll: async () => windows},
+    clients: {claim: vi.fn(async () => {}), matchAll: vi.fn(async () => windows)},
   };
   const context = {
     self,
@@ -170,6 +128,10 @@ function loadWorker({revision = 'new', caches, fetchImpl, indexedDB = undefined,
     message(data, source) {
       handlers.get('message')({data, source});
     },
+    ask: (data) =>
+      new Promise((resolve) =>
+        handlers.get('message')({data, ports: [{postMessage: resolve}], waitUntil() {}}),
+      ),
     async fetch(request) {
       let responsePromise;
       handlers.get('fetch')({
@@ -335,6 +297,7 @@ test('opens a file in a tab from the server, never as the cached app shell', asy
 });
 
 await import('../internal/web/static/js/core/vault-crypto.js');
+await import('../internal/web/static/js/core/remembered-key.js');
 const vault = globalThis.VylkVaultCrypto;
 const assetID = 'ab3dkq7mzx2vlp5r6yfh4wncte';
 
@@ -373,7 +336,14 @@ function storeIndex(indexedDB, row) {
 // An encrypted vault on the server, and the file it holds.
 async function sealedVault({remember, plain = 'meeting notes', details = {}, row = {}}) {
   const vaultID = vault.toBase64(vault.randomBytes(16));
-  const rootKey = await vault.importRoot(vault.randomBytes(32));
+  const rawKey = vault.randomBytes(32);
+  const rootKey = await vault.importRoot(rawKey);
+  const caches = createCacheStorage();
+  globalThis.caches = caches;
+  const root =
+    remember === true
+      ? await globalThis.VylkRememberedKey.seal(rawKey, vaultID, 1)
+      : {id: 'root', vaultID, epoch: 1, key: rootKey};
   const keys = await vault.assetKeys(rootKey, vaultID);
   const scope = {vaultID, id: assetID, epoch: 1};
   const meta = {name: 'notes.txt', mime: 'text/plain', size: plain.length, ...details};
@@ -382,7 +352,7 @@ async function sealedVault({remember, plain = 'meeting notes', details = {}, row
   const indexedDB = new IDBFactory();
   await storeOffline(indexedDB, [
     {id: 'bootstrap', value: {mode: 'encrypted', vault_id: vaultID, epoch: 1}},
-    ...(remember ? [{id: 'root', vaultID, epoch: 1, key: rootKey}] : []),
+    ...(remember ? [root] : []),
   ]);
   const requests = [];
   const fetchImpl = async (input, options = {}) => {
@@ -397,8 +367,24 @@ async function sealedVault({remember, plain = 'meeting notes', details = {}, row
     }
     return new Response('server shell');
   };
-  return {vaultID, keys, blob, envelope, indexedDB, fetchImpl, requests, plain};
+  return {vaultID, keys, blob, envelope, indexedDB, caches, fetchImpl, requests, plain};
 }
+
+test('counts the open tabs for the page that asks', async () => {
+  const windows = [{}, {}];
+  const worker = loadWorker({caches: createCacheStorage(), windows});
+  expect(await worker.ask({type: 'vylk-count-tabs'})).toBe(2);
+  expect(worker.self.clients.matchAll).toHaveBeenCalledWith({
+    type: 'window',
+    includeUncontrolled: true,
+  });
+});
+
+test('opens a file with a key that an older version remembered', async () => {
+  const sealed = await sealedVault({remember: 'as before'});
+  const worker = loadWorker({...sealed, caches: createCacheStorage()});
+  expect(await (await worker.fetch(new Request(assetURL))).text()).toBe(sealed.plain);
+});
 
 test('opens a file from an encrypted vault with the remembered key', async () => {
   const sealed = await sealedVault({remember: true});
@@ -543,7 +529,7 @@ test('takes keys only from an unlocked tab of this origin, and forgets them on l
       },
     },
   ];
-  const worker = loadWorker({caches, windows, ...sealed});
+  const worker = loadWorker({...sealed, caches, windows});
   const navigate = () => {
     const request = new Request(assetURL);
     Object.defineProperty(request, 'mode', {value: 'navigate'});

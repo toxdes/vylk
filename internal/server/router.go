@@ -19,6 +19,7 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("GET /api/vault/bootstrap", a.handleVaultBootstrap)
 	mux.HandleFunc("POST /api/vault/reset", a.vaultChange(a.handleVaultReset))
 	mux.HandleFunc("GET /api/vault/keys", a.auth(a.handleVaultKeys))
+	mux.HandleFunc("POST /api/vault/clear-browser", a.handleClearBrowser)
 	mux.HandleFunc("POST /api/vault/credentials", a.auth(a.vaultChange(a.handleVaultCredentialChange)))
 	mux.HandleFunc("POST /api/vault/setup/verify-password", a.auth(a.vaultChange(a.handleVaultSetupPassword)))
 	mux.HandleFunc("POST /api/vault/migration/start", a.auth(a.vaultChange(a.handleVaultMigrationStart)))

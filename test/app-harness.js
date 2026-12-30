@@ -5,6 +5,7 @@ import {buildSync} from 'esbuild';
 import {JSDOM} from 'jsdom';
 import {indexedDB, IDBKeyRange} from 'fake-indexeddb';
 import {vi} from 'vitest';
+import {profileCaches} from './cache-storage.js';
 import {markOperationAttempted} from './offline-store-fixture.js';
 import {reflectContentEditable, shell, shellScripts} from './zen-scripts.js';
 
@@ -277,6 +278,8 @@ export async function createApp({
   dom.virtualConsole.on('jsdomError', (error) => {
     if (error.message.includes('navigation')) reloads++;
   });
+  window.Response ??= Response;
+  if (secureContext) window.caches = profileCaches(idbFactory);
   if (setupWindow) await setupWindow(window);
   // jsdom's selector engine walks the whole tree for '#id'; its getElementById is indexed.
   // Plain id lookups dominate app startup, so route them through the index.

@@ -74,9 +74,17 @@ If files are in an S3 bucket with versioning, or in a backup, older versions of 
 
 ## Devices and remembered keys
 
-After you sign in on a device, the browser keeps a non-extractable key that unlocks the vault on that device. Tabs, refreshes, and later visits use this key, so you do not enter your password each time. Anyone who uses that browser profile can read the notes cached on it.
+After you sign in on a device, the browser keeps the vault key so that tabs, refreshes, and later visits do not ask for your password. The key is encrypted in an entry of the browser's cache storage, and the non-extractable key that opens it is in the browser's database. Anyone who uses that browser profile can read the notes cached on it.
 
-Signing out of a device deletes its remembered key. The browser can leave traces of deleted data on the disk until it reuses that space, so encrypt the disk of a device that others can take. The device also keeps the salt and the wrappers, with which someone who has the device can try to guess the password. Encrypted pending edits stay on the device, and they sync after the next unlock.
+Signing out of a device deletes both. A browser can leave what a database held on the disk after deleting it, but that part does not open the vault without the deleted cache entry. The device also keeps the salt and the wrappers, with which someone who has the device can try to guess the password. Encrypted pending edits stay on the device, and they sync after the next unlock.
+
+A device that kept notes before encryption, or a key that an older version stored, can still have them on its disk. vylk therefore clears all that the browser stores for it, once, and downloads the notes again. This happens when you open vylk with encryption on and all of these are true:
+
+- The server answers.
+- No change, file, or conflict waits on the device.
+- No other vylk tab is open.
+
+Settings of the device stay. If the key came from an older version, the device asks for your password once. The clearing uses `Clear-Site-Data`, which browsers follow as well as they can, so still encrypt the disk of a device that others can take.
 
 Signing out another device revokes its sessions on the server. An offline device learns this when it reconnects. Revocation cannot delete the notes or keys that the device already holds.
 
@@ -102,7 +110,7 @@ Copies made before setup stay plaintext. These copies include:
 
 - Old backups and filesystem snapshots.
 - The pre-migration database copies that vylk keeps next to the database.
-- Browser data on devices that you have not unlocked since setup.
+- Browser data on devices where vylk has not cleared it since setup. See [Devices and remembered keys](#devices-and-remembered-keys).
 - Disk blocks that the operating system has freed.
 
 After setup, restart vylk. A restart clears plaintext note content that the old server process still holds in memory. Then review where your old backups are stored.
