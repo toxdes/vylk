@@ -156,7 +156,7 @@ func TestMigrationDropsSyncOperationPayloads(t *testing.T) {
 	}
 }
 
-func TestMigrationClearsTagsOfDeletedNotes(t *testing.T) {
+func TestMigrationDropsTagIndex(t *testing.T) {
 	db, err := OpenDB(filepath.Join(t.TempDir(), "vylk.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -167,16 +167,21 @@ func TestMigrationClearsTagsOfDeletedNotes(t *testing.T) {
 	}
 	if _, err := db.Exec(`INSERT INTO notes (id, title, filename, tags, created_at, updated_at)
 		VALUES ('kept', 'Kept', 'kept.md', 'work', '2026-01-01', '2026-01-01');
-		INSERT INTO note_tags (note_id, tag) VALUES ('kept', 'work'), ('deleted', 'old');
-		DELETE FROM schema_migrations WHERE version = 33`); err != nil {
+		CREATE TABLE note_tags (note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+			tag TEXT NOT NULL, PRIMARY KEY (note_id, tag));
+		INSERT INTO note_tags (note_id, tag) VALUES ('kept', 'work');
+		DELETE FROM schema_migrations WHERE version = 38`); err != nil {
 		t.Fatal(err)
 	}
 	if err := InitDB(db); err != nil {
 		t.Fatal(err)
 	}
 	var tags string
-	if err := db.QueryRow("SELECT group_concat(tag) FROM note_tags").Scan(&tags); err != nil || tags != "work" {
+	if err := db.QueryRow("SELECT tags FROM notes WHERE id = 'kept'").Scan(&tags); err != nil || tags != "work" {
 		t.Fatalf("tags = %q, %v; want work", tags, err)
+	}
+	if _, err := db.Exec("SELECT 1 FROM note_tags"); err == nil {
+		t.Fatal("tag index kept")
 	}
 }
 

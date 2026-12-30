@@ -351,13 +351,8 @@ func NextPinOrderTx(tx *sql.Tx) (int64, error) {
 }
 
 func UpsertNoteTx(tx *sql.Tx, id, title, filename, tags, now string) (int64, error) {
-	var oldTags string
-	err := tx.QueryRow("SELECT tags FROM notes WHERE id = ?", id).Scan(&oldTags)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return 0, err
-	}
 	var revision int64
-	err = tx.QueryRow(`
+	err := tx.QueryRow(`
 		INSERT INTO notes (id, title, filename, tags, created_at, updated_at, revision)
 		VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(revision) + 1 FROM sync_changes WHERE note_id = ?), 1))
 		ON CONFLICT(id) DO UPDATE SET
@@ -370,16 +365,6 @@ func UpsertNoteTx(tx *sql.Tx, id, title, filename, tags, now string) (int64, err
 	`, id, title, filename, tags, now, now, id).Scan(&revision)
 	if err != nil {
 		return 0, err
-	}
-	if oldTags != tags {
-		if _, err := tx.Exec("DELETE FROM note_tags WHERE note_id = ?", id); err != nil {
-			return 0, err
-		}
-		for _, tag := range ParseTags(tags) {
-			if _, err := tx.Exec("INSERT OR IGNORE INTO note_tags (note_id, tag) VALUES (?, ?)", id, tag); err != nil {
-				return 0, err
-			}
-		}
 	}
 	if _, err := tx.Exec("INSERT INTO sync_changes (note_id, revision, deleted, changed_at) VALUES (?, ?, 0, ?)", id, revision, now); err != nil {
 		return 0, err
@@ -401,9 +386,6 @@ func DeleteNoteTx(tx *sql.Tx, id, now string) error {
 	if _, err := tx.Exec("DELETE FROM notes WHERE id = ?", id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec("DELETE FROM note_tags WHERE note_id = ?", id); err != nil {
-		return err
-	}
 	return releaseNoteAssetRefsTx(tx, id, now)
 }
 
@@ -417,22 +399,4 @@ func CompactSyncChangesTx(tx *sql.Tx) error {
 	}
 	_, err := tx.Exec("DELETE FROM sync_changes WHERE sequence <= ?", newest.Int64-maxSyncChanges)
 	return err
-}
-
-func ParseTags(s string) []string {
-	if s == "" {
-		return nil
-	}
-	var tags []string
-	start := 0
-	for i := 0; i <= len(s); i++ {
-		if i == len(s) || s[i] == ',' {
-			tag := s[start:i]
-			if tag != "" {
-				tags = append(tags, tag)
-			}
-			start = i + 1
-		}
-	}
-	return tags
 }
