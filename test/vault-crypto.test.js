@@ -36,7 +36,8 @@ describe('vault note encryption', () => {
     const note = {id: 'note-a', title: 'Private title', tags: 'private', content: '# Private body'};
     const envelopes = await vault.encryptNote(note, keys, vaultID, 1);
     const wire = {...note, ...envelopes};
-    expect(await vault.decryptNote(wire, keys, vaultID, 1)).toMatchObject(note);
+    const {title, tags, content} = note;
+    expect(await vault.decryptNote(wire, keys, vaultID, 1)).toEqual({title, tags, content});
     await expect(vault.decryptNote({...wire, id: 'note-b'}, keys, vaultID, 1)).rejects.toThrow(
       'authentication',
     );
@@ -47,13 +48,32 @@ describe('vault note encryption', () => {
     const ciphertext = vault.fromBase64(envelopes.body.ciphertext);
     ciphertext[0] ^= 1;
     await expect(
-      vault.decryptBody(
+      vault.decryptNote(
         {...wire, body: {...envelopes.body, ciphertext: vault.toBase64(ciphertext)}},
         keys,
         vaultID,
         1,
       ),
     ).rejects.toThrow('authentication');
+  });
+
+  test('refuses the title of one version with the text of another', async () => {
+    const vaultID = vault.toBase64(vault.randomBytes(16));
+    const keys = await vault.noteKeys(await vault.importRoot(vault.randomBytes(32)), vaultID);
+    const save = (note) => vault.encryptNote({id: 'note-a', tags: '', ...note}, keys, vaultID, 1);
+    const open = (envelopes) => vault.decryptNote({id: 'note-a', ...envelopes}, keys, vaultID, 1);
+    const first = await save({title: 'Before', content: 'First'});
+    const second = await save({title: 'After', content: 'Second'});
+    await expect(open({...second, summary: first.summary})).rejects.toThrow('different versions');
+    expect(await open(second)).toEqual({title: 'After', tags: '', content: 'Second'});
+    expect(await open({summary: first.summary})).toEqual({title: 'Before', tags: ''});
+    // Older versions of vylk saved no hash.
+    const summary = await vault.encrypt(
+      keys.summary,
+      new TextEncoder().encode('{"title":"Old","tags":""}'),
+      vault.noteContext(vaultID, 'note-a', 'summary', 1),
+    );
+    expect(await open({...second, summary})).toMatchObject({title: 'Old', content: 'Second'});
   });
 
   test('keeps a byte order mark a note starts with', async () => {

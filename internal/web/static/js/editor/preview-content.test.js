@@ -198,6 +198,22 @@ describe('preview content policy', () => {
     }
   });
 
+  test('keeps what stands for an image when a block with styles is cleaned again', () => {
+    const {document, policy} = setup();
+    globalThis.VylkRemoteImages = {
+      decorate: (img) => img.replaceWith(document.createElement('button')),
+    };
+    try {
+      for (const formula of ['', '<math style="display:block"></math>']) {
+        const fragment = policy.parseHTML(`<p><img src="https://a.test/a.png">${formula}</p>`);
+        policy.sanitize(fragment);
+        expect(fragment.querySelectorAll('button')).toHaveLength(1);
+      }
+    } finally {
+      delete globalThis.VylkRemoteImages;
+    }
+  });
+
   test('raw DIV, SPAN and SVG cannot mimic app chrome', () => {
     const {document, policy} = setup();
     const template = document.createElement('template');

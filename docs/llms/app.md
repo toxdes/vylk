@@ -68,6 +68,10 @@ In **Rich** view, you can also remove an image: select it and press Backspace or
 
 **Rich** view and the preview show the name a file has now. A link within text that has words of its own, such as `[Q4 numbers](/assets/…)`, keeps them. In **Markdown** view, a link keeps the name it was written with.
 
+### Load images from other sites
+
+An image with an address on another site, such as `![Map](https://example.com/map.png)`, does not load on its own, because loading it tells that site your IP address and when you open the note. A button shows in its place. Select **Load from example.com** to load every image from that site, now and later, on this device. The choice stays in this browser until you clear its data for vylk. Images load only over HTTPS.
+
 ### View images, video, and audio
 
 To keep notes quick to open, vylk does not download their images on its own, except those you added on this page. Such an image shows a blurred preview, or its thumbnail with **Thumbnails** on. Select it to download and show it in full.

@@ -1094,7 +1094,7 @@ describe('markdown preview policy', () => {
     expect(preview.querySelector('form')).toBeNull();
     expect(preview.textContent).toContain('<form action="/delete">');
     expect(preview.querySelector('a').getAttribute('href')).toBeNull();
-    const remoteImage = preview.querySelector('img[src="https://example.com/image.png"]');
+    const remoteImage = preview.querySelector('img[data-remote="https://example.com/image.png"]');
     expect(remoteImage).not.toBeNull();
     expect(remoteImage.getAttribute('loading')).toBe('lazy');
     expect(remoteImage.getAttribute('decoding')).toBe('async');

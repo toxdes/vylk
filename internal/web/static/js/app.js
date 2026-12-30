@@ -635,6 +635,7 @@
     channel: window.BroadcastChannel ? new window.BroadcastChannel('vylk-assets') : null,
   });
   window.VylkAssetView.connect(assetService, document);
+  window.VylkRemoteImages.connect(document);
   // A reload would lose a file that is not saved on this device yet.
   window.addEventListener('beforeunload', (event) => {
     if (!assetService.adding()) return;

@@ -5247,6 +5247,43 @@ zen-formula {
   color: var(--accent);
 }
 
+/* Stands for an image on another site until its images are asked for. */
+.asset-frame.is-remote > img {
+  display: none;
+}
+
+.preview .remote-load,
+.zen-source-editor .remote-load {
+  --icon-size: var(--icon-size-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 0 var(--doc-space-1-5);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: var(--doc-text-sm);
+  line-height: inherit;
+  text-align: start;
+}
+
+.remote-load::after {
+  content: attr(data-text);
+  overflow-wrap: anywhere;
+}
+
+.remote-load:hover {
+  background: var(--surface-hover);
+}
+
+.remote-load:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
 .preview a.asset-file:not(.is-words),
 .zen-source-editor a.asset-file:not(.is-words) {
   display: inline-flex;
