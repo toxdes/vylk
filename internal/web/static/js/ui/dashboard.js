@@ -119,7 +119,8 @@
           rowLimit += PAGE;
           reconcileRows(shownNotes);
         },
-        {rootMargin: '0px 0px 600px 0px'},
+        // The second is for the split layout, where the list itself scrolls.
+        {rootMargin: '0px 0px 600px 0px', scrollMargin: '0px 0px 600px 0px'},
       );
 
     const chips = document.createElement('div');

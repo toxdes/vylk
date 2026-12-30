@@ -540,7 +540,7 @@ textarea:focus-visible {
   animation: app-content-out var(--motion-duration) var(--motion-ease) both;
 }
 
-#app > #editor.screen-leaving.hidden {
+#app > :is(#dashboard, #editor).screen-leaving.hidden {
   display: flex !important;
 }
 
@@ -2602,6 +2602,11 @@ header {
   padding-block: var(--space-3) var(--space-1);
 }
 
+#dashboard {
+  display: flex;
+  flex-direction: column;
+}
+
 /* The list scrolls beneath the bar on a band of page colour. */
 #dashboard > header {
   position: sticky;
@@ -3358,12 +3363,42 @@ header .prefs-btn {
   margin: 0;
 }
 
-/* Split: a narrow list beside a preview of the selected note. */
+/* Split: a narrow list beside a preview of the selected note. The two fill the window and
+   scroll on their own; the page scrolls only when the window is too short for them. */
+#dashboard:has(.note-reader:not([hidden])) {
+  height: 100dvh;
+}
+#dashboard:has(.note-reader:not([hidden])) .dashboard-body {
+  flex: 1;
+  min-height: 0;
+}
+#dashboard:has(.note-reader:not([hidden])) .dashboard-rail {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+#dashboard:has(.note-reader:not([hidden])) .note-browser {
+  flex: 1;
+  min-height: calc(8 * var(--control-height));
+}
+#dashboard:has(.note-reader:not([hidden])) #note-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#dashboard:has(.note-reader:not([hidden])) #note-list > * {
+  flex: none;
+}
+
 .note-browser[data-layout='split'] {
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
   align-items: start;
   gap: var(--space-4);
+}
+
+.note-browser[data-layout='split'] > * {
+  max-height: 100%;
 }
 
 /* With nothing to preview, the list (and its empty state) takes the full width. */
@@ -3398,13 +3433,9 @@ header .prefs-btn {
   background: var(--accent-soft);
 }
 
-/* The preview stays in view below the bar while the list scrolls. */
 .note-reader:not([hidden]) {
   display: flex;
-  position: sticky;
-  top: calc(3.25 * var(--font-size) + var(--space-6));
   flex-direction: column;
-  max-height: calc(100dvh - 3.25 * var(--font-size) - var(--space-10));
   overflow: hidden;
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
