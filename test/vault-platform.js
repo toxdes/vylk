@@ -25,12 +25,50 @@ export function startKDFWorker(onMessage) {
   return (data) => self.onmessage({data});
 }
 
-// jsdom lacks Web Crypto, workers and the vendor scripts the browser loads by URL.
+// Every browser that can encrypt has Web Locks. The tabs of one device share an IndexedDB, and
+// closing a page gives up its locks.
+const deviceLocks = new WeakMap();
+function installLocks(window) {
+  const held = new Set();
+  const ofDevice = () => {
+    const device = window.indexedDB;
+    if (!deviceLocks.has(device)) deviceLocks.set(device, new Set());
+    return deviceLocks.get(device);
+  };
+  const release = (name) => {
+    if (held.delete(name)) ofDevice().delete(name);
+  };
+  const close = window.close.bind(window);
+  window.close = () => {
+    held.forEach(release);
+    close();
+  };
+  Object.defineProperty(window.navigator, 'locks', {
+    configurable: true,
+    value: {
+      // The app only asks for locks it can do without.
+      async request(name, {ifAvailable}, work) {
+        if (!ifAvailable) throw new Error('only ifAvailable locks are supported here');
+        if (ofDevice().has(name)) return work(null);
+        ofDevice().add(name);
+        held.add(name);
+        try {
+          return await work({name});
+        } finally {
+          release(name);
+        }
+      },
+    },
+  });
+}
+
+// jsdom lacks Web Crypto, Web Locks, workers and the vendor scripts the browser loads by URL.
 export async function installVaultPlatform(window) {
   Object.defineProperty(window.crypto, 'subtle', {
     configurable: true,
     value: globalThis.crypto.subtle,
   });
+  installLocks(window);
   // Sodium accepts only its own realm's typed arrays; the app builds them in jsdom's.
   window.Uint8Array = Uint8Array;
   await sodium.ready;
@@ -132,7 +170,7 @@ export async function confirmSetup(document) {
 
 export async function encryptVault(session) {
   const {document} = session;
-  // A sync caught by the migration keeps jsdom's IndexedDB sync lease (no Web Locks) for a minute.
+  // What was written before is on the server, as it is by the time a person gets here.
   await syncSettled(session.app);
   await openEncryptionPreferences(document);
   await enterSetupPassword(document);

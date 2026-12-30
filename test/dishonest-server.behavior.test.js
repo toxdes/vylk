@@ -108,7 +108,7 @@ test('readable text from the server never shows as a note', async () => {
     await signIn(session);
     // The answer has been read and refused, and the list is drawn.
     await until(() => expect(answered).toBeGreaterThan(0));
-    await syncSettled(session.app).catch(() => {});
+    await session.app.hooks.waitForSyncIdle();
     await until(() =>
       expect(session.document.querySelector('#note-list').textContent).toMatch(/^(?!.*Loading).+/s),
     );
