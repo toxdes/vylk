@@ -1,6 +1,8 @@
 (function (global) {
   'use strict';
 
+  const BATCHES_AT_ONCE = 4;
+
   function create({
     api,
     crypto = global.crypto,
@@ -167,9 +169,20 @@
       // Each batch is stored as it arrives, newest notes first, so the list need not wait for
       // the last one. The cursor is saved only at the end.
       const changed = new Set();
-      for (let index = 0; index < wanted.length; index += downloadBatchSize) {
-        const batch = wanted.slice(index, index + downloadBatchSize);
-        const notes = await download(batch);
+      const batches = [];
+      for (let index = 0; index < wanted.length; index += downloadBatchSize)
+        batches.push(wanted.slice(index, index + downloadBatchSize));
+      const coming = [];
+      for (let index = 0; index < batches.length; index++) {
+        // The next few are on their way while this one is stored.
+        while (coming.length < Math.min(index + BATCHES_AT_ONCE, batches.length)) {
+          const loading = download(batches[coming.length]);
+          loading.catch(() => {});
+          coming.push(loading);
+        }
+        const batch = batches[index];
+        const notes = await coming[index];
+        coming[index] = null;
         for (const id of batch)
           if (!notes.get(id)) throw new Error('could not download reconciled note');
         for (const id of await apply(notes, null, null)) changed.add(id);

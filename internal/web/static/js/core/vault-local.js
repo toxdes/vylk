@@ -109,5 +109,5 @@
     return create({sodium, key, vaultID, allowPlaintext});
   }
 
-  root.VylkVaultLocal = {create, fromRoot};
+  root.VylkVaultLocal = {create, fromRoot, preload: loadSodium};
 })(globalThis);

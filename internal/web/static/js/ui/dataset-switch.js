@@ -18,6 +18,7 @@
     const modal = document.querySelector('#dataset-switch-modal');
     const keep = document.querySelector('#dataset-switch-keep');
     const confirm = document.querySelector('#dataset-switch-confirm');
+    const plain = document.querySelector('#dataset-switch-plain');
     let target = null;
     let busy = false;
 
@@ -42,6 +43,7 @@
       const newlyDetected = target?.instance_id !== config.instance_id;
       target = config;
       pause();
+      plain.hidden = !result.lostEncryption;
       if (newlyDetected) {
         openModal(modal);
         if (notify) broadcast({type: 'dataset-changed', config});

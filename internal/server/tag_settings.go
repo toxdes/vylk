@@ -59,19 +59,6 @@ func validBarPosition(bar float64) bool {
 	return bar >= 0 && !math.IsInf(bar, 1)
 }
 
-// validEnvelope checks the shape of an AES-GCM envelope without reading its contents.
-func validEnvelope(raw json.RawMessage) bool {
-	if len(raw) == 0 || len(raw) > maxTagEnvelopeBytes {
-		return false
-	}
-	var envelope struct {
-		V          int    `json:"v"`
-		Nonce      string `json:"nonce"`
-		Ciphertext string `json:"ciphertext"`
-	}
-	return json.Unmarshal(raw, &envelope) == nil && envelope.V > 0 && envelope.Nonce != "" && envelope.Ciphertext != ""
-}
-
 // tagRevision reads the expected revision: If-Match for an existing row, or
 // If-None-Match: * for a create that must not overwrite one (revision 0).
 func tagRevision(r *http.Request) (*int64, error) {
@@ -92,7 +79,7 @@ func (a *app) handleListTagSettings(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (a *app) handlePutPlainTagSetting(w http.ResponseWriter, r *http.Request) {
-	a.putTagSetting(w, r, func(request tagSettingRequest) (store.TagSetting, bool) {
+	a.putTagSetting(w, r, 0, func(request tagSettingRequest) (store.TagSetting, bool) {
 		if successor, ok := retiredTagColors[request.Color]; ok {
 			request.Color = successor
 		}
@@ -110,16 +97,17 @@ func (a *app) handlePutVaultTagSetting(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_status_failed", "could not read vault status")
 		return
 	}
-	a.putTagSetting(w, r, func(request tagSettingRequest) (store.TagSetting, bool) {
+	a.putTagSetting(w, r, config.Epoch, func(request tagSettingRequest) (store.TagSetting, bool) {
 		// Plaintext names or colours must never reach an encrypted vault.
-		if request.Name != "" || request.Color != "" || request.Bar != nil || request.Epoch != config.Epoch || !validEnvelope(request.Envelope) {
+		if request.Name != "" || request.Color != "" || request.Bar != nil || request.Epoch != config.Epoch ||
+			len(request.Envelope) > maxTagEnvelopeBytes || !validVaultEnvelope(request.Envelope) {
 			return store.TagSetting{}, false
 		}
 		return store.TagSetting{Epoch: request.Epoch, Envelope: request.Envelope}, true
 	})
 }
 
-func (a *app) putTagSetting(w http.ResponseWriter, r *http.Request, build func(tagSettingRequest) (store.TagSetting, bool)) {
+func (a *app) putTagSetting(w http.ResponseWriter, r *http.Request, epoch int64, build func(tagSettingRequest) (store.TagSetting, bool)) {
 	id := r.PathValue("id")
 	if !notepkg.ValidID(id) {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_tag_setting_id", "invalid tag setting id")
@@ -140,6 +128,11 @@ func (a *app) putTagSetting(w http.ResponseWriter, r *http.Request, build func(t
 		return
 	}
 	setting.ID = id
+	a.noteMu.Lock()
+	defer a.noteMu.Unlock()
+	if !a.requireWriteAt(w, epoch) {
+		return
+	}
 	saved, err := store.PutTagSetting(a.db, setting, expected)
 	switch {
 	case errors.Is(err, store.ErrRevisionConflict):

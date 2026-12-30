@@ -29,6 +29,8 @@
     // Runs a function over the object store of records.
     records,
     openMeta,
+    // The encrypted form of a record from before encryption, or null when it needs none.
+    seal,
     request,
     extraHeaders,
     // Whether this browser can send files straight to the server's bucket.
@@ -113,12 +115,27 @@
       run();
     }
 
+    // Encrypts a record from before encryption, once: another tab may be sending it already.
+    async function sealed(record) {
+      const form = record?.blob && (await seal(record));
+      if (!form) return record;
+      return records('readwrite', async (store) => {
+        const now = await requestValue(store.get(record.id));
+        if (!now?.blob || now.epoch) return now;
+        const next = {...now, ...form};
+        await requestValue(store.put(next));
+        return next;
+      });
+    }
+
     // Takes over what the records say: at the start, and when another tab changed them.
     async function load() {
       const saved = await records('readonly', (store) => requestValue(store.getAll()));
       const changed = new Set();
       const kept = new Set();
-      for (const record of saved) {
+      for (const found of saved) {
+        // Without room for the encrypted form, sending the file tries again.
+        const record = (await sealed(found).catch(() => null)) || found;
         const {id} = record;
         if (record.cancelled) {
           if (Date.now() - Date.parse(record.created_at) > CANCELLED_TTL_MS) await erase(id);
@@ -280,7 +297,7 @@
 
     async function sendOne(entry) {
       const {id} = entry;
-      const record = await read(id);
+      const record = await sealed(await read(id));
       if (!record?.blob && !(record && entry.encrypts)) {
         entries.delete(id);
         notify([id]);
@@ -289,6 +306,8 @@
       if (entry.encrypts) {
         const outcome = await startCopy(entry);
         if (outcome !== 'send') return outcome;
+      } else {
+        entry.size = record.size;
       }
       // The server holds none of a file added on this page until its first upload starts.
       let offset = entry.fresh && !entry.encrypts && known(id) ? 0 : undefined;
@@ -301,14 +320,14 @@
           if (head.status !== 200) return 'retry';
           offset = Number(head.offset);
         }
-        if (offset >= record.size) return finish(entry, record);
+        if (offset >= entry.size) return finish(entry, record);
         if (!offset && (await bucket.takesUploads())) {
           const outcome = await sendParts(entry, record);
           if (outcome !== 'server') return outcome;
         }
         setDirect(entry, false);
         const from = offset;
-        const end = Math.min(offset + PIECE_BYTES, record.size);
+        const end = Math.min(offset + PIECE_BYTES, entry.size);
         const body = await bytesOf(entry, record, offset, end);
         const result = await sendTo(entry, 'PATCH', offset, body, (bytes) =>
           showProgress(entry, from + bytes),
@@ -354,10 +373,9 @@
     }
 
     async function bytesOf(entry, record, start, end) {
-      const part = entry.encrypts
-        ? await encryption.part(entry.encrypts, start, end, entry.controller.signal)
-        : record.blob.slice(start, end);
-      return new Uint8Array(await part.arrayBuffer());
+      if (entry.encrypts)
+        return encryption.part(entry.encrypts, start, end, entry.controller.signal);
+      return new Uint8Array(await record.blob.slice(start, end).arrayBuffer());
     }
 
     // The server has not seen a new file's asset.create yet. A copy that is gone starts again.

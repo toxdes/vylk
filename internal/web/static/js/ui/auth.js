@@ -180,6 +180,8 @@
       setAuthenticationRequired(false);
       clearDiagnostic();
       try {
+        const password = event.target.password.value;
+        const early = vaultSession.deriveEarly(password);
         // Another device may have rotated the KDF salt or reset the vault since
         // this page loaded. Bootstrap retains its cached offline fallback.
         await vaultSession.bootstrap();
@@ -188,12 +190,10 @@
           return;
         }
         const result = vaultSession.encrypted()
-          ? await vaultSession.unlock(event.target.password.value, {
-              remember: true,
-            })
+          ? await vaultSession.unlock(password, {remember: true, early})
           : await api('/api/login', {
               method: 'POST',
-              body: JSON.stringify({password: event.target.password.value}),
+              body: JSON.stringify({password}),
             });
         await completeSignIn(result);
       } catch (error) {

@@ -1006,6 +1006,141 @@ describe('asset service', () => {
     }
   });
 
+  // The vault decides what is sealed. A server that lists a file as readable changes nothing.
+  test('in an encrypted vault trusts no file the server lists as readable', async () => {
+    const id = 'b'.repeat(26);
+    const meta = {name: 'a.png', mime: 'image/png', size: 6, w: 40, h: 30};
+    const cipher = () => ({
+      epoch: 3,
+      openMeta: async (_, envelope, epoch) => {
+        if (!envelope.sealed || epoch !== 3) throw new Error('authentication');
+        return envelope.sealed;
+      },
+      open: async (_, blob) => {
+        const text = await blob.text();
+        if (!text.startsWith('sealed:')) throw new Error('authentication');
+        return new Blob([text.slice(7)]);
+      },
+      sealThumb: async (_, blob) => new Blob(['sealed:', blob]),
+    });
+    let row = {id, size: 13, state: 'ready', notes: [], epoch: 3, meta: {sealed: meta}};
+    let sequence = 1;
+    const sent = [];
+    const assets = service({
+      cipher,
+      thumbnails: () => true,
+      makeThumb: async () => new Blob(['thumb']),
+      request: async () => ({sequence, assets: [row], deleted: []}),
+      fetch: async (_, {method = 'GET', body} = {}) => {
+        if (method === 'PUT') sent.push(await body.text());
+        return {ok: true, blob: async () => new Blob(['forged'])};
+      },
+    });
+    await assets.init();
+    const list = async (changes) => {
+      row = {...row, ...changes};
+      sequence++;
+      await assets.refresh();
+    };
+
+    // It was seen encrypted, so it does not become readable again.
+    const older = {...meta, plain: true};
+    await list({plain: true, meta: {sealed: older}});
+    expect(assets.info(id).plain).toBe(false);
+    await expect(assets.read(id)).rejects.toThrow('authentication');
+
+    await list({epoch: 0, meta: {...meta, name: 'forged.png'}, plain: undefined});
+    expect(assets.info(id).meta).toEqual({});
+    await expect(assets.read(id)).rejects.toThrow('authentication');
+    await list({epoch: 0, thumb: true});
+    expect(await assets.thumbnail(id)).toBeNull();
+
+    await list({epoch: 0, thumb: false, meta: {sealed: meta}});
+    assets.shown(id, {});
+    await list({epoch: 3});
+    assets.shown(id, {});
+    await settle();
+    expect(sent).toEqual(['sealed:thumb']);
+  });
+
+  test('a file that could not be encrypted at the start is encrypted before it is sent', async () => {
+    const [markdown] = await service().addFiles([new File(['readable'], 'notes.txt')]);
+    const id = markdown.slice(-27, -1);
+    let room = false;
+    const seal = async (_, blob, meta) => {
+      if (!room) throw new Error('no room');
+      return {blob: new Blob(['sealed:', blob]), meta: {sealed: meta}};
+    };
+    const later = service({
+      cipher: () => ({epoch: 3, seal, openMeta: async (_, meta) => meta.sealed}),
+    });
+    await later.init();
+    server.announce(id, 15);
+    later.resume();
+    for (let i = 0; i < 5; i++) await settle();
+    expect(server.assets.get(id).state).toBe('pending');
+    expect(server.requests).toEqual([]);
+    room = true;
+    later.resume();
+    for (let i = 0; i < 5; i++) await settle();
+    expect(server.assets.get(id).state).toBe('ready');
+    expect(new TextDecoder().decode(server.assets.get(id).bytes)).toBe('sealed:readable');
+  });
+
+  test('a file the server refused is not sent until it is tried again', async () => {
+    const assets = service();
+    const [markdown] = await assets.addFiles([new File(['x'], 'a.txt')]);
+    const id = markdown.slice(-27, -1);
+    server.announce(id, 1);
+    await assets.refuseUpload(id, 'Larger than this server allows');
+    assets.resume();
+    for (let i = 0; i < 3; i++) await settle();
+    expect(server.requests).toEqual([]);
+    expect(assets.uploads()).toMatchObject([
+      {id, state: 'failed', error: 'Larger than this server allows'},
+    ]);
+  });
+
+  // The page can learn that a file is on the server, but listed as readable, while it still
+  // makes the thumbnail.
+  test('seals the thumbnail of a file it just sent, whatever the server lists', async () => {
+    const image = {image: true, width: 40, height: 30, mime: 'image/png', name: 'a.png'};
+    const sent = [];
+    let row = null;
+    const cipher = () => ({
+      epoch: 3,
+      seal: async (_, blob, meta) => ({blob: new Blob(['sealed:', blob]), meta: {sealed: meta}}),
+      openMeta: async (_, meta) => meta.sealed,
+      open: async (_, blob) => blob.slice(7),
+      sealThumb: async (_, blob) => new Blob(['sealed:', blob]),
+    });
+    const assets = service({
+      cipher,
+      prepareFile: async (blob) => ({...image, blob}),
+      thumbnails: () => true,
+      makeThumb: async (blob) => new Blob(['thumb of ', blob]),
+      request: async () => ({sequence: row ? 2 : 1, assets: row ? [row] : [], deleted: []}),
+      fetch: async (_, {method, body}) => {
+        if (method === 'PUT') sent.push(await body.text());
+        return {ok: true, blob: async () => new Blob(['downloaded'])};
+      },
+    });
+    const [markdown] = await assets.addFiles([new File(['mine'], 'a.png')]);
+    const [, id] = markdown.match(/\/assets\/([a-z2-7]{26})/);
+    server.announce(id, 11);
+    const handle = server.handle.bind(server);
+    server.handle = async (...args) => {
+      const response = await handle(...args);
+      if (args[0] !== 'PATCH') return response;
+      row = {id, state: 'ready', size: 4, epoch: 0, meta: {name: 'a.png'}, notes: []};
+      await assets.refresh();
+      return response;
+    };
+    assets.resume();
+    for (let i = 0; i < 5; i++) await settle();
+    expect(sent).toEqual(['sealed:thumb of mine']);
+  });
+
   test('sends a few files at once, new ones without asking, and ones added meanwhile', async () => {
     const files = (...list) => list.map((name) => new File([name], name));
     const rows = [];

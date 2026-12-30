@@ -20,6 +20,10 @@ let timers;
 let idles;
 // Lets a test answer a request itself.
 let answer;
+// What the server says of the original once its copy has taken its place.
+let original;
+// What the page tells the person.
+let told;
 
 const decode = (bytes) => new TextDecoder().decode(bytes);
 const cipher = {
@@ -27,7 +31,8 @@ const cipher = {
   openMeta: async (id, meta) => meta,
   sealMeta: async (id, meta) => meta,
   sealedSize: (size) => size,
-  sealPart: async (id, size, span, read) => new Blob([decode(await read(span)).toUpperCase()]),
+  sealPart: async (id, size, span, read) =>
+    new TextEncoder().encode(decode(await read(span)).toUpperCase()),
 };
 
 const index = () => ({
@@ -57,7 +62,7 @@ async function request(path, {method = 'GET', body} = {}) {
   const copy = copies.get(id);
   copies.delete(id);
   if (method === 'POST') files.set(id, {content: copy.parts.join(''), size: copy.size});
-  return null;
+  return original && {original};
 }
 
 async function fetch(url, {headers, signal} = {}) {
@@ -138,6 +143,7 @@ async function page() {
     cipher: () => cipher,
     XMLHttpRequest: FakeXHR,
     fetch,
+    onUploadError: (message) => told.push(message),
   });
   await assets.refresh();
   return assets;
@@ -152,6 +158,7 @@ beforeEach(async () => {
   copies = new Map();
   [log, committed, timers, idles, made] = [[], [], [], [], 0];
   answer = async () => null;
+  [original, told] = [null, []];
   await new Promise((resolve) => {
     const deletion = indexedDB.deleteDatabase('vylk-assets');
     deletion.onsuccess = deletion.onerror = deletion.onblocked = resolve;
@@ -181,6 +188,17 @@ test('reads and sends one file at a time, and then puts the copy in its place', 
   expect(committed[0]).toEqual({copy: 'a1', meta: {name: 'a', mime: '', size: 10}, sequence: 1});
   expect(seen).toEqual([...seen].sort((x, y) => x - y));
   expect(seen).toEqual(expect.arrayContaining([4, 8, 10]));
+});
+
+test('says so when the server could not delete the original yet', async () => {
+  const assets = await page();
+  original = 'pending';
+  await assets.encrypt(['b']);
+  await settle();
+  expect(files.get('b').content).toBe('KLM');
+  expect(told).toEqual([
+    'b is encrypted, but its original could not be deleted yet. The server tries again every hour.',
+  ]);
 });
 
 test('a file that cannot be read now is tried again, still through the bucket', async () => {

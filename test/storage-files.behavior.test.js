@@ -389,11 +389,14 @@ async function storageScenario(target, place) {
   });
 }
 
-test('a session that ended leaves no dialog over the sign-in screen', async () => {
+test.each([
+  ['the server refuses it', (app) => app.hooks.api('/api/check').catch(() => {})],
+  ['another tab signs out', (app) => app.hooks.lockRevokedSession(false)],
+])('a session that ended because %s leaves no dialog over the sign-in screen', async (_, end) => {
   let ended = false;
   const session = await openApp({
-    intercept: (_path, _options, send) =>
-      ended ? Response.json({error: ''}, {status: 401}) : send(),
+    intercept: (path, _options, send) =>
+      ended && path === '/api/check' ? Response.json({error: ''}, {status: 401}) : send(),
   });
   const {app, document} = session;
   await noteWithFiles(session, 'Files', [new File(['kept'], 'kept.txt', {type: 'text/plain'})]);
@@ -405,7 +408,7 @@ test('a session that ended leaves no dialog over the sign-in screen', async () =
   await click(() => document.querySelector('#files-table button.tag'));
   await until(() => expect(visible(document.querySelector('#file-notes-modal'))).toBe(true));
   ended = true;
-  await app.hooks.api('/api/check').catch(() => {});
+  await end(app);
   await until(() => expect(visible(document.querySelector('#login-screen'))).toBe(true));
   await until(() => {
     for (const id of ['#prefs-modal', '#files-modal', '#file-notes-modal'])

@@ -2209,7 +2209,7 @@
         "operationId": "subscribeEvents",
         "tags": ["Sync"],
         "summary": "Stream events",
-        "description": "Opens a Server-Sent Events stream. The stream starts with `retry: 3000`, a `server` event, and a `heartbeat` event. It sends a heartbeat every 25 seconds. A `change` event has a `type`. `notes` or `preferences`: pull the changes. `ai`: list the AI configurations again. Pull the changes after each reconnect too. When the session ends, the server sends `session-expired` and closes the stream. The events have no IDs, and the server ignores `Last-Event-ID`. The stream does not carry note data and is not a durable feed.",
+        "description": "Opens a Server-Sent Events stream. The stream starts with `retry: 3000`, a `server` event, and a `heartbeat` event. It sends a heartbeat every 25 seconds. A `change` event has a `type`. `notes` or `preferences`: pull the changes. `ai`: list the AI configurations again. `tag_settings`: list the tag settings again. `assets`: list the files changed since your last `sequence`. Pull the changes after each reconnect too. When the session ends, the server sends `session-expired` and closes the stream. The events have no IDs, and the server ignores `Last-Event-ID`. The stream does not carry note data and is not a durable feed.",
         "responses": {
           "200": {
             "description": "The event stream stays open.",
@@ -2659,26 +2659,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": ["vault_id", "epoch", "wrapped_key", "wrapped_recovery_key"],
-                  "properties": {
-                    "vault_id": {
-                      "$ref": "#/components/schemas/VaultID"
-                    },
-                    "epoch": {
-                      "type": "integer",
-                      "format": "int64",
-                      "description": "Current vault epoch."
-                    },
-                    "wrapped_key": {
-                      "$ref": "#/components/schemas/Envelope",
-                      "description": "Vault key, encrypted with the password key."
-                    },
-                    "wrapped_recovery_key": {
-                      "$ref": "#/components/schemas/Envelope",
-                      "description": "Vault key, encrypted with the recovery key."
-                    }
-                  }
+                  "$ref": "#/components/schemas/VaultKeys"
                 },
                 "example": {
                   "epoch": 1,
@@ -4256,7 +4237,7 @@
         "operationId": "commitEncryptionMigration",
         "tags": ["Migration"],
         "summary": "Finish encryption",
-        "description": "Switches the vault to encrypted storage. Every note must have a verified copy and every file an encrypted copy. The request has no body. The server switches each file to its encrypted copy and deletes the plaintext notes, the plaintext files, the plaintext indexes, and the stored sync operations, and it revokes every session. Sign in again with the derived `proof`. Sync queue sequence numbers continue. Do not restart them at 1. If the response is 500 with `vault_cleanup_pending`, the switch succeeded. The server finishes the cleanup at its next start. Do not start a new setup.",
+        "description": "Switches the vault to encrypted storage. Every note must have a verified copy, and every file must have encrypted details. The request has no body. The server deletes the plaintext notes, file details, thumbnails, indexes, and stored sync operations, and it revokes every session. The bytes of each file stay readable, marked `plain`, until `POST /api/assets/{id}/copy/commit` replaces them. Sign in again with the derived `proof`. Sync queue sequence numbers continue. Do not restart them at 1. If the response is 500 with `vault_cleanup_pending`, the switch succeeded. The server is still deleting readable copies and tries again every 30 seconds. Do not start a new setup.",
         "responses": {
           "200": {
             "description": "The vault is encrypted.",
@@ -4337,7 +4318,7 @@
                     }
                   },
                   "vault_migration_incomplete": {
-                    "summary": "A note has no verified copy, or a file has no encrypted copy.",
+                    "summary": "A note has no verified copy, or a file has no encrypted details.",
                     "value": {
                       "error": "some notes are not verified",
                       "code": "vault_migration_incomplete"
@@ -4377,9 +4358,9 @@
                     }
                   },
                   "vault_cleanup_pending": {
-                    "summary": "The switch succeeded. Cleanup resumes when the server restarts.",
+                    "summary": "The switch succeeded. The server tries the cleanup again every 30 seconds.",
                     "value": {
-                      "error": "encrypted cutover succeeded; cleanup will resume after restart",
+                      "error": "encrypted cutover succeeded; the server is still removing readable copies",
                       "code": "vault_cleanup_pending"
                     }
                   }
@@ -7858,7 +7839,7 @@
         "operationId": "commitEncryptedCopy",
         "tags": ["Files"],
         "summary": "Replace a file with its encrypted copy",
-        "description": "Puts a complete copy in the place of the file and deletes the plaintext bytes. The file keeps its ID, its notes and its dates. Read the copy back and check it first, because this cannot be undone.",
+        "description": "Puts a complete copy in the place of the file and deletes the plaintext bytes. The file keeps its ID, its notes and its dates. The server or the bucket checked the SHA-256 of each part when it was stored. This cannot be undone.",
         "parameters": [
           {
             "$ref": "#/components/parameters/VaultProtocol"
@@ -7909,8 +7890,28 @@
           }
         },
         "responses": {
+          "202": {
+            "description": "The file is encrypted, but its plaintext bytes could not be deleted yet. The server tries again every hour and at its next start.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["original"],
+                  "properties": {
+                    "original": {
+                      "type": "string",
+                      "const": "pending"
+                    }
+                  }
+                },
+                "example": {
+                  "original": "pending"
+                }
+              }
+            }
+          },
           "204": {
-            "description": "The file is encrypted. The response has no body."
+            "description": "The file is encrypted and its plaintext bytes are deleted. The response has no body."
           },
           "400": {
             "description": "Bad request.",
@@ -9180,6 +9181,10 @@
           "instance_id": {
             "type": "string",
             "description": "Identity of the server database. It changes only when the database is replaced."
+          },
+          "vault_keys": {
+            "$ref": "#/components/schemas/VaultKeys",
+            "description": "Same as `GET /api/vault/keys`. Present when `mode` is `encrypted` or `cleaning`."
           }
         }
       },
@@ -11073,6 +11078,29 @@
               "type": "string"
             },
             "description": "Its headers."
+          }
+        }
+      },
+      "VaultKeys": {
+        "title": "Wrapped vault keys",
+        "type": "object",
+        "required": ["vault_id", "epoch", "wrapped_key", "wrapped_recovery_key"],
+        "properties": {
+          "vault_id": {
+            "$ref": "#/components/schemas/VaultID"
+          },
+          "epoch": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Current vault epoch."
+          },
+          "wrapped_key": {
+            "$ref": "#/components/schemas/Envelope",
+            "description": "Vault key, encrypted with the password key."
+          },
+          "wrapped_recovery_key": {
+            "$ref": "#/components/schemas/Envelope",
+            "description": "Vault key, encrypted with the recovery key."
           }
         }
       }

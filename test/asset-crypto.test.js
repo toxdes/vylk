@@ -141,7 +141,7 @@ describe('file encryption', () => {
           const span = {start, end: Math.min(total, start + length)};
           const part = vault.sealAssetRange(read, keys.content, keys.nonce, scope, size, span);
           parts.push(await part);
-          expect(parts.at(-1).size).toBe(span.end - span.start);
+          expect(parts.at(-1).length).toBe(span.end - span.start);
         }
         return new Uint8Array(await new Blob(parts).arrayBuffer());
       };
@@ -160,10 +160,9 @@ describe('file encryption', () => {
       const size = plain.length;
       const span = {start: 0, end: vault.sealedAssetSize(size)};
       const read = async ({start, end}) => plain.subarray(start, end);
-      const sealed = await (
-        await vault.sealAssetRange(read, keys.content, keys.nonce, {...scope, ...other}, size, span)
-      ).arrayBuffer();
-      return [8, 8 + SEALED_CHUNK].map((at) => vault.toBase64(new Uint8Array(sealed, at, 12)));
+      const place = {...scope, ...other};
+      const sealed = await vault.sealAssetRange(read, keys.content, keys.nonce, place, size, span);
+      return [8, 8 + SEALED_CHUNK].map((at) => vault.toBase64(sealed.subarray(at, at + 12)));
     };
     const plain = new Uint8Array(2 * MiB);
     const changed = plain.slice();

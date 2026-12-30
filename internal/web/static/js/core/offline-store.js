@@ -1,6 +1,8 @@
 (function (root) {
   'use strict';
 
+  const SUMMARY_PAGE = 200;
+
   function create({
     databaseName = 'vylk-offline',
     databaseVersion = 6,
@@ -227,9 +229,19 @@
         const previous =
           identity?.value || (await requestValue(stores.state.get('serverInstanceID')))?.value;
         const marker = await requestValue(stores.state.get('vault-local-format'));
-        const vaultChanged = Boolean(
-          marker?.vaultID && (config.mode === 'legacy' || marker.vaultID !== config.vault_id),
-        );
+        const sealed = (mode) => ['encrypted', 'cleaning'].includes(mode);
+        const seen = (await requestValue(stores.keys.get('bootstrap')))?.value;
+        // Encryption never turns off, and a new epoch comes with a new vault. A server that says
+        // otherwise must not get the password, or notes that are not encrypted.
+        const lostEncryption = sealed(seen?.mode) && !sealed(config.mode);
+        const vaultChanged =
+          lostEncryption ||
+          Boolean(
+            marker?.vaultID &&
+            (config.mode === 'legacy' ||
+              marker.vaultID !== config.vault_id ||
+              (marker.epoch ?? config.epoch) !== config.epoch),
+          );
         const changed = Boolean(
           (config.instance_id &&
             ((previous && previous !== config.instance_id) ||
@@ -239,7 +251,7 @@
         );
         if (changed) {
           expectedInstanceID ||= previous || null;
-          return {changed: true};
+          return {changed: true, lostEncryption};
         }
         if (config.instance_id) {
           expectedInstanceID = config.instance_id;
@@ -487,7 +499,15 @@
       });
     }
 
-    async function unlockVaultLocal(rootKey, vaultID, remember = false, epoch = 1) {
+    // `resuming` keeps a remembered key only while it is still there: signing out in another
+    // tab deletes it.
+    async function unlockVaultLocal(
+      rootKey,
+      vaultID,
+      remember = false,
+      epoch = 1,
+      {resuming = false} = {},
+    ) {
       let marker = await vaultLocalMetadata();
       let encrypted = marker?.value === 1;
       const previousEpochDiffers =
@@ -515,6 +535,8 @@
           ) {
             throw new Error('local vault changed during unlock');
           }
+          if (resuming && !(await requestValue(stores.keys.get('root'))))
+            throw new Error('the remembered key was deleted');
           if (remember)
             await requestValue(stores.keys.put({id: 'root', vaultID, epoch, key: rootKey}));
           else await requestValue(stores.keys.delete('root'));
@@ -587,9 +609,17 @@
     // Every live note without its body, in list order; `deleted` keeps tombstones too.
     async function getNoteSummaries({deleted = false} = {}) {
       await ensureSummaries();
-      const summaries = await withOfflineStore(['notes'], 'readonly', (stores) =>
-        requestValue(stores.note_meta.getAll()),
-      );
+      // Read and decrypted in pages, between which the browser can draw and take input.
+      const summaries = await withOfflineStore(['notes'], 'readonly', async (stores) => {
+        const found = [];
+        let page;
+        do {
+          const after = page && root.IDBKeyRange.lowerBound(page.at(-1).id, true);
+          page = await requestValue(stores.note_meta.getAll(after, SUMMARY_PAGE));
+          found.push(...page);
+        } while (page.length === SUMMARY_PAGE);
+        return found;
+      });
       return (deleted ? summaries : summaries.filter((note) => !note.deleted)).sort(compareNotes);
     }
 

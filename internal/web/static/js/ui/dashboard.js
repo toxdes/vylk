@@ -156,7 +156,7 @@
 
     function tagChip(tag, className) {
       const color = colorOf(tag);
-      return `<span class="${className}" data-color="${color}"><span class="tag-dot" aria-hidden="true"></span>${escapeHTML(tag)}</span>`;
+      return `<span class="${className}" data-color="${attr(color)}"><span class="tag-dot" aria-hidden="true"></span>${escapeHTML(tag)}</span>`;
     }
 
     function inScope(note) {
@@ -449,7 +449,7 @@
         .filter(([tag]) => tag.toLocaleLowerCase().includes(query))
         .map(
           ([tag, tagCount]) =>
-            `<li class="tag-option" data-color="${colorOf(tag)}"><button type="button" class="tag-option-pick" data-tag="${attr(tag)}" aria-pressed="${tag === activeTag}"><span class="tag-dot" aria-hidden="true"></span><span class="tag-option-name">${escapeHTML(tag)}</span><span class="tag-option-count">${tagCount}</span></button></li>`,
+            `<li class="tag-option" data-color="${attr(colorOf(tag))}"><button type="button" class="tag-option-pick" data-tag="${attr(tag)}" aria-pressed="${tag === activeTag}"><span class="tag-dot" aria-hidden="true"></span><span class="tag-option-name">${escapeHTML(tag)}</span><span class="tag-option-count">${tagCount}</span></button></li>`,
         )
         .join('');
       if (!menuList.childElementCount)
@@ -466,7 +466,7 @@
       chips.innerHTML = shown
         .map((tag) => {
           const color = colorOf(tag);
-          return `<button type="button" class="tag-chip" data-tag="${attr(tag)}" data-color="${color}" aria-pressed="${tag === activeTag}"><span class="tag-dot" aria-hidden="true"></span>${escapeHTML(tag)}</button>`;
+          return `<button type="button" class="tag-chip" data-tag="${attr(tag)}" data-color="${attr(color)}" aria-pressed="${tag === activeTag}"><span class="tag-dot" aria-hidden="true"></span>${escapeHTML(tag)}</button>`;
         })
         .join('');
       const hidden = ranked.length - shown.length;

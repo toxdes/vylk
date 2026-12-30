@@ -34,7 +34,9 @@ export async function installVaultPlatform(window) {
   }).observe(window.document.head, {childList: true});
   // Argon2id stays in the worker in production; here the derivation runs in-process.
   window.Worker = class {
+    static started = 0;
     constructor() {
+      window.Worker.started++;
       this.onmessage = null;
       this.onerror = null;
       this.terminated = false;

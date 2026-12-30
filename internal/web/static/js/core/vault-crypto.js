@@ -3,9 +3,12 @@
 
   const encoder = new TextEncoder();
   const decoder = new TextDecoder('utf-8', {fatal: true});
+  // A note may start with a byte order mark, which is part of its text.
+  const bodyDecoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
   const kdf = Object.freeze({algorithm: 'argon2id13', memoryKiB: 19 * 1024, iterations: 2});
   const format = 1;
   let bip39Promise;
+  let kdfWorker = null;
 
   function loadBIP39() {
     if (root.VylkBIP39) return Promise.resolve(root.VylkBIP39);
@@ -52,13 +55,32 @@
   }
 
   function fromBase64(value) {
+    if (typeof value === 'string' && typeof Uint8Array.fromBase64 === 'function') {
+      const bytes = Uint8Array.fromBase64(value, {alphabet: 'base64url'});
+      // It skips spaces and accepts padding, which leave fewer bytes than the length promises.
+      if (value.length % 4 !== 1 && bytes.length === Math.floor((value.length * 3) / 4))
+        return bytes;
+    }
     if (typeof value !== 'string' || !/^[A-Za-z0-9_-]*$/.test(value))
       throw new Error('invalid base64url value');
-    if (typeof Uint8Array.fromBase64 === 'function')
-      return Uint8Array.fromBase64(value, {alphabet: 'base64url'});
     const padded = value.replace(/-/g, '+').replace(/_/g, '/');
     const bytes = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4));
     return Uint8Array.from(bytes, (character) => character.charCodeAt(0));
+  }
+
+  // Loads the worker that turns a password into a key while the password is being typed.
+  function prepareKDF() {
+    if (kdfWorker) return;
+    kdfWorker = new Worker('/js/core/vault-kdf-worker.js', {type: 'module'});
+    // One that could not load would never answer; the next use starts another.
+    kdfWorker.onerror = () => {
+      kdfWorker = null;
+    };
+  }
+
+  function releaseKDF() {
+    kdfWorker?.terminate();
+    kdfWorker = null;
   }
 
   async function deriveMaster(passphrase, salt, params = kdf) {
@@ -72,7 +94,9 @@
     ) {
       throw new Error('unsupported or weak vault KDF parameters');
     }
-    const worker = new Worker('/js/core/vault-kdf-worker.js', {type: 'module'});
+    prepareKDF();
+    const worker = kdfWorker;
+    kdfWorker = null;
     try {
       return await new Promise((resolve, reject) => {
         worker.onmessage = ({data}) =>
@@ -138,14 +162,14 @@
   }
 
   async function decrypt(key, envelope, context) {
-    if (envelope?.v !== format || fromBase64(envelope.nonce).length !== 12)
-      throw new Error('unsupported or corrupt encrypted note');
+    const nonce = envelope?.v === format ? fromBase64(envelope.nonce) : null;
+    if (nonce?.length !== 12) throw new Error('unsupported or corrupt encrypted note');
     try {
       return new Uint8Array(
         await root.crypto.subtle.decrypt(
           {
             name: 'AES-GCM',
-            iv: fromBase64(envelope.nonce),
+            iv: nonce,
             additionalData: encoder.encode(JSON.stringify(context)),
           },
           key,
@@ -239,7 +263,7 @@
       note.body,
       noteContext(vaultID, note.id, 'body', epoch),
     );
-    return decoder.decode(bodyBytes);
+    return bodyDecoder.decode(bodyBytes);
   }
 
   // Files: the marker, then 1 MiB plaintext chunks, each sealed as [12-byte nonce][ciphertext
@@ -274,7 +298,7 @@
       key,
       plain,
     );
-    return new Blob([nonce, sealed]);
+    return [nonce, new Uint8Array(sealed)];
   }
 
   // Reads the file one chunk at a time; `scope` is {vaultID, id, epoch, label?}. Each sealed
@@ -284,9 +308,8 @@
     const count = assetChunks(blob.size);
     for (let index = 0; index < count; index++) {
       const plain = await blob.slice(index * assetChunk, (index + 1) * assetChunk).arrayBuffer();
-      parts.push(
-        await sealAssetChunk(key, scope, plain, index, index === count - 1, randomBytes(12)),
-      );
+      const last = index === count - 1;
+      parts.push(new Blob(await sealAssetChunk(key, scope, plain, index, last, randomBytes(12))));
     }
     return new Blob(parts, {type: 'application/octet-stream'});
   }
@@ -320,7 +343,13 @@
     const to = chunkAt(end - 1);
     const from = first * assetChunk;
     const plain = await read({start: from, end: Math.min(size, (to + 1) * assetChunk)});
-    const parts = first ? [] : [assetMarker];
+    const out = new Uint8Array(end - start);
+    // Copies what falls inside the span; `at` is the place in the whole sealed file.
+    const place = (bytes, at) => {
+      const inside = bytes.subarray(Math.max(0, start - at), Math.max(0, end - at));
+      if (inside.length) out.set(inside, Math.max(0, at - start));
+    };
+    if (!first) place(assetMarker, 0);
     for (let index = first; index <= to; index++) {
       const chunk = plain.subarray(index * assetChunk - from, (index + 1) * assetChunk - from);
       const context = encoder.encode(
@@ -330,10 +359,11 @@
       named.set(context);
       named.set(chunk, context.length);
       const nonce = new Uint8Array(await root.crypto.subtle.sign('HMAC', nonceKey, named), 0, 12);
-      parts.push(await sealAssetChunk(key, scope, chunk, index, index === last, nonce));
+      const [, sealed] = await sealAssetChunk(key, scope, chunk, index, index === last, nonce);
+      place(nonce, chunkOffset(index));
+      place(sealed, chunkOffset(index) + nonce.length);
     }
-    const offset = first ? chunkOffset(first) : 0;
-    return new Blob(parts).slice(start - offset, end - offset);
+    return out;
   }
 
   // Bytes as they arrive, taken out in the lengths a reader needs.
@@ -559,6 +589,8 @@
     createRecoveryKey,
     sealAsset,
     sealAssetMeta,
+    prepareKDF,
+    releaseKDF,
     sealAssetRange,
     sealedAssetSize,
     toBase64,

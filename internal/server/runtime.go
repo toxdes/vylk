@@ -129,7 +129,8 @@ func Main() {
 		log.Fatalf("remove orphaned stage files: %v", err)
 	}
 	if err := app.resumeVaultCleanup(); err != nil {
-		log.Fatalf("resume encrypted vault cleanup: %v", err)
+		log.Printf("remove plaintext: %v", err)
+		go app.retryVaultCleanup()
 	}
 	if err := app.recoverVaultFileOperations(); err != nil {
 		log.Fatalf("recover encrypted file operations: %v", err)

@@ -103,6 +103,8 @@ func (a *app) handleCommitAssetCopy(w http.ResponseWriter, r *http.Request) {
 	if err := a.finishAssetDelete(r.Context(), replaced); err != nil {
 		log.Printf("delete plaintext of %s: %v", row.ID, err)
 		a.publishChange("assets")
+		httpx.WriteJSONStatus(w, http.StatusAccepted, map[string]any{"original": "pending"})
+		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

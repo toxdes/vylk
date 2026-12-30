@@ -667,11 +667,13 @@ test('a new device lists notes as they arrive and downloads each once', async ()
     },
   });
   const {document} = session;
-  await until(() => expect(batches).toBe(2));
+  // The later batches are on their way together, and are listed in their order.
+  await until(() => expect(batches).toBe(5));
   await until(() => expect(document.querySelectorAll('.note-item')).toHaveLength(25));
   release();
   await syncSettled(session.app);
   await until(() => expect(document.querySelectorAll('.note-item').length).toBeGreaterThan(100));
+  expect(batches).toBe(5);
 
   session.requests.length = 0;
   await session.reload();

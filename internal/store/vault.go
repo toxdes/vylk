@@ -152,3 +152,16 @@ func DeleteVaultNoteTx(tx *sql.Tx, id string) (int64, error) {
 	}
 	return revision + 1, CompactSyncChangesTx(tx)
 }
+
+// EmptyWAL moves the write-ahead log into the database and truncates it, so nothing deleted is
+// left in it. It fails while another program is reading the database.
+func EmptyWAL(db *sql.DB) error {
+	var busy, frames, moved int
+	if err := db.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &moved); err != nil {
+		return err
+	}
+	if busy != 0 {
+		return errors.New("the write-ahead log is in use by another program")
+	}
+	return nil
+}

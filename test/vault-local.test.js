@@ -192,6 +192,20 @@ describe('encrypted offline store', () => {
     await store.closeOfflineDatabaseConnection();
   });
 
+  test('a remembered key another tab deleted is not saved again', async () => {
+    const databaseName = `vault-resume-test-${crypto.randomUUID()}`;
+    databases.push(databaseName);
+    const [resuming, other] = [makeStore(databaseName), makeStore(databaseName)];
+    await other.unlockVaultLocal(rootKey, vaultID, true, 1);
+    await resuming.unlockVaultLocal(rootKey, vaultID, true, 1, {resuming: true});
+    await other.forgetRememberedVaultRoot();
+    await expect(
+      resuming.unlockVaultLocal(rootKey, vaultID, true, 1, {resuming: true}),
+    ).rejects.toThrow('deleted');
+    expect(await other.rememberedVaultRoot()).toBeUndefined();
+    for (const store of [resuming, other]) await store.closeOfflineDatabaseConnection();
+  });
+
   test('clears an old encrypted offline vault when a newer vault epoch unlocks', async () => {
     const databaseName = `vault-epoch-test-${crypto.randomUUID()}`;
     databases.push(databaseName);

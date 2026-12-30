@@ -1,7 +1,7 @@
 import {setFlagsFromString} from 'node:v8';
 import {runInNewContext} from 'node:vm';
 import {afterEach, beforeEach, describe, expect, test} from 'vitest';
-import {indexedDB} from 'fake-indexeddb';
+import {IDBKeyRange, indexedDB} from 'fake-indexeddb';
 import {markOperationAttempted} from './offline-store-fixture.js';
 
 await import('../internal/web/static/js/core/indexeddb.js');
@@ -54,6 +54,13 @@ describe('offline store', () => {
       'new',
       'old',
     ]);
+  });
+
+  test('lists every note, however many there are', async () => {
+    globalThis.IDBKeyRange = IDBKeyRange;
+    const ids = Array.from({length: 401}, (_, index) => `note-${String(index).padStart(3, '0')}`);
+    for (const id of ids) await store.putLocalNote({id, updated_at: '2026-01-01T00:00:00Z'});
+    expect((await store.getNoteSummaries()).map((note) => note.id)).toEqual(ids);
   });
 
   test('lists notes as summaries without bodies, kept in step with every write', async () => {
@@ -128,6 +135,27 @@ describe('offline store', () => {
     });
     expect(used() - before).toBeLessThan(8 * 2 ** 20);
     expect(kept[5][0]).toMatch(/^5 plain words that mention a needle x+$/);
+  });
+
+  test('a file the server refused leaves nothing of itself in the queue', async () => {
+    await store.setOfflineState('serverInstanceID', 'original');
+    await store.queueOperation({
+      note_id: '__assets__',
+      type: 'asset.create',
+      asset: {id: 'a'.repeat(26), size: 4, meta: {name: 'plan.txt'}},
+    });
+    const queued = () =>
+      store.withOfflineStore(['queue'], 'readonly', ({queue}) =>
+        globalThis.VylkIndexedDB.requestValue(queue.getAll()),
+      );
+    const [operation] = await queued();
+    expect(operation.asset.meta.name).toBe('plan.txt');
+    expect(await store.quarantineQueueOperation(operation, 'too large')).toBe(true);
+    const [refused] = await queued();
+    expect(refused).toMatchObject({type: 'noop', rejected: true});
+    expect(refused).not.toHaveProperty('asset');
+    // The upload keeps the reason; only a rejected note edit needs attention.
+    expect(await store.getOfflineState('rejectedSync:__assets__')).toBeUndefined();
   });
 
   test('keeps unresolved and rejected edits bound to the original database', async () => {

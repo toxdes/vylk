@@ -188,10 +188,14 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.setSessionCookie(w, r, token)
-	httpx.WriteJSON(w, map[string]any{
+	result := map[string]any{
 		"ok":          true,
 		"version":     version,
 		"revision":    appRevision,
 		"instance_id": a.instanceID,
-	})
+	}
+	if config != nil && config.Mode != store.VaultPreparing {
+		result["vault_keys"] = vaultKeys(config)
+	}
+	httpx.WriteJSON(w, result)
 }

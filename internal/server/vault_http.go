@@ -46,11 +46,16 @@ func (a *app) handleVaultKeys(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusConflict, "vault_not_encrypted", "vault encryption is not active")
 		return
 	}
-	httpx.WriteJSON(w, map[string]any{
+	httpx.WriteJSON(w, vaultKeys(config))
+}
+
+// vaultKeys is what a signed-in device needs to unlock the vault with its credential.
+func vaultKeys(config *store.VaultConfig) map[string]any {
+	return map[string]any{
 		"vault_id": config.VaultID, "epoch": config.Epoch,
 		"wrapped_key":          json.RawMessage(config.WrappedKey),
 		"wrapped_recovery_key": json.RawMessage(config.WrappedRecoveryKey),
-	})
+	}
 }
 
 func decodeVaultProof(value string) ([]byte, bool) {

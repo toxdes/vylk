@@ -228,7 +228,9 @@
 
     function refresh() {
       const mode = vaultSession.config()?.mode || 'legacy';
-      const encrypted = mode === 'encrypted';
+      const encrypted = Boolean(vaultSession.encrypted());
+      // Encrypted, but the server still deletes the readable copies.
+      const cleaning = mode === 'cleaning';
       document.querySelector('#login-forgot-password').hidden = !encrypted;
       const loginLabel = document.querySelector('label[for="login-password"]');
       const loginSecret = document.querySelector('#login-password');
@@ -245,13 +247,15 @@
         : mode === 'preparing'
           ? 'Setup is paused'
           : 'End-to-end encryption is off';
-      document.querySelector('#vault-overview-copy').textContent = encrypted
-        ? 'Only your devices can read your notes.'
-        : mode === 'preparing'
-          ? 'Finish setup to encrypt your notes.'
-          : 'The server can read your notes.';
+      document.querySelector('#vault-overview-copy').textContent = cleaning
+        ? 'The server is still removing readable copies of your notes.'
+        : encrypted
+          ? 'Only your devices can read your notes.'
+          : mode === 'preparing'
+            ? 'Finish setup to encrypt your notes.'
+            : 'The server can read your notes.';
       document.querySelector('#vault-inactive').hidden = encrypted;
-      document.querySelector('#vault-active').hidden = !encrypted;
+      document.querySelector('#vault-active').hidden = !encrypted || cleaning;
       const insecure = root.isSecureContext === false;
       document.querySelector('#vault-open-setup').disabled = insecure;
       document.querySelector('.vault-secure-context-note').hidden = !insecure;

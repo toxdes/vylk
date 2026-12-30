@@ -265,6 +265,8 @@ export function create({
   const inputRow = text('div', '', composer);
   inputRow.className = 'ai-composer-input';
   const prompt = document.createElement('textarea');
+  // Browsers keep typed text on disk to restore the page, unless told not to.
+  prompt.autocomplete = 'off';
   prompt.id = 'ai-prompt';
   prompt.rows = 1;
   prompt.setAttribute('aria-label', 'Message');

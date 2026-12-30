@@ -1,6 +1,6 @@
 # Acknowledgements
 
-Vylk includes code from the projects in this folder. Each file names a project, its version
+vylk includes code from the projects in this folder. Each file names a project, its version
 and license, and holds the project's own license files.
 
 `python3 .github/scripts/acknowledgements.py` writes the files for the Go modules in the

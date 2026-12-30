@@ -150,6 +150,7 @@
       window,
       records: (mode, work) => records(UPLOADS, mode, work),
       openMeta,
+      seal,
       request,
       extraHeaders,
       bucket,
@@ -162,6 +163,10 @@
         cipher,
         file: (id) => (isPlain(server.get(id)) ? server.get(id) : null),
         refresh,
+        onOriginalKept: (name) =>
+          onUploadError(
+            `${name} is encrypted, but its original could not be deleted yet. The server tries again every hour.`,
+          ),
       }),
       notify,
       onSent,
@@ -179,11 +184,14 @@
     });
 
     // The index this device saved. Losing it costs one full listing, so one from before
-    // encryption, or from an earlier key, is not read.
+    // encryption, or from an earlier key, is deleted.
     async function loadIndex() {
       const saved = await records(INDEX, 'readonly', (store) => requestValue(store.getAll()));
       const state = saved.find((row) => row.id === INDEX_STATE);
-      if (!state || state.epoch !== (cipher()?.epoch ?? 0)) return;
+      if (!state || state.epoch !== (cipher()?.epoch ?? 0)) {
+        if (saved.length) await records(INDEX, 'readwrite', (store) => requestValue(store.clear()));
+        return;
+      }
       const rows = saved.filter((row) => row.id !== INDEX_STATE);
       for (const row of await Promise.all(rows.map(openRow))) server.set(row.id, row);
       sequence = state.sequence;
@@ -277,12 +285,29 @@
 
     // Sealed metadata opens with the vault's keys; a file it cannot open shows by name only.
     async function openMeta(id, meta, epoch) {
-      if (!epoch) return meta;
       try {
-        return (await cipher()?.openMeta(id, meta, epoch)) ?? null;
+        const sealer = cipher();
+        if (!sealer) return epoch ? null : meta;
+        return await sealer.openMeta(id, meta, epoch);
       } catch (_) {
         return null;
       }
+    }
+
+    // The encrypted form of a file added before this device knew of the encryption, or null.
+    async function seal({id, blob, meta, epoch}) {
+      const sealer = cipher();
+      if (!sealer || epoch) return null;
+      const sealed = await sealer.seal(id, blob, meta);
+      return {blob: sealed.blob, size: sealed.blob.size, meta: sealed.meta, epoch: sealer.epoch};
+    }
+
+    // The readable details of a file, also of one this device has not listed yet.
+    async function details(id) {
+      await open();
+      const meta = () => (uploads.get(id) || server.get(id))?.meta;
+      if (!meta()) await refresh();
+      return meta() || null;
     }
 
     // A device that renamed a file before it saw it encrypted leaves the mark of a plain one.
@@ -413,6 +438,11 @@
       const changed = [];
       const fresh = !sequence;
       if (fresh) server.clear();
+      // Once encrypted, a file stays so, whatever the server says later.
+      for (const row of page.assets || []) {
+        const known = server.get(row.id);
+        if (known?.epoch && !known.plain) delete row.plain;
+      }
       const rows = await Promise.all((page.assets || []).map(openRow));
       for (const row of rows) {
         if (!row.thumb) dropThumbURL(row.id);
@@ -449,7 +479,7 @@
       if (!row?.thumb) return Promise.resolve(null);
       const url =
         thumbURLs.get(id) ||
-        loadThumb(id, row.epoch).catch(() => {
+        loadThumb(id, row).catch(() => {
           thumbURLs.delete(id);
           return null;
         });
@@ -460,14 +490,15 @@
       return url;
     }
 
-    async function loadThumb(id, epoch) {
+    async function loadThumb(id, {epoch}) {
+      const sealer = cipher();
       const response = await fetch(`/api/assets/${id}/thumb`, {
         credentials: 'same-origin',
         headers: extraHeaders(),
       });
       if (!response.ok) return null;
       const body = await response.blob();
-      const jpeg = epoch ? await cipher().open(id, body, epoch, {thumb: true}) : body;
+      const jpeg = sealer ? await sealer.open(id, body, epoch, {thumb: true}) : body;
       return window.URL.createObjectURL(new window.Blob([jpeg], {type: 'image/jpeg'}));
     }
 
@@ -484,6 +515,8 @@
     // The file's own bytes, opened with the vault's keys when it is sealed.
     async function read(id) {
       const record = uploads.has(id) ? await uploads.read(id) : null;
+      // Only this device's own copy can be a readable one.
+      const sealer = record && !record.epoch ? null : cipher();
       let row = record || server.get(id);
       if (!row) throw new Error('unknown file');
       let stored = record?.blob || (await storedBytes(id));
@@ -495,7 +528,7 @@
         if (!row || isPlain(row)) throw new Error('could not read file');
         stored = await storedBytes(id);
       }
-      return row.epoch ? cipher().open(id, stored, row.epoch, {size: info(id).meta.size}) : stored;
+      return sealer ? sealer.open(id, stored, row.epoch, {size: info(id).meta.size}) : stored;
     }
 
     function dropThumbURL(id) {
@@ -505,7 +538,9 @@
 
     // Makes the thumbnail and stores it: an image's from its bytes or the picture on the page,
     // and a video's from its URL, which reads only the parts around one frame.
-    async function sendThumb(id, meta, epoch, picture) {
+    // The vault decides whether it is sealed, never what the server says of the file.
+    async function sendThumb(id, meta, picture) {
+      const sealer = cipher();
       const thumb =
         kindOf(meta) === 'video'
           ? await makeVideoThumb(`/assets/${id}`, meta)
@@ -515,29 +550,29 @@
         method: 'PUT',
         credentials: 'same-origin',
         headers: extraHeaders(),
-        body: epoch ? await cipher().sealThumb(id, thumb) : thumb,
+        body: sealer ? await sealer.sealThumb(id, thumb) : thumb,
       });
     }
 
     // Nothing is downloaded for a thumbnail: a file without one gets it from the device that
     // uploads it, or from one that shows it. A failure waits for the next page load.
-    async function keepThumb(id, meta, epoch, picture) {
+    async function keepThumb(id, meta, picture) {
       if (!thumbnails() || !meta?.w || thumbTried.has(id)) return;
       thumbTried.add(id);
-      await sendThumb(id, meta, epoch, picture).catch(() => {});
+      await sendThumb(id, meta, picture).catch(() => {});
     }
 
     // A file that a note shows in full, with the image element when it is an image.
     function shown(id, image) {
       const row = server.get(id);
       if (row?.state === 'ready' && !row.thumb && !uploads.has(id))
-        void keepThumb(id, row.meta, row.epoch, () => image);
+        void keepThumb(id, row.meta, () => image);
     }
 
     // The bytes are stored, so the page keeps showing what it has instead of the preview.
     async function onSent(id, {blob, epoch}) {
       const meta = uploads.get(id)?.meta;
-      await keepThumb(id, meta, epoch, () =>
+      await keepThumb(id, meta, () =>
         epoch ? cipher().open(id, blob, epoch, {size: meta.size}) : blob,
       );
       const row = server.get(id);
@@ -713,6 +748,7 @@
       filesOnlyIn,
       info,
       init,
+      details,
       limit: () => maxSize,
       list,
       onServerChange,

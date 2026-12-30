@@ -72,7 +72,7 @@ test('first-use adoption does not adopt an explicitly switched replacement', asy
   await offline.getNoteSummaries();
   await online.inspectDataset({instance_id: 'original', mode: 'legacy'});
   await online.switchDataset({instance_id: 'replacement', mode: 'legacy'});
-  expect(await offline.inspectDataset({instance_id: 'replacement', mode: 'legacy'})).toEqual({
+  expect(await offline.inspectDataset({instance_id: 'replacement', mode: 'legacy'})).toMatchObject({
     changed: true,
   });
   await expect(
@@ -194,7 +194,7 @@ test('the switching tab cannot reuse its old callbacks before the replacement pa
   await expect(
     oldPage.putLocalNote({id: 'old', content: 'Delayed save from the previous page'}),
   ).rejects.toMatchObject({code: 'server_instance_changed'});
-  expect(await oldPage.inspectDataset(replacement)).toEqual({changed: true});
+  expect(await oldPage.inspectDataset(replacement)).toMatchObject({changed: true});
   const newPage = create(name);
   expect(await newPage.inspectDataset(replacement)).toEqual({changed: false});
   expect(await newPage.getNoteSummaries()).toEqual([]);

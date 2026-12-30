@@ -560,6 +560,20 @@ test('takes keys only from an unlocked tab of this origin, and forgets them on l
   expect(await (await navigate()).text()).toBe('shell');
 }, 15_000);
 
+test('keys that were still being read when the vault locked are not kept', async () => {
+  const sealed = await sealedVault({remember: true});
+  const page = {type: 'window', url: 'http://localhost:8080/'};
+  const worker = loadWorker({caches: createCacheStorage(), windows: [], ...sealed});
+  const derive = crypto.subtle.deriveKey.bind(crypto.subtle);
+  const spy = vi.spyOn(crypto.subtle, 'deriveKey').mockImplementation(async (...args) => {
+    worker.message({type: 'vylk-asset-keys-clear'}, page);
+    return derive(...args);
+  });
+  expect((await worker.fetch(new Request(assetURL))).status).toBe(503);
+  spy.mockRestore();
+  expect((await worker.fetch(new Request(assetURL))).status).toBe(200);
+}, 15_000);
+
 const part = (worker, range) => worker.fetch(new Request(assetURL, {headers: {Range: range}}));
 
 test('a player gets the part it asks for of a file still uploading, plain or sealed', async () => {
@@ -605,10 +619,15 @@ test('a player reads a sealed file in bounded parts, fetching only the chunks it
   expect((await first.text()).length).toBe(4 * MiB);
   const last = await part(worker, `bytes=${5 * MiB}-`);
   expect(await last.text()).toBe('the end');
+  // A part from inside a chunk ends with a whole one.
+  const inside = await part(worker, 'bytes=100-');
+  expect(inside.headers.get('Content-Range')).toBe(`bytes 100-${4 * MiB - 1}/${plain.length}`);
+  expect((await inside.text()).length).toBe(4 * MiB - 100);
   const chunk = MiB + 28;
   expect(ranges.filter(Boolean)).toEqual([
     `bytes=8-${8 + 4 * chunk - 1}`,
     `bytes=${8 + 5 * chunk}-${sealed.blob.size - 1}`,
+    `bytes=8-${8 + 4 * chunk - 1}`,
   ]);
 });
 

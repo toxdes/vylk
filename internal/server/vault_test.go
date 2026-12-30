@@ -384,6 +384,19 @@ func TestVaultMigrationCutoverRemovesActivePlaintext(t *testing.T) {
 	if err != nil || subtle.ConstantTimeCompare(config.RecoveryHash, vaultProofHash([]byte(strings.Repeat("r", 32)))) != 1 {
 		t.Fatalf("recovery proof was not replaced: %#v, %v", config, err)
 	}
+	keys := vaultTestRequest(t, http.MethodGet, "/api/vault/keys", nil, a.handleVaultKeys)
+	w = vaultTestRequest(t, http.MethodPost, "/api/login", map[string]string{"proof": newProof}, a.handleLogin)
+	var login struct {
+		VaultKeys json.RawMessage `json:"vault_keys"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &login); err != nil || w.Code != http.StatusOK ||
+		string(login.VaultKeys) != strings.TrimSpace(keys.Body.String()) {
+		t.Fatalf("sign-in did not return the wrapped keys: %d: %s", w.Code, w.Body.String())
+	}
+	w = vaultTestRequest(t, http.MethodPost, "/api/login", map[string]string{"proof": proof}, a.handleLogin)
+	if w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), "wrapped") {
+		t.Fatalf("sign-in with an old proof = %d: %s", w.Code, w.Body.String())
+	}
 }
 
 func TestVaultMigrationRejectsUnexpectedPlaintextFile(t *testing.T) {

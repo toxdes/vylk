@@ -57,9 +57,13 @@ func (a *app) handleAssetThumbUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "store_thumbnail_failed", "could not store the thumbnail")
 		return
 	}
-	if err := store.SetAssetThumb(a.db, row.ID, key); err != nil {
-		if deleteErr := a.assets.store.Delete(context.WithoutCancel(r.Context()), key); deleteErr != nil {
-			log.Printf("delete file %s: %v", key, deleteErr)
+	if err := store.SetAssetThumb(a.db, row.ID, key, row.Epoch); err != nil {
+		dropErr := store.DropBlob(a.db, key)
+		if dropErr == nil {
+			dropErr = a.deleteBlobs(context.WithoutCancel(r.Context()))
+		}
+		if dropErr != nil {
+			log.Printf("delete file %s: %v", key, dropErr)
 		}
 		if errors.Is(err, store.ErrAssetNotReady) {
 			httpx.WriteAPIError(w, http.StatusConflict, "asset_not_ready", "this file has not finished uploading")

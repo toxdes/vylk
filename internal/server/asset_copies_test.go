@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -115,6 +116,28 @@ func TestAnEncryptedCopyTakesTheFilesPlace(t *testing.T) {
 	}
 	wantCode(t, "encrypting again", c.do(http.MethodPost, "/api/assets/"+testAssetID+"/copy", "", nil), http.StatusConflict, "asset_already_encrypted")
 	wantCode(t, "committing again", c.commitCopy(started.ID, meta, sequence), http.StatusConflict, "asset_already_encrypted")
+}
+
+func TestAnOriginalThatCouldNotBeDeletedIsReportedAndDeletedLater(t *testing.T) {
+	c := newPlainFile(t)
+	plaintext := c.blobPath()
+	bucket := &bucketStore{Store: c.app.assets.store}
+	c.app.assets.store = bucket
+	copy := c.startCopy()
+	c.uploadCopy(copy.ID, 0, strings.Repeat("s", int(copy.Size)))
+	bucket.failDeletes = true
+	wantCode(t, "commit", c.commitCopy(copy.ID, string(vaultTestEnvelope()), assetSequence(t, c, testAssetID)),
+		http.StatusAccepted, `"original":"pending"`)
+	if _, err := os.Stat(plaintext); err != nil {
+		t.Fatalf("original: %v", err)
+	}
+	bucket.failDeletes = false
+	if err := c.app.sweepAssets(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(plaintext); !os.IsNotExist(err) {
+		t.Fatalf("original after the sweep: %v", err)
+	}
 }
 
 func TestACopyIsOnlyMadeOfAKeptPlainFile(t *testing.T) {

@@ -441,6 +441,8 @@ test('an existing note converts and syncs ciphertext between independent devices
   const signedOutDocument = signedOut.document;
   await until(() => expect(visible(signedOutDocument.querySelector('#login-form'))).toBe(true));
   expect(visible(signedOutDocument.querySelector('#login-forgot-password'))).toBe(true);
+  // What turns the password into a key loads while it is typed.
+  expect(signedOut.app.window.Worker.started).toBe(1);
   expect(signedOutDocument.body.textContent).not.toContain('Start a new empty vault');
   expect(signedOutDocument.querySelector('#login-password').getAttribute('placeholder')).toBe(' ');
   await click(signedOutDocument.querySelector('#login-forgot-password'));

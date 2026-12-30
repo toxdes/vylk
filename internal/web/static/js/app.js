@@ -404,6 +404,7 @@
     $('#login-credentials').hidden = blocked;
     $('#login-secure-context-notice').hidden = !blocked;
     $('#login-password').disabled = blocked;
+    if (!blocked) vaultSession.prepareUnlock();
     show(screens.login);
     (blocked ? $('#login-secure-context-notice a') : $('#login-password')).focus();
   }
@@ -588,6 +589,7 @@
   const vaultSession = window.VylkVaultSession.create({
     apiClient,
     offlineStore,
+    fileDetails: (id) => assetService.details(id),
     onBootstrap: (config) => datasetSwitch.inspect(config),
     onLock: () => {
       assetService?.reset();
@@ -1076,7 +1078,8 @@
       } catch (_) {}
     },
     switched: async () => {
-      for (const key of ['vylk-prefs', 'vylk-device-state', 'theme']) localStorage.removeItem(key);
+      for (const key of ['vylk-prefs', 'vylk-device-state', 'theme', LINK_PREVIEWS])
+        localStorage.removeItem(key);
       vaultSession.lock();
       setDashboardRoute({replace: true});
       // Keep the revisioned application cache; it contains no account/note data.
@@ -2962,9 +2965,22 @@
     return preferencesStore.save(key, value);
   }
 
+  const LINK_PREVIEWS = 'vylk-link-previews';
+  // Previews tell the server which pages the notes link. With encryption on, only this device
+  // decides, so the server cannot turn them on.
+  const linkPreviews = {
+    enabled: () =>
+      vaultSession.encrypted() ? localStorage.getItem(LINK_PREVIEWS) === '1' : prefs.linkPreviews,
+    set(on) {
+      if (!vaultSession.encrypted()) return savePref('linkPreviews', on);
+      localStorage.setItem(LINK_PREVIEWS, on ? '1' : '0');
+    },
+  };
+
   function restoreDefaultPrefs() {
     const defaults = {...DEFAULT_PREFS};
     delete defaults.revision;
+    localStorage.removeItem(LINK_PREVIEWS);
     return preferencesStore.saveMany(defaults);
   }
 
@@ -3114,6 +3130,7 @@
       history.back();
       return true;
     },
+    linkPreviews,
     setManualSync,
     openModal,
     openEncryptionDetail: vaultSetup.openDetail,
@@ -3323,7 +3340,7 @@
       when: (updated) => window.VylkDashboard.relativeTime(updated, new Date()),
     },
     web: {
-      enabled: () => prefs.linkPreviews && navigator.onLine,
+      enabled: () => linkPreviews.enabled() && navigator.onLine,
       read: window.VylkWebPreviews.create({request: api}).read,
     },
     relink: relinkNote,

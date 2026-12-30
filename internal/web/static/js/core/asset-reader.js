@@ -9,6 +9,7 @@
   // The most one ranged answer carries. A player asks again for the rest, so no answer keeps
   // the worker alive while playback is paused.
   const RANGE_LIMIT = 4 * 1024 * 1024;
+  const CHUNK = 1024 * 1024;
 
   // Opening without a version would create the database; aborting the upgrade leaves it absent.
   function readRecord(indexedDB, name, storeName, key) {
@@ -68,6 +69,8 @@
       async () => (await readRecord(indexedDB, 'vylk-assets', 'index', '#'))?.bucket === true,
     );
     let keys = null;
+    // Counts how often the keys were cleared, so that none being read then are kept.
+    let clears = 0;
     const waiters = new Set();
 
     // Only this origin's pages may hand over or clear keys.
@@ -75,6 +78,7 @@
       if (source?.type !== 'window' || new URL(source.url).origin !== origin) return;
       if (data?.type === 'vylk-asset-keys-clear') {
         keys = null;
+        clears++;
         return;
       }
       if (data?.type !== 'vylk-asset-keys') return;
@@ -93,9 +97,12 @@
     async function keysFor(vaultID, epoch) {
       const matches = () => keys?.vaultID === vaultID && keys.epoch === epoch;
       if (matches()) return keys;
+      const since = clears;
       const saved = await readRecord(indexedDB, 'vylk-offline', 'keys', 'root');
       if (saved?.vaultID === vaultID && saved.epoch === epoch) {
-        keys = {vaultID, epoch, ...(await vault.assetKeys(saved.key, vaultID))};
+        const read = {vaultID, epoch, ...(await vault.assetKeys(saved.key, vaultID))};
+        if (since !== clears) return null;
+        keys = read;
         return keys;
       }
       let wake;
@@ -120,7 +127,9 @@
         return new Response(null, {status: 416, headers: {'Content-Range': `bytes */${size}`}});
       if (!span) return new Response(await open(null), {headers});
       const {start} = span;
-      const end = Math.min(span.end, start + RANGE_LIMIT - 1);
+      // Ends with a chunk of an encrypted file, so that the next request need not open it again.
+      const limit = start + RANGE_LIMIT;
+      const end = Math.min(span.end, limit - (limit % CHUNK) - 1);
       return new Response(await open({start, end}), {
         status: 206,
         headers: {

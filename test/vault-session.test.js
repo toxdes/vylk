@@ -10,7 +10,7 @@ describe('vault secure-context policy', () => {
     async (mode) => {
       vi.stubGlobal('isSecureContext', false);
       const session = globalThis.VylkVaultSession.create({
-        apiClient: {request: async () => ({mode})},
+        apiClient: {request: async () => ({mode, vault_id: 'vault', epoch: 1})},
         offlineStore: {cacheVaultBootstrap: async () => {}},
       });
       await session.bootstrap();
@@ -55,6 +55,7 @@ describe('remembered vault unlock', () => {
     vi.stubGlobal('VylkVaultCrypto', {
       noteKeys: vi.fn(async () => ({})),
       assetKeys: vi.fn(async () => ({})),
+      releaseKDF() {},
     });
     const session = globalThis.VylkVaultSession.create({apiClient, offlineStore});
     return {session, offlineStore, apiClient};
@@ -73,9 +74,25 @@ describe('remembered vault unlock', () => {
         'vault',
         true,
         2,
+        {resuming: true},
       );
     },
   );
+
+  test.each([
+    {},
+    {mode: 'unknown', vault_id: 'vault', epoch: 2},
+    {mode: 'encrypted', epoch: 2},
+    {mode: 'encrypted', vault_id: 'vault'},
+  ])('an incomplete answer never replaces the saved settings (%j)', async (answer) => {
+    const {session, offlineStore, apiClient} = setup();
+    await session.bootstrap();
+    offlineStore.cacheVaultBootstrap.mockClear();
+    apiClient.request.mockResolvedValue(answer);
+    await expect(session.bootstrap()).rejects.toThrow('incomplete');
+    expect(session.encrypted()).toBe(true);
+    expect(offlineStore.cacheVaultBootstrap).not.toHaveBeenCalled();
+  });
 
   test.each([
     {saved: {vaultID: 'other', epoch: 2}},
@@ -89,6 +106,61 @@ describe('remembered vault unlock', () => {
     expect(session.unlocked()).toBe(false);
     expect(offlineStore.unlockVaultLocal).not.toHaveBeenCalled();
     expect(offlineStore.forgetRememberedVaultRoot).toHaveBeenCalled();
+  });
+
+  test('a sign-out while the remembered key is checked keeps the vault locked', async () => {
+    const {session, offlineStore, apiClient} = setup();
+    offlineStore.lockVaultLocal = vi.fn();
+    await session.bootstrap();
+    let answer;
+    apiClient.request.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const resumed = session.resumeRemembered();
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    session.lock();
+    answer({ok: true, vault_mode: 'encrypted', vault_epoch: 2});
+    expect(await resumed).toBeNull();
+    expect(session.unlocked()).toBe(false);
+    expect(offlineStore.unlockVaultLocal).not.toHaveBeenCalled();
+
+    // The same while the notes on this device are being unlocked.
+    apiClient.request.mockResolvedValue({ok: true, vault_mode: 'encrypted', vault_epoch: 2});
+    offlineStore.unlockVaultLocal.mockImplementation(async () => session.lock());
+    offlineStore.lockVaultLocal.mockClear();
+    expect(await session.resumeRemembered()).toBeNull();
+    expect(session.unlocked()).toBe(false);
+    expect(offlineStore.lockVaultLocal).toHaveBeenCalledTimes(2);
+  });
+
+  test('uses the key derived early only if the vault settings did not change', async () => {
+    for (const changed of [false, true]) {
+      const {session, offlineStore, apiClient} = setup();
+      offlineStore.cacheVaultWrappers = vi.fn();
+      const kdf = {salt: 'old'};
+      const keys = {vault_id: 'vault', epoch: 2, wrapped_key: 'wrapped'};
+      const sent = [];
+      const derive = vi.fn(async (_, salt) => ({loginProof: `proof ${salt}`}));
+      apiClient.request.mockImplementation(async (path, options) => {
+        sent.push([path, options?.body]);
+        if (path === '/api/vault/bootstrap')
+          return {mode: 'encrypted', vault_id: 'vault', epoch: 2, kdf: {...kdf}};
+        return {ok: true, vault_keys: keys};
+      });
+      Object.assign(globalThis.VylkVaultCrypto, {
+        credential: derive,
+        unwrapVaultKey: async () => ({}),
+      });
+      await session.bootstrap();
+      const early = session.deriveEarly('password');
+      if (changed) kdf.salt = 'new';
+      await session.bootstrap();
+      await session.unlock('password', {early});
+      expect(session.unlocked()).toBe(true);
+      expect(derive).toHaveBeenCalledTimes(changed ? 2 : 1);
+      // The wrapped keys came with the answer.
+      expect(sent.filter(([path]) => path !== '/api/vault/bootstrap')).toEqual([
+        ['/api/login', JSON.stringify({proof: `proof ${kdf.salt}`})],
+      ]);
+    }
   });
 
   test('never restores a remembered key in an insecure context', async () => {

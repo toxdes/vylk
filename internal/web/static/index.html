@@ -1122,7 +1122,7 @@ SOFTWARE.
                     ><small
                       >Use your own AI provider for AI Assist.
                       <a
-                        href="https://vylk.app/docs/#ai-assist"
+                        href="https://vylk.app/docs/how-to.html#ai-assist"
                         target="_blank"
                         rel="noopener noreferrer"
                         >Learn more</a
@@ -2528,6 +2528,7 @@ SOFTWARE.
                 id="tags-new-name"
                 type="text"
                 placeholder=" "
+                autocomplete="off"
                 spellcheck="false"
               />
               <label class="label-input__label" for="tags-new-name">New tag</label>
@@ -2919,7 +2920,7 @@ SOFTWARE.
               </div>
               <div class="note-options-row">
                 <div class="meta-field note-tags-field">
-                  <input type="hidden" id="note-options-tags" />
+                  <input type="hidden" id="note-options-tags" autocomplete="off" />
                   <input
                     type="text"
                     id="note-tags-entry"
@@ -3143,6 +3144,10 @@ SOFTWARE.
             <p class="modal-copy">
               To keep those changes, reconnect the previous server and reload.
             </p>
+            <p id="dataset-switch-plain" class="modal-copy" hidden>
+              Your notes were end-to-end encrypted. The notes on this server are not. If you did not
+              expect this, do not switch or enter your password.
+            </p>
           </div>
           <div class="modal-actions">
             <button id="dataset-switch-keep" class="btn-secondary" type="button" autofocus>
@@ -3352,7 +3357,7 @@ SOFTWARE.
           </p>
           <label class="meta-field conflict-result">
             <span class="input-label">Merged note to save</span>
-            <textarea id="conflict-note-content" spellcheck="true"></textarea>
+            <textarea id="conflict-note-content" autocomplete="off" spellcheck="true"></textarea>
           </label>
           <details class="conflict-base">
             <summary>Show the common original</summary>
@@ -3384,7 +3389,7 @@ SOFTWARE.
                   ><span class="editor-crumb-root-label">Notes</span>
                 </button>
                 <span class="editor-crumb-sep" aria-hidden="true">/</span>
-                <input type="hidden" id="note-title" />
+                <input type="hidden" id="note-title" autocomplete="off" />
                 <span id="editor-crumb-title" class="editor-crumb-title" aria-current="page"
                   >Untitled</span
                 >
@@ -3461,7 +3466,7 @@ SOFTWARE.
         </div>
         <div class="editor-body">
           <div class="note-strip">
-            <input type="hidden" id="note-tags" />
+            <input type="hidden" id="note-tags" autocomplete="off" />
             <div class="note-tags-line" hidden>
               <ul class="note-tags-line-chips" aria-label="Tags"></ul>
               <button
@@ -3575,7 +3580,11 @@ SOFTWARE.
               <label class="sr-only" for="note-content">Markdown note content</label>
               <div class="editor-source-wrap">
                 <div class="editor-current-line" aria-hidden="true"></div>
-                <textarea id="note-content" placeholder="Write markdown here..."></textarea>
+                <textarea
+                  id="note-content"
+                  autocomplete="off"
+                  placeholder="Write markdown here..."
+                ></textarea>
                 <div class="icon-toolbar zen-selection-toolbar" hidden>
                   <button id="ai-selection-launch" class="ai-selection-launch" type="button">
                     <svg class="icon" aria-hidden="true"><use href="#icon-sparkles"></use></svg>

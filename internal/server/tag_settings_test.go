@@ -190,10 +190,13 @@ func TestEncryptedVaultsStoreOnlySealedTagSettings(t *testing.T) {
 	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", `{"name":"work","color":"blue"}`, ""); response.Code != http.StatusBadRequest {
 		t.Fatalf("plaintext in encrypted vault = %d", response.Code)
 	}
-	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", `{"epoch":3,"bar":1,"envelope":{"v":1,"nonce":"bm9uY2U=","ciphertext":"c2VhbGVk"}}`, ""); response.Code != http.StatusBadRequest {
+	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", `{"epoch":3,"bar":1,"envelope":{"v":1,"nonce":"AAAAAAAAAAAAAAAA","ciphertext":"AAAAAAAAAAAAAAAAAAAAAAAAAAA"}}`, ""); response.Code != http.StatusBadRequest {
 		t.Fatalf("plaintext bar in encrypted vault = %d", response.Code)
 	}
-	sealed := `{"epoch":3,"envelope":{"v":1,"nonce":"bm9uY2U=","ciphertext":"c2VhbGVk"}}`
+	sealed := `{"epoch":3,"envelope":{"v":1,"nonce":"AAAAAAAAAAAAAAAA","ciphertext":"AAAAAAAAAAAAAAAAAAAAAAAAAAA"}}`
+	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", strings.Replace(sealed, `"nonce":"AAAAAAAAAAAAAAAA"`, `"nonce":"n"`, 1), ""); response.Code != http.StatusBadRequest {
+		t.Fatalf("envelope no browser can open = %d", response.Code)
+	}
 	if response := client.do(http.MethodPut, "/api/tag-settings/tag-1", strings.Replace(sealed, `"epoch":3`, `"epoch":2`, 1), ""); response.Code != http.StatusBadRequest {
 		t.Fatalf("stale epoch = %d", response.Code)
 	}

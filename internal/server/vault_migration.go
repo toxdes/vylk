@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"vylk/internal/httpx"
 	notepkg "vylk/internal/note"
@@ -400,7 +402,9 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 	a.noteCache = notepkg.NewCache()
 	dropBrowserCache(w)
 	if err := a.finishVaultCleanup(config); err != nil {
-		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_cleanup_pending", "encrypted cutover succeeded; cleanup will resume after restart")
+		log.Printf("remove plaintext: %v", err)
+		go a.retryVaultCleanup()
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_cleanup_pending", "encrypted cutover succeeded; the server is still removing readable copies")
 		return
 	}
 	httpx.WriteJSON(w, map[string]any{"ok": true, "mode": store.VaultReady})
@@ -438,13 +442,13 @@ func (a *app) finishVaultCleanup(config *store.VaultConfig) error {
 	if err := notepkg.SyncDirectory(a.notesDir); err != nil {
 		return err
 	}
-	if _, err := a.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+	if err := store.EmptyWAL(a.db); err != nil {
 		return err
 	}
 	if _, err := a.db.Exec("VACUUM"); err != nil {
 		return err
 	}
-	if _, err := a.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+	if err := store.EmptyWAL(a.db); err != nil {
 		return err
 	}
 	if config.BackupPath != "" {
@@ -471,11 +475,30 @@ func (a *app) finishVaultCleanup(config *store.VaultConfig) error {
 }
 
 func (a *app) resumeVaultCleanup() error {
+	a.noteMu.Lock()
+	defer a.noteMu.Unlock()
 	config, err := store.GetVaultConfig(a.db)
 	if err != nil || config == nil || config.Mode != store.VaultCleaning {
 		return err
 	}
-	a.noteMu.Lock()
-	defer a.noteMu.Unlock()
 	return a.finishVaultCleanup(config)
+}
+
+const vaultCleanupRetry = 30 * time.Second
+
+// retryVaultCleanup removes readable copies once what stopped it is over, such as another
+// program reading the database.
+func (a *app) retryVaultCleanup() {
+	for {
+		select {
+		case <-a.streamsClosed:
+			return
+		case <-time.After(vaultCleanupRetry):
+		}
+		err := a.resumeVaultCleanup()
+		if err == nil {
+			return
+		}
+		log.Printf("remove plaintext: %v", err)
+	}
 }

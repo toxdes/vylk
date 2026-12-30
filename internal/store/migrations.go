@@ -23,7 +23,25 @@ var ErrRevisionConflict = errors.New("revision conflict")
 const MaxMigrationBackups = 3
 const maxSyncChanges = 100000
 
+// protectDB keeps the database from other users of this computer: it holds sessions, wrapped keys
+// and API keys. SQLite gives its side files the mode of the database.
+func protectDB(path string) {
+	if file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0600); err == nil {
+		file.Close()
+	}
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		info, err := os.Stat(name)
+		if err != nil || info.Mode().Perm()&0007 == 0 {
+			continue
+		}
+		if err := os.Chmod(name, info.Mode().Perm()&^0007); err != nil {
+			log.Printf("other users of this computer can read %s: %v", name, err)
+		}
+	}
+}
+
 func OpenDB(path string) (*sql.DB, error) {
+	protectDB(path)
 	db, err := sql.Open("sqlite", path+"?_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL")
 	if err != nil {
 		return nil, err

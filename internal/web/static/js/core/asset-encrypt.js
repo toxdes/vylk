@@ -6,7 +6,16 @@
   // Encrypts files from before encryption was turned on, one part at a time: a part is read
   // from the stored file, sealed, and sent as part of an encrypted copy. Storage takes only parts
   // that arrive as they were sent, so a complete copy can take the file's place.
-  function create({window, fetchFile, extraHeaders, request, cipher, file, refresh}) {
+  function create({
+    window,
+    fetchFile,
+    extraHeaders,
+    request,
+    cipher,
+    file,
+    refresh,
+    onOriginalKept,
+  }) {
     // Reads bytes `start` to `end` (not included) of a stored file that is `total` bytes long.
     async function readStored(id, {start, end}, total, signal) {
       const bytes = new Uint8Array(end - start);
@@ -64,7 +73,7 @@
         if (!row) return;
         const {plain, ...meta} = row.meta;
         try {
-          await request(`/api/assets/${id}/copy/commit`, {
+          const answer = await request(`/api/assets/${id}/copy/commit`, {
             method: 'POST',
             body: JSON.stringify({
               copy,
@@ -72,6 +81,7 @@
               sequence: row.sequence,
             }),
           });
+          if (answer?.original === 'pending') onOriginalKept(meta.name);
           break;
         } catch (error) {
           if (error.code === 'asset_already_encrypted') break;

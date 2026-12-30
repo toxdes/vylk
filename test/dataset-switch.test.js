@@ -8,7 +8,7 @@ afterEach(() => dom?.window.close());
 
 function setup() {
   dom = new JSDOM(
-    '<div id="dataset-switch-modal" class="hidden"><div class="modal-backdrop"></div><button id="dataset-switch-keep"></button><button id="dataset-switch-confirm"></button></div>',
+    '<div id="dataset-switch-modal" class="hidden"><div class="modal-backdrop"></div><p id="dataset-switch-plain" hidden></p><button id="dataset-switch-keep"></button><button id="dataset-switch-confirm"></button></div>',
   );
   const config = {instance_id: 'replacement', mode: 'legacy'};
   const offlineStore = {

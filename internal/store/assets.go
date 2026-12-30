@@ -514,7 +514,8 @@ func UnusedAssets(db *sql.DB, before string) ([]Asset, error) {
 }
 
 // SetAssetThumb points a ready asset at its thumbnail and lists the one it replaces for deletion.
-func SetAssetThumb(db *sql.DB, id, key string) error {
+// The thumbnail must be from the asset's epoch: encryption may have been turned on meanwhile.
+func SetAssetThumb(db *sql.DB, id, key string, epoch int64) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
@@ -523,7 +524,7 @@ func SetAssetThumb(db *sql.DB, id, key string) error {
 	if err := dropThumbsTx(tx, "id = ?", id); err != nil {
 		return err
 	}
-	result, err := tx.Exec("UPDATE assets SET thumb_key = ? WHERE id = ? AND state = 'ready'", key, id)
+	result, err := tx.Exec("UPDATE assets SET thumb_key = ? WHERE id = ? AND state = 'ready' AND epoch = ?", key, id, epoch)
 	if err != nil {
 		return err
 	}
@@ -571,6 +572,12 @@ func dropThumbsTx(tx *sql.Tx, where string, args ...any) error {
 // DroppedBlobs lists the blobs nothing points at that are still to be deleted.
 func DroppedBlobs(db *sql.DB) ([]string, error) {
 	return blobKeys(db, "SELECT blob_key FROM dropped_blobs")
+}
+
+// DropBlob lists a blob that was stored but never used for deletion.
+func DropBlob(db *sql.DB, key string) error {
+	_, err := db.Exec("INSERT INTO dropped_blobs (blob_key) VALUES (?)", key)
+	return err
 }
 
 func ForgetDroppedBlob(db *sql.DB, key string) error {
