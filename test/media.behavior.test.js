@@ -214,6 +214,35 @@ test('opening another note lets go of what the last one played', async () => {
   expect(audio.querySelector('audio').hasAttribute('src')).toBe(false);
 });
 
+test('a player stops once its note or its view is no longer shown', async () => {
+  const writer = await openApp({thumbnails: false});
+  const {document} = writer;
+  await noteWith(writer, [file('talk.ogg', 'application/ogg')]);
+  const play = async (view) => {
+    await until(() => expect(player(document, 'audio', view)).not.toBeNull());
+    const element = player(document, 'audio', view);
+    await until(() => expect(get(element, 'button', 'Play')).toBeTruthy());
+    await click(get(element, 'button', 'Play'));
+    const sound = element.querySelector('audio');
+    await until(() => expect(sound.paused).toBe(false));
+    sound.currentTime = 17;
+    return sound;
+  };
+
+  const preview = await play('#preview');
+  await chooseView(document, 'Preview');
+  expect(preview.paused).toBe(false);
+  await chooseView(document, 'Rich');
+  expect([preview.paused, preview.currentTime]).toEqual([true, 17]);
+  const rich = await play('#zen-source-editor');
+  await chooseView(document, 'Markdown');
+  expect(rich.paused).toBe(true);
+  await chooseView(document, 'Split');
+  const again = await play('#preview');
+  await click(document.querySelector('#back-btn'));
+  await until(() => expect(again.paused).toBe(true));
+});
+
 test('in Rich view a player keeps playing through edits and keys stay out of the note', async () => {
   const writer = await openApp();
   const {document} = writer;

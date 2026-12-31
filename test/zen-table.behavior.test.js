@@ -683,3 +683,16 @@ test('a table command that moves a row next to text is one undo step', () => {
   key('z', {ctrlKey: true});
   expect(editor.value).toBe(quoted);
 });
+
+test.each([
+  ['\tA\n\tB', ['|  | A |', '|  | B |']],
+  ['\tA\nC\tB', ['|  | A |', '| C | B |']],
+])('cells copied with an empty first column fill the same cells: %j', (text, rows) => {
+  const table = '| L | R |\n| --- | --- |\n| one | two |\n| three | four |';
+  const at = table.indexOf('one');
+  const zen = createZen(table, at);
+  zen.paste(text);
+  expect(zen.editor.value.split('\n').slice(2)).toEqual(rows);
+  zen.key('z', {ctrlKey: true});
+  expect(zen.editor.value).toBe(table);
+});

@@ -488,9 +488,12 @@ SOFTWARE.
       </symbol>
     </svg>
     <div id="app" class="booting">
-      <div id="boot-screen" role="status" aria-live="polite" hidden>
-        <span class="spinner boot-spinner" aria-hidden="true"></span>
+      <div id="boot-screen" role="status" aria-live="polite">
         <span class="sr-only">Loading __VYLK_APP_NAME__</span>
+        <div class="boot-splash" aria-hidden="true">
+          <img src="/icon-192.png" width="56" height="56" alt="" />
+          <div id="boot-progress" class="progress"></div>
+        </div>
       </div>
       <div id="login-screen">
         <form id="login-form">

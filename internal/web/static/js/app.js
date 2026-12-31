@@ -35,9 +35,6 @@
   };
   const zenSourceIsActive = editorSource.zenActive;
 
-  const bootScreen = $('#boot-screen');
-  if (bootScreen) bootScreen.hidden = false;
-
   const screens = {
     login: $('#login-screen'),
     dashboard: $('#dashboard'),
@@ -381,6 +378,7 @@
     }
     Object.values(screens).forEach((el) => el.classList.add('hidden'));
     screen.classList.remove('hidden');
+    window.VylkMediaPlayer.pauseHidden();
     if (
       outgoing !== screen &&
       [screens.dashboard, screens.editor].includes(outgoing) &&
@@ -2313,6 +2311,7 @@
       zenToolbar.hide();
       editButtons.schedule();
       window.VylkRemoteImages.refresh();
+      window.VylkMediaPlayer.pauseHidden();
       if (panelController.view() === 'rich') editorSource.resumeZenWriting();
       return syncInteractivePreviewMode();
     },
@@ -2524,17 +2523,19 @@
     showFilesToDelete(currentNoteId);
     openModal(deleteNoteModal);
   });
-  // The texts of other notes that hold changes the server has not seen, so it does not know
-  // which files they use.
-  async function unsyncedTexts(exceptID) {
+  // The notes that hold changes the server has not seen, so it does not know which files they
+  // use. A note in conflict has two texts.
+  async function unsyncedNotes() {
     const {notes} = await pendingChanges();
     const conflicts = await offlineStore.unresolvedConflicts();
-    const texts = conflicts.flatMap(({note_id, local, remote}) =>
-      note_id === exceptID ? [] : [local?.content, remote?.content],
+    const unsynced = conflicts.flatMap(({note_id: id, local, remote}) =>
+      [local, remote].map((note) => ({id, content: note?.content})),
     );
-    for (const id of notes) if (id !== exceptID) texts.push((await getLocalNote(id))?.content);
-    return texts.filter(Boolean);
+    for (const id of notes) unsynced.push({id, content: (await getLocalNote(id))?.content});
+    return unsynced.filter(({content}) => content);
   }
+  const unsyncedTexts = async (exceptID) =>
+    (await unsyncedNotes()).filter(({id}) => id !== exceptID).map(({content}) => content);
   // Offered only when the note has files no other note uses; the server checks again.
   function showFilesToDelete(noteID) {
     const source = editorSourceValue();
@@ -3445,6 +3446,7 @@
       closePreferences();
     },
     renameFile: (id) => renameFile.open(id, {listsNotes: false}),
+    unsyncedNotes,
     openModal,
     closeModal,
     showToast,

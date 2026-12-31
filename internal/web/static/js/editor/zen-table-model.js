@@ -319,7 +319,8 @@
     return {rows: padded.rows, aligns: padded.aligns};
   }
 
-  function parseTSV(text) {
+  // `inTable` is for text that goes into a table, where an indented line starts with an empty cell.
+  function parseTSV(text, {inTable = false} = {}) {
     const source = String(text).replace(/\r\n?/g, '\n');
     if (!source.includes('\t')) return null;
     const lines = trimBlankLines(source.split('\n'));
@@ -327,6 +328,7 @@
     // Indented lines are code. A table that starts with an empty cell has a tab in every row,
     // and one of them after text.
     if (
+      !inTable &&
       lines.some((line) => line.startsWith('\t')) &&
       !(lines.every((line) => line.includes('\t')) && lines.some((line) => /\S\t/.test(line)))
     )

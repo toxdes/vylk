@@ -95,7 +95,7 @@
       return this.cellCaret(this.rowLine(range.anchorTable, firstRow), firstColumn, text.length);
     }
 
-    parseTablePayload(event) {
+    parseTablePayload(event, inTable) {
       const clipboard = event.clipboardData;
       if (!clipboard || this.pastePlain) return null;
       const types = Array.from(clipboard.types || [], (type) => type.toLowerCase());
@@ -106,13 +106,13 @@
       const html =
         read('text/html') && model.parseHTMLTable(global.document, read('text/html'), cellMarkdown);
       if (html) return {...html, source: 'markdown'};
-      const tsv = plain && model.parseTSV(plain);
+      const tsv = plain && model.parseTSV(plain, {inTable});
       return tsv ? {rows: tsv, aligns: [], source: 'tsv'} : null;
     }
 
     pasteTable(event) {
       const cell = this.currentCell();
-      const payload = this.parseTablePayload(event);
+      const payload = this.parseTablePayload(event, Boolean(cell));
       if (!cell && !payload) return false;
       event.preventDefault();
       if (!cell) this.insertTableAtSelection(payload);

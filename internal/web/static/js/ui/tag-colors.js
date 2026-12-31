@@ -76,7 +76,8 @@
     let pending = new Map();
     let flushing = null;
     let flushAgain = false;
-    let sendHeld = false;
+    // The held edits that a manual sync asked to send.
+    const released = new Set();
     // Colours of tags in a draft, which nothing keeps until the draft is saved.
     const picked = new Map();
     // With a server, nothing is assigned until the saved rows are known; a colour given
@@ -293,7 +294,8 @@
     // Sends queued edits in order; network errors leave them queued for the next attempt.
     function flush({held = false} = {}) {
       if (!remote) return Promise.resolve();
-      sendHeld ||= held;
+      // Only what waits now: a tag added while these are sent is for the next request.
+      if (held) for (const edit of pending.values()) released.add(edit);
       if (flushing) {
         flushAgain = true;
         return flushing;
@@ -302,7 +304,7 @@
         // Yield first: with nothing to send, this body would otherwise finish (and clear
         // `flushing`) before the assignment below stores it, leaving `flushing` set forever.
         await null;
-        const waiting = () => [...pending].filter(([, edit]) => !edit.held || sendHeld);
+        const waiting = () => [...pending].filter(([, edit]) => !edit.held || released.has(edit));
         try {
           do {
             flushAgain = false;
@@ -316,7 +318,7 @@
           // Offline, locked, or rejected: keep the queue and try again later.
         } finally {
           flushing = null;
-          sendHeld = false;
+          released.clear();
         }
       })();
       return flushing;

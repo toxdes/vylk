@@ -13,6 +13,7 @@
   const players = new WeakMap();
   // The player used last, paused when another starts.
   let active = null;
+  const HIDDEN = '[hidden], .hidden, .panel-hidden, #editor:not(.is-rich) .zen-source-editor';
   const DEFAULT_VOLUME = 0.5;
   // The sound of each file whose volume was changed, by its id, until the page closes.
   const sounds = new Map();
@@ -322,6 +323,11 @@
     if (active === player) active = null;
   }
 
+  // A player that is no longer shown has no controls to stop it with.
+  function pauseHidden() {
+    if (active?.element.closest(HIDDEN)) active.media.pause();
+  }
+
   // Locking a vault lets go of every decrypted file a player holds.
   function release(document = root.document) {
     for (const element of document.querySelectorAll('.media-player')) players.get(element)?.reset();
@@ -329,5 +335,5 @@
     active = null;
   }
 
-  root.VylkMediaPlayer = Object.freeze({mount, release, settle, unmount});
+  root.VylkMediaPlayer = Object.freeze({mount, pauseHidden, release, settle, unmount});
 })(typeof window !== 'undefined' ? window : globalThis);

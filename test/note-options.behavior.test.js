@@ -125,3 +125,36 @@ test('a new title keeps the tags another device added meanwhile', async () => {
   expect((await saved()).tags.split(/,\s*/).sort()).toEqual(['planned', 'urgent']);
   expect(await conflict()).toBeFalsy();
 });
+
+test('a tag saved while a manual sync is still sending waits for the next sync', async () => {
+  let release;
+  const held = new Promise((done) => (release = done));
+  let sending = false;
+  const session = await open(server, {
+    preferences: {autoSave: true},
+    intercept: async (path, options, send) => {
+      const response = await send();
+      if (path.startsWith('/api/tag-settings/') && options?.method === 'PUT' && !sending) {
+        sending = true;
+        await held;
+      }
+      return response;
+    },
+  });
+  await stopAutomaticSync(session);
+  await newNote(session.document, 'Body');
+  await editOptions(session, {tag: 'first'});
+  await click(at(session, '#note-options-save'));
+  await until(async () => expect(await session.app.hooks.pendingOperations()).toHaveLength(1));
+  void session.app.hooks.syncNow({upload: true});
+  await until(() => expect(sending).toBe(true));
+  await editOptions(session, {tag: 'second'});
+  await click(at(session, '#note-options-save'));
+  await until(() => expect(at(session, '#note-tags').value).toContain('second'));
+  release();
+  await pause(600);
+  await syncSettled(session.app);
+  expect(await tagNames(session)).toEqual(['first']);
+  await session.app.hooks.syncNow({upload: true});
+  await until(async () => expect((await tagNames(session)).sort()).toEqual(['first', 'second']));
+});

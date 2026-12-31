@@ -415,6 +415,40 @@ test.each([
   expect(pasted('', '|', text)).toContain(row);
 });
 
+test.each([
+  ['Run `x|y` here', 'Run `xplainy` here'],
+  ['Run `|x|y` here', 'Run `plainy` here'],
+  // The caret here is in the code, where plain text goes too.
+  ['Run |`xy` here', 'Run `plainxy` here'],
+  ['Sum $x|y$ here', 'Sum $xplainy$ here'],
+  ['Sum $x|y|$ here', 'Sum $xplain$ here'],
+])('formatted text goes into inline code and formulas as plain text: %s', (source, expected) => {
+  for (const html of ['<b>plain</b>', '<a href="https://example.org">plain</a>'])
+    expect(pasted(html, source)).toBe(expected);
+});
+
+test.each([
+  ['Run `xy`| here', 'Run `xy`**plain** here'],
+  ['Run |`xy` a|nd', 'Run **plain**nd'],
+  ['Sum $xy$| here', 'Sum $xy$**plain** here'],
+])(
+  'formatted text beside inline code and formulas keeps its formatting: %s',
+  (source, expected) => {
+    expect(pasted('<b>plain</b>', source)).toBe(expected);
+  },
+);
+
+test.each([
+  ['`x^y`', '`xplainy`'],
+  ['$x^y$', '$xplainy$'],
+  ['a^b', 'a**plain**b'],
+])('formatted text pasted in a cell: %s', (cell, expected) => {
+  const table = (text) => `| L | R |\n| --- | --- |\n| ${text} | two |`;
+  const zen = createZen(table(cell.replace('^', '')), table(cell).indexOf('^'));
+  zen.paste('plain', '<b>plain</b>');
+  expect(zen.editor.value).toBe(table(expected));
+});
+
 test('a table still pastes as one outside code', () => {
   const table = '| a | b |\n| --- | --- |\n| c | d |';
   expect(pasted('', '|', 'a\tb\nc\td')).toContain(table);

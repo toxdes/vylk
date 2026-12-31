@@ -95,6 +95,7 @@
   --layer-toast: 130;
   --layer-drag: 140;
   /* Component dimensions. */
+  --boot-splash-width: 5rem;
   --prefs-width: 64rem;
   --prefs-height: 46rem;
   --modal-form-max-height: 52rem;
@@ -103,7 +104,7 @@
   /* Smallest font size a mobile browser will not zoom into on focus. */
   --input-min-font-size: 1rem;
   --spinner-duration: 0.7s;
-  --boot-spinner-delay: 400ms;
+  --boot-splash-delay: 400ms;
   --attention-duration: 0.32s;
   --toast-enter-duration: 260ms;
   --toast-enter-ease: cubic-bezier(0.2, 0.9, 0.3, 1.15);
@@ -465,15 +466,26 @@ textarea:focus-visible {
   animation: spinner-spin var(--spinner-duration) linear infinite;
 }
 
-.boot-spinner {
-  --spinner-size: var(--icon-size-lg);
-  /* A launch is usually over sooner, and a spinner that only flashes looks like a fault. */
-  animation:
-    spinner-spin var(--spinner-duration) linear infinite,
-    boot-spinner-in var(--motion-duration) var(--boot-spinner-delay) backwards;
+.boot-splash {
+  display: grid;
+  gap: var(--space-5);
+  width: var(--boot-splash-width);
+  justify-items: center;
+  /* A launch is usually over sooner, and a logo that only flashes looks like a fault. */
+  animation: boot-splash-in var(--motion-duration) var(--boot-splash-delay) backwards;
 }
 
-@keyframes boot-spinner-in {
+/* Only a first visit has something to download. */
+.boot-splash > .progress {
+  visibility: hidden;
+  width: 100%;
+}
+
+.boot-splash > .progress[data-loading] {
+  visibility: visible;
+}
+
+@keyframes boot-splash-in {
   from {
     opacity: 0;
   }

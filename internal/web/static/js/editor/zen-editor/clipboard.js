@@ -33,8 +33,11 @@
       if (!plain && this.pasteLink(selection, text)) return;
       const line = this.lines[this.visibleLocation(selection.start).line];
       const inCode = line.fence.kind !== 'none';
-      const converted =
-        plain || inCode ? null : toMarkdown(this.element.ownerDocument, html, !text);
+      const literal =
+        plain ||
+        inCode ||
+        (text && this.inLiteral(this.visibleSourceRange(selection.start, selection.end)));
+      const converted = literal ? null : toMarkdown(this.element.ownerDocument, html, !text);
       if (inCode) return this.pasteMarkdown(selection, text);
       const pasted = converted ?? markdown.expandCollapsibleFences(text);
       const block = /\n|^ *\$\$.+\$\$ *$/.test(pasted) || !inline.visibleText(line.element);
@@ -56,10 +59,23 @@
       );
     }
 
+    // Whether a source range is within inline code or a formula, which show Markdown as typed.
+    inLiteral({start, end}) {
+      const {line} = this.offsets.locate(start);
+      const base = this.offsets.prefix(line);
+      const {spans = [], formulas = []} = this.lines[line].state || {};
+      return [...spans.filter(({kind}) => kind === 'codespan'), ...formulas].some(
+        (span) => start >= base + span.contentStart && end <= base + span.contentEnd,
+      );
+    }
+
     // A cell is one line, so only formatted text of one line keeps its formatting.
     cellPaste({clipboardData}) {
       const text = clipboardData?.getData('text/plain') ?? '';
-      const html = this.pastePlain ? '' : clipboardData?.getData('text/html');
+      const {start, end} = this.selection();
+      const at = start === end ? this.typingPlace(start) : start;
+      const literal = this.pastePlain || this.inLiteral({start: at, end: Math.max(at, end)});
+      const html = literal ? '' : clipboardData?.getData('text/html');
       this.pastePlain = false;
       const converted = toMarkdown(this.element.ownerDocument, html);
       return converted && !converted.includes('\n') ? converted : text.replace(/\n+$/, '');

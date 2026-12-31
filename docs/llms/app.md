@@ -84,7 +84,7 @@ These choices stay in this browser until you clear its data for vylk. Images loa
 
 To keep notes quick to open, vylk does not download their images on its own, except those you added on this page. Such an image shows a blurred preview, or its thumbnail with **Thumbnails** on. Select it to download and show it in full.
 
-To play a video or audio file, select **Play**. Drag the position (for audio, the waveform), or use the arrow keys to move 5 seconds. Its name shows below it. Each file keeps its own volume until you close or reload vylk. The file loads only when you play it; until then, a video shows its length and size and, with **Thumbnails** on, one of its frames. Which formats play depends on the browser: one that the browser adding the file cannot play becomes a link, and audio longer than 20 minutes shows no waveform.
+To play a video or audio file, select **Play**. Drag the position (for audio, the waveform), or use the arrow keys to move 5 seconds. Its name shows below it. Each file keeps its own volume until you close or reload vylk. Playback pauses when you leave the note or switch to a view that does not show the player. The file loads only when you play it; until then, a video shows its length and size and, with **Thumbnails** on, one of its frames. Which formats play depends on the browser: one that the browser adding the file cannot play becomes a link, and audio longer than 20 minutes shows no waveform.
 
 ### Follow uploads
 
@@ -113,7 +113,7 @@ Open **Preferences**, and then select **Files**. There you can:
 In the list of files that **Manage** opens:
 
 - Click a column name to sort by it; click it again to reverse the order.
-- Click a row to select it. You can select only unused files: a file that a note uses, or that is still uploading, cannot be deleted. To stop an upload, cancel it. Ctrl-click (Cmd-click on a Mac) adds or removes one row, Shift-click selects the rows from the last one you picked, and the box in the header selects every unused file. With a row focused, the arrow keys move the selection, Shift with an arrow extends it, Space adds or removes the row, and Ctrl+A selects every unused file.
+- Click a row to select it. You can select only unused files: a file that a note uses, or that is still uploading, cannot be deleted. Notes with changes that are still only on this device count too. To stop an upload, cancel it. Ctrl-click (Cmd-click on a Mac) adds or removes one row, Shift-click selects the rows from the last one you picked, and the box in the header selects every unused file. With a row focused, the arrow keys move the selection, Shift with an arrow extends it, Space adds or removes the row, and Ctrl+A selects every unused file.
 - **Not encrypted** lists the files [added before encryption was turned on](encryption.md#encrypt-files-added-before-encryption), when there are any. Each has an amber shield.
 - A deleted file leaves the list at once and its space frees up in 24 hours. Until then, **Undo** in the message, or a note that links the file, brings it back.
 
@@ -183,7 +183,7 @@ Undo restores earlier Markdown, including the syntax used to create formatting. 
 ### Select and move blocks in the Rich view
 
 - The arrow keys move through the text you can see and skip the spacing between blocks. Where a table, callout, divider, or section starts or ends the note, Arrow Up above it or Arrow Down below it opens an empty line. You can also click the empty space there. vylk keeps the line only if you type in it.
-- Hold Shift with the arrow keys to extend the selection. A selection that reaches into a table from outside takes the whole table. Copy or cut puts both Markdown and formatted text on the clipboard. Text pasted from web pages and documents keeps its headings, lists, links, and emphasis. Text whose spaces and line breaks carry its layout, such as code, keeps them: it pastes as plain text, or as a code block among other text. Other formatted text keeps the spaces that the page shows. Markdown counts on from the first number of a list, so a list whose numbers jump becomes several lists. A pasted table cell that covers several rows or columns fills the first of them and leaves the others empty. Text pasted into a quote, a callout or code stays in it. To paste plain text, press `Ctrl+Shift+V`.
+- Hold Shift with the arrow keys to extend the selection. A selection that reaches into a table from outside takes the whole table. Copy or cut puts both Markdown and formatted text on the clipboard. Text pasted from web pages and documents keeps its headings, lists, links, and emphasis. Text whose spaces and line breaks carry its layout, such as code, keeps them: it pastes as plain text, or as a code block among other text. Other formatted text keeps the spaces that the page shows. Markdown counts on from the first number of a list, so a list whose numbers jump becomes several lists. A pasted table cell that covers several rows or columns fills the first of them and leaves the others empty. Text pasted into a quote, a callout or code stays in it. Inline code and formulas take the text without its formatting. To paste plain text, press `Ctrl+Shift+V`.
 - `Ctrl+Home` and `Ctrl+End` go to the start and end of the note. `Ctrl+Shift+Up` and `Ctrl+Shift+Down` extend the selection by a block, and `Ctrl+Shift+Home` and `Ctrl+Shift+End` extend it to the start or end of the note.
 - Backspace after a table, callout, code block, formula, divider, image, or section selects that block, and Delete before one does the same. Press the key again to remove the block, or type to start a paragraph below it.
 - Point at a block to show its handle in the left gutter. It hides while you type. Drag the handle to move the block, or click it for **Move up**, **Move down**, **Duplicate** and **Delete**, and in a list **Indent** and **Outdent**. A list item moves with everything in it. On a phone the handle follows the block with the caret. The **⋯** button in the bottom bar opens the same menu; in a table, that button is **Table actions**. In a list on a phone, **Outdent** and **Indent** are next to it. Press `Alt+Shift+Up` or `Alt+Shift+Down` to move the current block or all selected blocks, or `Alt+F10` for the menu.
@@ -379,6 +379,8 @@ You can add vylk to the home screen of a phone or to the app list of a computer.
 - In Safari on iPhone or iPad, select **Share**, and then select **Add to Home Screen**.
 
 ### Use vylk offline
+
+The first visit downloads the app, with a progress bar under the logo. Later visits open the copy on the device.
 
 1. Open vylk over HTTPS, or on `localhost`, on the device.
 2. Sign in while the device can reach vylk.
