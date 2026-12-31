@@ -1,6 +1,5 @@
 import {describe, expect, test} from 'vitest';
 import '../internal/web/static/js/core/thumbhash.js';
-import '../internal/web/static/js/editor/image-trim.js';
 import '../internal/web/static/js/editor/image-compress.js';
 
 // A canvas that writes the types in `writes` (anything else comes out as PNG, as browsers

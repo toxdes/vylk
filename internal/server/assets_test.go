@@ -77,6 +77,16 @@ func (c *assetClient) do(method, path string, body string, headers map[string]st
 	return response
 }
 
+// device is the ID of the signed-in device.
+func (c *assetClient) device() string {
+	c.t.Helper()
+	id, err := c.app.sessions.DeviceID(c.token)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return id
+}
+
 // push sends operations in order and returns each acknowledgement's status.
 func (c *assetClient) push(operations ...map[string]any) []string {
 	c.t.Helper()
@@ -718,7 +728,10 @@ func TestLoadRuntimeConfigReadsAssetSettings(t *testing.T) {
 	if err != nil || config.AssetMaxSize != 2<<30 || config.AssetDir != "/srv/files" {
 		t.Fatalf("configured = %+v, %v", config, err)
 	}
-	for _, bad := range []map[string]string{{"VYLK_ASSET_MAX_SIZE": "lots"}, {"VYLK_ASSET_STORE": "ftp"}} {
+	if config, err = load(map[string]string{"VYLK_ASSET_MAX_SIZE": "5T"}); err != nil || config.AssetMaxSize != 5<<40 {
+		t.Fatalf("the largest size = %+v, %v", config, err)
+	}
+	for _, bad := range []map[string]string{{"VYLK_ASSET_MAX_SIZE": "lots"}, {"VYLK_ASSET_MAX_SIZE": "6T"}, {"VYLK_ASSET_MAX_SIZE": "5121G"}, {"VYLK_ASSET_STORE": "ftp"}} {
 		if _, err := load(bad); err == nil {
 			t.Fatalf("accepted %v", bad)
 		}
@@ -885,7 +898,7 @@ func TestAnAssetRenameChangesOnlyTheNameAndReachesOtherDevices(t *testing.T) {
 	if err := json.Unmarshal(changed[0].Meta, &meta); err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string]any{"name": "Harbour.png", "mime": "image/png"}; !reflect.DeepEqual(meta, want) {
+	if want := map[string]any{"name": "Harbour.png", "mime": "image/png", "former": []any{"photo.png"}}; !reflect.DeepEqual(meta, want) {
 		t.Fatalf("meta = %v, want %v", meta, want)
 	}
 	disposition := c.do(http.MethodGet, "/assets/"+testAssetID, "", nil).Header().Get("Content-Disposition")
@@ -1032,6 +1045,148 @@ func TestSigningOutKeepsAFileThatFullyArrived(t *testing.T) {
 	}
 	if got := assetState(t, c, testAssetID); got != store.AssetReady {
 		t.Fatalf("state after the next sweep = %s, want ready", got)
+	}
+}
+
+// movedStore stops the server after a file moved to the store, before the database hears of it.
+type movedStore struct{ asset.Store }
+
+func (s movedStore) Put(ctx context.Context, key, stagedPath string) error {
+	return errors.Join(s.Store.Put(ctx, key, stagedPath), errors.New("stopped after the move"))
+}
+
+func TestSigningOutKeepsAFileThatMovedToTheStore(t *testing.T) {
+	for _, crash := range []bool{false, true} {
+		c := newAssetClient(t, 1<<20)
+		second := "cd3dkq7mzx2vlp5r6yfh4wncte"
+		c.push(createAsset(testAssetID, 2), createAsset(second, 2))
+		files := c.app.assets.store
+		c.app.assets.store = movedStore{files}
+		if response := c.upload(0, "ab"); response.Code != http.StatusInternalServerError {
+			t.Fatalf("upload = %d", response.Code)
+		}
+		c.app.assets.store = files
+		var err error
+		device, want := c.device(), store.AssetPending
+		if crash {
+			// The server stopped again, before it could keep the upload.
+			want = store.AssetAbandoned
+			_, err = store.AbandonDeviceUploads(c.app.db, device)
+		} else {
+			c.app.abandonDeviceUploads(device)
+		}
+		if got := assetState(t, c, testAssetID); err != nil || got != want {
+			t.Fatalf("after the sign-out = %s, %v; want %s", got, err, want)
+		}
+		if err := c.app.sweepAssets(t.Context(), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if got := assetState(t, c, testAssetID); got != store.AssetReady {
+			t.Fatalf("after the next sweep = %s, want ready", got)
+		}
+		if got := c.do(http.MethodGet, "/api/assets/"+testAssetID, "", nil).Body.String(); got != "ab" {
+			t.Fatalf("file = %q", got)
+		}
+		if got := assetState(t, c, second); got != store.AssetAbandoned {
+			t.Fatalf("a file that never arrived = %s, want abandoned", got)
+		}
+	}
+}
+
+func TestTheDeviceWithTheFileStartsAnAbandonedUploadAgain(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	c.push(createAsset(testAssetID, 4))
+	c.upload(0, "ab")
+	c.app.abandonDeviceUploads(c.device())
+	if got := assetState(t, c, testAssetID); got != store.AssetAbandoned {
+		t.Fatalf("after the sign-out = %s", got)
+	}
+	// Another file cannot take the ID.
+	if got := c.push(createAsset(testAssetID, 5)); got[0] != "conflict" {
+		t.Fatalf("create of another size = %v", got)
+	}
+	if got := c.push(createAsset(testAssetID, 4)); got[0] != "applied" {
+		t.Fatalf("create of the same file = %v", got)
+	}
+	if got := c.offset(); got != "2" {
+		t.Fatalf("offset = %s, want 2", got)
+	}
+	c.upload(2, "cd")
+	if got := c.do(http.MethodGet, "/api/assets/"+testAssetID, "", nil).Body.String(); got != "abcd" {
+		t.Fatalf("file = %q", got)
+	}
+	// Neither a finished file nor a deleted one starts again.
+	if got := c.push(createAsset(testAssetID, 4)); got[0] != "conflict" {
+		t.Fatalf("create of a finished file = %v", got)
+	}
+}
+
+func TestCleanupKeepsAFileThatASavedNoteLinks(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	unused := "cd3dkq7mzx2vlp5r6yfh4wncte"
+	save := saveNote("note-a", 0)
+	save["content"] = "[file](/assets/a/b/../../" + testAssetID + ")"
+	c.push(createAsset(testAssetID, 1), createAsset(unused, 1), save)
+	for _, id := range []string{testAssetID, unused} {
+		c.do(http.MethodPatch, "/api/assets/"+id+"/upload", "x",
+			map[string]string{"Upload-Offset": "0", "Content-Type": "application/offset+octet-stream"})
+	}
+	if notes := c.list(0).Assets[0].Notes; len(notes) != 1 {
+		t.Fatalf("notes = %v", notes)
+	}
+	// As a version that could not read the address saved it.
+	old := time.Now().Add(-unusedFilesAfter - time.Hour).UTC().Format(time.RFC3339)
+	if _, err := c.app.db.Exec("DELETE FROM asset_refs; UPDATE assets SET unreferenced_since = ?", old); err != nil {
+		t.Fatal(err)
+	}
+	prefs, err := store.GetPrefs(c.app.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs.UnusedFiles = "delete-30d"
+	if err := store.SavePrefs(c.app.db, prefs, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.app.sweepAssets(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{testAssetID: store.AssetReady, unused: "gone"} {
+		if got := assetState(t, c, id); got != want {
+			t.Errorf("%s = %s, want %s", id, got, want)
+		}
+	}
+	if notes := c.list(0).Assets[0].Notes; len(notes) != 1 || notes[0] != "note-a" {
+		t.Fatalf("notes after the sweep = %v", notes)
+	}
+}
+
+func TestCleanupWaitsWhileANoteCannotBeRead(t *testing.T) {
+	c := newAssetClient(t, 1<<20)
+	c.push(createAsset(testAssetID, 1), saveNote("note-a", 0))
+	c.upload(0, "x")
+	if response := c.do(http.MethodDelete, "/api/assets/"+testAssetID, "", nil); response.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d", response.Code)
+	}
+	path := filepath.Join(c.app.notesDir, "note-a.md")
+	text, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(assetDeleteGrace + time.Hour)
+	for _, step := range []struct {
+		content []byte
+		want    string
+	}{{[]byte{0xff}, store.AssetReady}, {text, "gone"}} {
+		if err := os.WriteFile(path, step.content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c.app.noteCache.Clear()
+		if err := c.app.sweepAssets(t.Context(), later); err != nil {
+			t.Fatal(err)
+		}
+		if got := assetState(t, c, testAssetID); got != step.want {
+			t.Fatalf("state = %s, want %s", got, step.want)
+		}
 	}
 }
 

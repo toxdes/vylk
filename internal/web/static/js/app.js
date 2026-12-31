@@ -129,7 +129,8 @@
     onFailure: reportOfflineStorageFailure,
     onSyncRequested: notifySyncRequested,
     beforeClear: () => {
-      void assetService?.clear();
+      // What this cannot clear goes before the files are next opened.
+      assetService?.clear().catch((error) => console.warn('could not delete files', error));
       assetsStarted = null;
       forgetWorkerAssetKeys();
       try {
@@ -151,6 +152,7 @@
     hasPendingOperations,
     latestLaterOperation,
     nextLocalPinOrder,
+    noteListComplete,
     pendingChanges,
     pendingOperations,
     pendingOperationsForNote,
@@ -165,8 +167,8 @@
     removeLocalNoteAndSupersede,
     removePendingOperationIfIdentityMatches,
     repairSyncSequenceGap,
+    sealQueue,
     saveLocalNoteAndQueue,
-    setUnresolvedConflict,
     supersedeQueuedNoteOperations,
     syncDeviceID,
     unresolvedConflictKey,
@@ -219,7 +221,10 @@
     startAssets();
     if (!changed && !screens.dashboard.classList.contains('hidden')) dashboardView.refreshTimes();
     updateAIButton();
-    if (changed) window.VylkNoteLinkView.refresh();
+    if (changed) {
+      window.VylkNoteLinkView.refresh();
+      void refreshTitleLinks();
+    }
     if (!aiLoaded && prefs.aiEnabled && aiOnline()) void refreshAIUI();
     try {
       syncCoordinationChannel?.postMessage({type: 'sync-complete', changed, sender: syncTabID});
@@ -261,12 +266,18 @@
   }
 
   async function setManualSync(manual) {
-    // Changes queued under automatic sync go out before the device stops uploading.
-    if (manual) await syncNow({upload: true}).catch(() => false);
     deviceState.set('syncMode', manual ? 'manual' : 'automatic');
     applySyncMode();
     // Back to automatic: send everything held for a manual sync now.
-    if (!manual) scheduleSync({upload: true}, 0);
+    if (!manual) return scheduleSync({}, 0);
+    // Changes made under automatic sync still go out, and nothing written from here on.
+    try {
+      if (isDirty) await saveCurrentNote(false);
+      await sealQueue();
+      await syncNow({uploadSealed: true});
+    } catch (error) {
+      console.warn('could not send the changes made before manual sync', error);
+    }
   }
 
   function applySyncMode() {
@@ -510,7 +521,7 @@
   }
 
   async function persistBeforeSessionExit() {
-    if (isDirty && !(await saveCurrentNote(false)))
+    if (!(await editIsSaved()))
       throw new Error('Could not save local changes. Try again before signing out.');
   }
 
@@ -625,6 +636,11 @@
     window,
     queueOperation,
     queuedOperations: () => pendingOperationsForNote('__assets__'),
+    withdrawOperations: offlineStore.withdrawAssetOperations,
+    discarded: {
+      pending: () => getOfflineState(offlineStore.FILES_DISCARDED),
+      done: () => offlineStore.setOfflineState(offlineStore.FILES_DISCARDED, false),
+    },
     scheduleSync,
     prepareFile,
     makeThumb: imagePipeline.thumbnail,
@@ -643,13 +659,14 @@
     event.preventDefault();
     event.returnValue = '';
   });
-  // A note this device does not have is gone only once it has downloaded the whole list.
-  window.VylkNoteLinkView.connect(
-    async (id) =>
-      (await getNoteSummary(id)) || ((await getOfflineState('syncSequence')) ? null : undefined),
-    document,
-  );
+  // Null when there is no such note, undefined while it may still download.
+  async function findNote(id) {
+    const complete = await noteListComplete();
+    return (await getNoteSummary(id)) || (complete ? null : undefined);
+  }
+  window.VylkNoteLinkView.connect(findNote, document);
   window.VylkLinkTargets.connect({
+    complete: noteListComplete,
     notes: getNoteSummaries,
     files: () => assetService.list(),
     note: getNoteSummary,
@@ -707,8 +724,8 @@
     if (interactivePreviewSession.locked()) return;
     const {withEmbed} = window.VylkAssetLinks;
     const noteID = currentNoteId;
-    let at = editorSourceSelection();
-    let text = editorSource.editedText();
+    // Text typed over the selection meanwhile stays; the files then go where it began.
+    let place = editorSource.follow(editorSourceSelection());
     await imageEditor.add(files, {
       compress: prefs.imageQuality !== 'original',
       insert: (added) => {
@@ -716,11 +733,12 @@
           ? added.map((link) => (link[0] === '!' ? withEmbed(link, false, 'File') : link))
           : added;
         if (currentNoteId !== noteID) return void addLinksToNote(noteID, links);
-        const moved = window.VylkZenText.movedOffset(text, editorSource.editedText());
-        const place = {start: moved(at.start), end: moved(at.end)};
-        at = asLink ? insertInText(links.join(' '), place) : insertLinks(links, place);
-        text = editorSource.editedText();
+        place.stop();
+        const at = place.moveTo(editorSource.editedText());
+        const caret = asLink ? insertInText(links.join(' '), at) : insertLinks(links, at);
+        place = editorSource.follow(caret);
       },
+      done: () => place.stop(),
     });
   }
 
@@ -738,8 +756,9 @@
       );
   }
 
-  // Stores a new, empty note for a link to point at, and returns its ID at once.
-  function createLinkedNote(title) {
+  // Stores a new, empty note for a link to point at. Returns its ID, or null when it was not
+  // stored: a link to it would lead nowhere.
+  async function createLinkedNote(title) {
     const id = newLocalNoteID();
     const now = new Date().toISOString();
     const note = {
@@ -757,13 +776,16 @@
       created_at: now,
       updated_at: now,
     };
-    saveLocalNoteAndQueue(note, {type: 'note.save', note_id: id, base_revision: 0, note}).then(
-      () => {
-        window.VylkNoteLinkView.refresh();
-        scheduleSync();
-      },
-      () => showToast('Could not create the note. Free browser storage and try again.', 'warning'),
-    );
+    const operation = {type: 'note.save', note_id: id, base_revision: 0, note};
+    try {
+      await saveLocalNoteAndQueue(note, operation);
+    } catch (error) {
+      console.error('could not create the linked note', error);
+      showToast('Could not create the note. Free browser storage and try again.', 'warning');
+      return null;
+    }
+    scheduleSync();
+    void window.VylkNoteLinkView.refresh();
     return id;
   }
 
@@ -899,6 +921,7 @@
     getCurrentNoteID: () => currentNoteId,
     getOfflineState,
     handleServerIdentity,
+    prepareNote,
     handleActiveDeletion: async () => {
       clearCurrentNote();
       await loadDashboard({sync: false});
@@ -916,20 +939,56 @@
     updateOpenNote,
     withOfflineStore,
   });
-  const pullRemoteChanges = remoteNotes.pull;
-  const reconcileLocalNotes = remoteNotes.reconcile;
+  async function pullRemoteChanges(sent) {
+    const page = await remoteNotes.pull(sent);
+    return (await finishRetagging()) ? {...page, changed: true} : page;
+  }
+  async function reconcileLocalNotes() {
+    const changed = await remoteNotes.reconcile();
+    await finishRetagging();
+    return changed;
+  }
 
   // `[[Title]]` links open as links to their notes. The note itself changes only when it is
-  // next edited, so the text it was opened with still reads as what is stored.
+  // next edited, so the text it was opened with still reads as what is stored. While notes are
+  // still to be downloaded, a title can turn out to name several, so none becomes a link.
   let noteTitles = [];
   let adopted = null;
+  const readTitles = async () => ((await noteListComplete()) ? getNoteSummaries() : []);
   async function prepareNote({content}) {
-    if (content?.includes('[[')) noteTitles = await getNoteSummaries();
+    if (content?.includes('[[')) noteTitles = await readTitles();
   }
   function shownContent(stored) {
-    const shown = window.VylkNoteLinks.adopt(stored, noteTitles);
-    adopted = shown === stored ? null : {stored, shown};
-    return shown;
+    adopted = window.VylkNoteLinks.adoption(stored, noteTitles);
+    return adopted?.shown ?? stored;
+  }
+  // Notes came or got other titles: the open note shows what its `[[Title]]` links lead to now,
+  // unless it was edited since.
+  async function refreshTitleLinks() {
+    if (!adopted) return;
+    await prepareNote({content: adopted.stored});
+    if (!adopted || isDirty || savedSnapshot.content !== adopted.stored) return;
+    const {shown, stored} = adopted;
+    if (editorSourceValue() !== shown) return;
+    const next = shownContent(stored);
+    if (next === shown) return;
+    editorSource.updateValue(next);
+    editButtons.schedule();
+    aiController?.rebase();
+    requestPreviewRender();
+  }
+  // The first edit stores those links, so each must still name that note.
+  async function settleTitleLinks(snapshot) {
+    const {adopted: links, content, noteID, savedSnapshot: saved, sessionGeneration} = snapshot;
+    if (!links?.links.length || saved.content !== links.stored || content === links.stored)
+      return snapshot;
+    const titles = await readTitles().catch(() => []);
+    const settle = (text) => window.VylkNoteLinks.readopt(text, links, titles);
+    const settled = settle(content);
+    if (settled === content) return snapshot;
+    if (currentNoteId === noteID && editorSessionGeneration === sessionGeneration)
+      changeAroundCaret(settle);
+    return {...snapshot, content: settled};
   }
   function editorContent() {
     const value = editorSourceValue();
@@ -960,6 +1019,8 @@
   }
 
   let conflictResolver;
+  const mergeVersions = (base, local, other) =>
+    window.VylkMerge?.mergeNoteVersions(base, local, other) || null;
   const conflictActions = window.VylkConflictActions.create({
     clearCurrentNote,
     closeResolver: () => conflictResolver.close(),
@@ -967,6 +1028,7 @@
     isCurrentNote: (noteID) => currentNoteId === noteID,
     isDashboardVisible: () => !screens.dashboard.classList.contains('hidden'),
     loadDashboard,
+    mergeVersions,
     newNoteID: newLocalNoteID,
     queueOperationInStores,
     refreshDashboard,
@@ -979,6 +1041,7 @@
     },
     setDashboardRoute,
     setNoteRoute,
+    showResolver: (conflict) => showConflictResolver(conflict),
     showToast,
     unresolvedConflictKey,
     withOfflineStore,
@@ -1080,7 +1143,7 @@
         syncCoordinationChannel?.postMessage({...message, sender: syncTabID});
       } catch (_) {}
     },
-    switched: async () => {
+    switched: async (config, cleared) => {
       for (const key of [
         'vylk-prefs',
         'vylk-device-state',
@@ -1090,6 +1153,9 @@
         window.VylkStartingPassword.KEY,
       ])
         localStorage.removeItem(key);
+      // What this cannot clear goes before the files are next opened.
+      if (cleared)
+        await assetService.clear().catch((error) => console.warn('could not delete files', error));
       vaultSession.lock();
       setDashboardRoute({replace: true});
       // Keep the revisioned application cache; it contains no account/note data.
@@ -1126,25 +1192,26 @@
     isDirty: () => isDirty,
     latestLaterOperation,
     mergeVersions: window.VylkMerge?.mergeNoteVersions,
+    recordConflict: conflictActions.record,
     newNoteID: newLocalNoteID,
     pendingOperationsForNote,
     putLocalNote,
     queueOperation,
+    queueOperationInStores,
     queueOperationPayload,
     refreshDashboard,
     removeLocalNote,
     removePendingOperation: removePendingOperationIfIdentityMatches,
     requestValue,
+    sameNote: offlineStore.sameNote,
     saveCurrentNote,
     selectNoteID: (noteID) => {
       currentNoteId = noteID;
     },
     setNoteRoute,
-    setUnresolvedConflict,
     showNoteInEditor: showConflictedNote,
     showResolver: showConflictResolver,
     supersedeOperations: supersedeQueuedNoteOperations,
-    unresolvedConflictKey,
     updateOpenNote,
     withOfflineStore,
   });
@@ -1297,7 +1364,11 @@
     document,
     feedback,
     finishStatus: finishSyncStatusPresentation,
-    flush: flushPendingChanges,
+    flush: async (uploads) => {
+      const sent = await flushPendingChanges(uploads);
+      if (uploads() === 'all') void tagColors.flush({held: true});
+      return sent;
+    },
     getCursor: () => getOfflineState('syncSequence'),
     getHydrationState: () => dashboardHydrationState,
     getPendingOperations: pendingOperations,
@@ -1443,7 +1514,7 @@
     },
     filesNote: () => storageFiles.setupNote(),
     beforeMigration: async () => {
-      if (isDirty && !(await saveCurrentNote(false))) {
+      if (!(await editIsSaved())) {
         throw new Error('Save the current note before setting up encryption.');
       }
       // A file queued before encryption would otherwise upload unencrypted afterwards.
@@ -1620,6 +1691,8 @@
     },
   };
   const tagColors = window.VylkTagColors.create({
+    // The name of a new tag waits with the note that has it.
+    holdNew: () => manualSync(),
     remote: tagSettingsRemote,
     cache: tagSettingsCache,
     onChange: () => {
@@ -1638,6 +1711,7 @@
     },
   });
   window.addEventListener('online', () => void deviceState.save());
+  window.addEventListener('storage', (event) => deviceState.onStorage(event));
   const LEGACY_TAG_COLORS = 'vylk.mock.tagColors';
   async function loadTagSettings() {
     await tagColors.load();
@@ -1706,36 +1780,81 @@
   narrowScreen.addEventListener('change', placeNoteChrome);
 
   // Saves a change to a note, open or not, as an ordinary queued save.
+  // False when `change` returns null, which leaves the note as it is.
   async function changeStoredNote(id, change) {
     const note = await getLocalNote(id);
-    if (!note) return false;
+    const changed = note && change(note);
+    if (!changed) return false;
     const baseRevision = note.pending
       ? (note.base_revision ?? note.revision ?? 0)
       : (note.revision ?? 0);
     const next = {
       ...note,
-      ...change(note),
       updated_at: new Date().toISOString(),
+      ...changed,
       pending: true,
       base_revision: baseRevision,
       base_title: note.pending ? (note.base_title ?? note.title ?? '') : note.title || '',
       base_tags: note.pending ? (note.base_tags ?? note.tags ?? '') : note.tags || '',
       base_content: note.pending ? (note.base_content ?? '') : note.content || '',
     };
-    await saveLocalNoteAndQueue(
+    const saved = await saveLocalNoteAndQueue(
       next,
       {type: 'note.save', note_id: note.id, base_revision: baseRevision, note: next},
       note,
+      note,
     );
-    if (note.id === currentNoteId) updateOpenNote(next);
+    // Another tab saved the note in between.
+    if (!saved) return changeStoredNote(id, change);
+    if (note.id === currentNoteId) updateOpenNote(saved);
     return true;
   }
 
   // Renames `from` to `to` on every note, or removes it when `to` is null. Each change is
-  // an ordinary queued save; notes with an unresolved conflict are left for the resolver.
+  // an ordinary queued save; notes with an unresolved conflict are left for the resolver. Notes
+  // that are still to be downloaded change when they are here.
   async function retagNotes(from, to) {
-    if (isDirty || noteSaver.hasPendingSave()) await saveCurrentNote(false);
+    if (isDirty || noteSaver.hasPendingSave())
+      if ((await saveCurrentNote(false)) === false) throw new Error('could not save the open note');
+    const coming = !(await noteListComplete());
+    const at = new Date().toISOString();
+    if (coming)
+      await offlineStore.changeTagRenames((renames) => [
+        ...renames,
+        {id: newLocalNoteID(), from, to, at},
+      ]);
+    const result = await retagStoredNotes(from, to);
+    // They may all have come meanwhile.
+    if (coming) await finishRetagging();
+    return {...result, coming};
+  }
+
+  // True when notes changed.
+  async function finishRetagging() {
+    let retagged = false;
+    try {
+      const renames = await offlineStore.getTagRenames();
+      if (!renames.length || !(await noteListComplete())) return false;
+      for (const {id, from, to, at} of renames) {
+        if ((await retagStoredNotes(from, to, at)).changed) retagged = true;
+        await offlineStore.changeTagRenames((left) => left.filter((rename) => rename.id !== id));
+      }
+    } catch (error) {
+      // They stay for the next sync.
+      console.warn('could not change the tags of downloaded notes', error);
+    }
+    return retagged;
+  }
+
+  // When a note was last edited here, as far as the server does not have it. A rename of its tags
+  // is no such edit: `retagged` tells, as long as it came last.
+  const editedAt = ({pending, updated_at: updated, retagged}) =>
+    !pending ? '' : retagged?.at === updated ? retagged.edited : updated;
+
+  // `after` leaves out notes edited here since then, which may have the tag on purpose.
+  async function retagStoredNotes(from, to, after = null) {
     const [summaries, conflicts] = await Promise.all([getNoteSummaries(), unresolvedConflictIDs()]);
+    const at = new Date().toISOString();
     let changed = 0;
     let skipped = 0;
     for (const summary of summaries) {
@@ -1745,7 +1864,14 @@
         continue;
       }
       // Saving needs the body; read each tagged note only when it changes.
-      const retag = ({tags}) => ({tags: window.VylkTags.replace(tags, from, to)});
+      const retag = (note) =>
+        after && editedAt(note) > after
+          ? null
+          : {
+              tags: window.VylkTags.replace(note.tags, from, to),
+              updated_at: at,
+              retagged: {at, edited: editedAt(note)},
+            };
       if (await changeStoredNote(summary.id, retag)) changed++;
     }
     if (changed) scheduleSync();
@@ -1822,6 +1948,7 @@
 
   function refreshLocalStateFromStorage() {
     window.VylkNoteLinkView.refresh();
+    void refreshTitleLinks();
     return dashboardController.refreshFromStorage();
   }
 
@@ -1939,8 +2066,14 @@
     }
   }
 
+  // False also when the edit was kept as a conflict, which shows for the reader to settle.
   function saveCurrentNote(trySync = true) {
     return noteSaver.save(trySync);
+  }
+
+  // Saves the open edit. A conflict keeps it on this device, too.
+  async function editIsSaved() {
+    return !isDirty || (await saveCurrentNote(false)) || !isDirty;
   }
 
   async function toggleNotePin(noteID) {
@@ -1961,13 +2094,20 @@
         ? {}
         : {base_content: local.content, base_title: local.title, base_tags: local.tags}),
     };
-    await saveLocalNoteAndQueue(next, {
-      type: 'note.pin',
-      note_id: noteID,
-      base_revision: baseRevision,
-      pinned,
-      pin_order: next.pin_order,
-    });
+    const saved = await saveLocalNoteAndQueue(
+      next,
+      {
+        type: 'note.pin',
+        note_id: noteID,
+        base_revision: baseRevision,
+        pinned,
+        pin_order: next.pin_order,
+      },
+      null,
+      local,
+    );
+    // Another tab saved the note in between.
+    if (!saved) return toggleNotePin(noteID);
     await refreshDashboard();
     scheduleSync();
     return true;
@@ -1985,6 +2125,7 @@
     getConflict: getUnresolvedConflict,
     getLocalNote,
     getSession: () => ({
+      adopted,
       baseRevision: currentBaseRevision,
       generation: editorSessionGeneration,
       isDirty,
@@ -1993,9 +2134,11 @@
       savedSnapshot,
     }),
     isRestoringRoute: () => navigationController?.restoring() || false,
+    mergeVersions,
     newNoteID: newLocalNoteID,
     noteIDFromLocation,
     onSaveFailed: () => setSyncStatus('unsaved'),
+    persistCompetingEdit: conflictActions.recordCompeting,
     persistConflict: (noteID, unresolved, local) =>
       withOfflineStore(['notes', 'state'], 'readwrite', async (stores) => {
         await requestValue(stores.notes.put(local));
@@ -2012,15 +2155,29 @@
       tags: $('#note-tags').value.trim(),
       content: editorContent(),
     }),
+    setBase: (text) => {
+      savedSnapshot = text;
+    },
     setIdleStatus: setIdleSyncStatus,
     setNoteID: (noteID) => {
       currentNoteId = noteID;
     },
     setNoteRoute,
+    settleLinks: settleTitleLinks,
     setPersistedState: (state) => {
       if (Object.hasOwn(state, 'baseRevision')) currentBaseRevision = state.baseRevision;
       savedSnapshot = state.savedSnapshot;
       isDirty = false;
+    },
+    showCompetingEdit: (stored, conflict) => {
+      showConflictedNote(stored);
+      showConflictResolver(conflict);
+      showToast('Review conflicting edits.', 'warning');
+      scheduleSync();
+    },
+    showMerged: (note) => {
+      updateOpenNote(note);
+      showToast('Changes merged.', 'success');
     },
     showToast,
     syncNow,
@@ -2050,6 +2207,7 @@
     isDirty: () => isDirty,
     isEditorVisible: () => !screens.editor.classList.contains('hidden'),
     loadDashboard,
+    noteListComplete,
     noteSaver,
     openPreferences,
     prepareNote,
@@ -2273,11 +2431,14 @@
   // --- Edit note: title, tags and delete. Title and tags change only on Save. ---
   const noteOptionsModal = $('#note-options-modal');
   const noteOptionsTitle = $('#note-options-title');
+  // What the dialog opened with. Another device can change the note meanwhile.
+  let noteOptionsBase = {title: '', tags: ''};
   function openNoteOptions({focusTags = false} = {}) {
     // AI review makes the note read-only.
     if (!currentNoteId || $('#note-title').readOnly) return;
     noteOptionsTitle.value = $('#note-title').value;
-    tagInput.setValue($('#note-tags').value);
+    noteOptionsBase = {title: $('#note-title').value, tags: $('#note-tags').value};
+    tagInput.setValue(noteOptionsBase.tags);
     showNoteOptionsChanges();
     storageFiles.showNoteFiles(currentNoteId, editorSourceValue());
     openModal(noteOptionsModal);
@@ -2292,14 +2453,14 @@
   // Save stays off until something changes; Cancel or closing drops the edits.
   function noteOptionsChanges() {
     const {split} = window.VylkTags;
-    const saved = split($('#note-tags').value);
+    const saved = split(noteOptionsBase.tags);
     const draft = split($('#note-options-tags').value);
     const added = draft.filter((tag) => !saved.includes(tag));
     const removed = saved.filter((tag) => !draft.includes(tag));
     const reordered = !added.length && !removed.length && draft.join() !== saved.join();
-    const titleChanged = noteOptionsTitle.value.trim() !== $('#note-title').value;
+    const titleChanged = noteOptionsTitle.value.trim() !== noteOptionsBase.title;
     const count = titleChanged + added.length + removed.length + reordered;
-    return {added, count};
+    return {added, count, draft, removed, reordered, titleChanged};
   }
   function showNoteOptionsChanges() {
     const {added, count} = noteOptionsChanges();
@@ -2321,22 +2482,33 @@
   noteOptionsModal.querySelector('.modal-backdrop').addEventListener('click', closeNoteOptions);
   $('#note-options-form').addEventListener('submit', (event) => {
     event.preventDefault();
+    const {join, split} = window.VylkTags;
+    const {added, draft, removed, reordered, titleChanged} = noteOptionsChanges();
+    closeNoteOptions();
     const title = noteOptionsTitle.value.trim();
-    if (title !== $('#note-title').value) {
+    if (titleChanged && title !== $('#note-title').value) {
       $('#note-title').value = title;
       $('#note-title').dispatchEvent(new Event('input'));
     }
-    const tags = $('#note-options-tags').value;
-    if (tags !== $('#note-tags').value) {
+    // What another device added or removed meanwhile stays so.
+    const now = split($('#note-tags').value);
+    const before = split(noteOptionsBase.tags);
+    const tags = join([
+      ...draft.filter((tag) => added.includes(tag) || now.includes(tag)),
+      ...now.filter((tag) => !before.includes(tag) && !draft.includes(tag)),
+    ]);
+    if ((added.length || removed.length || reordered) && tags !== join(now)) {
+      tagColors.assign(added);
       setNoteTags(tags);
       $('#note-tags').dispatchEvent(new Event('input'));
     }
-    closeNoteOptions();
   });
 
   // --- Delete ---
   const deleteNoteModal = $('#delete-note-modal');
   let noteToDelete = null;
+  // The files the dialog offered to delete with the note.
+  let filesToDelete = [];
   function closeDeleteNoteModal() {
     noteToDelete = null;
     closeModal(deleteNoteModal);
@@ -2352,12 +2524,32 @@
     showFilesToDelete(currentNoteId);
     openModal(deleteNoteModal);
   });
+  // The texts of other notes that hold changes the server has not seen, so it does not know
+  // which files they use.
+  async function unsyncedTexts(exceptID) {
+    const {notes} = await pendingChanges();
+    const conflicts = await offlineStore.unresolvedConflicts();
+    const texts = conflicts.flatMap(({note_id, local, remote}) =>
+      note_id === exceptID ? [] : [local?.content, remote?.content],
+    );
+    for (const id of notes) if (id !== exceptID) texts.push((await getLocalNote(id))?.content);
+    return texts.filter(Boolean);
+  }
   // Offered only when the note has files no other note uses; the server checks again.
   function showFilesToDelete(noteID) {
-    const {count, bytes, shared} = assetService.filesOnlyIn(noteID, editorSourceValue());
+    const source = editorSourceValue();
+    offerFilesToDelete(assetService.filesOnlyIn(noteID, source));
+    $('#delete-note-files-check').checked = true;
+    void unsyncedTexts(noteID).then((texts) => {
+      if (noteToDelete === noteID)
+        offerFilesToDelete(assetService.filesOnlyIn(noteID, source, texts));
+    });
+  }
+  function offerFilesToDelete({ids, bytes, shared}) {
+    filesToDelete = ids;
+    const count = ids.length;
     const plural = (n, one, many) => (n === 1 ? one : many);
     $('#delete-note-files').hidden = count === 0;
-    $('#delete-note-files-check').checked = true;
     $('#delete-note-files-label').textContent =
       `Also delete ${count} ${plural(count, 'file', 'files')} used only by this note ` +
       `(${window.VylkAssets.formatBytes(bytes)})`;
@@ -2374,6 +2566,7 @@
       return;
     }
     const noteID = currentNoteId;
+    const offered = filesToDelete;
     const deleteAssets = !$('#delete-note-files').hidden && $('#delete-note-files-check').checked;
     closeDeleteNoteModal();
     closeNoteOptions();
@@ -2383,10 +2576,17 @@
     }
     const local = await getLocalNote(noteID);
     if (!local) return;
+    // Asked again: another note may have started to use one of them.
+    const files = deleteAssets
+      ? assetService
+          .filesOnlyIn(noteID, local.content, await unsyncedTexts(noteID))
+          .ids.filter((id) => offered.includes(id))
+      : [];
     const pending = await pendingOperationsForNote(noteID);
     const hasAttemptedOperation = pending.some((operation) => Boolean(operation.attempted_at));
     if (pending.length && !hasAttemptedOperation && (local.base_revision || 0) === 0) {
       await removeLocalNoteAndSupersede(noteID, 0);
+      await assetService.discard(files);
     } else {
       await removeLocalNoteAndQueue(noteID, {
         type: 'note.delete',
@@ -2394,6 +2594,8 @@
         base_revision: local.base_revision ?? local.revision,
         ...(deleteAssets ? {delete_assets: true} : {}),
       });
+      // The server deletes the files it has; the rest are not sent any more.
+      await assetService.discard(files.filter((id) => assetService.info(id)?.local));
     }
     editorSessionGeneration++;
     currentNoteId = null;
@@ -2624,7 +2826,9 @@
 
   async function followNoteLink(link) {
     const id = link.dataset.noteId;
-    if (await getNoteSummary(id)) await openNote(id);
+    const note = await findNote(id);
+    if (note) await openNote(id);
+    else if (note === undefined) showToast('This note is not downloaded yet.');
     else void linkCard.offer(link);
   }
 
@@ -3313,13 +3517,73 @@
   const canEditNote = () =>
     Boolean(currentNoteId) && !$('#note-title').readOnly && !interactivePreviewSession.locked();
 
-  // The images of a file, or the links to it, in the note.
-  const shownIn = (view, tag, id) => [...$(view).querySelectorAll(`${tag}[data-asset-id="${id}"]`)];
+  // Where the image or link that `element` shows is written, followed from here on, or null
+  // when that cannot be told for certain. Preview can be a moment behind the text.
+  function placeOfFile({id, element}) {
+    if (element.closest('#zen-source-editor')) {
+      if (!zenSourceIsActive()) return null;
+      const place = editorSource.zenEditor().objectPlace(element.closest('.zen-image') || element);
+      return (
+        place && Object.assign(editorSource.follow(place, {sure: true}), {inTable: place.inTable})
+      );
+    }
+    const link = element.matches('a');
+    const shown = [
+      ...$('#preview').querySelectorAll(`${link ? 'a' : 'img'}[data-asset-id="${id}"]`),
+    ];
+    const index = shown.findIndex((one) => element.contains(one));
+    const text = previewRenderer.drawnSource() ?? '';
+    const place = window.VylkAssetLinks.placeOf(text, {id, index, link, count: shown.length});
+    return (
+      place &&
+      Object.assign(editorSource.follow(place, {text, sure: true}), {inTable: place.inTable})
+    );
+  }
 
-  // Which of them `element` is or holds.
-  function indexInNote(tag, element, id) {
-    const view = element.closest('#zen-source-editor') ? '#zen-source-editor' : '#preview';
-    return shownIn(view, tag, id).findIndex((one) => element.contains(one));
+  // One image of a file or link to it in the open note. It can be changed later too, when a file
+  // is ready: that image or link alone, in its own note.
+  function fileInNote({id, element}) {
+    const noteID = currentNoteId;
+    const place = placeOfFile({id, element});
+    const changed = (text, change) => {
+      place.moveTo(text);
+      const {changeAt, showsFile} = window.VylkAssetLinks;
+      return place.changed || !showsFile(text, place, id)
+        ? null
+        : changeAt(text, place, id, change);
+    };
+    const changeOpenNote = (change) => {
+      if (!canEditNote() || changed(editorSource.editedText(), change) === null) return false;
+      changeSourceText((text) => changed(text, change));
+      return true;
+    };
+    const changeClosedNote = async (change) => {
+      if ((await unresolvedConflictIDs()).has(noteID)) return false;
+      const done = await changeStoredNote(noteID, ({content}) => {
+        const next = changed(content, change);
+        return next === null ? null : {content: next};
+      });
+      if (done) scheduleSync();
+      return done;
+    };
+    return {
+      stop: () => place?.stop(),
+      // In Rich, an image that has a line to itself goes with its line.
+      remove() {
+        place?.stop();
+        if (element.isConnected) removeAsset({id, element});
+        else void this.change(window.VylkAssetLinks.withoutFile);
+      },
+      async change(change) {
+        place?.stop();
+        const done =
+          place &&
+          (currentNoteId === noteID
+            ? changeOpenNote(change)
+            : await changeClosedNote(change).catch(() => false));
+        if (!done) showToast('Could not change the file in the note.', 'warning');
+      },
+    };
   }
 
   // Removes one image or link, not its copies elsewhere in the note.
@@ -3331,10 +3595,7 @@
       zenEditor.settle();
       return;
     }
-    const {changeNth, withoutFile} = window.VylkAssetLinks;
-    const link = element.matches('a');
-    const index = indexInNote(link ? 'a' : 'img', element, id);
-    changeSourceText((text) => changeNth(text, {id, index, link}, withoutFile));
+    void fileInNote({id, element}).change(window.VylkAssetLinks.withoutFile);
   }
 
   function captionAsset({id, element, caption}) {
@@ -3345,17 +3606,13 @@
       zenEditor.focus();
       return;
     }
-    const {changeNth, withCaption} = window.VylkAssetLinks;
-    changeSourceText((text) =>
-      changeNth(text, {id, index: indexInNote('img', element, id)}, (raw, inTable) =>
-        withCaption(raw, caption, inTable),
-      ),
-    );
+    const {withCaption} = window.VylkAssetLinks;
+    void fileInNote({id, element}).change((raw, inTable) => withCaption(raw, caption, inTable));
   }
 
   // Shows a link's file in the note, or an image, video or audio file as a link.
   function embedAsset({id, element, embed, name}) {
-    const {changeNth, withEmbed} = window.VylkAssetLinks;
+    const {withEmbed} = window.VylkAssetLinks;
     const change = (raw, inTable) => withEmbed(raw, embed, name, inTable);
     if (element.closest('#zen-source-editor') && zenSourceIsActive()) {
       const zenEditor = editorSource.zenEditor();
@@ -3365,25 +3622,21 @@
       zenEditor.announce(embed ? 'File shown in the note' : 'File shown as a link');
       return;
     }
-    const index = indexInNote(embed ? 'a' : 'img', element, id);
-    changeSourceText((text) => changeNth(text, {id, index, link: embed}, change));
+    void fileInNote({id, element}).change(change);
   }
 
   // Picks a file to take the place of one that is gone, where `element` shows it.
   function replaceAsset({id, element}) {
-    const noteID = currentNoteId;
-    const link = element.matches('a');
-    const index = indexInNote(link ? 'a' : 'img', element, id);
-    const {changeNth, withFile} = window.VylkAssetLinks;
+    const target = fileInNote({id, element});
+    const {withFile} = window.VylkAssetLinks;
     const picker = Object.assign(document.createElement('input'), {type: 'file'});
+    picker.addEventListener('cancel', target.stop);
     picker.addEventListener('change', () => {
-      if (!picker.files.length || currentNoteId !== noteID) return;
+      if (!picker.files.length) return target.stop();
       void imageEditor.add([picker.files[0]], {
         compress: prefs.imageQuality !== 'original',
-        insert: ([file]) =>
-          changeSourceText((text) =>
-            changeNth(text, {id, index, link}, (raw) => withFile(raw, file)),
-          ),
+        insert: ([file]) => void target.change((raw) => withFile(raw, file)),
+        done: target.stop,
       });
     });
     picker.click();
@@ -3396,8 +3649,7 @@
     getEditor: () => (zenSourceIsActive() ? editorSource.zenEditor() : null),
     canEdit: canEditNote,
     canEditImage: (info) => imageEditor.edits(info),
-    editImage: (id, alt, element) =>
-      void imageEditor.open(id, alt, indexInNote('img', element, id)),
+    editImage: (id, alt, element) => void imageEditor.open(id, alt, fileInNote({id, element})),
     captionAsset,
     embedAsset,
     renameAsset: (id) => renameFile.open(id),
@@ -3406,16 +3658,43 @@
     showToast,
   });
 
-  // Links keep their place in the text, so the caret does too.
-  function relinkNote(from, to) {
+  // The caret and the selection stay in the text they are in.
+  function changeAroundCaret(change) {
     const editor = zenSourceIsActive() ? editorSource.zenEditor() : null;
-    const {start, end, direction} = editor?.selection() || {};
-    const shift = (offset) =>
-      window.VylkNoteLinks.repoint(editor.value.slice(0, offset), from, to).length;
-    const [nextStart, nextEnd] = editor ? [shift(start), shift(end)] : [];
-    changeSourceText((text) => window.VylkNoteLinks.repoint(text, from, to));
-    editor?.setSelection(nextStart, nextEnd, direction);
-    editor?.settle();
+    const {start, end, direction} = editorSourceSelection();
+    const before = editorSource.editedText();
+    const next = change(before);
+    if (next === null) return false;
+    changeSourceText(() => next);
+    const moves = window.VylkZenText.moves(before, editorSource.editedText());
+    const [nextStart, nextEnd] = [moves.caret(start), moves.caret(end)];
+    if (editor) {
+      editor.setSelection(nextStart, nextEnd, direction);
+      editor.settle();
+    } else $('#note-content').setSelectionRange(nextStart, nextEnd, direction);
+    return true;
+  }
+
+  // The note may have been left while the new one was stored.
+  async function relinkNote(from, to, noteID) {
+    const repoint = (text) => window.VylkNoteLinks.repoint(text, from, to);
+    const changeClosedNote = async () => {
+      if ((await unresolvedConflictIDs()).has(noteID)) return false;
+      let gone = false;
+      const done = await changeStoredNote(noteID, (note) => {
+        const content = repoint(note.content);
+        gone = content === note.content;
+        return gone || content === null ? null : {content};
+      });
+      if (done) scheduleSync();
+      return done || gone;
+    };
+    const done =
+      currentNoteId === noteID
+        ? changeAroundCaret(repoint)
+        : await changeClosedNote().catch(() => false);
+    if (!done)
+      showToast('The note was created, but the link to it could not be changed.', 'warning');
   }
 
   linkCard = window.VylkLinkCard.create({
@@ -3423,8 +3702,9 @@
     window,
     getEditor: () => (zenSourceIsActive() ? editorSource.zenEditor() : null),
     canEdit: canEditNote,
+    currentNote: () => currentNoteId,
     notes: {
-      find: getNoteSummary,
+      find: findNote,
       create: createLinkedNote,
       open: (id) => void openNote(id),
       when: (updated) => window.VylkDashboard.relativeTime(updated, new Date()),
@@ -3453,19 +3733,11 @@
     pipeline: imagePipeline,
     prepareFile: imagePipeline.prepare,
     confirmLarge: confirmLargeAdd,
-    applyEdit({from, index, to, alt}) {
-      const {changeNth, withCaption} = window.VylkAssetLinks;
-      changeSourceText((text) =>
-        changeNth(text, {id: from, index}, (raw, inTable) =>
-          withCaption(raw, alt, inTable).replace(from, to),
-        ),
-      );
-    },
-    removeImage({id, index}) {
-      const view = zenSourceIsActive() ? '#zen-source-editor' : '#preview';
-      const element = shownIn(view, 'img', id)[index];
-      if (element) removeAsset({id, element});
-    },
+    applyEdit: ({from, target, to, alt}) =>
+      target.change((raw, inTable) =>
+        window.VylkAssetLinks.withCaption(raw, alt, inTable).replace(from, to),
+      ),
+    removeImage: (target) => target.remove(),
     openModal,
     closeModal,
     showToast,
@@ -3917,7 +4189,7 @@
         showLoginScreen();
         return;
       }
-      if (isDirty && !(await saveCurrentNote(false))) {
+      if (!(await editIsSaved())) {
         showToast('Save or copy your open note before leaving this page.', 'warning');
         return;
       }

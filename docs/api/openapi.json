@@ -11061,7 +11061,7 @@
             "description": "Whether the file has a thumbnail. Left out when it has none."
           },
           "meta": {
-            "description": "The metadata from `asset.create`, with the name from the last `asset.rename`."
+            "description": "The metadata from `asset.create`, with the name from the last `asset.rename`. `former` lists the names the file had before, the first one first, up to 1 KiB in all: a link with such a name for text shows the current name. The server keeps this list in a plaintext vault. In an encrypted vault, the client that renames the file does, inside the envelope."
           },
           "epoch": {
             "type": "integer",
@@ -11144,7 +11144,7 @@
           "max_size": {
             "type": "integer",
             "format": "int64",
-            "description": "Largest file the server accepts, in bytes before encryption. 0 means no limit."
+            "description": "The value of `VYLK_ASSET_MAX_SIZE`: the largest file the server accepts, in bytes before encryption. 0 means that it is not set. The server then stores files of up to 5 TiB, counted after encryption."
           },
           "storage": {
             "type": "string",

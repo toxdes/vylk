@@ -246,12 +246,14 @@
       return skipped ? ` ${notesLabel(skipped)} with a sync conflict kept the old tag.` : '';
     }
 
+    const later = (coming) => (coming ? ' The rest change when they are downloaded.' : '');
+
     function rename(from, to) {
       return run(
         async () => {
-          const {changed, skipped} = await retag(from, to);
+          const {changed, coming, skipped} = await retag(from, to);
           tagColors.rename(from, to);
-          return `Renamed to “${to}” in ${notesLabel(changed)}.${skippedNote(skipped)}`;
+          return `Renamed to “${to}” in ${notesLabel(changed)}.${skippedNote(skipped)}${later(coming)}`;
         },
         {tag: to, part: 'name'},
       );
@@ -260,9 +262,9 @@
     function merge(from, into) {
       return run(
         async () => {
-          const {changed, skipped} = await retag(from, into);
+          const {changed, coming, skipped} = await retag(from, into);
           tagColors.rename(from, into);
-          return `Merged into “${into}” in ${notesLabel(changed)}.${skippedNote(skipped)}`;
+          return `Merged into “${into}” in ${notesLabel(changed)}.${skippedNote(skipped)}${later(coming)}`;
         },
         {tag: into, part: 'name'},
       );
@@ -272,9 +274,9 @@
       const next = tags[tags.findIndex((entry) => entry.name === tag) + 1]?.name;
       return run(
         async () => {
-          const {changed, skipped} = await retag(tag, null);
+          const {changed, coming, skipped} = await retag(tag, null);
           if (!skipped) tagColors.set(tag, null);
-          return `Deleted “${tag}”${changed ? ` from ${notesLabel(changed)}` : ''}.${skippedNote(skipped)}`;
+          return `Deleted “${tag}”${changed ? ` from ${notesLabel(changed)}` : ''}.${skippedNote(skipped)}${later(coming)}`;
         },
         next ? {tag: next, part: 'delete'} : {part: 'new'},
       );
@@ -315,7 +317,7 @@
         render({tag: existing.name, part: 'name'});
         return;
       }
-      tagColors.assign([parsed.name]);
+      tagColors.assign([parsed.name], {hold: false});
       newName.value = '';
       confirmDone(`Added “${parsed.name}”.`);
       void reload({part: 'new'});

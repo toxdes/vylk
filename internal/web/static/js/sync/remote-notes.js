@@ -2,6 +2,7 @@
   'use strict';
 
   const BATCHES_AT_ONCE = 4;
+  const NOTES_COMING = 'notesComing';
 
   function create({
     api,
@@ -14,6 +15,7 @@
     isDirty,
     onActiveChange = () => {},
     onPartial = () => {},
+    prepareNote = async () => {},
     requestValue,
     setOfflineState,
     updateOpenNote,
@@ -73,7 +75,10 @@
       return notes;
     }
 
-    async function apply(downloaded, remoteIDs, sequence, instanceID) {
+    // Until the last part is stored, a note this device does not have may still come.
+    const expectParts = () => setOfflineState(NOTES_COMING, true);
+
+    async function apply(downloaded, remoteIDs, sequence, instanceID, complete) {
       const current = getCurrentNoteID();
       if (current && (downloaded.has(current) || (remoteIDs && !remoteIDs.has(current))))
         onActiveChange(downloaded.get(current) ?? null);
@@ -108,31 +113,34 @@
         }
         if (sequence !== null)
           await requestValue(stores.state.put({key: 'syncSequence', value: sequence}));
+        if (complete) await requestValue(stores.state.delete(NOTES_COMING));
         if (
           instanceID &&
           (await requestValue(stores.state.get('serverInstanceID')))?.value === instanceID
         )
           await requestValue(stores.state.delete('serverReconciliationRequired'));
       });
-      if (active && active.id === getCurrentNoteID() && !isDirty()) {
+      const shown = () => active && active.id === getCurrentNoteID() && !isDirty();
+      if (shown() && active.next) await prepareNote(active.next);
+      if (shown()) {
         if (active.next) updateOpenNote(active.next);
         else await handleActiveDeletion();
       }
       return changed;
     }
 
-    function applyChangePage(changes, downloaded, sequence) {
+    function applyChangePage(changes, downloaded, sequence, complete = false) {
       const updates = new Map();
       for (const change of changes) {
         if (change.deleted) updates.set(change.note_id, null);
         else if (downloaded.has(change.note_id))
           updates.set(change.note_id, downloaded.get(change.note_id));
       }
-      return apply(updates, null, sequence);
+      return apply(updates, null, sequence, null, complete);
     }
 
     function applySnapshot(notes, ids, sequence = null, instanceID = null) {
-      return apply(notes, ids, sequence, instanceID);
+      return apply(notes, ids, sequence, instanceID, true);
     }
 
     // Names this device's copies as the server names its own; null where the browser has no
@@ -172,6 +180,7 @@
       const batches = [];
       for (let index = 0; index < wanted.length; index += downloadBatchSize)
         batches.push(wanted.slice(index, index + downloadBatchSize));
+      if (batches.length > 1) await expectParts();
       const coming = [];
       for (let index = 0; index < batches.length; index++) {
         // The next few are on their way while this one is stored.
@@ -233,6 +242,7 @@
           );
           // Each batch is stored before the next is downloaded. The cursor is saved with the
           // last one, so an interrupted page is read again.
+          if (page.hasMore || changes.length > downloadBatchSize) await expectParts();
           let index = 0;
           do {
             const batch = changes.slice(index, index + downloadBatchSize);
@@ -242,7 +252,12 @@
             for (const id of ids)
               if (!downloaded.has(id)) throw new Error('could not download changed notes');
             const last = index >= changes.length;
-            const applied = await applyChangePage(batch, downloaded, last ? nextSince : null);
+            const applied = await applyChangePage(
+              batch,
+              downloaded,
+              last ? nextSince : null,
+              last && !page.hasMore,
+            );
             if (applied.size) changed = true;
           } while (index < changes.length);
         }

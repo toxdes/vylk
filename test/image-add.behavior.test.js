@@ -313,6 +313,56 @@ test('several images share a quality that each can override, and other files kee
   expect(assets.info(c).meta).toMatchObject({compressed: false});
 });
 
+// Cameras and phones add more after the picture: a motion photo's video, second copies, padding.
+test('Original stores the file as it is, with what the camera added after the picture', async () => {
+  const text = (value) => [...new TextEncoder().encode(value)];
+  const video = [...text('ftypmp42 motion photo video'), 0, 0, 0];
+  const files = {
+    'motion.jpg': [
+      ...[0xff, 0xd8, 0xff, 0xe2, 0, 13, ...text('MPF\0offsets'), 0xff, 0xda, 0, 2, 0x12, 0x34],
+      ...[0xff, 0xd9, ...video],
+    ],
+    'padded.png': [
+      0x89,
+      ...text('PNG\r\n\x1a\n'),
+      0,
+      0,
+      0,
+      0,
+      ...text('IEND'),
+      0,
+      0,
+      0,
+      0,
+      ...video,
+    ],
+    'padded.webp': [...text('RIFF'), 4, 0, 0, 0, ...text('WEBP'), ...video],
+  };
+  const writer = await openApp({imageQuality: 'original'});
+  const {document} = writer;
+  const source = await newNote(document, 'Originals:');
+  source.selectionStart = source.selectionEnd = source.value.length;
+  await pasteAndInsert(
+    document,
+    source,
+    Object.entries(files).map(
+      ([name, bytes]) =>
+        new File([Uint8Array.from(bytes)], name, {
+          type: `image/${name.split('.')[1].replace('jpg', 'jpeg')}`,
+        }),
+    ),
+  );
+  await until(() => expect(ids(source.value)).toHaveLength(3));
+  await saveNote(writer);
+  const stored = ids(source.value);
+  for (const [index, [name, bytes]] of Object.entries(files).entries())
+    await until(async () => {
+      const response = await writer.fetchImpl(`/assets/${stored[index]}`);
+      expect(response.status, name).toBe(200);
+      expect([...new Uint8Array(await response.arrayBuffer())], name).toEqual(bytes);
+    });
+});
+
 test('closing the image dialog still adds the other files picked', async () => {
   const writer = await openApp();
   const {document} = writer;

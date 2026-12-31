@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -155,7 +156,8 @@ func NameExtension(name string) string {
 }
 
 // RenamedAssetMeta is the stored plaintext metadata with the name in next, which must keep the
-// extension. Nothing else in next is used, so a rename cannot change how a file is served.
+// extension, and with the name it had among the former ones. Nothing else in next is used, so a
+// rename cannot change how a file is served.
 func RenamedAssetMeta(stored, next json.RawMessage) (json.RawMessage, error) {
 	renamed, err := ParsePlainAssetMeta(next)
 	if err != nil {
@@ -175,13 +177,43 @@ func RenamedAssetMeta(stored, next json.RawMessage) (json.RawMessage, error) {
 	if meta["name"], err = json.Marshal(renamed.Name); err != nil {
 		return nil, err
 	}
+	delete(meta, "former")
+	if former := formerNames(current.Former, current.Name, renamed.Name); len(former) > 0 {
+		if meta["former"], err = json.Marshal(former); err != nil {
+			return nil, err
+		}
+	}
 	return json.Marshal(meta)
+}
+
+// MaxFormerNamesBytes bounds the names a file had before, so that its metadata stays small.
+const MaxFormerNamesBytes = 1 << 10
+
+// formerNames are the names a file had before this one, first the one it came with. A link in a
+// note keeps the name the file had when it was written, and only such a name follows a rename.
+func formerNames(former []string, current, next string) []string {
+	names := slices.DeleteFunc(append(slices.Clone(former), current), func(name string) bool {
+		return name == next
+	})
+	size := func() (total int) {
+		for _, name := range names {
+			total += len(name)
+		}
+		return total
+	}
+	for len(names) > 0 && size() > MaxFormerNamesBytes {
+		// The first name goes last: most links were written with it.
+		drop := min(1, len(names)-1)
+		names = slices.Delete(names, drop, drop+1)
+	}
+	return names
 }
 
 // PlainAssetMeta is the part of plaintext metadata the server reads to serve a file.
 type PlainAssetMeta struct {
-	Name string `json:"name"`
-	MIME string `json:"mime"`
+	Name   string   `json:"name"`
+	MIME   string   `json:"mime"`
+	Former []string `json:"former"`
 }
 
 func ParsePlainAssetMeta(raw json.RawMessage) (PlainAssetMeta, error) {

@@ -17,7 +17,7 @@ const files = [
   {id: file, name: 'shop-front.webp', kind: 'image', size: 430080, createdAt: '2026-12-01'},
 ];
 
-function connect(window, read = async () => notes) {
+function connect(window, read = async () => notes, stores = true) {
   const created = [];
   let reads = 0;
   window.VylkLinkTargets.connect({
@@ -31,7 +31,7 @@ function connect(window, read = async () => notes) {
     when: () => '2 days ago',
     createNote(title) {
       created.push(title);
-      return 'made';
+      return stores ? 'made' : null;
     },
   });
   window.VylkAssets = {formatBytes: () => '420 KB'};
@@ -98,7 +98,7 @@ test('the arrows, Tab and a click choose a row; Escape and moving away keep the 
   zen.key('ArrowUp');
   zen.key('ArrowUp');
   zen.key('Enter');
-  expect(zen.editor.value).toBe('[shop](/made)');
+  await until(() => expect(zen.editor.value).toBe('[shop](/made)'));
   expect(zen.service.created).toEqual(['shop']);
 
   zen = await start();
@@ -186,8 +186,32 @@ test('Enter after a name nobody has creates that note', async () => {
   expect(rows(zen.window)).toEqual(['New note “noon”', 'New file…']);
   expect(highlighted(zen.window)).toBe('New note “noon”');
   zen.key('Enter');
-  expect(zen.editor.value).toBe('Meet me [noon](/made)');
+  await until(() => expect(zen.editor.value).toBe('Meet me [noon](/made)'));
   expect(zen.service.created).toEqual(['noon']);
+});
+
+test('the name stays text when its note was not stored, in the list and in the link box', async () => {
+  let zen = note('Meet me |');
+  connect(zen.window, undefined, false);
+  await type(zen, '@noon');
+  const before = zen.editor.value;
+  zen.key('Enter');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(zen.editor.value).toBe(before);
+
+  zen = note(before, {toolbar: true});
+  connect(zen.window, undefined, false);
+  zen.editor.setSelection(0, 4);
+  zen.toolbar.format('link');
+  const field = get(zen.window.document, 'combobox', 'Link to a note, file or web address');
+  fill(field, '@Boats');
+  await until(() =>
+    expect(zen.window.document.querySelector('.is-selected').textContent).toContain('Boats'),
+  );
+  await click(get(zen.window.document, 'button', 'Apply link'));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(zen.editor.value).toBe(before);
+  expect(zen.window.document.querySelector('#zen-link-popup').hidden).toBe(false);
 });
 
 test('Enter after several words that match nothing ends the line, and creates no note', async () => {
@@ -422,7 +446,7 @@ test('the link box makes a note from a new name, and never a link to nowhere', a
   field().focus();
   expect(list.hidden).toBe(false);
   await click(get(window.document, 'button', 'Apply link'));
-  expect(editor.value).toBe('[Ask](/made) Ana');
+  await until(() => expect(editor.value).toBe('[Ask](/made) Ana'));
   expect(service.created).toEqual(['Boats']);
 });
 

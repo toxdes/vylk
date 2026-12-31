@@ -214,7 +214,7 @@ describe('asset service', () => {
     const changed = [];
     assets.subscribe((ids) => changed.push(...ids));
     await assets.rename(id, 'Annual.pdf');
-    expect(assets.info(id).meta).toEqual({...meta, name: 'Annual.pdf'});
+    expect(assets.info(id).meta).toEqual({...meta, name: 'Annual.pdf', former: ['q4.pdf']});
     expect(changed).toEqual([id]);
     expect(queued).toEqual([
       {type: 'asset.rename', note_id: '__assets__', asset: {id, meta: {name: 'Annual.pdf'}}},

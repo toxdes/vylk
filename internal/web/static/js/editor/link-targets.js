@@ -7,6 +7,8 @@
   const LIMIT = 6;
   let service = null;
   let notes = [];
+  // Whether every note is known, so that a title found once names one note.
+  let complete = false;
   let loading = null;
 
   function connect(next) {
@@ -16,8 +18,9 @@
 
   // Reads the notes again; one read serves every caller waiting for it.
   function load() {
-    loading ||= Promise.resolve(service ? service.notes() : [])
-      .then((list) => {
+    loading ||= Promise.all([service?.notes() ?? [], service?.complete?.() ?? true])
+      .then(([list, all]) => {
+        complete = all;
         notes = list.map((note) => ({
           kind: 'note',
           id: note.id,
@@ -79,6 +82,13 @@
     return {items, exact: notes.some((note) => note.match === query)};
   }
 
+  // The one note with this title, or null.
+  function named(title) {
+    const {normalizeTitle} = root.VylkNoteLinks;
+    const found = notes.filter((note) => normalizeTitle(note.label) === normalizeTitle(title));
+    return complete && found.length === 1 ? found[0] : null;
+  }
+
   const createItem = (typed) => ({
     kind: 'create',
     icon: 'plus',
@@ -96,10 +106,12 @@
     return note ? `/${note}` : file ? `/assets/${file}` : href;
   }
 
-  // Where a chosen row leads and what it is called. A new note is stored in the background.
-  function use(item) {
-    if (item.kind !== 'create') return {href: item.href, label: item.label};
-    return {href: `/${service.createNote(item.label)}`, label: item.label};
+  // Where a chosen row leads and what it is called. A new note is stored first; null when that
+  // failed, or when another note is open by then.
+  async function create({label}) {
+    const open = service.currentNoteID();
+    const id = await service.createNote(label);
+    return id && service.currentNoteID() === open ? {href: `/${id}`, label} : null;
   }
 
   // What a link's address is called here: the note's title or the file's name.
@@ -149,13 +161,14 @@
   root.VylkLinkTargets = Object.freeze({
     address,
     connect,
+    create,
     createItem,
     draw,
     find,
     iconOf,
     load,
     nameOf,
+    named,
     newFile,
-    use,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -18,6 +18,7 @@
     isDirty,
     isEditorVisible,
     loadDashboard,
+    noteListComplete = async () => true,
     noteSaver,
     openPreferences,
     prepareNote = async () => {},
@@ -38,20 +39,27 @@
     let routeRestoreGeneration = 0;
     const pendingHistoryRestoreResolvers = [];
 
+    // Saves the open note until nothing in it is unsaved. False when it could not be saved: then
+    // the note has to stay open, as nothing else holds the edit.
+    async function saveOpenEdit() {
+      while (isDirty() || noteSaver.hasPendingSave())
+        if ((await saveCurrentNote(false)) === false) return false;
+      return true;
+    }
+
     async function openNote(
       id,
       {route = 'push', isCurrent = () => true, leaveConfirmed = false, local = null} = {},
     ) {
       if (route !== 'none') routeRestoreGeneration++;
-      noteSaver.cancelScheduled();
-      cancelPreviewDelay();
-      if (
-        isEditorVisible() &&
-        getCurrentNoteID() !== id &&
-        (isDirty() || noteSaver.hasPendingSave())
-      ) {
-        const saved = await saveCurrentNote(false);
-        if (saved === false || !isCurrent()) return false;
+      // The note is open already, perhaps with an edit that is not saved yet.
+      if (isEditorVisible() && getCurrentNoteID() === id) {
+        if (route === 'push' && routes.noteID() !== id) routes.setNote(id);
+        await showConflictResolverFor(id, isCurrent);
+        return isCurrent();
+      }
+      if (isEditorVisible()) {
+        if (!(await saveOpenEdit()) || !isCurrent()) return false;
         local = null;
       }
       const data = local ?? (await getLocalNote(id));
@@ -60,6 +68,11 @@
       if (!isCurrent()) return false;
       if (isEditorVisible() && !leaveConfirmed && !(await beforeLeave())) return false;
       if (!isCurrent()) return false;
+      // What was typed since goes with the rest.
+      if (isEditorVisible() && !(await saveOpenEdit())) return false;
+      if (!isCurrent()) return false;
+      noteSaver.cancelScheduled();
+      cancelPreviewDelay();
       showNoteInEditor(data);
       if (route === 'push') routes.setNote(id);
       await showConflictResolverFor(id, isCurrent);
@@ -70,7 +83,7 @@
     async function followWikiLink(title) {
       title = title.trim().replace(/\s+/g, ' ');
       if (!title) return;
-      if (isDirty()) await saveCurrentNote(false);
+      if (!(await saveOpenEdit())) return;
       const {normalizeTitle} = global.VylkNoteLinks;
       const existing = (await getNoteSummaries()).find(
         (note) => normalizeTitle(note.title) === normalizeTitle(title),
@@ -79,9 +92,13 @@
         await openNote(existing.id);
         return;
       }
-      if (!(await beforeLeave())) return;
+      if (!(await noteListComplete())) {
+        showToast(`“${title}” is not downloaded yet.`, 'info');
+        return;
+      }
+      if (!(await beforeLeave()) || !(await saveOpenEdit())) return;
       startNewNote(title);
-      await saveCurrentNote(false);
+      if ((await saveCurrentNote(false)) === false) return;
       showToast(`Created “${title}”.`, 'success');
       scheduleSync();
     }
@@ -212,8 +229,10 @@
         const saved = await saveCurrentNote(false);
         if (!isCurrent()) return;
         if (!saved) return restorePreferences();
-      } else if (isEditorVisible() && isDirty()) {
-        await saveCurrentNote(false);
+      } else if (isEditorVisible() && !(await saveOpenEdit())) {
+        // The edit is only in the open note, which therefore stays.
+        if (isCurrent()) routes.setNote(getCurrentNoteID());
+        return;
       }
       if (!isCurrent()) return;
       if (leavingPreferences) dismissPreferences();
@@ -269,6 +288,7 @@
 
     document.querySelector('#new-note-btn').addEventListener('click', async () => {
       if (!(await beforeLeave())) return;
+      if (isEditorVisible() && !(await saveOpenEdit())) return;
       routeRestoreGeneration++;
       startNewNote();
     });
@@ -277,9 +297,9 @@
       backNavigationInFlight = true;
       try {
         if (!(await beforeLeave())) return;
-        noteSaver.cancelScheduled();
         cancelPreviewRender();
-        if ((await saveCurrentNote(false)) === false) return;
+        if ((await saveCurrentNote(false)) === false || !(await saveOpenEdit())) return;
+        noteSaver.cancelScheduled();
         clearCurrentNote();
         if (routes.isNote()) {
           const restored = new Promise((resolve) => pendingHistoryRestoreResolvers.push(resolve));

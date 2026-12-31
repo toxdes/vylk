@@ -54,23 +54,24 @@ test('a file on a later line of a list item stays within its text', () => {
   expect(element.querySelector('.zen-file').matches('.is-chip')).toBe(true);
 });
 
-test('a new name shows without changing the note', () => {
+test('a new name shows without changing the note, and the words of the writer stay', () => {
   const zen = createZen();
   zen.window.eval(view);
-  let name = 'q4.pdf';
+  let meta = {name: 'q4.pdf'};
   let tell;
   zen.window.VylkAssets = {formatBytes: () => ''};
   zen.window.VylkAssetView.connect(
-    {info: () => ({meta: {name}, state: 'ready'}), subscribe: (listener) => (tell = listener)},
+    {info: () => ({meta, state: 'ready'}), subscribe: (listener) => (tell = listener)},
     zen.window.document,
   );
-  const source = `See ${file} and [Q4 numbers](/assets/${id})`;
+  const source = `See ${file}, [Read q4.pdf](/assets/${id}) and [Q4 numbers](/assets/${id})`;
   zen.editor.setValue(source);
-  name = 'Annual.pdf';
+  meta = zen.window.VylkAssetLinks.renamed(meta, 'Annual.pdf');
   tell([id]);
-  const link = zen.element.querySelector('.zen-file a');
+  const [link, own] = zen.element.querySelectorAll('.zen-file a');
   expect(link.firstChild.dataset.text).toBe('Annual.pdf');
   expect(link.getAttribute('aria-label')).toBe('Annual.pdf');
+  expect(own.firstChild.dataset.text).toBe('Read q4.pdf');
   expect(zen.element.querySelector('a.is-words').textContent).toBe('Q4 numbers');
   expect(zen.editor.value).toBe(source);
 });

@@ -31,6 +31,11 @@
         return;
       }
       if (acknowledgement.status === 'conflict') {
+        // The file is deleted, or stored already. Its upload finds out which.
+        if (operation.type === 'asset.create') {
+          await removePendingOperation(operation.id, operation);
+          return;
+        }
         if (operation.type === 'prefs.save') {
           await resolvePreferenceConflict(operation);
           return;

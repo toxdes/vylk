@@ -9,6 +9,7 @@ await import('../internal/web/static/js/core/vault-local.js');
 await import('../internal/web/static/js/core/remembered-key.js');
 await import('../internal/web/static/js/core/note-summary.js');
 await import('../internal/web/static/js/core/offline-store.js');
+await import('../internal/web/static/js/sync/leadership.js');
 await sodium.ready;
 globalThis.VylkSodium = sodium;
 globalThis.caches = createCacheStorage();
@@ -75,6 +76,51 @@ describe('encrypted offline store', () => {
     } finally {
       await staleTab.closeOfflineDatabaseConnection();
       await migratingTab.closeOfflineDatabaseConnection();
+    }
+  });
+
+  test('a sync that a conversion cuts off does not keep the next one waiting', async () => {
+    const databaseName = `vault-lease-test-${crypto.randomUUID()}`;
+    databases.push(databaseName);
+    const stores = [makeStore(databaseName), makeStore(databaseName), makeStore(databaseName)];
+    const [before, converting, after] = stores;
+    // A browser without Web Locks: tabs take turns through the database.
+    const leadership = (store, tabID) =>
+      globalThis.VylkSyncLeadership.create({
+        navigator: {},
+        onUnavailable: () => {},
+        requestValue: globalThis.VylkIndexedDB.requestValue,
+        tabID,
+        window: globalThis,
+        withOfflineStore: store.withOfflineStore,
+      });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      let end;
+      const cutOff = await new Promise((started) => {
+        const running = leadership(before, 'before').run(
+          () =>
+            new Promise((done) => {
+              end = done;
+              started({running: () => running});
+            }),
+        );
+      });
+      const work = vi.fn(async () => 'synced');
+      // While it runs, no other tab syncs.
+      expect(await leadership(after, 'after').run(work)).toBe(false);
+
+      await converting.unlockVaultLocal(rootKey, vaultID, null, 1);
+      end('cut off');
+      await cutOff.running();
+      // The page starts again with the vault.
+      await after.unlockVaultLocal(rootKey, vaultID, null, 1);
+      expect(await leadership(after, 'after').run(work)).toBe('synced');
+      expect(work).toHaveBeenCalledTimes(1);
+      expect(await raw(databaseName, 'state', 'syncLease')).toBeUndefined();
+    } finally {
+      warn.mockRestore();
+      for (const store of stores) await store.closeOfflineDatabaseConnection();
     }
   });
 

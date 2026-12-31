@@ -122,7 +122,7 @@
         countChanged ||
         (oldType !== newType && !(plainTypes.includes(oldType) && plainTypes.includes(newType)));
       if (transform) this.typingGroup = null;
-      if (!draft) this.emitInput(inputType, replacement);
+      if (!draft) this.emitInput(inputType, replacement, caret);
       this.scheduleTypingAnchor();
       this.slash?.sync();
       this.mention?.sync(inputType);

@@ -22,7 +22,7 @@ async function setup(value = '') {
     field,
     entry,
     loadNotes: async () => notes,
-    tagColors: {assign: () => {}, get: () => 'blue', names: () => ['ideas']},
+    tagColors: {pick: () => {}, get: () => 'blue', names: () => ['ideas']},
   });
   entry.focus();
   await new Promise((resolve) => setTimeout(resolve));

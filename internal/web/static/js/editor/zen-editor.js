@@ -217,9 +217,10 @@
       this.element.focus(options);
     }
 
-    emitInput(inputType, data) {
+    // `end` is where the edit ended. The caret can go on from there, over a file.
+    emitInput(inputType, data, end) {
       this.dispatchEvent(
-        new CustomEvent('input', {detail: {inputType, data, length: this.length}}),
+        new CustomEvent('input', {detail: {inputType, data, end, length: this.length}}),
       );
     }
   }

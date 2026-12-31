@@ -55,6 +55,10 @@
     queueOperation,
     // This device's changes to files that the server has not taken yet.
     queuedOperations = async () => [],
+    // Takes a file's operations out of the queue. False when one may have reached the server.
+    withdrawOperations = async () => false,
+    // Whether the files here belong to notes this device has discarded, and done() once they went.
+    discarded = {pending: async () => false, done: async () => {}},
     scheduleSync = () => {},
     prepareFile,
     request,
@@ -177,13 +181,25 @@
         gone.add(id);
       },
       onError: onUploadError,
-      announce: async ({id, size, meta}) => {
-        await queueCreate(id, size, meta);
-        scheduleSync();
+      announce,
+      async restart(id, record) {
+        await refresh();
+        if (server.get(id)?.state === 'deleting' || !server.has(id)) return false;
+        if (server.get(id).state === 'abandoned') await announce(record);
+        else scheduleSync();
+        return true;
       },
+      withdraw: withdrawOperations,
       channel,
       XMLHttpRequest,
     });
+
+    async function announce({id, size, meta}) {
+      const queued = await queuedOperations();
+      if (queued.some(({type, asset}) => type === 'asset.create' && asset?.id === id)) return;
+      await queueCreate(id, size, meta);
+      scheduleSync();
+    }
 
     // The index this device saved. Losing it costs one full listing, so one from before
     // encryption, or from an earlier key, is deleted.
@@ -329,7 +345,7 @@
         const {name} = asset.meta.name
           ? asset.meta
           : (await openMeta(row.id, asset.meta, row.epoch)) || {};
-        if (name) row.meta = {...row.meta, name};
+        if (name && name !== row.meta.name) row.meta = links.renamed(row.meta, name);
       }
       return rows;
     }
@@ -338,23 +354,25 @@
     // details must say so too, or the server could pass off other bytes as an encrypted file.
     const isPlain = (row) => Boolean(row?.plain && row.meta?.plain);
 
-    // The files a note links that no other note uses, for "also delete its files".
-    function filesOnlyIn(noteID, content) {
-      let count = 0;
+    // The files a note links that no other note uses, for "also delete its files". `unsynced`
+    // are the texts of other notes here that the server has not seen.
+    function filesOnlyIn(noteID, content, unsynced = []) {
+      const ids = [];
       let bytes = 0;
       let shared = 0;
-      for (const id of new Set(links.assetIDsIn(content))) {
+      const elsewhere = new Set(unsynced.flatMap((text) => links.assetIDsIn(text)));
+      for (const id of links.assetIDsIn(content)) {
         const row = server.get(id);
         const pending = uploads.get(id);
         if ((!row && !pending) || uploads.cancelled(id)) continue;
-        if (row?.notes?.some((note) => note !== noteID)) {
+        if (elsewhere.has(id) || row?.notes?.some((note) => note !== noteID)) {
           shared++;
           continue;
         }
-        count++;
+        ids.push(id);
         bytes += pending?.meta?.size ?? row?.meta?.size ?? row?.size ?? 0;
       }
-      return {count, bytes, shared};
+      return {ids, bytes, shared};
     }
 
     // Every file this account keeps, for Files in Preferences. Files still
@@ -418,6 +436,7 @@
     // Shows the files this device knows of, without the server.
     function open() {
       opened ||= (async () => {
+        await dropDiscarded();
         await uploads.load();
         await loadIndex().catch(() => {});
       })().catch((error) => {
@@ -425,6 +444,24 @@
         throw error;
       });
       return opened;
+    }
+
+    // One tab at a time, so that none clears what another has added since.
+    async function dropDiscarded() {
+      if (!(await discarded.pending())) return;
+      const drop = async (held) => {
+        if (!held) throw new Error('another tab is deleting files');
+        if (!(await discarded.pending())) return;
+        await erase();
+        await discarded.done();
+      };
+      const locks = window.navigator?.locks;
+      await (locks ? locks.request('vylk-asset-discard', {ifAvailable: true}, drop) : drop(true));
+    }
+
+    async function erase() {
+      for (const name of [UPLOADS, INDEX])
+        await records(name, 'readwrite', (store) => requestValue(store.clear()));
     }
 
     async function init() {
@@ -672,13 +709,21 @@
           created_at: new Date().toISOString(),
         };
         try {
+          // What an earlier database left is deleted before a new file joins it.
+          await open();
           await uploads.add(record, meta);
         } catch (error) {
           if (error?.name === 'QuotaExceededError')
             throw new AssetError('Not enough space on this device to add this file.');
           throw error;
         }
-        await queueCreate(id, record.size, stored.meta);
+        try {
+          await queueCreate(id, record.size, stored.meta);
+        } catch (error) {
+          // Nothing would ever send it.
+          await uploads.forget(id).catch(() => {});
+          throw error;
+        }
         notify([id]);
         inserted.push(
           links.markdownFor({
@@ -707,7 +752,7 @@
       if (!meta || typeof meta !== 'object') throw new AssetError('This file cannot be renamed.');
       if (links.splitName(name).extension !== links.splitName(meta.name).extension)
         throw new AssetError('The extension of a file cannot be changed.');
-      const renamed = {...meta, name};
+      const renamed = links.renamed(meta, name);
       const sealer = cipher();
       const stored = sealer ? await sealer.sealMeta(id, renamed) : renamed;
       await queueOperation({
@@ -747,12 +792,7 @@
 
     async function clear() {
       reset();
-      database?.close();
-      database = null;
-      await new Promise((resolve) => {
-        const deletion = indexedDB.deleteDatabase(DATABASE);
-        deletion.onsuccess = deletion.onerror = deletion.onblocked = () => resolve();
-      });
+      await erase();
     }
 
     return {
@@ -767,6 +807,7 @@
       info,
       init,
       details,
+      discard: uploads.discard,
       limit: () => maxSize,
       list,
       onServerChange,
@@ -778,7 +819,7 @@
       rename,
       reset,
       restore,
-      resume: uploads.run,
+      resume: uploads.runAnnounced,
       resumeUpload: uploads.resume,
       retryUpload: uploads.tryAgain,
       shown,

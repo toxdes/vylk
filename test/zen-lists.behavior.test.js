@@ -302,3 +302,28 @@ test('a list that starts at zero shows zero', () => {
   const {element} = createZen('0. a\n1. b');
   expect(element.querySelector('ol').getAttribute('start')).toBe('0');
 });
+
+test('a list with `)` after one with `.` is a list of its own, as in Preview', () => {
+  const lists = ({element}) =>
+    [...element.querySelectorAll('ol')].map((list) => [
+      list.start,
+      list.querySelectorAll(':scope > li').length,
+    ]);
+  const zen = createZen('1. a\n2. b\n5) c\n6) d');
+  expect(lists(zen)).toEqual([
+    [1, 2],
+    [5, 2],
+  ]);
+  // One sign changed by hand joins and parts them in the same way.
+  const {editor} = zen;
+  editor.replaceRange(6, 7, ')');
+  expect(editor.value).toBe('1. a\n2) b\n5) c\n6) d');
+  expect(lists(zen)).toEqual([
+    [1, 1],
+    [2, 3],
+  ]);
+  expect(lists(createZen('- x\n  1. a\n  2. b\n  7) c'))).toEqual([
+    [1, 2],
+    [7, 1],
+  ]);
+});

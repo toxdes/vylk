@@ -36,7 +36,8 @@
   }
 
   function create({withOfflineStore}) {
-    function claim(deviceID, maxOperations, maxBytes) {
+    // `sealed` takes only what offline-store's sealQueue() marked, which is the queue's start.
+    function claim(deviceID, maxOperations, maxBytes, {sealed = false} = {}) {
       return withOfflineStore(
         ['queue'],
         'readwrite',
@@ -60,6 +61,10 @@
                 return;
               }
               const operation = cursor.value;
+              if (sealed && !operation.sealed) {
+                finish();
+                return;
+              }
               const isRevisionOperation =
                 ['note.save', 'note.delete', 'note.pin'].includes(operation.type) &&
                 operation.note_id;

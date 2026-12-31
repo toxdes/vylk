@@ -3486,15 +3486,17 @@ SOFTWARE.
           </div>
           <div class="conflict-metadata-compare" aria-label="Conflicting title and tags">
             <section>
-              <strong>This device</strong><span id="conflict-local-metadata"></span>
+              <strong class="conflict-local-name">This device</strong
+              ><span id="conflict-local-metadata"></span>
             </section>
             <section>
-              <strong>Other device</strong><span id="conflict-remote-metadata"></span>
+              <strong class="conflict-remote-name">Other device</strong
+              ><span id="conflict-remote-metadata"></span>
             </section>
           </div>
           <div class="conflict-compare" aria-label="Conflicting note content">
             <section class="conflict-version conflict-version-local">
-              <h4>This device</h4>
+              <h4 class="conflict-local-name">This device</h4>
               <pre id="conflict-local-diff"></pre>
               <button
                 id="conflict-use-local"
@@ -3506,7 +3508,7 @@ SOFTWARE.
               </button>
             </section>
             <section class="conflict-version conflict-version-remote">
-              <h4>Other device</h4>
+              <h4 class="conflict-remote-name">Other device</h4>
               <pre id="conflict-remote-diff"></pre>
               <button
                 id="conflict-use-remote"
@@ -3857,7 +3859,6 @@ SOFTWARE.
     <script src="/js/editor/note-link-view.js"></script>
     <script src="/js/editor/image-crop.js"></script>
     <script src="/js/editor/image-editor.js"></script>
-    <script src="/js/editor/image-trim.js"></script>
     <script src="/js/editor/image-compress.js"></script>
     <script src="/js/editor/preview-content.js"></script>
     <script src="/js/editor/preview-dom.js"></script>

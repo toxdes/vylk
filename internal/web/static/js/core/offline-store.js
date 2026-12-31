@@ -31,6 +31,12 @@
     // Marks tag settings that the server holds, encrypted. Their record is sealed, so whether
     // it waits to be sent is kept beside it.
     const TAG_SETTINGS_SENT = 'tagSettingsSent';
+    // Set when the notes of this storage were discarded, until their unsent files are as well.
+    // Those are in a database of their own.
+    const FILES_DISCARDED = 'filesDiscarded';
+    // Set while changed notes are stored in parts, until the last part.
+    const NOTES_COMING = 'notesComing';
+    const TAG_RENAMES = 'tagRenames';
     const onlyOnThisDevice = (key) => /^(unresolvedConflict|rejectedSync):/.test(key);
     let summariesReady = null;
 
@@ -296,6 +302,7 @@
             stores.state.put({key: 'serverInstanceID', value: config.instance_id}),
           );
           await requestValue(stores.state.put({key: 'serverReconciliationRequired', value: true}));
+          await requestValue(stores.state.put({key: FILES_DISCARDED, value: true}));
           return true;
         },
       );
@@ -395,6 +402,7 @@
           if (pending || guarded) return {blocked: true};
         }
         if (changed) {
+          await requestValue(stores.state.delete(TAG_RENAMES));
           // Persist reconciliation with the identity: a failed snapshot must be
           // retried on the next visit, even if another tab already saw this ID.
           await requestValue(stores.state.put({key: 'syncSequence', value: 0}));
@@ -473,6 +481,8 @@
         if (marker?.value === 1 || (marker?.value === 2 && marker.vaultID && !matchesVault(marker)))
           throw new Error('local vault changed during migration');
         await requestValue(stores.state.put({key: 'vault-local-format', value: 2, vaultID, epoch}));
+        // From here on no sync can write, nor give back its lease.
+        await requestValue(stores.state.delete('syncLease'));
         return true;
       });
       if (!needsMigration) return;
@@ -697,6 +707,32 @@
       });
     }
 
+    // Whether this device knows every note, so that one it does not have is gone. Not before the
+    // first download has finished, nor while a later one is stored in parts.
+    function noteListComplete() {
+      return withOfflineStore(['state'], 'readonly', async (stores) => {
+        const [known, starting, coming] = await Promise.all(
+          ['serverInstanceID', 'serverReconciliationRequired', NOTES_COMING].map((key) =>
+            requestValue(stores.state.get(key)),
+          ),
+        );
+        return Boolean(known?.value && !starting?.value && !coming?.value);
+      });
+    }
+
+    // Tag renames and removals that notes still to be downloaded have to get.
+    const getTagRenames = async () => (await getOfflineState(TAG_RENAMES)) || [];
+    function changeTagRenames(change) {
+      return withOfflineStore(['state'], 'readwrite', async (stores) => {
+        const next = change((await requestValue(stores.state.get(TAG_RENAMES)))?.value || []);
+        await requestValue(
+          next.length
+            ? stores.state.put({key: TAG_RENAMES, value: next})
+            : stores.state.delete(TAG_RENAMES),
+        );
+      });
+    }
+
     function setOfflineState(key, value) {
       return withOfflineStore(['state'], 'readwrite', (stores) =>
         requestValue(stores.state.put({key, value})),
@@ -724,6 +760,14 @@
 
     function getUnresolvedConflict(noteID) {
       return getOfflineState(unresolvedConflictKey(noteID));
+    }
+
+    function unresolvedConflicts() {
+      return withOfflineStore(['state'], 'readonly', async (stores) =>
+        (await requestValue(stores.state.getAll())).flatMap(({key, value}) =>
+          key.startsWith(unresolvedConflictKey('')) && value ? [value] : [],
+        ),
+      );
     }
 
     function setUnresolvedConflict(conflict) {
@@ -768,6 +812,7 @@
             .filter(
               (item) =>
                 !item.attempted_at &&
+                !item.sealed &&
                 item.type === 'note.save' &&
                 Number(item.base_revision || 0) === 0,
             )
@@ -782,8 +827,9 @@
         const existing = queued
           // Once a request has been attempted, its op_id/client_sequence and
           // payload are immutable. A later edit must get a new queue identity so
-          // an acknowledgement for the old payload cannot remove the new edit.
-          .filter((item) => !item.attempted_at && item.type === operation.type)
+          // an acknowledgement for the old payload cannot remove the new edit. A sealed one
+          // was queued before manual sync was turned on, which a later edit must not join.
+          .filter((item) => !item.attempted_at && !item.sealed && item.type === operation.type)
           .sort((left, right) => right.client_sequence - left.client_sequence)[0];
         if (existing) {
           if (operation.type === 'prefs.save') mergeQueuedPreferencePayload(existing, operation);
@@ -816,12 +862,24 @@
       });
     }
 
-    async function saveLocalNoteAndQueue(note, operation, expectedNote = null) {
+    const sameNote = (left, right) =>
+      ['title', 'tags', 'content', 'pinned', 'pin_order'].every(
+        (field) => (left[field] || '') === (right[field] || ''),
+      );
+
+    // `seen` is the stored note the change was made from, or null when there was none. When
+    // another tab has changed it since, nothing is written and the result is null.
+    async function saveLocalNoteAndQueue(note, operation, expectedNote = null, seen = undefined) {
       const saved = await withOfflineStore(
         ['notes', 'queue', 'state'],
         'readwrite',
         async (stores) => {
-          const current = expectedNote ? await requestValue(stores.notes.get(note.id)) : null;
+          const stored =
+            expectedNote || seen !== undefined
+              ? await requestValue(stores.notes.get(note.id))
+              : null;
+          if (stored && seen !== undefined && !(seen && sameNote(stored, seen))) return null;
+          const current = expectedNote ? stored : null;
           // An acknowledgement can commit after the editor's read. Advance only
           // when the base text is unchanged, never across a real remote edit.
           if (
@@ -845,7 +903,7 @@
           return note;
         },
       );
-      onSyncRequested();
+      if (saved) onSyncRequested();
       return saved;
     }
 
@@ -890,6 +948,14 @@
       return withOfflineStore(['queue'], 'readonly', async (stores) => {
         const items = await requestValue(stores.queue.getAll());
         return items.sort((a, b) => a.client_sequence - b.client_sequence);
+      });
+    }
+
+    // Parts what is queued now from every later edit, which gets an operation of its own.
+    function sealQueue() {
+      return withOfflineStore(['queue'], 'readwrite', async (stores) => {
+        for (const operation of await requestValue(stores.queue.getAll()))
+          if (!operation.sealed) await requestValue(stores.queue.put({...operation, sealed: true}));
       });
     }
 
@@ -1177,6 +1243,22 @@
         for (const name of names) stores[name].clear();
         for (const record of retained) stores.keys.put(record);
         stores.state.put({key: 'vault-local-format', value: 2});
+        stores.state.put({key: FILES_DISCARDED, value: true});
+      });
+    }
+
+    // Takes a file's operations out of the queue. False when one may have reached the server.
+    function withdrawAssetOperations(id) {
+      return withOfflineStore(['queue'], 'readwrite', async (stores) => {
+        const queued = await requestValue(stores.queue.index('note_id').getAll('__assets__'));
+        const unsent = queued.filter(({asset, attempted_at}) => asset?.id === id && !attempted_at);
+        if (!unsent.some(({type}) => type === 'asset.create')) return false;
+        for (const operation of unsent) {
+          operation.type = 'noop';
+          delete operation.asset;
+          await requestValue(stores.queue.put(operation));
+        }
+        return true;
       });
     }
 
@@ -1192,6 +1274,12 @@
 
     return Object.freeze({
       CLEAN_STORAGE,
+      FILES_DISCARDED,
+      NOTES_COMING,
+      TAG_RENAMES,
+      changeTagRenames,
+      getTagRenames,
+      noteListComplete,
       onlyOnThisDevice,
       TAG_SETTINGS_SENT,
       checkServerIdentity,
@@ -1229,6 +1317,8 @@
       removeLocalNoteAndSupersede,
       removePendingOperationIfIdentityMatches,
       repairSyncSequenceGap,
+      sealQueue,
+      sameNote,
       saveLocalNoteAndQueue,
       searchNotes,
       setOfflineState,
@@ -1237,7 +1327,9 @@
       supersedeQueuedNoteOperations,
       syncDeviceID,
       unresolvedConflictKey,
+      unresolvedConflicts,
       unlockVaultLocal,
+      withdrawAssetOperations,
       forgetRememberedVaultRoot,
       rememberedVaultRoot,
       vaultLocalFormat,

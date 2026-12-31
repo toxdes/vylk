@@ -19,12 +19,85 @@
     return {start, end, inserted: next.slice(start, nextEnd)};
   }
 
-  // Where an offset in `previous` is in `next`. One within the changed text goes after it.
-  function movedOffset(previous, next) {
+  // Every stretch that differs, in order: `start` to `end` in `previous` is `length` long in
+  // `next`. Changes in the same line count as one, and so do all of a rewritten long note.
+  function changedRanges(previous, next) {
     const {start, end, inserted} = changedRange(previous, next);
-    return (offset) => {
-      if (offset <= start) return offset;
-      return start + inserted.length + Math.max(0, offset - end);
+    const removed = previous.slice(start, end);
+    const lines = [removed.split('\n'), inserted.split('\n')];
+    const hunks =
+      lines[0].length > 1 && lines[1].length > 1 && global.VylkMerge?.lineHunks(...lines);
+    if (!hunks) return start === end && !inserted ? [] : [{start, end, length: inserted.length}];
+    const [offsets, nextOffsets] = lines.map((list) => {
+      let offset = 0;
+      return list.map((line) => (offset += line.length + 1) - line.length - 1);
+    });
+    const changes = [];
+    let [cursor, nextCursor] = [0, 0];
+    // What lies between two runs of unchanged lines, with the line breaks around it.
+    const add = (until, nextUntil) => {
+      const change = changedRange(
+        removed.slice(cursor, until),
+        inserted.slice(nextCursor, nextUntil),
+      );
+      if (change.end > change.start || change.inserted)
+        changes.push({
+          start: start + cursor + change.start,
+          end: start + cursor + change.end,
+          length: change.inserted.length,
+        });
+    };
+    let [row, column] = [0, 0];
+    for (const hunk of [...hunks, {start: lines[0].length, from: lines[1].length}]) {
+      if (hunk.start > row) {
+        add(offsets[row], nextOffsets[column]);
+        const last = hunk.start - 1;
+        cursor = offsets[last] + lines[0][last].length;
+        nextCursor = nextOffsets[hunk.from - 1] + lines[0][last].length;
+      }
+      row = hunk.end;
+      column = hunk.to;
+    }
+    add(removed.length, inserted.length);
+    return changes;
+  }
+
+  // The one edit that ended at `caret` in `next`, or null when it was not that. Where the same
+  // text repeats, only the caret tells which of it was typed or deleted.
+  function editAt(previous, next, caret) {
+    const end = previous.length - (next.length - caret);
+    if (end < 0 || previous.slice(end) !== next.slice(caret)) return null;
+    let start = 0;
+    while (start < end && start < caret && previous[start] === next[start]) start++;
+    return {start, end, length: caret - start};
+  }
+
+  // Where places in `previous` are in `next`. `caret` is where an edit made here ended. `exact`
+  // says whether that settled what changed.
+  function moves(previous, next, caret = null) {
+    const edit = caret === null ? null : editAt(previous, next, caret);
+    const changes = edit ? [edit] : changedRanges(previous, next);
+    return {
+      exact: Boolean(edit),
+      // An offset within changed text goes after it.
+      caret(offset) {
+        let moved = offset;
+        for (const {start, end, length} of changes) {
+          if (offset <= start) break;
+          moved += length - Math.min(offset, end) + start;
+        }
+        return moved;
+      },
+      // The same text, or null when any of it changed. Text added right beside it is not in it.
+      range({start, end}) {
+        let shift = 0;
+        for (const change of changes) {
+          if (change.start >= end) break;
+          if (change.end > start) return null;
+          shift += change.length - (change.end - change.start);
+        }
+        return {start: start + shift, end: end + shift};
+      },
     };
   }
 
@@ -83,5 +156,5 @@
     }
   }
 
-  global.VylkZenText = {FenwickTree, changedRange, movedOffset, graphemeBoundary};
+  global.VylkZenText = {FenwickTree, changedRange, graphemeBoundary, moves};
 })(typeof window !== 'undefined' ? window : globalThis);

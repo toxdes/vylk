@@ -95,6 +95,7 @@ var Migrations = []Migration{
 	{Version: 36, Up: migrateDroppedBlobs},
 	{Version: 37, Up: migrateChosenPassword},
 	{Version: 38, Up: migrateDropTagIndex},
+	{Version: 39, Up: migrateNoteFilesKnown},
 }
 
 // asset_changes keeps one row per asset ID, so a client can catch up from a sequence and
@@ -723,5 +724,13 @@ func migrateChosenPassword(tx *sql.Tx) error {
 // Nothing reads it: the browser finds notes by tag.
 func migrateDropTagIndex(tx *sql.Tx) error {
 	_, err := tx.Exec("DROP TABLE IF EXISTS note_tags")
+	return err
+}
+
+// files_known says that an encrypted note's references are complete, which the server cannot
+// check. Before the first file, no note can link one.
+func migrateNoteFilesKnown(tx *sql.Tx) error {
+	_, err := tx.Exec(`ALTER TABLE vault_notes ADD COLUMN files_known INTEGER NOT NULL DEFAULT 0;
+		UPDATE vault_notes SET files_known = 1 WHERE NOT EXISTS (SELECT 1 FROM assets);`)
 	return err
 }

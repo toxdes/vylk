@@ -18,7 +18,7 @@
     onPaste(event) {
       if (!this.active) return;
       this.selectionGoalX = null;
-      if (this.pasteTable(event)) return;
+      if (!this.takesText() && this.pasteTable(event)) return;
       const {clipboardData} = event;
       if (!clipboardData) return;
       event.preventDefault();
@@ -42,6 +42,20 @@
       this.pasteMarkdown(selection, form ? form.text : pasted);
     }
 
+    // Whether the caret is in code, where a table is text like any other.
+    takesText() {
+      const selection = this.selection();
+      if (this.coversNote(selection)) return false;
+      const {line} = this.visibleLocation(selection.start);
+      return this.inCode(line) || this.inCodeSpan(selection.start, selection.end);
+    }
+
+    inCodeSpan(from, to) {
+      return this.inlineSpans(from, to).some(
+        (span) => span.kind === 'codespan' && from < span.contentEnd && to > span.contentStart,
+      );
+    }
+
     // A cell is one line, so only formatted text of one line keeps its formatting.
     cellPaste({clipboardData}) {
       const text = clipboardData?.getData('text/plain') ?? '';
@@ -57,10 +71,7 @@
       const {start: from, end: to} = selection;
       if (!href || from === to || !this.canLinkSelection(from, to) || this.linkAt(from, to))
         return false;
-      const inCode = this.inlineSpans(from, to).some(
-        (span) => span.kind === 'codespan' && from < span.contentEnd && to > span.contentStart,
-      );
-      if (inCode) return false;
+      if (this.inCodeSpan(from, to)) return false;
       const {start, end, before, label, after} = this.linkOver(from, to);
       const link = `${before}[${label}](${links.destination(href)})`;
       this.replaceRange(start, end, link + after, {inputType: 'insertFromPaste'});

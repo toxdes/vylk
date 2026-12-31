@@ -177,3 +177,53 @@ test('widths are written as whole percentages and follow column edits', () => {
   expect(model.insertColumn([['a', 'b']], [null, null], 1, [20, 80]).widths).toEqual([20, 50, 80]);
   expect(model.removeColumn([['a', 'b']], [null, null], 0, [20, 80]).widths).toEqual([80]);
 });
+
+const gridOf = (html) => {
+  const table = new JSDOM(`<table>${html}</table>`).window.document.querySelector('table');
+  return model.gridOf(table, (cell) => cell.textContent);
+};
+
+test('cells over several rows or columns keep the rest under their own headers', () => {
+  expect(
+    gridOf(
+      `<tr><th>Name</th><th>Start</th><th>End</th></tr>
+       <tr><td rowspan="2">Alice</td><td>1</td><td>2</td></tr><tr><td>3</td><td>4</td></tr>
+       <tr><td colspan="2">Bob</td><td>5</td></tr>`,
+    ).rows,
+  ).toEqual([
+    ['Name', 'Start', 'End'],
+    ['Alice', '1', '2'],
+    ['', '3', '4'],
+    ['Bob', '', '5'],
+  ]);
+  // A cell in both directions, one that ends with its section, and rows that are too short.
+  expect(
+    gridOf(
+      `<thead><tr><th rowspan="9">h</th><th>i</th></tr></thead>
+       <tbody><tr><td rowspan="2" colspan="2">a</td><td>b</td></tr><tr><td>c</td></tr>
+       <tr><td rowspan="0">d</td></tr><tr><td>e</td></tr></tbody>`,
+    ).rows,
+  ).toEqual([
+    ['h', 'i', ''],
+    ['a', '', 'b'],
+    ['', '', 'c'],
+    ['d', '', ''],
+    ['', 'e', ''],
+  ]);
+});
+
+test('spans from a page can neither fail nor grow without bound', () => {
+  expect(gridOf('<tr><td colspan="-3" rowspan="x">a</td><td colspan="0">b</td></tr>').rows).toEqual(
+    [['a', 'b']],
+  );
+  expect(gridOf('<tr><td colspan="99999999">a</td></tr>').rows[0]).toHaveLength(1000);
+});
+
+test('a column keeps the alignment that its cells agree on, past a wide cell', () => {
+  const {aligns} = gridOf(
+    `<tr><td colspan="2">a</td><td align="right">b</td></tr>
+     <tr><td align="center">c</td><td align="left">d</td><td align="right">e</td></tr>
+     <tr><td align="left">f</td><td align="left">g</td><td>h</td></tr>`,
+  );
+  expect(aligns).toEqual([null, 'left', 'right']);
+});

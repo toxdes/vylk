@@ -94,7 +94,8 @@ func AssetSequence(q rowQuerier) (int64, error) {
 	return sequence, err
 }
 
-// CreateAssetTx inserts a pending asset. Replaying the same operation is a no-op.
+// CreateAssetTx inserts a pending asset. Replaying the same operation is a no-op. A new one for
+// an abandoned upload starts it again: the device still has the same file.
 func CreateAssetTx(tx *sql.Tx, a Asset, opID, now string) error {
 	var existing string
 	err := tx.QueryRow("SELECT op_id FROM assets WHERE id = ?", a.ID).Scan(&existing)
@@ -102,7 +103,16 @@ func CreateAssetTx(tx *sql.Tx, a Asset, opID, now string) error {
 		if existing == opID {
 			return nil
 		}
-		return ErrAssetExists
+		result, err := tx.Exec(`UPDATE assets SET state = 'pending', op_id = ?, uploader_device = ?, uploader_name = ?, progress_at = ?
+			WHERE id = ? AND state = 'abandoned' AND replaces = '' AND size = ? AND epoch = ?`,
+			opID, a.UploaderDevice, a.UploaderName, now, a.ID, a.Size, a.Epoch)
+		if err != nil {
+			return err
+		}
+		if restarted, err := result.RowsAffected(); err != nil || restarted == 0 {
+			return errors.Join(err, ErrAssetExists)
+		}
+		return touchAssetTx(tx, a.ID)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
@@ -198,9 +208,33 @@ func NoteAssetIDsTx(tx *sql.Tx, noteID string) ([]string, error) {
 	return ids, rows.Err()
 }
 
-// SetNoteAssetRefsTx replaces the note's references. A newly referenced asset loses any
-// pending unused-file deletion; an asset left with no references starts counting as unused.
+// NoteFilesUnknownTx records a save that did not say which files the encrypted note links.
+// Without any file yet, it links none.
+func NoteFilesUnknownTx(tx *sql.Tx, noteID string) error {
+	_, err := tx.Exec("UPDATE vault_notes SET files_known = NOT EXISTS (SELECT 1 FROM assets) WHERE id = ?", noteID)
+	return err
+}
+
+func HasAssets(db *sql.DB) (bool, error) {
+	var any bool
+	err := db.QueryRow("SELECT EXISTS (SELECT 1 FROM assets)").Scan(&any)
+	return any, err
+}
+
+// CountNotesWithUnknownFiles counts the encrypted notes whose references may be incomplete.
+func CountNotesWithUnknownFiles(db *sql.DB) (int, error) {
+	var count int
+	err := db.QueryRow("SELECT COUNT(*) FROM vault_notes WHERE files_known = 0").Scan(&count)
+	return count, err
+}
+
+// SetNoteAssetRefsTx replaces the note's references, which are complete then. A newly referenced
+// asset loses any pending unused-file deletion; an asset left with no references starts counting
+// as unused.
 func SetNoteAssetRefsTx(tx *sql.Tx, noteID string, ids []string, now string) error {
+	if _, err := tx.Exec("UPDATE vault_notes SET files_known = 1 WHERE id = ? AND files_known = 0", noteID); err != nil {
+		return err
+	}
 	current, err := NoteAssetIDsTx(tx, noteID)
 	if err != nil {
 		return err
@@ -445,9 +479,9 @@ func AnyReadyAssetKey(q rowQuerier) (string, error) {
 	return key, err
 }
 
-// PendingAssetIDs lists assets still waiting for bytes, so staging keeps their partial files.
-func PendingAssetIDs(db *sql.DB) (map[string]bool, error) {
-	rows, err := db.Query("SELECT id FROM assets WHERE state = 'pending'")
+// UnfinishedAssets lists the uploads that are not ready, and whether each still waits for bytes.
+func UnfinishedAssets(db *sql.DB) (map[string]bool, error) {
+	rows, err := db.Query("SELECT id, state = 'pending' FROM assets WHERE state IN ('pending', 'abandoned')")
 	if err != nil {
 		return nil, err
 	}
@@ -455,10 +489,11 @@ func PendingAssetIDs(db *sql.DB) (map[string]bool, error) {
 	ids := map[string]bool{}
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
+		var pending bool
+		if err := rows.Scan(&id, &pending); err != nil {
 			return nil, err
 		}
-		ids[id] = true
+		ids[id] = pending
 	}
 	return ids, rows.Err()
 }

@@ -87,12 +87,18 @@ func TestLinkedIDsReadsEveryFormOfAnAddress(t *testing.T) {
 		"/assets/" + id, "assets/" + id + "?a=1", `\/assets\/` + id, "/assets&#47;" + id, "/assets&#x2F;" + id,
 		"/assets&sol;" + id, "/assets/&#97;" + id[1:], "/%61ssets/%61" + id[1:], "/assets/./" + id,
 		"/assets/x/../" + id, "/assets/%2e/" + id, "/assets/x/&period;./" + id,
+		"/assets/a/b/../../" + id, "/assets/a/./../" + id, "/assets/a/b/../c/../../" + id, "/assets/a//../../" + id,
+		"/assets/a%2Fb/%2e%2E/" + id, "/assets/a(b)/../" + id, "</assets/a b/.%2e/" + id + ">", "/../assets/" + id,
+		`\assets\` + id, "/assets/\n" + id, "/assets/x/.\n./" + id, "/assets/x/.&#46;/" + id, "/assets/&NewLine;" + id,
 	} {
 		if got := LinkedIDs("![a](" + address + ")"); len(got) != 1 || got[0] != id {
 			t.Errorf("LinkedIDs(%s) = %v", address, got)
 		}
 	}
-	for _, text := range []string{"/assets/" + id + "x", "/assets/" + id[1:], "a " + id, `\/files\/` + id} {
+	for _, text := range []string{
+		"/assets/" + id + "x", "/assets/" + id[1:], "a " + id, `\/files\/` + id,
+		"/assets/../" + id, "/assets/a/" + id, "/assets/a/b/../" + id, "/assets/a/../../" + id,
+	} {
 		if got := LinkedIDs(text); len(got) != 0 {
 			t.Errorf("LinkedIDs(%s) = %v", text, got)
 		}

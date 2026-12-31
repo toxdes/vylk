@@ -440,8 +440,23 @@
     return literal;
   }
 
+  // The links and images that Preview draws for a note, as the parser reads them and in order.
+  function linksIn(source) {
+    const found = [];
+    const seen = new Set();
+    const read = (value) => {
+      if (!value || typeof value !== 'object' || seen.has(value)) return;
+      seen.add(value);
+      if (value.type === 'link' || value.type === 'image') found.push(value);
+      Object.values(value).forEach(read);
+    };
+    read([...lexer().lex(source)]);
+    return found;
+  }
+
   root.VylkPreviewMarkdown = {
     lexer,
+    linksIn,
     literalAt,
     tokenizer: () => textTokenizer(root.marked),
     describe,

@@ -229,8 +229,8 @@
       if (focused) strip.querySelector('[aria-current]')?.focus();
     }
 
-    // `index` says which of the note's images of this file it is.
-    async function open(id, alt, index) {
+    // `target` changes the image where it stands in its note.
+    async function open(id, alt, target) {
       const info = assets.info(id);
       let item;
       try {
@@ -241,13 +241,15 @@
         item = await load(blob, info.meta.name, alt);
       } catch (_) {
         showToast('Could not open this image to edit.', 'warning');
+        target.stop();
         return;
       }
       session = {
-        from: {id, alt, index, meta: info.meta},
+        from: {id, alt, target, meta: info.meta},
         quality: info.meta.compressed ? 'compressed' : 'original',
         items: [item],
         index: 0,
+        done: target.stop,
       };
       show();
       openModal(modal);
@@ -291,8 +293,8 @@
 
     // Adds files to the note, in the order given: images open here to be edited first, and
     // other files, GIFs and images the browser cannot draw are added as they are. `insert`
-    // gets the links.
-    async function add(files, {compress, insert}) {
+    // gets the links, and `done` is called once no more will come.
+    async function add(files, {compress, insert, done = () => {}}) {
       const queue = [];
       for (const file of files) {
         try {
@@ -304,8 +306,11 @@
       }
       const items = queue.flatMap(({item}) => item || []);
       // Refusing adds nothing, the files that are not large included.
-      if (!(await allowed(queue.filter(({file}) => file)))) return items.forEach(release);
-      if (!items.length) return addPlain(queue, insert);
+      if (!(await allowed(queue.filter(({file}) => file)))) {
+        items.forEach(release);
+        return done();
+      }
+      if (!items.length) return addPlain(queue, insert, done);
       session = {
         from: null,
         quality: compress ? 'compressed' : 'original',
@@ -313,26 +318,29 @@
         queue,
         index: 0,
         insert,
+        done,
       };
       show();
       openModal(modal);
       saveButton.focus();
     }
 
-    async function addPlain(entries, insert) {
+    async function addPlain(entries, insert, done) {
       const {added, error} = await store(entries);
       if (added.length) insert(added);
+      done();
       if (error) failed(error);
     }
 
     // Closing without the images still adds the files picked with them.
     function close() {
-      const {items = [], queue = [], insert} = session || {};
+      const {items = [], queue = [], insert, done} = session || {};
       items.forEach(release);
       session = null;
       closeModal(modal);
       const rest = queue.filter(({file}) => file);
-      if (rest.length) void addPlain(rest, insert);
+      if (rest.length) void addPlain(rest, insert, done);
+      else done?.();
     }
 
     async function save() {
@@ -351,7 +359,7 @@
           });
           to = links.assetIDsIn(markdown)[0];
         }
-        applyEdit({from: from.id, index: from.index, to, alt});
+        await applyEdit({from: from.id, target: from.target, to, alt});
         close();
       } catch (error) {
         session.saving = false;
@@ -400,7 +408,7 @@
     function removeCurrent() {
       const {from} = session;
       if (from) {
-        removeImage({id: from.id, index: from.index});
+        removeImage(from.target);
         return close();
       }
       const [removed] = session.items.splice(session.index, 1);

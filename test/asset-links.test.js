@@ -6,6 +6,7 @@ import '../internal/web/static/js/editor/preview-markdown.js';
 import '../internal/web/static/js/core/asset-links.js';
 
 globalThis.marked = marked;
+globalThis.location = new URL('https://vylk.test/note');
 
 const {
   assetIDFromURL,
@@ -13,7 +14,9 @@ const {
   breaksAround,
   changeNth,
   isFileName,
+  isNameOf,
   markdownFor,
+  renamed,
   splitName,
   withCaption,
   withEmbed,
@@ -111,6 +114,47 @@ describe('asset links', () => {
     `/assets/x/&period;./${a}`,
   ])('counts a file whose address is written as %s', (address) => {
     expect(assetIDsIn(`![a](${address})`)).toEqual([a]);
+  });
+
+  // One file too many only keeps it longer; one missed could delete it.
+  test('counts every address that a browser reads as the file', () => {
+    let seed = 7;
+    const random = (limit) => (seed = (seed * 48271) % 2147483647) % limit;
+    const parts = ['.', '..', '%2e', '.%2E', 'x', 'y z', '', 'assets'];
+    let [files, others] = [0, 0];
+    for (let round = 0; round < 5000; round++) {
+      const steps = Array.from({length: random(7)}, () => parts[random(parts.length)]);
+      const address = ['', 'assets', ...steps, a].join('/');
+      const {pathname} = new URL(address, location.href);
+      const counted = assetIDsIn(`[f](<${address}>)`);
+      if (pathname === `/assets/${a}`) files++;
+      else if (!pathname.endsWith(`assets/${a}`)) others++;
+      else continue;
+      expect([address, counted]).toEqual([address, pathname === `/assets/${a}` ? [a] : []]);
+    }
+    expect(Math.min(files, others)).toBeGreaterThan(300);
+  });
+
+  test('keeps the names a file had, up to a size, and the first one longest', () => {
+    const once = renamed({name: 'q4.pdf', mime: 'application/pdf'}, 'Annual.pdf');
+    expect(once).toEqual({name: 'Annual.pdf', mime: 'application/pdf', former: ['q4.pdf']});
+    expect(['Annual.pdf', 'q4.pdf', 'Read q4.pdf'].map((label) => isNameOf(label, once))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    // Its first name again: nothing else to follow it by.
+    expect(renamed(once, 'q4.pdf')).toEqual({
+      name: 'q4.pdf',
+      mime: 'application/pdf',
+      former: ['Annual.pdf'],
+    });
+    let meta = {name: 'first.pdf'};
+    for (let round = 0; round < 50; round++) meta = renamed(meta, `${'é'.repeat(50)} ${round}.pdf`);
+    expect(meta.former[0]).toBe('first.pdf');
+    expect(meta.former.at(-1)).toContain(' 48.pdf');
+    expect(new TextEncoder().encode(meta.former.join('')).length).toBeLessThanOrEqual(1024);
+    expect(isNameOf('q4.pdf', undefined)).toBe(false);
   });
 
   test('a file takes the place of one link to a missing one', () => {
@@ -215,5 +259,19 @@ describe('asset links', () => {
       `![x](${address}) [${address}](${address}) ![](/assets/${a}).`,
     );
     expect(show(`<${address}>`, 0, true)).toBe(`![](/assets/${a})`);
+  });
+
+  test('a place shows a file by itself or through its definition, and not as other text', () => {
+    const {showsFile} = globalThis.VylkAssetLinks;
+    const at = (text, part) => ({start: text.indexOf(part), end: text.indexOf(part) + part.length});
+    const direct = `See [x](/assets/${a}) and [x](/assets/${b})`;
+    expect(showsFile(direct, at(direct, `[x](/assets/${a})`), a)).toBe(true);
+    expect(showsFile(direct, at(direct, `[x](/assets/${b})`), a)).toBe(false);
+    expect(showsFile(direct, at(direct, 'See'), a)).toBe(false);
+    const defined = (to) => `![x][ref]\n\n[ref]: /assets/${to}`;
+    expect(showsFile(defined(a), {start: 0, end: 9}, a)).toBe(true);
+    expect(showsFile(defined(b), {start: 0, end: 9}, a)).toBe(false);
+    const code = `\`![x](/assets/${a})\``;
+    expect(showsFile(code, at(code, `![x](/assets/${a})`), a)).toBe(false);
   });
 });

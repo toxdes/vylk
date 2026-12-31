@@ -5,7 +5,8 @@
     apiClient,
     canSync = () => true,
     // False in manual sync: background syncs then only download, and only a sync
-    // requested with {upload: true} sends this device's queued changes.
+    // requested with {upload: true} sends this device's queued changes. {uploadSealed: true}
+    // sends those that were queued when manual sync was turned on.
     canUpload = () => true,
     authenticationRequired,
     clearDiagnostic,
@@ -59,6 +60,7 @@
         ...options,
         reconcile: Boolean(scheduleOptions.reconcile || options.reconcile),
         upload: Boolean(scheduleOptions.upload || options.upload),
+        uploadSealed: Boolean(scheduleOptions.uploadSealed || options.uploadSealed),
       };
     }
 
@@ -100,14 +102,17 @@
         if (failed) {
           const index = retryDelays.indexOf(retryDelay);
           retryDelay = retryDelays[index + 1] || retryDelays.at(-1);
-          schedule(requested, retryDelay);
+          // Someone asked for that upload then. By now there can be edits they did not mean.
+          schedule({...requested, upload: false, uploadSealed: false}, retryDelay);
         }
       }, delay);
     }
 
-    async function remainingWork(options = {}, upload = true) {
-      // Changes held for a manual sync are not work for a download-only sync.
-      const operations = upload ? await getPendingOperations() : [];
+    async function remainingWork(options, uploads) {
+      // Changes held for a manual sync are not work for a sync that does not send them.
+      const operations = uploads
+        ? (await getPendingOperations()).filter(({sealed}) => uploads === 'all' || sealed)
+        : [];
       const cursor = Number((await getCursor()) || 0);
       return {
         remains: Boolean(options.reconcile || operations.length || serverWorkRemains(cursor)),
@@ -129,12 +134,14 @@
       if (!canSync()) return false;
       const preserveSnackbar = Boolean(options.preserveSnackbar);
       let reconcile = Boolean(options.reconcile);
-      let upload = Boolean(options.upload) || canUpload();
+      let requested = Boolean(options.upload);
+      let sealed = Boolean(options.uploadSealed);
       if (scheduleTimer) {
         window.clearTimeout(scheduleTimer);
         scheduleTimer = null;
         reconcile = Boolean(reconcile || scheduleOptions.reconcile);
-        upload = Boolean(upload || scheduleOptions.upload);
+        requested ||= Boolean(scheduleOptions.upload);
+        sealed ||= Boolean(scheduleOptions.uploadSealed);
       }
       if (inFlight) return false;
       inFlight = true;
@@ -144,6 +151,8 @@
       const wasOffline = failed;
       let changed = getHydrationState() !== 'ready';
       let flushing = false;
+      // Asked each time: manual sync can be turned on meanwhile.
+      const uploads = () => (requested || canUpload() ? 'all' : sealed && 'sealed');
       try {
         let previousProgress = null;
         for (;;) {
@@ -153,9 +162,9 @@
           if (page?.changed) changed = true;
           if (!canSync()) return false;
           if (reconcile && !page?.snapshot && (await reconcileLocal())?.size) changed = true;
-          if (upload) {
+          if (uploads()) {
             flushing = true;
-            const sent = await flush();
+            const sent = await flush(uploads);
             if (sent) {
               changed = true;
               await pull(sent);
@@ -163,8 +172,9 @@
             flushing = false;
           }
           const pendingOptions = takePendingIntent();
-          upload = Boolean(upload || pendingOptions.upload);
-          const work = await remainingWork(pendingOptions, upload);
+          requested ||= Boolean(pendingOptions.upload);
+          sealed ||= Boolean(pendingOptions.uploadSealed);
+          const work = await remainingWork(pendingOptions, uploads());
           if (!work.remains) break;
           if (work.progress === previousProgress)
             throw Object.assign(
@@ -183,7 +193,7 @@
         retryDelay = 0;
         setHydrationState('ready');
         if (changed && isDashboardVisible()) await refreshDashboard();
-        finishStatus(!upload && (await hasPendingOperations()) ? 'unsynced' : 'online');
+        finishStatus(uploads() !== 'all' && (await hasPendingOperations()) ? 'unsynced' : 'online');
         if (!serverEventsConnected()) connectEvents();
         notifyCompleted(changed);
         if (wasOffline && !preserveSnackbar) feedback.showBackOnline();

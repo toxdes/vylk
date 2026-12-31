@@ -51,12 +51,15 @@ test('a file is renamed for every note, without changing its extension', async (
   ]);
   const [file, plain] = first.assets;
   await click(document.querySelector('#back-btn'));
-  await newNote(document, `Read [q4.txt](/assets/${file}) or [the numbers](/assets/${file}).`);
+  await newNote(
+    document,
+    `Read [q4.txt](/assets/${file}) or [the numbers](/assets/${file}), [Read q4.txt](/assets/${file}).`,
+  );
   await saveNote(writer);
   await until(() => expect(assets.info(file).notes).toHaveLength(2));
   const preview = document.querySelector('#preview');
   const links = () => [...preview.querySelectorAll('a.asset-file')].map((link) => link.textContent);
-  await until(() => expect(links()).toEqual(['q4.txt', 'the numbers']));
+  await until(() => expect(links()).toEqual(['q4.txt', 'the numbers', 'Read q4.txt']));
 
   const at = (id) => document.querySelector(`#rename-file-${id}`);
   const open = async (link) => {
@@ -87,7 +90,8 @@ test('a file is renamed for every note, without changing its extension', async (
   fill(at('name'), 'Annual report.TXT');
   await click(at('confirm'));
   await closed(at('modal'));
-  await until(() => expect(links()).toEqual(['Annual report.txt', 'the numbers']));
+  // The link that shows the file's name follows it; the writer's own words stay.
+  await until(() => expect(links()).toEqual(['Annual report.txt', 'the numbers', 'Read q4.txt']));
   expect(document.querySelector('#toast-region').textContent).toContain(
     'Renamed to Annual report.txt.',
   );
