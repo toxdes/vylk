@@ -1,8 +1,8 @@
 package server
 
 import (
-	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,17 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"vylk/internal/auth"
 	notepkg "vylk/internal/note"
 	"vylk/internal/store"
 )
 
 func (c *assetClient) startEncryption() *httptest.ResponseRecorder {
 	c.t.Helper()
-	id := base64.RawURLEncoding.EncodeToString(make([]byte, 16))
-	proof := base64.RawURLEncoding.EncodeToString(make([]byte, 32))
-	body, _ := json.Marshal(vaultMigrationStart{OldPassword: "secret", VaultID: id, KDFSalt: id,
-		KDFMemoryKiB: 19 * 1024, KDFIterations: 2, AuthProof: proof, RecoveryProof: proof,
+	_, proof := choosePassword(c.t, c.app.db)
+	body, _ := json.Marshal(vaultMigrationStart{AuthProof: proof, RecoveryProof: proof,
 		WrappedKey: vaultTestEnvelope(), WrappedRecoveryKey: vaultTestEnvelope()})
 	return c.do(http.MethodPost, "/api/vault/migration/start", string(body), nil)
 }
@@ -180,44 +177,28 @@ func TestSweepLeavesFilesAloneWhileEncryptionIsTurnedOn(t *testing.T) {
 	}
 }
 
-// resetVaultWithFile stores one file in an encrypted vault, then resets the vault.
-func resetVaultWithFile(t *testing.T) (*assetClient, string) {
+// archiveFile stores one blob that only the archive of an old vault names.
+func archiveFile(t *testing.T) (*assetClient, string) {
 	t.Helper()
 	c := newAssetClient(t, 1<<20)
-	c.push(createAsset(testAssetID, 1), saveNote("note-a", 0, testAssetID))
+	c.push(createAsset(testAssetID, 1))
 	c.upload(0, "x")
 	blob := c.blobPath()
-	id := base64.RawURLEncoding.EncodeToString(bytesOf(1, 16))
-	proof := base64.RawURLEncoding.EncodeToString(bytesOf(4, 32))
-	if _, err := c.app.db.Exec(`INSERT INTO vault_config
-		(id, mode, vault_id, kdf_salt, kdf_memory_kib, kdf_iterations, auth_hash, recovery_hash,
-		wrapped_key, wrapped_recovery_key, epoch) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-		store.VaultReady, id, id, 19*1024, 2, vaultProofHash([]byte("old")),
-		vaultProofHash([]byte("old-recovery")), string(vaultTestEnvelope()), string(vaultTestEnvelope())); err != nil {
+	archive := filepath.Join(c.app.notesDir, ".vylk-vault-archives", fmt.Sprintf("archive-%d-old", time.Now().Unix()))
+	if err := os.MkdirAll(archive, 0700); err != nil {
 		t.Fatal(err)
 	}
-	limiter, err := auth.NewRateLimiter(c.app.db, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.app.rl = limiter
-	request := vaultResetRequest{Password: "secret", VaultID: base64.RawURLEncoding.EncodeToString(bytesOf(2, 16)),
-		KDFSalt: id, KDFMemoryKiB: 19 * 1024, KDFIterations: 2, AuthProof: proof, RecoveryProof: proof,
-		WrappedKey: vaultTestEnvelope(), WrappedRecoveryKey: vaultTestEnvelope()}
-	if w := vaultTestRequest(t, http.MethodPost, "/api/vault/reset", request, c.app.handleVaultReset); w.Code != http.StatusOK {
-		t.Fatalf("reset = %d: %s", w.Code, w.Body.String())
+	files, _ := json.Marshal(archivedFiles{Keys: []string{filepath.Base(blob)}, Files: 1, Bytes: 1})
+	for name, data := range map[string][]byte{archivedFilesName: files, "vault.db": nil} {
+		if err := os.WriteFile(filepath.Join(archive, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return c, blob
 }
 
-func TestResettingTheVaultKeepsItsFilesUntilTheArchiveExpires(t *testing.T) {
-	c, blob := resetVaultWithFile(t)
-	for _, table := range []string{"assets", "asset_refs", "asset_changes"} {
-		var count int
-		if err := c.app.db.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&count); err != nil || count != 0 {
-			t.Fatalf("%s rows = %d, %v", table, count, err)
-		}
-	}
+func TestAnOldVaultsFilesStayUntilItsArchiveExpires(t *testing.T) {
+	c, blob := archiveFile(t)
 	if err := c.app.cleanupVaultArchives(time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +217,7 @@ func TestResettingTheVaultKeepsItsFilesUntilTheArchiveExpires(t *testing.T) {
 }
 
 func TestStorageListsTheOldVaultsFilesAndDeletesThemEarly(t *testing.T) {
-	c, blob := resetVaultWithFile(t)
+	c, blob := archiveFile(t)
 	archived := func() *archivedAssets {
 		var list struct {
 			Archived *archivedAssets `json:"archived"`

@@ -5,7 +5,10 @@
   const decoder = new TextDecoder('utf-8', {fatal: true});
   // A note may start with a byte order mark, which is part of its text.
   const bodyDecoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
-  const kdf = Object.freeze({algorithm: 'argon2id13', memoryKiB: 19 * 1024, iterations: 2});
+  // What a new password costs to guess, as in internal/password, and the least accepted of
+  // passwords chosen in older versions. vaultSession.unlock raises those.
+  const kdf = Object.freeze({algorithm: 'argon2id13', memoryKiB: 64 * 1024, iterations: 3});
+  const leastKDF = Object.freeze({memoryKiB: 19 * 1024, iterations: 2});
   const format = 1;
   let bip39Promise;
   let kdfWorker = null;
@@ -83,14 +86,15 @@
     kdfWorker = null;
   }
 
-  async function deriveMaster(passphrase, salt, params = kdf) {
+  async function deriveMaster(passphrase, salt, params = kdf, passwordID = null) {
     if (
       params.algorithm !== 'argon2id13' ||
-      params.memoryKiB < kdf.memoryKiB ||
+      params.memoryKiB < leastKDF.memoryKiB ||
       params.memoryKiB > 256 * 1024 ||
-      params.iterations < kdf.iterations ||
+      params.iterations < leastKDF.iterations ||
       params.iterations > 10 ||
-      fromBase64(salt).length !== 16
+      fromBase64(salt).length !== 16 ||
+      (passwordID && fromBase64(passwordID).length !== 16)
     ) {
       throw new Error('unsupported or weak vault KDF parameters');
     }
@@ -109,6 +113,7 @@
           salt: fromBase64(salt),
           memoryKiB: params.memoryKiB,
           iterations: params.iterations,
+          passwordID: passwordID && fromBase64(passwordID),
         });
       });
     } finally {
@@ -520,6 +525,27 @@
     }
   }
 
+  const weakerKDF = (params) =>
+    params.memoryKiB < kdf.memoryKiB || params.iterations < kdf.iterations;
+
+  // What signs in to unencrypted notes in place of a chosen password. It is the loginProof of
+  // credential(), so the same password can encrypt the notes later.
+  async function passwordProof(passphrase, settings) {
+    return toBase64(await deriveMaster(passphrase, settings.salt, settings, settings.id));
+  }
+
+  // The settings and the proof of a new password, as the server stores them.
+  async function newPassword(passphrase) {
+    const settings = {...kdf, id: toBase64(randomBytes(16)), salt: toBase64(randomBytes(16))};
+    return {
+      password_id: settings.id,
+      salt: settings.salt,
+      memory_kib: settings.memoryKiB,
+      iterations: settings.iterations,
+      proof: await passwordProof(passphrase, settings),
+    };
+  }
+
   async function recoveryCredential(code, vaultID) {
     let bytes;
     if (/^[A-Za-z0-9_-]{43}$/.test(code)) {
@@ -580,7 +606,9 @@
     importRoot,
     kdf,
     noteContext,
+    newPassword,
     noteKeys,
+    passwordProof,
     openAssetMeta,
     openAssetRange,
     openAssetStream,
@@ -596,6 +624,7 @@
     toBase64,
     unwrapRawVaultKey,
     unwrapVaultKey,
+    weakerKDF,
     wrapVaultKey,
   });
 })(globalThis);

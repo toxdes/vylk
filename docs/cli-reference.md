@@ -2,18 +2,19 @@
 
 vylk takes its settings from environment variables. It has no configuration file.
 
-| Option         | Effect                                       |
-| -------------- | -------------------------------------------- |
-| `--no-browser` | Do not open a browser                        |
-| `--version`    | Print the version                            |
-| `--licenses`   | Print the licenses of the code vylk includes |
+| Option           | Effect                                                      |
+| ---------------- | ----------------------------------------------------------- |
+| `--no-browser`   | Do not open a browser                                       |
+| `--version`      | Print the version                                           |
+| `--licenses`     | Print the licenses of the code vylk includes                |
+| `reset-password` | [Set a new password](how-to.md#if-you-forget-your-password) |
 
 ## Environment variables
 
 | Variable                        | Default                 | Description                                                                |
 | ------------------------------- | ----------------------- | -------------------------------------------------------------------------- |
-| `VYLK_PASSWORD`                 | None                    | Your password. Required until you turn on encryption.                      |
-| `VYLK_PASSWORD_FILE`            | None                    | File that contains the password. Use it with Docker secrets.               |
+| `VYLK_PASSWORD`                 | None                    | Starting password. Required until you choose your own in vylk.             |
+| `VYLK_PASSWORD_FILE`            | None                    | File that contains the starting password. Use it with Docker secrets.      |
 | `PORT`                          | `8080`                  | Port that vylk listens on.                                                 |
 | `VYLK_DIR`                      | `./notes`               | Notes folder.                                                              |
 | `VYLK_DB`                       | `./vylk.db`             | Database file.                                                             |
@@ -23,7 +24,7 @@ vylk takes its settings from environment variables. It has no configuration file
 | `VYLK_APP_NAME`                 | `VYLK`                  | Name shown in the app.                                                     |
 | `VYLK_NO_BROWSER`               | None                    | `1` does not open a browser.                                               |
 | `VYLK_TRUST_PROXY`              | None                    | `1` when every request comes through your reverse proxy.                   |
-| `VYLK_REQUIRE_STRONG_PASSWORDS` | `false`                 | `true` refuses weak passwords.                                             |
+| `VYLK_REQUIRE_STRONG_PASSWORDS` | `false`                 | `true` refuses a weak `VYLK_PASSWORD`.                                     |
 | `VYLK_DISABLE_VAULT_CHANGES`    | `false`                 | `true` blocks encryption, password, and device changes. Use it for a demo. |
 | `VYLK_AI_CONCURRENCY`           | `4`                     | AI requests at the same time, from 1 to 8.                                 |
 | `VYLK_AI_DEBUG`                 | None                    | `1` logs AI requests, including note text.                                 |

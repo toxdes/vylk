@@ -1,9 +1,9 @@
 // The files this device is sending, against the real server: the status that counts them and
 // the dialog that controls them.
 import {afterAll, beforeAll, expect, test, vi} from 'vitest';
-import {PASSWORD, json, newNote, open, saveNote, startServer, toasts} from './app-session.js';
+import {json, newNote, open, saveNote, startServer, toasts} from './app-session.js';
 import {paste, relayXHR} from './asset-helpers.js';
-import {encryptVault, installVaultPlatform} from './vault-platform.js';
+import {VAULT_PASSWORD, encryptVault, installVaultPlatform} from './vault-platform.js';
 import '../internal/web/static/js/ui/pending-dialog.js';
 import '../internal/web/static/js/core/assets.js';
 import {click, fill, get, menuItems, until, visible} from './user.js';
@@ -184,7 +184,7 @@ test.each([
     if (encrypted) {
       await encryptVault(session);
       await session.reload();
-      fill(session.document.querySelector('#login-password'), PASSWORD);
+      fill(session.document.querySelector('#login-password'), VAULT_PASSWORD);
       await click(session.document.querySelector('#login-form button[type="submit"]'));
       await until(() => expect(visible(session.document.querySelector('#dashboard'))).toBe(true));
     }

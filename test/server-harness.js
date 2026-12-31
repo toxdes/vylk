@@ -7,6 +7,7 @@ import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {afterAll} from 'vitest';
 
 export const PASSWORD = 'test-password';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,9 +37,18 @@ function freePort() {
   });
 }
 
+// A server that a failed test left running would keep the whole run from ending.
+const running = new Set();
+let finished = false;
+afterAll(() => {
+  finished = true;
+  running.forEach((child) => child.kill());
+});
+
 export async function startServer(env = {}) {
   build();
   const port = await freePort();
+  if (finished) throw new Error('the tests ended before the server started');
   const url = `http://127.0.0.1:${port}`;
   const data = mkdtempSync(path.join(tmpdir(), 'vylk-test-'));
   const child = spawn(binary, [], {
@@ -53,6 +63,8 @@ export async function startServer(env = {}) {
     },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
+  running.add(child);
+  child.once('exit', () => running.delete(child));
   const deadline = Date.now() + 15_000;
   for (;;) {
     if (child.exitCode !== null) throw new Error(`vylk exited with ${child.exitCode}`);
@@ -66,6 +78,7 @@ export async function startServer(env = {}) {
   return {
     url,
     notesDir: path.join(data, 'notes'),
+    databasePath: path.join(data, 'vylk.db'),
     async stop() {
       const exited = new Promise((resolve) => child.once('exit', resolve));
       if (child.exitCode === null) child.kill();

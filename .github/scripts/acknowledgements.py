@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FOLDER = ROOT / "acknowledgements"
-MANUAL = ("go.txt", "marked.txt", "temml.txt")
+MANUAL = ("go.txt", "marked.txt", "seclists.txt", "temml.txt")
 LICENSE_FILE = re.compile(r"^(licen[cs]e|copying|notice|patents)", re.IGNORECASE)
 # The first license whose phrases all appear names a project's license.
 SIGNATURES = (

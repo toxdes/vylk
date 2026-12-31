@@ -1,20 +1,6 @@
 (function (root) {
   'use strict';
 
-  // Same rule as strongPassword in internal/server/config.go.
-  function passwordGaps(password) {
-    const gaps = [];
-    if ([...password].length < 8) gaps.push('at least 8 characters');
-    if (!/[A-Z]/.test(password)) gaps.push('a capital letter');
-    if (!/[!-/:-@[-`{-~]/.test(password)) gaps.push('a symbol such as ! or #');
-    return gaps;
-  }
-
-  function describeGaps(gaps) {
-    const list = gaps.length > 1 ? `${gaps.slice(0, -1).join(', ')} and ${gaps.at(-1)}` : gaps[0];
-    return `Add ${list}.`;
-  }
-
   function showRecoveryWords(document, list, key) {
     list.replaceChildren();
     if (!key) return;
@@ -62,29 +48,15 @@
     root.setTimeout(() => root.URL.revokeObjectURL(url), 1000);
   }
 
-  function setupErrorMessage(cause, resetMode) {
-    if (cause?.vaultResetState === 'created')
-      return 'The new vault was created, but this device could not finish setup. Reload and sign in with the new password.';
-    if (cause?.vaultResetState === 'unknown')
-      return 'Connection lost while creating the new vault. Reload before trying again. If sign-in appears, use the new password.';
-    if (
-      cause?.code === 'invalid_vault_reset' ||
-      /invalid base64url value|invalidcharactererror/i.test(cause?.message || '')
-    ) {
-      if (!resetMode)
-        return 'Could not read the encryption setup. Reload and try again. Your notes are not affected.';
-      return 'Could not prepare the new vault. Close this window and try again. Your current vault is unchanged.';
-    }
-    return (
-      cause?.message ||
-      (resetMode
-        ? 'Could not finish setting up the new vault. Try again.'
-        : 'Encryption stopped. Your notes are unchanged. Try again.')
-    );
+  function setupErrorMessage(cause) {
+    if (/invalid base64url value|invalidcharactererror/i.test(cause?.message || ''))
+      return 'Could not read the encryption setup. Reload and try again. Your notes are not affected.';
+    return cause?.message || 'Encryption stopped. Your notes are unchanged. Try again.';
   }
 
   function bind({
     vaultSession,
+    passwordDialog,
     showEncryption,
     document,
     errors,
@@ -101,7 +73,6 @@
     onCredentialChanged = onComplete,
   }) {
     const form = document.querySelector('#vault-setup-form');
-    const master = document.querySelector('#vault-master');
     const oldPassword = document.querySelector('#vault-old-password');
     const recoveryDisplay = document.querySelector('#vault-recovery-key');
     const recoveryDisplayStep = document.querySelector('#vault-recovery-display');
@@ -123,17 +94,10 @@
     const setupContinue = document.querySelector('#vault-setup-continue');
     const setupRecovery = document.querySelector('#vault-setup-recovery');
     const setupSubmit = document.querySelector('#vault-start');
-    const resetPasswordFields = document.querySelector('#vault-reset-password-fields');
     let verifiedSetupPassword = '';
     let verifyingSetup = false;
     const masterModal = document.querySelector('#vault-master-modal');
     const recoveryModal = document.querySelector('#vault-recovery-modal');
-    const resetWarning = document.querySelector('#vault-reset-warning');
-    const resetAck = document.querySelector('#vault-reset-ack');
-    const weakConfirm = document.querySelector('#vault-weak-confirm');
-    const weakConfirmRow = document.querySelector('#vault-weak-confirm-row');
-    const newWeakConfirm = document.querySelector('#vault-new-weak-confirm');
-    const newWeakConfirmRow = document.querySelector('#vault-new-weak-confirm-row');
     const masterForm = document.querySelector('#vault-master-form');
     const recoveryForm = document.querySelector('#vault-recovery-form');
     const currentSecret = document.querySelector('#vault-master-current-secret');
@@ -166,6 +130,7 @@
     const currentWords = [$('#vault-recovery-current-word'), $('#vault-recovery-current-words')];
     const newWords = [$('#vault-new-recovery-confirm'), $('#vault-new-recovery-entered')];
     const incorrectSecret = (cause) =>
+      cause?.code === 'invalid_credentials' ||
       cause?.name === 'OperationError' ||
       /invalid recovery key|encrypted data failed authentication/i.test(cause?.message || '');
     let generatedRecoveryKey = '';
@@ -177,7 +142,6 @@
     let credentialRunning = false;
     let setupGeneration = 0;
     let setupInitialized = false;
-    let resetMode = false;
     let resumingSetup = false;
     const recoveryEntry = root.VylkRecoveryEntry.create({
       document,
@@ -187,7 +151,7 @@
       count: document.querySelector('#vault-recovery-count'),
       confirmation: true,
       onChange: (ready) => {
-        if (!resetMode) setupSubmit.disabled = !ready;
+        setupSubmit.disabled = !ready;
       },
       onError: (message) => errors.field(setupWords, message),
     });
@@ -220,11 +184,9 @@
       },
     });
 
-    for (const field of [master, newMaster]) {
-      field.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') event.preventDefault();
-      });
-    }
+    newMaster.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') event.preventDefault();
+    });
 
     function refresh() {
       const mode = vaultSession.config()?.mode || 'legacy';
@@ -232,6 +194,9 @@
       // Encrypted, but the server still deletes the readable copies.
       const cleaning = mode === 'cleaning';
       document.querySelector('#login-forgot-password').hidden = !encrypted;
+      // A public demo refuses every change, so it offers none.
+      const fixed = Boolean(vaultSession.config()?.changes_disabled);
+      document.querySelector('#account-password-row').hidden = fixed || mode !== 'legacy';
       const loginLabel = document.querySelector('label[for="login-password"]');
       const loginSecret = document.querySelector('#login-password');
       loginLabel.textContent = 'Password';
@@ -254,119 +219,87 @@
           : mode === 'preparing'
             ? 'Finish setup to encrypt your notes.'
             : 'The server can read your notes.';
-      document.querySelector('#vault-inactive').hidden = encrypted;
-      document.querySelector('#vault-active').hidden = !encrypted || cleaning;
+      document.querySelector('#vault-inactive').hidden = fixed || encrypted;
+      document.querySelector('#vault-active').hidden = fixed || !encrypted || cleaning;
       const insecure = root.isSecureContext === false;
       document.querySelector('#vault-open-setup').disabled = insecure;
-      document.querySelector('.vault-secure-context-note').hidden = !insecure;
+      document.querySelector('.vault-secure-context-note').hidden = fixed || !insecure;
       document.querySelector('#vault-title').textContent =
         mode === 'preparing' ? 'Resume encryption' : 'Set up encryption';
       onRefresh();
     }
 
-    function configureSetupMode() {
-      const title = document.querySelector('#vault-setup-modal-title');
-      const action = document.querySelector('#vault-start');
-      const passwordLabel = document.querySelector('#vault-old-password-label span');
-      title.textContent = resetMode ? 'Start a new empty vault' : 'Set up encryption';
-      action.textContent = resetMode ? 'Create empty vault' : 'Encrypt notes';
-      passwordLabel.textContent = resetMode ? 'Vylk password' : 'Current password';
-      resetWarning.hidden = !resetMode;
-      document.querySelector('#vault-reset-ack-row').hidden = !resetMode;
-      resetAck.required = resetMode;
-    }
-
-    function showStrength(input, element, row, confirm) {
-      if (!input.value) {
-        element.textContent = '';
-        delete element.dataset.strength;
-        row.hidden = true;
-        confirm.checked = false;
-        return false;
-      }
-      const gaps = passwordGaps(input.value);
-      const strong = gaps.length === 0;
-      element.textContent = strong ? 'Strong password' : describeGaps(gaps);
-      element.dataset.strength = strong ? 'strong' : 'weak';
-      row.hidden = strong || vaultSession.config()?.require_strong_passwords === true;
-      if (row.hidden) confirm.checked = false;
-      return strong;
-    }
-
-    function assessStrength() {
-      return showStrength(
-        master,
-        document.querySelector('#vault-strength'),
-        weakConfirmRow,
-        weakConfirm,
-      );
-    }
-
     function showSetupStep(step) {
       document.querySelector('#vault-old-password-label').hidden = step !== 'password';
-      oldPassword.disabled = !resetMode && step !== 'password';
-      setupContinue.hidden = step !== 'password' || resetMode;
+      oldPassword.disabled = step !== 'password';
+      setupContinue.hidden = step !== 'password';
       const note = document.querySelector('#vault-files-note');
-      note.textContent = resetMode ? '' : filesNote();
-      note.hidden = step !== 'password' || !note.textContent;
+      note.textContent = filesNote();
+      note.hidden = step === 'confirm' || !note.textContent;
       setupRecovery.hidden = step === 'password';
-      setupSubmit.hidden = step !== 'confirm' && !resetMode;
-      const existingPassword = resumingSetup && step === 'confirm';
-      resetPasswordFields.hidden = !resetMode && !existingPassword;
-      for (const field of resetPasswordFields.querySelectorAll('input')) {
-        field.disabled = !resetMode;
-      }
-      master.disabled = !resetMode && !existingPassword;
-      document.querySelector('label[for="vault-master"]').textContent = existingPassword
-        ? 'Encryption password used when setup started'
-        : 'New password';
-      document.querySelector('#vault-master-confirm').closest('.label-input').hidden = !resetMode;
-      document.querySelector('#vault-strength').hidden = !resetMode;
-      weakConfirmRow.hidden = true;
+      setupSubmit.hidden = step !== 'confirm';
     }
 
     async function open() {
       if (root.isSecureContext === false) return;
       refresh();
-      configureSetupMode();
-      if (!resetMode) await showEncryption();
+      await showEncryption();
+      if (vaultSession.config()?.changes_disabled) {
+        onDismiss();
+        return;
+      }
       if (setupInitialized) {
         openModal(setupModal);
         return;
       }
+      const config = vaultSession.config();
+      resumingSetup = config?.mode === 'preparing';
+      if (resumingSetup || config?.password) {
+        startSetup();
+        return;
+      }
+      passwordDialog.open({
+        beforeEncryption: true,
+        onSaved: (password) => startSetup(password),
+        onDismiss,
+      });
+    }
+
+    // `password` is one that was chosen a moment ago, which nobody needs to type again.
+    function startSetup(password = '') {
       setupInitialized = true;
-      resumingSetup = !resetMode && vaultSession.config()?.mode === 'preparing';
       setupSubmit.disabled = false;
       errors.clear(form);
       showProgress();
       form.reset();
-      verifiedSetupPassword = '';
+      verifiedSetupPassword = password;
       generatedRecoveryKey = '';
       recoveryDownload.disabled = true;
       recoveryBegin.disabled = true;
-      recoveryEntry.setConfirmation(vaultSession.config()?.mode !== 'preparing');
+      recoveryEntry.setConfirmation(!resumingSetup);
       recoveryEntry.clear();
       showRecoveryWords(document, recoveryDisplay, '');
       recoveryDisplayStep.hidden = false;
       recoveryEntryStep.hidden = true;
-      showSetupStep('password');
-      // Reset keeps its separate destructive flow and new-password fields.
-      if (resetMode) {
-        document.querySelector('#vault-old-password-label').hidden = false;
-        setupRecovery.hidden = false;
-      }
+      // Older versions set encryption up with a password that did not sign in.
+      document.querySelector('#vault-old-password-label span').textContent =
+        resumingSetup && !vaultSession.config().password
+          ? 'Password used when setup started'
+          : 'Current password';
+      showSetupStep(password ? 'recovery' : 'password');
       openModal(setupModal);
-      oldPassword.focus({preventScroll: true});
-      if (resetMode) {
-        try {
-          await prepareSetupRecovery(++setupGeneration);
-        } catch (cause) {
+      if (!password) {
+        oldPassword.focus({preventScroll: true});
+        return;
+      }
+      prepareSetupRecovery(++setupGeneration)
+        .then(() => recoveryBegin.focus())
+        .catch((cause) =>
           errors.alert(
             cause.message ||
               'Could not prepare your recovery key. Close this window and try again.',
-          );
-        }
-      }
+          ),
+        );
     }
 
     async function prepareSetupRecovery(generation) {
@@ -376,7 +309,7 @@
       document.querySelector('#vault-recovery-heading').textContent = resuming
         ? 'Enter your saved recovery key'
         : 'Write down your recovery key';
-      if (!resetMode) showSetupStep(resuming ? 'confirm' : 'recovery');
+      showSetupStep(resuming ? 'confirm' : 'recovery');
       if (resuming) return;
       const key = await root.VylkVaultCrypto.createRecoveryKey(
         root.VylkVaultCrypto.randomBytes(32),
@@ -396,10 +329,7 @@
       setupContinue.disabled = true;
       errors.clear(form);
       try {
-        await vaultSession.request('/api/vault/setup/verify-password', {
-          method: 'POST',
-          body: JSON.stringify({password}),
-        });
+        await vaultSession.verifySetupPassword(password);
         if (generation !== setupGeneration || !setupInitialized) return;
         verifiedSetupPassword = password;
         oldPassword.value = '';
@@ -417,7 +347,7 @@
         if (generation === setupGeneration) {
           if (cause.code === 'invalid_credentials')
             errors.field(oldPassword, 'Wrong password. Try again.');
-          else errors.alert(cause.message || 'Could not verify your password. Try again.');
+          else errors.alert(root.VylkPasswordDialog.explain(cause));
         }
       } finally {
         if (generation === setupGeneration) {
@@ -428,7 +358,7 @@
     }
     setupContinue.addEventListener('click', () => void continueSetup());
     oldPassword.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !resetMode) {
+      if (event.key === 'Enter') {
         event.preventDefault();
         void continueSetup();
       }
@@ -446,8 +376,6 @@
       recoveryDownload.disabled = true;
       recoveryBegin.disabled = true;
       recoveryEntry.clear();
-      resetMode = false;
-      configureSetupMode();
       showRecoveryWords(document, recoveryDisplay, '');
       recoveryDisplayStep.hidden = false;
       recoveryEntryStep.hidden = true;
@@ -455,15 +383,6 @@
         'Write down your recovery key';
       errors.clear(form);
       showProgress();
-    }
-
-    function assessNewMaster() {
-      return showStrength(
-        newMaster,
-        document.querySelector('#vault-new-master-strength'),
-        newWeakConfirmRow,
-        newWeakConfirm,
-      );
     }
 
     async function openMaster() {
@@ -493,9 +412,6 @@
       newMaster.required = false;
       document.querySelector('#vault-new-master-confirm').value = '';
       document.querySelector('#vault-new-master-confirm').required = false;
-      newWeakConfirm.checked = false;
-      newWeakConfirmRow.hidden = true;
-      document.querySelector('#vault-new-master-strength').textContent = '';
       errors.clear(masterForm);
     }
 
@@ -508,7 +424,7 @@
       masterCurrentRecovery.hidden = method !== 'recovery';
       masterVerify.hidden = false;
       document.querySelector('#vault-master-method-label').textContent =
-        method === 'recovery' ? 'Using your recovery key' : 'Using your encryption password';
+        method === 'recovery' ? 'Using your recovery key' : 'Using your password';
       updateCurrentChoice('master');
       (method === 'recovery'
         ? document.querySelector('#vault-master-recovery-word')
@@ -559,7 +475,7 @@
             usingRecovery ? masterWords : currentSecret,
             'That password or recovery key is incorrect.',
           );
-        else errors.alert(cause?.message || 'Could not check your password or recovery key.');
+        else errors.alert(root.VylkPasswordDialog.explain(cause));
       } finally {
         credentialRunning = false;
         masterVerify.disabled = false;
@@ -599,7 +515,7 @@
       recoveryCurrentRecovery.hidden = method !== 'recovery';
       recoveryCurrent.required = method === 'password';
       document.querySelector('#vault-recovery-method-label').textContent =
-        method === 'recovery' ? 'Using your recovery key' : 'Using your encryption password';
+        method === 'recovery' ? 'Using your recovery key' : 'Using your password';
       updateCurrentChoice('recovery');
       (method === 'recovery'
         ? document.querySelector('#vault-recovery-current-word')
@@ -672,8 +588,7 @@
             usingRecovery ? currentWords : recoveryCurrent,
             'That password or recovery key is incorrect.',
           );
-        else
-          errors.alert(cause?.message || 'Could not check your current password or recovery key.');
+        else errors.alert(root.VylkPasswordDialog.explain(cause));
       } finally {
         credentialRunning = false;
         recoveryVerify.disabled = false;
@@ -686,7 +601,6 @@
         resetMasterMethod();
         updateCurrentChoice('master');
         errors.clear(masterForm);
-        document.querySelector('#vault-new-master-strength').textContent = '';
         return;
       }
       recoveryForm.reset();
@@ -753,15 +667,15 @@
     function dismiss(modal, {updateRoute = true} = {}) {
       if (running || credentialRunning) return;
       if (modal.classList.contains('hidden') || modal.classList.contains('is-closing')) return;
-      const wasReset = resetMode;
       if (modal === setupModal) close();
       else closeCredential(modal === masterModal ? 'master' : 'recovery');
       closeModal(modal);
-      if (updateRoute && !wasReset) onDismiss();
+      if (updateRoute) onDismiss();
     }
     function closeForRoute() {
       for (const modal of [setupModal, masterModal, recoveryModal])
         dismiss(modal, {updateRoute: false});
+      passwordDialog.dismiss({updateRoute: false});
     }
     for (const [modal, cancelID] of [
       [setupModal, '#vault-setup-cancel'],
@@ -772,9 +686,6 @@
       modal.querySelector('.modal-close').addEventListener('click', () => dismiss(modal));
       document.querySelector(cancelID).addEventListener('click', () => dismiss(modal));
     }
-    master.addEventListener('input', () => {
-      if (resetMode) assessStrength();
-    });
     recoveryDownload.addEventListener('click', () => {
       if (generatedRecoveryKey) downloadRecoveryKey(document, generatedRecoveryKey);
     });
@@ -783,7 +694,7 @@
       recoveryEntry.clear();
       recoveryDisplayStep.hidden = true;
       recoveryEntryStep.hidden = false;
-      if (!resetMode) showSetupStep('confirm');
+      showSetupStep('confirm');
       document.querySelector('#vault-recovery-heading').textContent = 'Confirm your recovery key';
       document.querySelector('#vault-recovery-confirm').focus();
     });
@@ -791,7 +702,7 @@
       recoveryEntry.clear();
       recoveryEntryStep.hidden = true;
       recoveryDisplayStep.hidden = false;
-      if (!resetMode) showSetupStep('recovery');
+      showSetupStep('recovery');
       document.querySelector('#vault-recovery-heading').textContent =
         'Write down your recovery key';
     });
@@ -800,27 +711,16 @@
     });
     async function runSetup() {
       if (running) return;
-      const chosen = resetMode || resumingSetup ? master.value : verifiedSetupPassword;
       const recoveryKey = generatedRecoveryKey || recoveryEntry.value();
       running = true;
       document.querySelector('#vault-start').disabled = true;
       try {
-        if (resetMode) {
-          showProgress('Creating a new empty vault…');
-          await vaultSession.reset({
-            password: oldPassword.value,
-            master: chosen,
-            recoveryKey,
-          });
-        } else {
-          await beforeMigration();
-          await vaultSession.migrate({
-            oldPassword: verifiedSetupPassword,
-            master: chosen,
-            recoveryKey,
-            onProgress: showProgress,
-          });
-        }
+        await beforeMigration();
+        await vaultSession.migrate({
+          password: verifiedSetupPassword,
+          recoveryKey,
+          onProgress: showProgress,
+        });
         verifiedSetupPassword = '';
         setupInitialized = false;
         form.reset();
@@ -829,13 +729,11 @@
         showRecoveryWords(document, recoveryDisplay, '');
         recoveryDisplayStep.hidden = false;
         recoveryEntryStep.hidden = true;
-        resetMode = false;
-        configureSetupMode();
         closeModal(setupModal);
         refresh();
         onComplete();
       } catch (cause) {
-        errors.alert(setupErrorMessage(cause, resetMode), 'Encryption setup stopped');
+        errors.alert(setupErrorMessage(cause), 'Encryption setup stopped');
       } finally {
         running = false;
         document.querySelector('#vault-start').disabled = false;
@@ -844,37 +742,14 @@
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (running) return;
-      if (!resetMode && !verifiedSetupPassword) {
+      if (!verifiedSetupPassword) {
         await continueSetup();
         return;
       }
       errors.clear(form);
-      const chosen = resetMode || resumingSetup ? master.value : verifiedSetupPassword;
       if (!generatedRecoveryKey && vaultSession.config()?.mode !== 'preparing') {
         errors.alert('Could not prepare your recovery key. Close this window and try again.');
         return;
-      }
-      if (resetMode) {
-        if (chosen !== $('#vault-master-confirm').value) {
-          errors.field($('#vault-master-confirm'), 'Passwords do not match.');
-          return;
-        }
-        const strong = assessStrength();
-        if (
-          chosen === oldPassword.value ||
-          (!strong && vaultSession.config()?.require_strong_passwords === true)
-        ) {
-          errors.field(
-            master,
-            'Choose a strong password different from your Vylk sign-in password.',
-          );
-          return;
-        }
-        if (!strong && !weakConfirm.checked) {
-          errors.field(weakConfirm, 'Confirm that this password is easy to guess.');
-          weakConfirm.focus();
-          return;
-        }
       }
       if (!recoveryEntry.ready()) {
         errors.field(setupWords, 'Enter all 24 recovery words.');
@@ -884,13 +759,8 @@
         errors.field(setupWords, 'The words you entered don’t match the recovery key.');
         return;
       }
-      if (resetMode && !resetAck.checked) {
-        errors.field(resetAck, 'Confirm that the old notes cannot be recovered.');
-        return;
-      }
       void runSetup();
     });
-    newMaster.addEventListener('input', assessNewMaster);
     recoveryCurrent.addEventListener('input', () => hideNewRecovery());
     recoveryVerify.addEventListener('click', () => void verifyCurrentForRecovery());
     document.querySelector('#vault-new-recovery-download').addEventListener('click', () => {
@@ -947,20 +817,20 @@
         return;
       }
       if (isMaster) {
-        const strong = assessNewMaster();
-        if (
-          !next ||
-          next !== document.querySelector('#vault-new-master-confirm').value ||
-          next === currentValue ||
-          (!strong && vaultSession.config()?.require_strong_passwords === true)
-        ) {
-          errors.field(newMaster, 'Confirm a strong password different from the current one.');
+        credentialRunning = true;
+        submit.disabled = true;
+        try {
+          const repeat = $('#vault-new-master-confirm');
+          const {request} = vaultSession;
+          const {check} = root.VylkPasswordDialog;
+          if (!(await check({errors, request, current: currentValue, next: newMaster, repeat})))
+            return;
+        } catch (cause) {
+          errors.alert(root.VylkPasswordDialog.explain(cause));
           return;
-        }
-        if (!strong && !newWeakConfirm.checked) {
-          errors.field(newWeakConfirm, 'Confirm that this password is easy to guess.');
-          newWeakConfirm.focus();
-          return;
+        } finally {
+          credentialRunning = false;
+          submit.disabled = false;
         }
       } else if (!newRecoveryEntry.ready()) {
         errors.field(newWords, 'Enter all 24 recovery words.');
@@ -973,7 +843,7 @@
       submit.disabled = true;
       try {
         await beforeCredentialChange();
-        await vaultSession.changeCredential({
+        const result = await vaultSession.changeCredential({
           kind,
           currentSecret: currentValue,
           currentRecovery: selectedCurrentChoice(kind) === 'recovery',
@@ -984,9 +854,11 @@
         closeCredential(kind);
         const modal = isMaster ? masterModal : recoveryModal;
         closeModal(modal);
-        onCredentialChanged();
+        onCredentialChanged(result);
       } catch (cause) {
-        errors.alert(cause.message || 'Could not change the vault credential.');
+        if (cause.code === 'starting_password_reused')
+          errors.field(newMaster, 'Choose a password that is not in the server’s settings.');
+        else errors.alert(root.VylkPasswordDialog.explain(cause));
       } finally {
         credentialRunning = false;
         submit.disabled = false;
@@ -996,7 +868,7 @@
     masterForm.addEventListener('submit', (event) => void saveCredential(event, 'master'));
     recoveryForm.addEventListener('submit', (event) => void saveCredential(event, 'recovery'));
     return {
-      busy: () => running || credentialRunning,
+      busy: () => running || credentialRunning || passwordDialog.busy(),
       closeDialog: dismiss,
       closeForRoute,
       open,
@@ -1005,5 +877,5 @@
     };
   }
 
-  root.VylkVaultSetup = {bind, formatError: setupErrorMessage, formatRecoveryKey, passwordGaps};
+  root.VylkVaultSetup = {bind, formatError: setupErrorMessage, formatRecoveryKey};
 })(globalThis);

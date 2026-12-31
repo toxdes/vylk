@@ -1,0 +1,18 @@
+[
+  {
+    "password": "purple otter lamp",
+    "id": "AQEBAQEBAQEBAQEBAQEBAQ",
+    "salt": "AgICAgICAgICAgICAgICAg",
+    "memoryKiB": 65536,
+    "iterations": 3,
+    "proof": "-pVi4gOFtGOGruYBoEBbOxnAuHgzFA4UyupP_aUMpko"
+  },
+  {
+    "password": "élan 🦦 naïve ",
+    "id": "BwcHBwcHBwcHBwcHBwcHBw",
+    "salt": "CQkJCQkJCQkJCQkJCQkJCQ",
+    "memoryKiB": 19456,
+    "iterations": 2,
+    "proof": "iqaWyUGYQPtvkIR3A2pX7K_S9HHE8Ky66clitdORmpM"
+  }
+]

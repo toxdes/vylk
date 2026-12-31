@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/term"
+
 	"vylk/acknowledgements"
 	"vylk/internal/auth"
 	"vylk/internal/event"
@@ -47,6 +49,18 @@ func Main() {
 		return
 	}
 
+	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
+		if !term.IsTerminal(int(os.Stdin.Fd())) {
+			log.Fatal("run vylk reset-password in a terminal; with Docker, use docker exec -it")
+		}
+		databasePath := valueOrDefault(os.Getenv("VYLK_DB"), defaultDatabasePath)
+		if err := resetPassword(databasePath, os.Stdin, os.Stdout, readTerminalPassword); err != nil {
+			fmt.Fprintf(os.Stderr, "\n%v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	config, err := loadRuntimeConfig(os.Args[1:], os.Getenv, readSecret)
 	if err != nil {
 		log.Fatal(err)
@@ -72,12 +86,21 @@ func Main() {
 	if err != nil {
 		log.Fatalf("read instance identity: %v", err)
 	}
-	vaultConfig, err := store.GetVaultConfig(db)
+	current, err := store.GetSignIn(db)
 	if err != nil {
 		log.Fatalf("vault config: %v", err)
 	}
-	if err := validateRuntimeCredentials(config, vaultConfig); err != nil {
+	vaultConfig := current.Vault
+	var holdsNotes bool
+	if err := db.QueryRow("SELECT EXISTS (SELECT 1 FROM notes)").Scan(&holdsNotes); err != nil {
+		log.Fatalf("read notes: %v", err)
+	}
+	warning, err := validateRuntimeCredentials(config, current, holdsNotes)
+	if err != nil {
 		log.Fatal(err)
+	}
+	if warning != "" {
+		log.Print(warning)
 	}
 
 	sessions := auth.NewSessionStore(db)
@@ -108,19 +131,18 @@ func Main() {
 	appRevision = assets.Revision()
 
 	app := &app{
-		assets:                 assetBackend,
-		aiConcurrency:          config.AIConcurrency,
-		db:                     db,
-		instanceID:             instanceID,
-		sessions:               sessions,
-		password:               config.Password,
-		requireStrongPasswords: config.RequireStrongPasswords,
-		disableVaultChanges:    config.DisableVaultChanges,
-		notesDir:               notesDir,
-		noteCache:              notepkg.NewCache(),
-		rl:                     rl,
-		events:                 event.NewBroker(),
-		streamsClosed:          make(chan struct{}),
+		assets:              assetBackend,
+		aiConcurrency:       config.AIConcurrency,
+		db:                  db,
+		instanceID:          instanceID,
+		sessions:            sessions,
+		password:            config.Password,
+		disableVaultChanges: config.DisableVaultChanges,
+		notesDir:            notesDir,
+		noteCache:           notepkg.NewCache(),
+		rl:                  rl,
+		events:              event.NewBroker(),
+		streamsClosed:       make(chan struct{}),
 	}
 	if err := app.recoverFileOperations(); err != nil {
 		log.Fatalf("recover pending file operations: %v", err)
@@ -142,6 +164,11 @@ func Main() {
 		log.Printf("sweep files: %v", err)
 	}
 
+	go func() {
+		if !app.usesStartingPassword(current.Chosen) && config.Password != "" && !config.DisableVaultChanges {
+			log.Print("VYLK_PASSWORD is not used: this server has a password chosen in Vylk")
+		}
+	}()
 	go sessions.CleanupLoop()
 	go app.vaultArchiveCleanupLoop()
 	go app.assetSweepLoop()

@@ -143,7 +143,7 @@ func TestAPIReferenceReferences(t *testing.T) {
 // wireModels maps schema names to the Go types that encode or decode them.
 var wireModels = map[string]any{
 	"SaveNote": saveRequest{}, "SaveEncryptedNote": vaultSaveRequest{},
-	"MigrationStart": vaultMigrationStart{}, "VaultReset": vaultResetRequest{},
+	"MigrationStart": vaultMigrationStart{}, "PasswordChange": passwordChangeRequest{},
 	"CredentialChange": vaultCredentialRequest{}, "StagedRequest": vaultStagedRequest{},
 	"Operation": notesync.Operation{}, "EncryptedOperation": vaultSyncOperation{},
 	"PushRequest": notesync.PushRequest{}, "EncryptedPushRequest": vaultSyncPushRequest{},

@@ -1,11 +1,11 @@
 package server
 
 import (
-	"crypto/subtle"
 	"encoding/json"
 	"net/http"
 
 	"vylk/internal/httpx"
+	"vylk/internal/password"
 	"vylk/internal/store"
 )
 
@@ -19,27 +19,25 @@ type vaultCredentialRequest struct {
 	KDFMemoryKiB    int             `json:"kdf_memory_kib"`
 	KDFIterations   int             `json:"kdf_iterations"`
 	SignOutOthers   *bool           `json:"sign_out_other_devices"`
+	// Rewrap replaces only what the password is turned into, as today's cost is higher than
+	// when it was chosen. Every device stays signed in.
+	Rewrap bool `json:"rewrap"`
 }
 
 func (a *app) handleVaultCredentialChange(w http.ResponseWriter, r *http.Request) {
+	if !a.allowAttempt(w, r) {
+		return
+	}
 	var request vaultCredentialRequest
 	if !httpx.DecodeJSON(w, r, &request, 32<<10) {
 		return
 	}
-	current, validCurrent := decodeVaultProof(request.CurrentProof)
 	next, validNext := decodeVaultProof(request.NewProof)
-	if !validCurrent || !validNext || !validVaultEnvelope(request.WrappedKey) ||
-		(request.Kind != "master" && request.Kind != "recovery") {
+	if !validNext || !validVaultEnvelope(request.WrappedKey) ||
+		(request.Kind != "master" && request.Kind != "recovery") ||
+		(request.Rewrap && (request.Kind != "master" || request.CurrentRecovery)) {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_vault_credentials", "invalid vault credential change")
 		return
-	}
-	if request.Kind == "master" {
-		if _, ok := decodeVaultIdentifier(request.KDFSalt); !ok ||
-			request.KDFMemoryKiB < 19*1024 || request.KDFMemoryKiB > 256*1024 ||
-			request.KDFIterations < 2 || request.KDFIterations > 10 {
-			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_vault_kdf", "invalid vault key derivation settings")
-			return
-		}
 	}
 	a.noteMu.Lock()
 	defer a.noteMu.Unlock()
@@ -52,9 +50,19 @@ func (a *app) handleVaultCredentialChange(w http.ResponseWriter, r *http.Request
 	if request.CurrentRecovery {
 		expected = config.RecoveryHash
 	}
-	if subtle.ConstantTimeCompare(vaultProofHash(current), expected) != 1 {
-		httpx.WriteAPIError(w, http.StatusUnauthorized, "invalid_credentials", "current vault credential is incorrect")
+	if !a.recordAttempt(w, r, proofMatches(request.CurrentProof, expected)) {
 		return
+	}
+	if request.Kind == "master" {
+		chosen := store.ChosenPassword{Hash: password.Hash(next), KDF: password.KDF{ID: config.VaultID, Salt: request.KDFSalt,
+			MemoryKiB: request.KDFMemoryKiB, Iterations: request.KDFIterations}}
+		if !validNewKDF(chosen.KDF) {
+			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_vault_kdf", "invalid vault key derivation settings")
+			return
+		}
+		if !request.Rewrap && !a.refuseStartingPassword(w, chosen) {
+			return
+		}
 	}
 	tx, err := a.db.Begin()
 	if err != nil {
@@ -66,25 +74,28 @@ func (a *app) handleVaultCredentialChange(w http.ResponseWriter, r *http.Request
 		_, err = tx.Exec(`UPDATE vault_config SET kdf_salt = ?, kdf_memory_kib = ?,
 			kdf_iterations = ?, auth_hash = ?, wrapped_key = ? WHERE id = 1`,
 			request.KDFSalt, request.KDFMemoryKiB, request.KDFIterations,
-			vaultProofHash(next), string(request.WrappedKey))
+			password.Hash(next), string(request.WrappedKey))
 	} else {
 		_, err = tx.Exec(`UPDATE vault_config SET recovery_hash = ?, wrapped_recovery_key = ? WHERE id = 1`,
-			vaultProofHash(next), string(request.WrappedKey))
+			password.Hash(next), string(request.WrappedKey))
 	}
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "credential_change_failed", "could not update vault credentials")
 		return
 	}
-	if err := a.sessions.RevokeCredentials(tx, sessionToken(r), request.SignOutOthers == nil || *request.SignOutOthers); err != nil {
-		httpx.WriteAPIError(w, http.StatusInternalServerError, "credential_change_failed", "could not revoke old sessions")
-		return
+	if !request.Rewrap {
+		if err := a.sessions.RevokeCredentials(tx, sessionToken(r), request.SignOutOthers == nil || *request.SignOutOthers); err != nil {
+			httpx.WriteAPIError(w, http.StatusInternalServerError, "credential_change_failed", "could not revoke old sessions")
+			return
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "credential_change_failed", "could not commit vault credential change")
 		return
 	}
-	// The client obtains a fresh session with the new proof before resuming sync.
-	http.SetCookie(w, &http.Cookie{Name: "session", Path: "/", MaxAge: -1,
-		HttpOnly: true, Secure: a.isSecureRequest(r), SameSite: http.SameSiteLaxMode})
+	if !request.Rewrap {
+		// The client obtains a fresh session with the new proof before resuming sync.
+		a.dropSessionCookie(w, r)
+	}
 	httpx.WriteJSON(w, map[string]any{"ok": true})
 }

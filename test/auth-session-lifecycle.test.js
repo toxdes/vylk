@@ -19,6 +19,11 @@ function bindAuth(mode) {
     create: () => ({ready: () => true, value: () => 'recovery words', clear: () => {}}),
   };
   const config = {mode, salt: 'old salt'};
+  const signIn = vi.fn(async () => {
+    if (mode === 'encrypted' && config.salt !== 'new salt')
+      throw new Error('stale credential derivation');
+    return {ok: true, instance_id: 'instance'};
+  });
   const vaultSession = {
     deriveEarly: () => null,
     config: () => config,
@@ -27,10 +32,8 @@ function bindAuth(mode) {
     }),
     encrypted: () => mode === 'encrypted',
     requiresSecureContext: () => false,
-    unlock: vi.fn(async () => {
-      if (config.salt !== 'new salt') throw new Error('stale credential derivation');
-      return {ok: true, instance_id: 'instance'};
-    }),
+    unlock: signIn,
+    signIn,
   };
   const dependencies = {
     document: window.document,
@@ -38,7 +41,6 @@ function bindAuth(mode) {
     localStorage: window.localStorage,
     vaultSession,
     vaultSetup: {open: vi.fn(async () => {})},
-    api: vi.fn(async () => ({ok: true, instance_id: 'instance'})),
     cacheVersion: () => {},
     clearDiagnostic: () => {},
     setAuthenticationRequired: vi.fn(),
@@ -70,6 +72,21 @@ test.each(['login-form', 'login-recovery-form'])(
     expect(dependencies.vaultSession.bootstrap).toHaveBeenCalledOnce();
     expect(dependencies.vaultSession.unlock).toHaveBeenCalledOnce();
     expect(dependencies.onSignedIn).toHaveBeenCalledOnce();
+  },
+);
+
+test.each([false, true])(
+  'signing in with a recovery key asks once for a new password (starting password: %s)',
+  async (starting) => {
+    const dependencies = bindAuth('encrypted');
+    const {document, Event} = dom.window;
+    dependencies.vaultSession.unlock.mockResolvedValue({ok: true, starting_password: starting});
+    document
+      .querySelector('#login-recovery-form')
+      .dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    await vi.waitFor(() => expect(dependencies.restoreRoute).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(dependencies.onSignedIn).toHaveBeenCalledOnce());
+    expect(document.querySelector('#recovery-signin-notice').hidden).toBe(starting);
   },
 );
 

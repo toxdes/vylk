@@ -253,14 +253,6 @@
   margin: 0;
 }
 
-.vault-hint[data-strength='weak'] {
-  color: var(--danger);
-}
-
-.vault-hint[data-strength='strong'] {
-  color: var(--success);
-}
-
 .vault-recovery {
   display: grid;
   gap: var(--space-2-5);
@@ -273,21 +265,6 @@
   display: block;
   font-size: var(--text-md);
   font-weight: var(--weight-medium);
-}
-
-.vault-reset-warning {
-  padding: var(--space-3);
-  color: var(--fg);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  line-height: var(--leading-normal);
-}
-
-.vault-reset-warning p {
-  margin: var(--space-1-5) 0 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
 }
 
 .vault-recovery-words {

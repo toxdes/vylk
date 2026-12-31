@@ -147,6 +147,7 @@ describe('remembered vault unlock', () => {
       });
       Object.assign(globalThis.VylkVaultCrypto, {
         credential: derive,
+        weakerKDF: () => false,
         unwrapRawVaultKey: async () => new Uint8Array(32),
         importRoot: async () => ({}),
       });
@@ -162,6 +163,33 @@ describe('remembered vault unlock', () => {
         ['/api/login', JSON.stringify({proof: `proof ${kdf.salt}`})],
       ]);
     }
+  });
+
+  test('unlocks offline with the password of the last sign-in, though another device changed it', async () => {
+    const {session, offlineStore, apiClient} = setup();
+    const lastSignIn = {salt: 'last', memoryKiB: 65536, iterations: 3};
+    offlineStore.cachedVaultWrappers = async () => ({
+      vault_id: 'vault',
+      epoch: 2,
+      wrapped_key: 'wrapped',
+      kdf: lastSignIn,
+    });
+    apiClient.request.mockImplementation(async (path) => {
+      if (path !== '/api/vault/bootstrap') throw Object.assign(new Error(), {kind: 'network'});
+      return {mode: 'encrypted', vault_id: 'vault', epoch: 2, kdf: {salt: 'changed'}};
+    });
+    Object.assign(globalThis.VylkVaultCrypto, {
+      credential: async (_, salt) => ({loginProof: 'proof', wrappingKey: `key ${salt}`}),
+      weakerKDF: () => false,
+      unwrapRawVaultKey: async (_, key) => {
+        if (key !== 'key last') throw new Error('wrong key');
+        return new Uint8Array(32);
+      },
+      importRoot: async () => ({}),
+    });
+    await session.bootstrap();
+    expect(await session.unlock('password')).toMatchObject({offline: true});
+    expect(session.unlocked()).toBe(true);
   });
 
   test('opens the notes of this device without asking the server', async () => {

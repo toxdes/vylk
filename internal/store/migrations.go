@@ -93,6 +93,7 @@ var Migrations = []Migration{
 	{Version: 34, Up: migrateAssetUploadID},
 	{Version: 35, Up: migratePlainAssets},
 	{Version: 36, Up: migrateDroppedBlobs},
+	{Version: 37, Up: migrateChosenPassword},
 }
 
 // asset_changes keeps one row per asset ID, so a client can catch up from a sequence and
@@ -700,5 +701,17 @@ func migratePlainAssets(tx *sql.Tx) error {
 		ALTER TABLE assets ADD COLUMN replaces TEXT NOT NULL DEFAULT '';
 		DROP TABLE vault_staged_assets;
 		CREATE TABLE vault_staged_assets (id TEXT PRIMARY KEY, meta TEXT NOT NULL);`)
+	return err
+}
+
+// proof_hash is the hash of what the browser makes of the password, never of the password itself.
+func migrateChosenPassword(tx *sql.Tx) error {
+	_, err := tx.Exec(`CREATE TABLE chosen_password (
+		id          INTEGER PRIMARY KEY CHECK (id = 1),
+		password_id TEXT NOT NULL,
+		salt        TEXT NOT NULL,
+		memory_kib  INTEGER NOT NULL,
+		iterations  INTEGER NOT NULL,
+		proof_hash  BLOB NOT NULL)`)
 	return err
 }

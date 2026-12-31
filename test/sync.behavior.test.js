@@ -321,7 +321,6 @@ test('a replaced encrypted dataset keeps the remembered key until the switch is 
     vault_id: 'vault-a',
     epoch: 1,
     revision: 7,
-    reset_available: true,
     instance_id: oldDataset,
   };
   let replaced = false;

@@ -1,8 +1,6 @@
 package server
 
 import (
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,52 +13,54 @@ import (
 
 	"vylk/internal/httpx"
 	notepkg "vylk/internal/note"
+	"vylk/internal/password"
 	"vylk/internal/store"
 )
 
+// vaultMigrationStart carries keys only for a new setup. The proof alone resumes one.
 type vaultMigrationStart struct {
-	OldPassword        string          `json:"old_password"`
-	VaultID            string          `json:"vault_id"`
-	KDFSalt            string          `json:"kdf_salt"`
-	KDFMemoryKiB       int             `json:"kdf_memory_kib"`
-	KDFIterations      int             `json:"kdf_iterations"`
 	AuthProof          string          `json:"auth_proof"`
-	RecoveryProof      string          `json:"recovery_proof"`
-	WrappedKey         json.RawMessage `json:"wrapped_key"`
-	WrappedRecoveryKey json.RawMessage `json:"wrapped_recovery_key"`
-}
-
-func vaultProofHash(proof []byte) []byte {
-	hash := sha256.Sum256(proof)
-	return hash[:]
+	RecoveryProof      string          `json:"recovery_proof,omitempty"`
+	WrappedKey         json.RawMessage `json:"wrapped_key,omitempty"`
+	WrappedRecoveryKey json.RawMessage `json:"wrapped_recovery_key,omitempty"`
 }
 
 func (a *app) handleVaultMigrationStart(w http.ResponseWriter, r *http.Request) {
+	if !a.allowAttempt(w, r) {
+		return
+	}
 	var request vaultMigrationStart
 	if !httpx.DecodeJSON(w, r, &request, 32<<10) {
 		return
 	}
-	_, validVaultID := decodeVaultIdentifier(request.VaultID)
-	_, validSalt := decodeVaultIdentifier(request.KDFSalt)
-	proof, validProof := decodeVaultProof(request.AuthProof)
+	resume := len(request.WrappedKey) == 0
 	recoveryProof, validRecoveryProof := decodeVaultProof(request.RecoveryProof)
-	if a.password == "" || subtle.ConstantTimeCompare([]byte(request.OldPassword), []byte(a.password)) != 1 ||
-		!validVaultID || !validSalt || !validProof || !validRecoveryProof ||
-		request.KDFMemoryKiB < 19*1024 || request.KDFMemoryKiB > 256*1024 ||
-		request.KDFIterations < 2 || request.KDFIterations > 10 ||
-		!validVaultEnvelope(request.WrappedKey) || !validVaultEnvelope(request.WrappedRecoveryKey) {
-		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_vault_setup", "invalid vault setup or legacy password")
+	if !resume && (!validRecoveryProof || !validVaultEnvelope(request.WrappedKey) || !validVaultEnvelope(request.WrappedRecoveryKey)) {
+		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_vault_setup", "invalid vault setup")
 		return
 	}
 	a.noteMu.Lock()
 	defer a.noteMu.Unlock()
-	config, err := store.GetVaultConfig(a.db)
+	current, err := store.GetSignIn(a.db)
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_status_failed", "could not read vault status")
 		return
 	}
-	if config != nil && (config.Mode != store.VaultPreparing || config.VaultID != request.VaultID) {
+	config := current.Vault
+	if config != nil && (config.Mode != store.VaultPreparing || !resume) {
 		httpx.WriteAPIError(w, http.StatusConflict, "vault_setup_already_started", "another vault setup is active")
+		return
+	}
+	if config == nil && resume {
+		httpx.WriteAPIError(w, http.StatusConflict, "vault_migration_not_started", "vault migration is not active")
+		return
+	}
+	chosen := setupPassword(current)
+	if chosen == nil {
+		refuseUnchosenPassword(w)
+		return
+	}
+	if !a.recordAttempt(w, r, proofMatches(request.AuthProof, chosen.Hash)) {
 		return
 	}
 	if config == nil {
@@ -98,9 +98,8 @@ func (a *app) handleVaultMigrationStart(w http.ResponseWriter, r *http.Request) 
 			(id, mode, vault_id, kdf_salt, kdf_memory_kib, kdf_iterations, auth_hash,
 			 recovery_hash, wrapped_key, wrapped_recovery_key, epoch, backup_path)
 			VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-			store.VaultPreparing, request.VaultID, request.KDFSalt,
-			request.KDFMemoryKiB, request.KDFIterations, vaultProofHash(proof),
-			vaultProofHash(recoveryProof), string(request.WrappedKey),
+			store.VaultPreparing, chosen.ID, chosen.Salt, chosen.MemoryKiB, chosen.Iterations, chosen.Hash,
+			password.Hash(recoveryProof), string(request.WrappedKey),
 			string(request.WrappedRecoveryKey), backupPath)
 		if err != nil {
 			_ = os.Remove(backupPath)
@@ -377,6 +376,8 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 		"DELETE FROM notes",
 		"DELETE FROM sync_operations",
 		"UPDATE sync_operation_stats SET operation_count = 0 WHERE id = 1",
+		// The vault's configuration holds the password from here on.
+		"DELETE FROM chosen_password",
 		"UPDATE vault_config SET mode = 'cleaning' WHERE id = 1",
 	}
 	for _, statement := range statements {

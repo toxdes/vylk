@@ -76,10 +76,6 @@
   pointer-events: none;
 }
 
-.recovery-signin-notice[hidden] {
-  display: none;
-}
-
 #login-recovery-form {
   display: grid;
   gap: var(--group-gap);
@@ -174,39 +170,6 @@
 .login-recovery-chip-remove:hover {
   background: transparent;
   color: var(--accent);
-}
-
-.recovery-signin-notice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2-5);
-  width: calc(100% - var(--page-gutter) - var(--page-gutter));
-  max-width: calc(var(--content-max-width) - var(--page-gutter) - var(--page-gutter));
-  margin: var(--space-3) auto 0;
-  padding: var(--space-2-5) var(--space-3);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--card-bg);
-  color: var(--fg);
-  font-size: var(--text-xs);
-  line-height: var(--leading-snug);
-}
-
-.recovery-signin-notice > div {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: var(--space-3);
-}
-
-@media (max-width: 40em) {
-  .recovery-signin-notice {
-    align-items: flex-start;
-    flex-direction: column;
-    margin-inline: var(--space-3);
-    width: auto;
-  }
 }
 
 /* A field's error sits directly under it; the form's gap spaces it. */

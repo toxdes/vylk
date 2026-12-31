@@ -22,7 +22,7 @@ afterAll(async () => {
 
 const openApp = (options = {}) => open(server, options);
 const prefsModal = (document) => document.querySelector('#prefs-modal');
-const setupModal = (document) => document.querySelector('#vault-setup-modal');
+const setupModal = (document) => document.querySelector('#password-modal');
 const editor = (document) => document.querySelector('#editor');
 const dashboard = (document) => document.querySelector('#dashboard');
 

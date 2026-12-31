@@ -1,9 +1,7 @@
 package server
 
 import (
-	"crypto/subtle"
 	"net/http"
-	"strconv"
 
 	"vylk/internal/httpx"
 	"vylk/internal/store"
@@ -12,42 +10,47 @@ import (
 // Verification does not create a vault, session, or migration checkpoint.
 func (a *app) handleVaultSetupPassword(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	ip := a.rl.RealIP(r)
-	retryAfter, err := a.rl.LoginRetryAfter(ip)
-	if err != nil {
-		httpx.WriteAPIError(w, http.StatusInternalServerError, "login_rate_limit_failed", "could not check login rate limit")
-		return
-	}
-	if retryAfter > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
-		httpx.WriteAPIError(w, http.StatusTooManyRequests, "login_rate_limited", "too many attempts; please try again later")
+	if !a.allowAttempt(w, r) {
 		return
 	}
 	var body struct {
-		Password string `json:"password"`
+		Proof string `json:"proof"`
 	}
 	if !httpx.DecodeJSON(w, r, &body, 16<<10) {
 		return
 	}
 	a.noteMu.Lock()
 	defer a.noteMu.Unlock()
-	config, err := store.GetVaultConfig(a.db)
+	current, err := store.GetSignIn(a.db)
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_status_failed", "could not read vault status")
 		return
 	}
-	if config != nil && config.Mode != store.VaultPreparing {
+	if current.Vault != nil && current.Vault.Mode != store.VaultPreparing {
 		httpx.WriteAPIError(w, http.StatusConflict, "vault_setup_unavailable", "encryption is already enabled")
 		return
 	}
-	valid := a.password != "" && subtle.ConstantTimeCompare([]byte(body.Password), []byte(a.password)) == 1
-	if err := a.rl.RecordLoginAttempt(ip, valid); err != nil {
-		httpx.WriteAPIError(w, http.StatusInternalServerError, "login_rate_limit_failed", "could not record password verification")
+	chosen := setupPassword(current)
+	if chosen == nil {
+		refuseUnchosenPassword(w)
 		return
 	}
-	if !valid {
-		httpx.WriteAPIError(w, http.StatusForbidden, "invalid_credentials", "wrong password")
+	if !a.recordAttempt(w, r, proofMatches(body.Proof, chosen.Hash)) {
 		return
 	}
 	httpx.WriteJSON(w, map[string]bool{"ok": true})
+}
+
+// setupPassword is what encryption is set up with: the chosen password, or what an unfinished
+// setup started with, which older versions asked for separately. VYLK_PASSWORD never is, as
+// the server knows it.
+func setupPassword(current store.SignIn) *store.ChosenPassword {
+	if current.Vault != nil {
+		return current.Vault.Password()
+	}
+	return current.Chosen
+}
+
+func refuseUnchosenPassword(w http.ResponseWriter) {
+	httpx.WriteAPIError(w, http.StatusConflict, "password_not_chosen", "choose your own password before you encrypt your notes")
 }

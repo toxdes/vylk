@@ -55,7 +55,7 @@ func newAssetClient(t *testing.T, maxSize int64) *assetClient {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &app{db: db, sessions: sessions, password: "secret", notesDir: notesDir, noteCache: notepkg.NewCache(), assets: backend}
+	a := &app{db: db, sessions: sessions, password: "secret", rl: testLimiter(t, db), notesDir: notesDir, noteCache: notepkg.NewCache(), assets: backend}
 	return &assetClient{t: t, app: a, handler: newHandler(a, shell, 0), token: token}
 }
 

@@ -671,7 +671,13 @@ SOFTWARE.
               Without your password or recovery key, your existing notes cannot be recovered.
             </p>
             <p class="modal-copy">
-              Contact the server owner to reset the vault. Restarting the server does not reset it.
+              To start again with no notes, you need access to the server.
+              <a
+                href="https://vylk.app/docs/how-to.html#if-you-lose-your-password-and-recovery-key"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Learn more</a
+              >
             </p>
             <div class="modal-actions">
               <button id="login-recovery-lost-back" class="btn-secondary" type="button">
@@ -743,25 +749,61 @@ SOFTWARE.
             </div>
           </div>
         </header>
-        <div id="recovery-signin-notice" class="recovery-signin-notice" role="status" hidden>
-          <span>You signed in with a recovery key. Change your password.</span>
-          <div>
+        <section
+          id="starting-password-notice"
+          class="notice"
+          data-tone="danger"
+          aria-labelledby="starting-password-title"
+          hidden
+        >
+          <svg class="icon notice-icon" aria-hidden="true">
+            <use href="#icon-shield-alert"></use>
+          </svg>
+          <h2 id="starting-password-title" class="notice-title">Choose your own password</h2>
+          <p class="notice-message">
+            You’re still using the password Vylk was set up with. It’s saved in the server’s
+            settings, so anyone who can see them could sign in and read your notes. Pick a new
+            password that only you know.
+          </p>
+          <div class="notice-actions">
+            <button id="starting-password-change" class="btn-secondary" type="button">
+              Change password
+            </button>
+          </div>
+        </section>
+        <div id="recovery-signin-notice" class="notice" role="status" hidden>
+          <svg class="icon notice-icon" aria-hidden="true">
+            <use href="#icon-info-circle"></use>
+          </svg>
+          <p class="notice-message">You signed in with a recovery key. Change your password.</p>
+          <div class="notice-actions">
             <button id="recovery-change-passphrase" class="btn-secondary" type="button">
               Change password
             </button>
             <button
               id="recovery-dismiss-notice"
-              class="btn-text"
+              class="icon-btn"
               type="button"
+              title="Dismiss"
               aria-label="Dismiss reminder"
             >
               <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
             </button>
           </div>
         </div>
-        <div class="sync-paused-notice hidden" role="status" aria-live="polite">
-          <span class="sync-paused-message"></span>
-          <button type="button" class="btn-secondary sync-paused-retry">Retry</button>
+        <div
+          class="notice sync-paused-notice hidden"
+          data-tone="danger"
+          role="status"
+          aria-live="polite"
+        >
+          <svg class="icon notice-icon" aria-hidden="true">
+            <use href="#icon-alert-circle"></use>
+          </svg>
+          <p class="notice-message sync-paused-message"></p>
+          <div class="notice-actions">
+            <button type="button" class="btn-secondary sync-paused-retry">Retry</button>
+          </div>
         </div>
         <div class="dashboard-body">
           <div class="dashboard-rail">
@@ -1724,6 +1766,12 @@ SOFTWARE.
                 data-pref-panel="account"
                 hidden
               >
+                <div id="account-password-row" class="pref-row">
+                  <span><strong>Password</strong><small>Signs you in on every device.</small></span>
+                  <button id="account-change-password" class="btn-secondary" type="button">
+                    Change password
+                  </button>
+                </div>
                 <div class="pref-row pref-restore-settings">
                   <span
                     ><strong>Preferences</strong
@@ -1957,73 +2005,6 @@ SOFTWARE.
               </button>
             </div>
             <p id="vault-files-note" class="vault-hint" hidden></p>
-            <div id="vault-reset-warning" class="vault-reset-warning" role="alert" hidden>
-              <strong>This permanently starts a new, empty vault.</strong>
-              <p>Your old notes cannot be opened or restored in Vylk.</p>
-              <p>An encrypted copy stays on this server for 30 days.</p>
-              <p>Other devices need the new password. Their unsynced changes are discarded.</p>
-            </div>
-            <div id="vault-reset-password-fields" class="vault-master-fields" hidden>
-              <div class="vault-passphrase-field">
-                <div class="label-input">
-                  <input
-                    class="label-input__control"
-                    id="vault-master"
-                    type="password"
-                    autocomplete="new-password"
-                    placeholder=" "
-                    required
-                  />
-                  <label class="label-input__label" for="vault-master">Password</label>
-                  <button
-                    class="label-input__toggle"
-                    type="button"
-                    data-password-toggle="vault-master"
-                    data-secret-name="password"
-                    aria-label="Show password"
-                    aria-pressed="false"
-                  >
-                    <svg class="icon" data-password-icon="hidden" aria-hidden="true">
-                      <use href="#icon-eye"></use>
-                    </svg>
-                    <svg class="icon" data-password-icon="visible" aria-hidden="true" hidden>
-                      <use href="#icon-eye-off"></use>
-                    </svg>
-                  </button>
-                </div>
-                <p id="vault-strength" class="vault-hint" role="status" aria-live="polite"></p>
-                <label id="vault-weak-confirm-row" class="vault-check" hidden>
-                  <input id="vault-weak-confirm" type="checkbox" /> I understand this password is
-                  easy to guess
-                </label>
-              </div>
-              <div class="label-input">
-                <input
-                  class="label-input__control"
-                  id="vault-master-confirm"
-                  type="password"
-                  autocomplete="new-password"
-                  placeholder=" "
-                  required
-                />
-                <label class="label-input__label" for="vault-master-confirm">Repeat password</label>
-                <button
-                  class="label-input__toggle"
-                  type="button"
-                  data-password-toggle="vault-master-confirm"
-                  data-secret-name="password"
-                  aria-label="Show password"
-                  aria-pressed="false"
-                >
-                  <svg class="icon" data-password-icon="hidden" aria-hidden="true">
-                    <use href="#icon-eye"></use>
-                  </svg>
-                  <svg class="icon" data-password-icon="visible" aria-hidden="true" hidden>
-                    <use href="#icon-eye-off"></use>
-                  </svg>
-                </button>
-              </div>
-            </div>
             <div id="vault-setup-recovery" class="vault-recovery" hidden>
               <strong id="vault-recovery-heading">Write down your recovery key</strong>
               <div id="vault-recovery-display" class="vault-recovery-display">
@@ -2093,10 +2074,6 @@ SOFTWARE.
                 </button>
               </div>
             </div>
-            <label id="vault-reset-ack-row" class="vault-check" hidden>
-              <input id="vault-reset-ack" type="checkbox" /> I understand this starts an empty vault
-              and the old notes cannot be recovered
-            </label>
             <p id="vault-progress" class="vault-progress" role="status" aria-live="polite"></p>
             <div
               id="vault-progress-bar"
@@ -2111,6 +2088,123 @@ SOFTWARE.
               <button id="vault-setup-cancel" class="btn-secondary" type="button">Cancel</button>
               <button id="vault-setup-continue" type="button" class="btn-primary">Continue</button>
               <button id="vault-start" type="submit" class="btn-primary" hidden>Encrypt</button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <div id="password-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body modal-body--form"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="password-modal-title"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="password-modal-title">Change password</h3>
+            <button class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <form id="password-form" class="vault-setup-form" novalidate>
+            <p id="password-intro" class="vault-hint" hidden>
+              Your password will unlock your encrypted notes, so it can’t be the one saved in the
+              server’s settings.
+            </p>
+            <div class="vault-passphrase-field">
+              <div class="label-input">
+                <input
+                  class="label-input__control"
+                  id="password-current"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder=" "
+                  required
+                />
+                <label class="label-input__label" for="password-current">Current password</label>
+                <button
+                  class="label-input__toggle"
+                  type="button"
+                  data-password-toggle="password-current"
+                  data-secret-name="password"
+                  aria-label="Show password"
+                  aria-pressed="false"
+                >
+                  <svg class="icon" data-password-icon="hidden" aria-hidden="true">
+                    <use href="#icon-eye"></use>
+                  </svg>
+                  <svg class="icon" data-password-icon="visible" aria-hidden="true" hidden>
+                    <use href="#icon-eye-off"></use>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="vault-passphrase-field">
+              <div class="label-input">
+                <input
+                  class="label-input__control"
+                  id="password-new"
+                  type="password"
+                  autocomplete="new-password"
+                  placeholder=" "
+                  required
+                />
+                <label class="label-input__label" for="password-new">New password</label>
+                <button
+                  class="label-input__toggle"
+                  type="button"
+                  data-password-toggle="password-new"
+                  data-secret-name="password"
+                  aria-label="Show password"
+                  aria-pressed="false"
+                >
+                  <svg class="icon" data-password-icon="hidden" aria-hidden="true">
+                    <use href="#icon-eye"></use>
+                  </svg>
+                  <svg class="icon" data-password-icon="visible" aria-hidden="true" hidden>
+                    <use href="#icon-eye-off"></use>
+                  </svg>
+                </button>
+              </div>
+              <p class="vault-hint">Use 12 or more characters. Four random words work well.</p>
+            </div>
+            <div class="vault-passphrase-field">
+              <div class="label-input">
+                <input
+                  class="label-input__control"
+                  id="password-repeat"
+                  type="password"
+                  autocomplete="new-password"
+                  placeholder=" "
+                  required
+                />
+                <label class="label-input__label" for="password-repeat">Repeat new password</label>
+                <button
+                  class="label-input__toggle"
+                  type="button"
+                  data-password-toggle="password-repeat"
+                  data-secret-name="password"
+                  aria-label="Show password"
+                  aria-pressed="false"
+                >
+                  <svg class="icon" data-password-icon="hidden" aria-hidden="true">
+                    <use href="#icon-eye"></use>
+                  </svg>
+                  <svg class="icon" data-password-icon="visible" aria-hidden="true" hidden>
+                    <use href="#icon-eye-off"></use>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <label class="vault-check">
+              <input id="password-signout-others" type="checkbox" checked />
+              Sign out other devices
+            </label>
+            <p id="password-hint" class="vault-hint"></p>
+            <div class="modal-actions vault-form-actions">
+              <button id="password-cancel" class="btn-secondary" type="button">Cancel</button>
+              <button id="password-save" class="btn-primary" type="submit">Save password</button>
             </div>
           </form>
         </div>
@@ -2251,16 +2345,7 @@ SOFTWARE.
                       </svg>
                     </button>
                   </div>
-                  <p
-                    id="vault-new-master-strength"
-                    class="vault-hint"
-                    role="status"
-                    aria-live="polite"
-                  ></p>
-                  <label id="vault-new-weak-confirm-row" class="vault-check" hidden>
-                    <input id="vault-new-weak-confirm" type="checkbox" /> I understand this password
-                    is easy to guess
-                  </label>
+                  <p class="vault-hint">Use 12 or more characters. Four random words work well.</p>
                 </div>
                 <div class="label-input">
                   <input
@@ -3460,9 +3545,19 @@ SOFTWARE.
             </div>
           </div>
         </header>
-        <div class="sync-paused-notice hidden" role="status" aria-live="polite">
-          <span class="sync-paused-message"></span>
-          <button type="button" class="btn-secondary sync-paused-retry">Retry</button>
+        <div
+          class="notice sync-paused-notice hidden"
+          data-tone="danger"
+          role="status"
+          aria-live="polite"
+        >
+          <svg class="icon notice-icon" aria-hidden="true">
+            <use href="#icon-alert-circle"></use>
+          </svg>
+          <p class="notice-message sync-paused-message"></p>
+          <div class="notice-actions">
+            <button type="button" class="btn-secondary sync-paused-retry">Retry</button>
+          </div>
         </div>
         <div class="editor-body">
           <div class="note-strip">
@@ -3657,6 +3752,7 @@ SOFTWARE.
     <script src="/js/core/asset-fetch.js"></script>
     <script src="/js/core/thumbhash.js"></script>
     <script src="/js/core/sha256.js"></script>
+    <script src="/js/core/password-rule.js"></script>
     <script src="/js/core/asset-encrypt.js"></script>
     <script src="/js/core/asset-uploads.js"></script>
     <script src="/js/core/assets.js"></script>
@@ -3781,6 +3877,8 @@ SOFTWARE.
     <script src="/js/ui/auth.js"></script>
     <script src="/js/ui/devices.js"></script>
     <script src="/js/ui/labeled-input.js"></script>
+    <script src="/js/ui/password-dialog.js"></script>
+    <script src="/js/ui/starting-password.js"></script>
     <script src="/js/ui/vault-setup.js"></script>
     <script src="/js/ui/encryption-status.js"></script>
     <script src="/js/ui/preferences.js"></script>

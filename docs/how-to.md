@@ -152,10 +152,9 @@ If you lost it and encryption is on, also [change your password](#change-your-pa
 1. [Back up your notes](#back-up-your-notes).
 2. Open vylk over HTTPS, or on `localhost`.
 3. Open **Preferences** > **Encryption**, and select **Set up encryption**.
-4. Enter your password. Save the 24 words of your recovery key away from the server, and confirm them.
+4. Enter your password, or choose your own first if vylk asks. Save the 24 words of your recovery key away from the server, and confirm them.
 5. Select **Encrypt notes**, and keep the window open until it finishes.
-6. Sign in again, and [change your password](#change-your-password). Until you do, the server's `VYLK_PASSWORD` can unlock your notes.
-7. Restart vylk, and sign in on your other devices.
+6. Restart vylk, and sign in again on every device.
 
 If setup stops, return to **Preferences** > **Encryption** and select **Resume encryption**.
 
@@ -166,7 +165,19 @@ If setup stops, return to **Preferences** > **Encryption** and select **Resume e
 
 ### Change your password
 
-Open **Preferences** > **Encryption**, and select **Change password**. Your recovery key stays the same.
+Open **Preferences** > **Account**, and select **Change password**. With encryption on, the button is in **Encryption**, and your recovery key stays the same.
+
+### If you forget your password
+
+With encryption off, run this on the server, with the same `VYLK_DB` as vylk:
+
+```sh
+vylk reset-password
+```
+
+With Docker, use `docker exec -it vylk /vylk reset-password`.
+
+With encryption on, [sign in with your recovery key](#sign-in-with-your-recovery-key).
 
 ### Sign in with your recovery key
 

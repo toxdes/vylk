@@ -1,4 +1,6 @@
 // Vault behaviour against the real server: setup, conversion and credential changes.
+import {createHash} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
 import {afterEach, expect, test, vi} from 'vitest';
 import {
   PASSWORD,
@@ -12,8 +14,11 @@ import {
 } from './app-session.js';
 import {click, disabled, fill, press, until, visible} from './user.js';
 import {
+  VAULT_PASSWORD,
   bootstrap,
+  changePassword,
   encryptVault,
+  enterSetupPassword,
   enterWords,
   installVaultPlatform,
   openEncryptionPreferences,
@@ -92,7 +97,7 @@ test('setup is disposable at every step and verification never starts encryption
   const server = await startVaultServer();
   const session = await openApp(server, {
     intercept: async (path, options, send) => {
-      if (options.method === 'POST' && /^\/api\/vault\/(migration|reset|credentials)/.test(path))
+      if (options.method === 'POST' && /^\/api\/vault\/(migration|credentials)/.test(path))
         writes.push(path);
       if (held && path === '/api/vault/setup/verify-password') {
         const response = await send();
@@ -115,11 +120,27 @@ test('setup is disposable at every step and verification never starts encryption
   await click(document.querySelector('#prefs-btn'));
   await click(document.querySelector('#prefs-tab-encryption'));
 
+  // VYLK_PASSWORD cannot encrypt notes, so setup first asks for another password.
+  await click(document.querySelector('#vault-open-setup'));
+  await until(() => expect(visible(document.querySelector('#password-modal'))).toBe(true));
+  expect(document.querySelector('#password-modal-title').textContent).toBe(
+    'Choose your own password first',
+  );
+  await click(document.querySelector('#password-cancel'));
+  await until(() => expect(visible(document.querySelector('#password-modal'))).toBe(false));
+  expect(visible(document.querySelector('#vault-setup-modal'))).toBe(false);
+  await click(document.querySelector('#vault-open-setup'));
+  await until(() => expect(visible(document.querySelector('#password-modal'))).toBe(true));
+  await enterSetupPassword(document);
+  await until(() => expect(words(document, '#vault-recovery-key')).toHaveLength(24));
+  expect(visible(document.querySelector('#vault-old-password'))).toBe(false);
+  await click(document.querySelector('#vault-setup-close'));
+  await until(() => expect(visible(document.querySelector('#vault-setup-modal'))).toBe(false));
+
   for (const exit of ['password', 'recovery', 'confirmation']) {
     await click(document.querySelector('#vault-open-setup'));
     await until(() => expect(visible(document.querySelector('#vault-old-password'))).toBe(true));
     expect(document.querySelector('#vault-old-password').value).toBe('');
-    expect(visible(document.querySelector('#vault-master'))).toBe(false);
     expect(visible(document.querySelector('#vault-setup-recovery'))).toBe(false);
     expect(visible(document.querySelector('#vault-start'))).toBe(false);
     if (exit !== 'password') {
@@ -132,8 +153,7 @@ test('setup is disposable at every step and verification never starts encryption
       );
       expect(visible(document.querySelector('#vault-setup-recovery'))).toBe(false);
       expect((await session.fetchImpl('/api/check')).status).toBe(200);
-      fill(document.querySelector('#vault-old-password'), PASSWORD);
-      await click(document.querySelector('#vault-setup-continue'));
+      await enterSetupPassword(document);
       await until(() => expect(words(document, '#vault-recovery-key')).toHaveLength(24));
       await until(() => expect(visible(document.querySelector('#vault-old-password'))).toBe(false));
     }
@@ -182,8 +202,7 @@ test('setup is disposable at every step and verification never starts encryption
   });
   held = {arrived, released: releasedPromise};
   await click(document.querySelector('#vault-open-setup'));
-  fill(document.querySelector('#vault-old-password'), PASSWORD);
-  await click(document.querySelector('#vault-setup-continue'));
+  await enterSetupPassword(document);
   await arrivedPromise;
   await click(document.querySelector('#vault-setup-close'));
   await click(document.querySelector('#vault-open-setup'));
@@ -259,7 +278,7 @@ test('an existing note converts and syncs ciphertext between independent devices
   let reloaded = await session.reload();
   document = reloaded.document;
   await until(() => expect(visible(document.querySelector('#login-form'))).toBe(true));
-  fill(document.querySelector('#login-password'), PASSWORD);
+  fill(document.querySelector('#login-password'), VAULT_PASSWORD);
   await click(document.querySelector('#login-form button[type="submit"]'));
   await until(() => expect(visible(document.querySelector('#dashboard'))).toBe(true));
   await until(() => expect(note(document).textContent).toContain(title));
@@ -310,7 +329,7 @@ test('an existing note converts and syncs ciphertext between independent devices
   expect(await wire.text()).not.toContain(title);
   const config = await bootstrap(session);
   expect(config.mode).toBe('encrypted');
-  expect(config.require_strong_passwords).toBe(false);
+  expect(config.password).toBeUndefined();
   await until(async () => {
     const response = await session.fetchImpl('/api/tag-settings', {
       headers: {'X-Vylk-Vault-Protocol': '1'},
@@ -331,7 +350,7 @@ test('an existing note converts and syncs ciphertext between independent devices
   });
   let phoneDocument = phone.document;
   await until(() => expect(visible(phoneDocument.querySelector('#login-form'))).toBe(true));
-  fill(phoneDocument.querySelector('#login-password'), PASSWORD);
+  fill(phoneDocument.querySelector('#login-password'), VAULT_PASSWORD);
   await click(phoneDocument.querySelector('#login-form button[type="submit"]'));
   await until(() => expect(visible(phoneDocument.querySelector('#dashboard'))).toBe(true));
   await until(() => expect(note(phoneDocument).textContent).toContain(title));
@@ -408,7 +427,7 @@ test('an existing note converts and syncs ciphertext between independent devices
   offline = false;
   phone.app.window.dispatchEvent(new phone.app.window.Event('online'));
   await until(() => expect(visible(phoneDocument.querySelector('#login-screen'))).toBe(true));
-  fill(phoneDocument.querySelector('#login-password'), PASSWORD);
+  fill(phoneDocument.querySelector('#login-password'), VAULT_PASSWORD);
   await click(phoneDocument.querySelector('#login-form button[type="submit"]'));
   await until(() => expect(visible(phoneDocument.querySelector('#editor'))).toBe(true));
   await until(() =>
@@ -466,7 +485,7 @@ test('an existing note converts and syncs ciphertext between independent devices
   );
   expect(visible(signedOutDocument.querySelector('#login-recovery-entry-modal'))).toBe(false);
   expect(normalized(signedOutDocument.querySelector('#login-recovery-lost').textContent)).toContain(
-    'Restarting the server does not reset it.',
+    'To start again with no notes, you need access to the server.',
   );
   await click(signedOutDocument.querySelector('#login-recovery-lost-back'));
   await click(signedOutDocument.querySelector('#login-have-recovery'));
@@ -497,12 +516,12 @@ async function signInWith(document, password) {
 }
 
 // Posts the same start request a converting client makes, without running its flow.
-async function startMigration(session, {master, recovery}) {
+async function startMigration(session, recovery) {
   const {window} = session.app;
   const vault = window.VylkVaultCrypto;
-  const vaultID = vault.toBase64(vault.randomBytes(16));
-  const salt = vault.toBase64(vault.randomBytes(16));
-  const credential = await vault.credential(master, salt, vaultID);
+  const {password: settings} = await bootstrap(session);
+  const vaultID = settings.id;
+  const credential = await vault.credential(VAULT_PASSWORD, settings.salt, vaultID, settings);
   const recoveryCredential = await vault.recoveryCredential(recovery, vaultID);
   const raw = vault.randomBytes(32);
   const [wrapped, wrappedRecovery] = await Promise.all([
@@ -514,11 +533,6 @@ async function startMigration(session, {master, recovery}) {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({
-      old_password: PASSWORD,
-      vault_id: vaultID,
-      kdf_salt: salt,
-      kdf_memory_kib: vault.kdf.memoryKiB,
-      kdf_iterations: vault.kdf.iterations,
       auth_proof: credential.loginProof,
       recovery_proof: recoveryCredential.loginProof,
       wrapped_key: wrapped,
@@ -550,7 +564,7 @@ test('a key stored by an older version is cleared once, and signing in again rep
   const signIn = async () => {
     const syncs = () => session.requests.filter((path) => path.startsWith('/api/sync?')).length;
     const before = syncs();
-    await fill(document.querySelector('#login-password'), PASSWORD);
+    await fill(document.querySelector('#login-password'), VAULT_PASSWORD);
     await click(document.querySelector('#login-form button[type="submit"]'));
     await until(() => expect(visible(document.querySelector('#login-screen'))).toBe(false));
     await until(() => expect(syncs()).toBeGreaterThan(before));
@@ -582,7 +596,17 @@ test('a key stored by an older version is cleared once, and signing in again rep
   expect(clears()).toBe(before + 1);
 });
 
-test('an interrupted vault conversion resumes after a page reload', async () => {
+// In older versions VYLK_PASSWORD went on signing in, and setup had a password of its own.
+function forgetChosenPassword(server) {
+  const db = new DatabaseSync(server.databasePath);
+  db.exec('PRAGMA busy_timeout = 5000; DELETE FROM chosen_password');
+  db.close();
+}
+
+test.each([
+  ['this', 'Current password', VAULT_PASSWORD],
+  ['an older', 'Password used when setup started', PASSWORD],
+])('a conversion that %s version started resumes', async (version, label, signInPassword) => {
   const server = await startVaultServer();
   let failingCommit = false;
   const session = await openApp(server, {
@@ -600,13 +624,11 @@ test('an interrupted vault conversion resumes after a page reload', async () => 
   await click(document.querySelector('#back-btn'));
 
   await openEncryptionPreferences(document);
-  fill(document.querySelector('#vault-old-password'), PASSWORD);
-  await click(document.querySelector('#vault-setup-continue'));
+  await enterSetupPassword(document);
   await until(() => expect(words(document, '#vault-recovery-key')).toHaveLength(24));
-  // An older client could have started conversion with a different password.
-  const master = 'correct horse battery staple!';
   const recovery = words(document, '#vault-recovery-key').join(' ');
-  expect(await startMigration(session, {master, recovery})).toBe(200);
+  expect(await startMigration(session, recovery)).toBe(200);
+  if (version === 'an older') forgetChosenPassword(server);
 
   // A launch that sees a changed vault state reloads; jsdom cannot, so launch again.
   ({document} = await session.reload({startupSync: false}));
@@ -614,7 +636,7 @@ test('an interrupted vault conversion resumes after a page reload', async () => 
   await until(() =>
     expect(visible(document.querySelector('#login-form')), 'login form').toBe(true),
   );
-  await signInWith(document, PASSWORD);
+  await signInWith(document, signInPassword);
   await until(() =>
     expect(document.querySelector('#vault-title').textContent, 'resume title').toBe(
       'Resume encryption',
@@ -624,14 +646,13 @@ test('an interrupted vault conversion resumes after a page reload', async () => 
     expect(session.app.window.location.pathname).toBe('/preferences/encryption/setup'),
   );
   await until(() => expect(visible(document.querySelector('#vault-old-password'))).toBe(true));
-  fill(document.querySelector('#vault-old-password'), PASSWORD);
-  await click(document.querySelector('#vault-setup-continue'));
+  expect(document.querySelector('#vault-old-password-label').textContent.trim()).toBe(label);
+  await enterSetupPassword(document);
   await until(() =>
     expect(visible(document.querySelector('#vault-recovery-confirm')), 'recovery confirm').toBe(
       true,
     ),
   );
-  fill(document.querySelector('#vault-master'), master);
   expect(visible(document.querySelector('#vault-recovery-key'))).toBe(false);
   await enterWords(document, '#vault-recovery-confirm', recovery);
   await until(() =>
@@ -654,21 +675,20 @@ test('an interrupted vault conversion resumes after a page reload', async () => 
   await until(() =>
     expect(visible(document.querySelector('#login-form')), 'login form').toBe(true),
   );
-  await signInWith(document, PASSWORD);
+  await signInWith(document, signInPassword);
   await until(() =>
     expect(document.querySelector('#vault-title').textContent, 'resume title').toBe(
       'Resume encryption',
     ),
   );
   await until(() => expect(visible(document.querySelector('#vault-old-password'))).toBe(true));
-  fill(document.querySelector('#vault-old-password'), PASSWORD);
-  await click(document.querySelector('#vault-setup-continue'));
+  expect(document.querySelector('#vault-old-password-label').textContent.trim()).toBe(label);
+  await enterSetupPassword(document);
   await until(() =>
     expect(visible(document.querySelector('#vault-recovery-confirm')), 'recovery confirm').toBe(
       true,
     ),
   );
-  fill(document.querySelector('#vault-master'), master);
   await enterWords(document, '#vault-recovery-confirm', recovery);
   await until(() =>
     expect(disabled(document.querySelector('#vault-start')), 'start enabled').toBe(false),
@@ -680,14 +700,14 @@ test('an interrupted vault conversion resumes after a page reload', async () => 
   await until(() =>
     expect(visible(document.querySelector('#login-form')), 'login form').toBe(true),
   );
-  await signInWith(document, master);
+  await signInWith(document, VAULT_PASSWORD);
   await until(() => expect(visible(document.querySelector('#dashboard')), 'dashboard').toBe(true));
   await until(() =>
     expect(visible(document.querySelector(`.note-item[data-id="${noteID}"]`))).toBe(true),
   );
 });
 
-test('the encryption password and recovery key can be rotated', async () => {
+test('the password and recovery key of an encrypted vault can be changed', async () => {
   const server = await startVaultServer();
   const session = await openApp(server);
   let {document} = session;
@@ -701,7 +721,7 @@ test('the encryption password and recovery key can be rotated', async () => {
 
   ({document} = await session.reload());
   await until(() => expect(visible(document.querySelector('#login-form'))).toBe(true));
-  await signInWith(document, PASSWORD);
+  await signInWith(document, VAULT_PASSWORD);
   await until(() => expect(visible(document.querySelector('#dashboard'))).toBe(true));
 
   await click(document.querySelector('#prefs-btn'));
@@ -734,7 +754,7 @@ test('the encryption password and recovery key can be rotated', async () => {
     expect(visible(fieldError(document.querySelector('#vault-master-current-secret')))).toBe(true),
   );
   expect(visible(document.querySelector('#vault-master-new-fields'))).toBe(false);
-  fill(document.querySelector('#vault-master-current-secret'), PASSWORD);
+  fill(document.querySelector('#vault-master-current-secret'), VAULT_PASSWORD);
   await click(document.querySelector('#vault-master-verify'));
   await until(() => expect(visible(document.querySelector('#vault-master-new-fields'))).toBe(true));
   expect(visible(document.querySelector('#vault-master-current-field'))).toBe(false);
@@ -759,26 +779,29 @@ test('the encryption password and recovery key can be rotated', async () => {
   await until(() => expect(visible(document.querySelector('#vault-master-new-fields'))).toBe(true));
   expect(visible(document.querySelector('#vault-master-current-recovery'))).toBe(false);
   expect(visible(document.querySelector('#vault-master-submit'))).toBe(true);
-  fill(document.querySelector('#vault-new-master'), 'password');
-  await until(() =>
-    expect(visible(document.querySelector('#vault-new-weak-confirm-row'))).toBe(true),
+  const newMaster = 'another otter lamp';
+  const refuse = async (value, repeat, field, message) => {
+    fill(document.querySelector('#vault-new-master'), value);
+    fill(document.querySelector('#vault-new-master-confirm'), repeat);
+    await click(document.querySelector('#vault-master-submit'));
+    await until(() => expect(fieldError(document.querySelector(field)).textContent).toBe(message));
+  };
+  await refuse('Password!', 'Password!', '#vault-new-master', 'Use at least 12 characters.');
+  await refuse(newMaster, 'other', '#vault-new-master-confirm', 'Passwords do not match.');
+  await refuse(
+    PASSWORD,
+    PASSWORD,
+    '#vault-new-master',
+    'Choose a password that is not in the server’s settings.',
   );
-  expect(document.querySelector('#vault-new-master-strength').textContent).toBe(
-    'Add a capital letter and a symbol such as ! or #.',
-  );
-  fill(document.querySelector('#vault-new-master'), 'Another encryption password!');
-  await until(() =>
-    expect(visible(document.querySelector('#vault-new-weak-confirm-row'))).toBe(false),
-  );
-  expect(document.querySelector('#vault-new-master-strength').textContent).toBe('Strong password');
-  const newMaster = document.querySelector('#vault-new-master').value;
+  fill(document.querySelector('#vault-new-master'), newMaster);
   fill(document.querySelector('#vault-new-master-confirm'), newMaster);
 
   // A stale device is signed out on its next check, then signs in with the new password.
   const stale = await openSignedOut(server);
   const staleDocument = stale.document;
   await until(() => expect(visible(staleDocument.querySelector('#login-form'))).toBe(true));
-  await signInWith(staleDocument, PASSWORD);
+  await signInWith(staleDocument, VAULT_PASSWORD);
   await until(() => expect(visible(staleDocument.querySelector('#dashboard'))).toBe(true));
 
   await click(document.querySelector('#vault-master-submit'));
@@ -951,7 +974,7 @@ test('an encrypted launch shows the notes before the server answers, and locks i
   await encryptVault(session);
   let {document} = await session.reload({startupSync: false});
   const signIn = async () => {
-    await fill(document.querySelector('#login-password'), PASSWORD);
+    await fill(document.querySelector('#login-password'), VAULT_PASSWORD);
     await click(document.querySelector('#login-form button[type="submit"]'));
     await until(() => expect(visible(document.querySelector('#login-screen'))).toBe(false));
     await syncSettled(session.app);
@@ -1000,4 +1023,110 @@ test('an encrypted launch shows the notes before the server answers, and locks i
   await session.fetchImpl('/api/logout', {method: 'POST'});
   await answerSignedOut();
   await locked();
+});
+
+test('a chosen password replaces VYLK_PASSWORD on every device, and never leaves the browser', async () => {
+  const server = await startVaultServer();
+  const sent = [];
+  const watch = async (path, options, send) => {
+    sent.push(`${options.body || ''}`);
+    return send();
+  };
+  // A page on plain HTTP has no WebCrypto, and signs in all the same.
+  const session = await openApp(server, {intercept: watch, secureContext: false});
+  const {document} = session;
+  Object.defineProperty(session.app.window.crypto, 'subtle', {value: undefined});
+  const other = await openApp(server);
+  const alert = (target) => target.querySelector('#starting-password-notice');
+  await until(() => expect(visible(alert(document))).toBe(true));
+  await click(document.querySelector('#starting-password-change'));
+  expect(document.querySelector('#password-modal-title').textContent).toBe('Change password');
+  expect(document.querySelector('#password-hint').textContent).toContain('server’s settings');
+
+  const refuse = async (values, field, message) => {
+    await changePassword(document, ...values);
+    await until(() => expect(fieldError(document.querySelector(field)).textContent).toBe(message));
+    expect(visible(document.querySelector('#password-modal'))).toBe(true);
+  };
+  const easy = 'This password is easy to guess. Choose another.';
+  await refuse(['', VAULT_PASSWORD], '#password-current', 'Enter your current password.');
+  await refuse([PASSWORD, 'Password!'], '#password-new', 'Use at least 12 characters.');
+  await refuse([PASSWORD, 'PasswordPassword'], '#password-new', easy);
+  await refuse([PASSWORD, 'aaaaaaaaaaaaaaaa'], '#password-new', easy);
+  await refuse(['wrong', VAULT_PASSWORD], '#password-current', 'Wrong password. Try again.');
+  await refuse([PASSWORD, PASSWORD], '#password-new', 'Choose a password you are not using now.');
+  expect((await other.fetchImpl('/api/check')).status).toBe(200);
+
+  await changePassword(document, PASSWORD, VAULT_PASSWORD);
+  await until(() => expect(visible(document.querySelector('#password-modal'))).toBe(false));
+  await until(() => expect(visible(alert(document))).toBe(false));
+  expect(document.body.textContent).toContain('Password changed.');
+  expect((await session.fetchImpl('/api/check')).status).toBe(200);
+  expect(sent.filter((body) => body.includes(VAULT_PASSWORD))).toEqual([]);
+
+  // This device goes on syncing; the other signs in with the new password only.
+  await newNote(document);
+  fill(document.querySelector('#note-content'), 'Written after the change');
+  await saveNote(session);
+  expect((await other.fetchImpl('/api/check')).status).toBe(401);
+  const again = (await other.reload({startupSync: false})).document;
+  await until(() => expect(visible(again.querySelector('#login-form'))).toBe(true));
+  await signInWith(again, PASSWORD);
+  await until(() => expect(again.querySelector('#login-error').textContent).toBe('Wrong password'));
+  await signInWith(again, VAULT_PASSWORD);
+  await until(() => expect(again.body.textContent).toContain('Written after the change'));
+  expect(visible(alert(again))).toBe(false);
+
+  // Preferences changes it again, and can leave other devices signed in.
+  await click(again.querySelector('#prefs-btn'));
+  await click(again.querySelector('#prefs-tab-account'));
+  await click(again.querySelector('#account-change-password'));
+  expect(again.querySelector('#password-hint').textContent).toBe(
+    'Keep this password somewhere safe.',
+  );
+  await click(again.querySelector('#password-signout-others'));
+  await changePassword(again, VAULT_PASSWORD, 'another otter lamp');
+  await until(() => expect(visible(again.querySelector('#password-modal'))).toBe(false));
+  expect((await session.fetchImpl('/api/check')).status).toBe(200);
+});
+
+test('signing in raises the cost of a password chosen in an older version', async () => {
+  const server = await startVaultServer();
+  const session = await openApp(server);
+  await encryptVault(session);
+  // What an older version stored for the same password and vault key.
+  const {VylkVaultCrypto: vault} = session.app.window;
+  const {vault_id: vaultID, kdf} = await bootstrap(session);
+  const older = {algorithm: 'argon2id13', memoryKiB: 19 * 1024, iterations: 2};
+  const [now, before] = await Promise.all([
+    vault.credential(VAULT_PASSWORD, kdf.salt, vaultID, kdf),
+    vault.credential(VAULT_PASSWORD, kdf.salt, vaultID, older),
+  ]);
+  const db = new DatabaseSync(server.databasePath);
+  db.exec('PRAGMA busy_timeout = 5000');
+  const {wrapped_key: wrapped} = db.prepare('SELECT wrapped_key FROM vault_config').get();
+  const raw = await vault.unwrapRawVaultKey(JSON.parse(wrapped), now.wrappingKey, vaultID);
+  db.prepare(
+    'UPDATE vault_config SET kdf_memory_kib = 19456, kdf_iterations = 2, auth_hash = ?, wrapped_key = ?',
+  ).run(
+    createHash('sha256').update(Buffer.from(before.loginProof, 'base64url')).digest(),
+    JSON.stringify(await vault.wrapVaultKey(raw, before.wrappingKey, vaultID)),
+  );
+  db.close();
+
+  const {document} = await session.reload({startupSync: false});
+  await signInWith(document, VAULT_PASSWORD);
+  await until(async () =>
+    expect((await bootstrap(session)).kdf).toMatchObject({memoryKiB: 64 * 1024, iterations: 3}),
+  );
+  expect((await session.fetchImpl('/api/check')).status).toBe(200);
+  // Offline, the same password still opens the notes on this device.
+  await until(async () =>
+    expect((await getRecord(session.indexedDB, 'keys', 'wrappers')).value.kdf.salt).toBe(
+      (await bootstrap(session)).kdf.salt,
+    ),
+  );
+  const again = await openSignedOut(server);
+  await signInWith(again.document, VAULT_PASSWORD);
+  await until(() => expect(visible(again.document.querySelector('#dashboard'))).toBe(true));
 });

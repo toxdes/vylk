@@ -2,7 +2,6 @@
   'use strict';
 
   function bind({
-    api,
     cacheVersion,
     closeModal,
     clearDiagnostic,
@@ -18,6 +17,7 @@
     scheduleSync,
     setAuthenticationRequired,
     onSignedIn = () => {},
+    onSession = () => {},
     showLogin,
     vaultSetup,
     vaultSession,
@@ -49,6 +49,7 @@
       document.querySelector('#login-password').value = '';
       document.querySelector('#login-error').textContent = '';
       cacheVersion(result);
+      onSession(result);
       if (vaultSession.config()?.mode === 'preparing') {
         // Conversion may already have encrypted IndexedDB. Recover its key in
         // setup before any identity/sync reads touch that locked local store.
@@ -71,7 +72,8 @@
         connectEvents();
         scheduleSync({reconcile: true});
       }
-      if (usedRecovery) recoveryNotice.hidden = false;
+      // The starting password's notice already asks for a new one.
+      if (usedRecovery) recoveryNotice.hidden = Boolean(result.starting_password);
     }
 
     function closeRecovery() {
@@ -189,12 +191,7 @@
           showLogin();
           return;
         }
-        const result = vaultSession.encrypted()
-          ? await vaultSession.unlock(password, {remember: true, early})
-          : await api('/api/login', {
-              method: 'POST',
-              body: JSON.stringify({password}),
-            });
+        const result = await vaultSession.signIn(password, {early});
         await completeSignIn(result);
       } catch (error) {
         if (['server_instance_changed', 'authentication_superseded'].includes(error.code)) return;

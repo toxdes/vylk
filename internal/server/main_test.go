@@ -119,63 +119,35 @@ func TestLoadRuntimeConfigParsesVaultChangePolicy(t *testing.T) {
 	}
 }
 
-func TestDisabledVaultChangesRejectPreparingVault(t *testing.T) {
-	config := runtimeConfig{Password: "secret", DisableVaultChanges: true}
-	if err := validateRuntimeCredentials(config, &store.VaultConfig{Mode: store.VaultPreparing}); err == nil {
-		t.Fatal("accepted disabled vault changes during an unfinished migration")
+func TestValidateRuntimeCredentials(t *testing.T) {
+	starting := store.SignIn{}
+	chosen := store.SignIn{Chosen: &store.ChosenPassword{}}
+	encrypted := store.SignIn{Vault: &store.VaultConfig{Mode: store.VaultReady}, Chosen: &store.ChosenPassword{}}
+	preparing := store.SignIn{Vault: &store.VaultConfig{Mode: store.VaultPreparing}, Chosen: &store.ChosenPassword{}}
+	strict := func(password string) runtimeConfig {
+		return runtimeConfig{Password: password, RequireStrongPasswords: true}
 	}
-	if err := validateRuntimeCredentials(config, &store.VaultConfig{Mode: store.VaultReady}); err != nil {
-		t.Fatalf("rejected a ready encrypted vault: %v", err)
-	}
-}
-
-func TestValidateRuntimeCredentialsAppliesStrongPasswordPolicy(t *testing.T) {
-	ready := &store.VaultConfig{Mode: store.VaultReady}
-	if err := validateRuntimeCredentials(runtimeConfig{
-		Password: "password", RequireStrongPasswords: true,
-	}, ready); err == nil {
-		t.Fatal("accepted a weak VYLK_PASSWORD")
-	}
-	if err := validateRuntimeCredentials(runtimeConfig{
-		Password: "Correct horse!", RequireStrongPasswords: true,
-	}, ready); err != nil {
-		t.Fatalf("rejected a strong VYLK_PASSWORD: %v", err)
-	}
-	if err := validateRuntimeCredentials(runtimeConfig{Password: "password"}, ready); err != nil {
-		t.Fatalf("default policy rejected a weak VYLK_PASSWORD: %v", err)
-	}
-}
-
-func TestStrongPasswordNeedsLengthCapitalAndSymbol(t *testing.T) {
-	for password, want := range map[string]bool{
-		"Abcdef!1":  true,
-		"Abcdef!":   false, // 7 characters
-		"abcdefg!":  false, // no A to Z capital
-		"Abcdefgh":  false, // no symbol
-		"Abcdefg ":  false, // space is not a symbol
-		"Ébcdefg!":  false, // only A to Z counts as a capital
-		"Abcdef~é":  true,  // 8 characters, not bytes
-		"Abcde!😀":   false, // 7 characters, 10 bytes
-		"ÁÁÁÁÁÁA`":  true,
-		"Abcdefg\\": true,
+	for name, test := range map[string]struct {
+		config           runtimeConfig
+		current          store.SignIn
+		holdsNotes       bool
+		refused, warning bool
+	}{
+		"no password":                      {runtimeConfig{}, starting, false, true, false},
+		"no password, one was chosen":      {runtimeConfig{}, chosen, true, false, false},
+		"no password, encrypted":           {runtimeConfig{}, encrypted, false, false, false},
+		"weak password":                    {runtimeConfig{Password: "password"}, starting, false, false, false},
+		"strict, weak password":            {strict("Password!"), starting, false, true, false},
+		"strict, weak password in use":     {strict("Password!"), starting, true, false, true},
+		"strict, weak password not used":   {strict("Password!"), chosen, false, false, false},
+		"strict, good password":            {strict("purple otter lamp"), starting, false, false, false},
+		"fixed vault, encryption started":  {runtimeConfig{DisableVaultChanges: true}, preparing, true, true, false},
+		"fixed vault, encryption finished": {runtimeConfig{DisableVaultChanges: true}, encrypted, false, false, false},
 	} {
-		if got := strongPassword(password); got != want {
-			t.Errorf("strongPassword(%q) = %t, want %t", password, got, want)
+		warning, err := validateRuntimeCredentials(test.config, test.current, test.holdsNotes)
+		if (err != nil) != test.refused || (warning != "") != test.warning {
+			t.Errorf("%s: warning = %q, error = %v", name, warning, err)
 		}
-	}
-}
-
-func TestLoadRuntimeConfigRequiresPassword(t *testing.T) {
-	config, err := loadRuntimeConfig(nil, func(string) string { return "" }, func(string) (string, error) { return "", nil })
-	if err != nil {
-		t.Fatalf("loadRuntimeConfig: %v", err)
-	}
-	err = validateRuntimeCredentials(config, nil)
-	if err == nil {
-		t.Fatal("legacy vault accepted an empty password")
-	}
-	if err := validateRuntimeCredentials(config, &store.VaultConfig{Mode: store.VaultReady}); err != nil {
-		t.Fatalf("encrypted vault rejected empty password: %v", err)
 	}
 }
 
