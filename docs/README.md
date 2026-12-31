@@ -19,6 +19,7 @@ Keep these pages short: what to do, and what can go wrong.
 These pages hold the complete detail. [llms.txt](llms.txt) is their index.
 
 - [The vylk app](llms/app.md)
+- [Set up a vylk server](llms/server-setup.md)
 - [Running a vylk server](llms/server.md)
 - [End-to-end encryption](llms/encryption.md)
 - [Client protocol](api/client-protocol.md)

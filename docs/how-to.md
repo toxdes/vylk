@@ -117,6 +117,16 @@ On the same network, open `http://ADDRESS:8080`, where `ADDRESS` is the IP addre
 
 Anyone on that network can read what you send. Encryption, offline use, and installing the app need HTTPS.
 
+### Set up a server
+
+To run vylk on a Linux server, give this to an AI agent that has access to it:
+
+```text
+Set up vylk on this server. Follow https://vylk.app/docs/llms/server-setup.md
+```
+
+You can also follow [the same steps](llms/server-setup.md) yourself. They cover Docker Compose, a system service, HTTPS with Caddy or nginx, and S3.
+
 ### Set up HTTPS
 
 You need a domain name that points to your server. [Caddy](https://caddyserver.com) gets the certificate.

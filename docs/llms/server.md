@@ -1,6 +1,6 @@
 # Running a vylk server
 
-Everything needed to install, configure, back up, and update vylk. The install commands are in [Getting started](../getting-started.md#install-vylk).
+Everything needed to install, configure, back up, and update vylk. The install commands are in [Getting started](../getting-started.md#install-vylk). To set up a server from start to end, with HTTPS and a system service or Docker Compose, follow [Set up a vylk server](server-setup.md).
 
 ## The program and the app
 
@@ -183,15 +183,16 @@ vylk prints the error and exits with status 1.
 
 The image `toxdes/vylk` is published for Linux on `amd64` and `arm64`. Each release has a version tag, such as `toxdes/vylk:__VYLK_VERSION__`, and the newest release is also tagged `latest`.
 
-| Setting      | Value           |
-| ------------ | --------------- |
-| Entry point  | `/vylk`         |
-| Exposed port | `8080`          |
-| Volume       | `/data`         |
-| `PORT`       | `8080`          |
-| `VYLK_DIR`   | `/data/notes`   |
-| `VYLK_DB`    | `/data/vylk.db` |
-| Stop signal  | `SIGTERM`       |
+| Setting           | Value           |
+| ----------------- | --------------- |
+| Entry point       | `/vylk`         |
+| Exposed port      | `8080`          |
+| Volume            | `/data`         |
+| `PORT`            | `8080`          |
+| `VYLK_DIR`        | `/data/notes`   |
+| `VYLK_DB`         | `/data/vylk.db` |
+| `VYLK_NO_BROWSER` | `1`             |
+| Stop signal       | `SIGTERM`       |
 
 The image has no shell and no browser. Pass `VYLK_PASSWORD` or `VYLK_PASSWORD_FILE` with `-e` until you choose your own password. To keep your notes when you replace the container, mount the same volume at `/data`.
 
@@ -227,6 +228,8 @@ notes.example.com {
 4. Block port `8080` in the firewall, so that devices connect only through Caddy.
 5. Open `https://notes.example.com` on each device.
 
+For nginx, which needs more settings, see [Use nginx](server-setup.md#use-nginx).
+
 Every device must trust the certificate. A certificate for a public domain name, such as the one that Caddy gets, is trusted by default.
 
 ### Back up your notes
@@ -245,7 +248,9 @@ docker run --rm -v vylk-data:/data -v "$PWD":/backup alpine tar czf /backup/vylk
 docker start vylk
 ```
 
-The file `vylk-backup.tar.gz` is created in the current folder. If encryption is on, keep your password or recovery key separately from the backup. You need one of them to read the backup.
+The file `vylk-backup.tar.gz` is created in the current folder. With the Compose file from [Set up a vylk server](server-setup.md#option-1-docker-compose), run `docker compose stop vylk` and `docker compose start vylk` instead, and use the volume `vylk_vylk-data`.
+
+If encryption is on, keep your password or recovery key separately from the backup. You need one of them to read the backup.
 
 ### Restore a backup
 
@@ -267,6 +272,7 @@ Updates keep your notes and settings.
 - macOS with Homebrew: run `brew update && brew upgrade vylk`.
 - Downloaded program: download the new version and replace the old file.
 - Docker: remove the container with `docker rm -f vylk`. Then run your `docker run` command again with the new version tag. Keep the same volume.
+- Docker Compose: change the version tag in `compose.yaml`, and run `docker compose up -d`.
 
 After you update, restart vylk, and then reload vylk on each device.
 
@@ -300,7 +306,7 @@ This works only while encryption is off. With encryption on, or after its setup 
 vylk reset-password
 ```
 
-With Docker, run `docker exec -it vylk /vylk reset-password`.
+With Docker, run `docker exec -it vylk /vylk reset-password`. With Docker Compose, run `docker compose exec vylk /vylk reset-password`.
 
 3. Check the database path and the number of notes that it prints, and type `y`.
 4. Type the new password twice. The terminal does not show it.

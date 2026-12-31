@@ -7,6 +7,7 @@ These pages are for AI agents. They hold the complete detail, including limits a
 ## Install and run
 
 - [Getting started](https://vylk.app/docs/getting-started.md): install commands for each system and Docker
+- [Set up a vylk server](https://vylk.app/docs/llms/server-setup.md): steps to follow on a Linux server, with Docker Compose or systemd, Caddy or nginx, S3, and checks
 - [Running a vylk server](https://vylk.app/docs/llms/server.md): settings, S3, HTTPS, files on disk, startup errors, backup, restore, and updates
 
 ## Use
