@@ -33,9 +33,9 @@ test('an item that changes level takes the marker of the list it joins', () => {
   expect(afterKeys('- a\n  1. x\n     - y\n- b¦', 'Tab')).toBe('- a\n  1. x\n     - y\n  2. b¦');
   expect(afterKeys('1. a\n   - ¦b\n     - c', 'Backspace')).toBe('1. a\n2. ¦b\n   - c');
   expect(afterKeys('* a\n  - b¦\n  - c', 'Shift+Tab')).toBe('* a\n* b¦\n  - c');
-  // An empty item becomes a task among tasks. A box with text beside it is never lost.
+  // An empty item becomes a task among tasks. A box is never lost.
   expect(afterKeys('- [x] a\n  - n\n  - ¦', 'Enter')).toBe('- [x] a\n  - n\n- [ ] ¦');
-  expect(afterKeys('1. a\n   - [x] b¦', 'Shift+Tab')).toBe('1. a\n- [x] b¦');
+  expect(afterKeys('1. a\n   - [x] b¦', 'Shift+Tab')).toBe('1. a\n2. [x] b¦');
   expect(afterKeys('> 1. a\n>    - b¦', 'Shift+Tab')).toBe('> 1. a\n> 2. b¦');
 });
 
@@ -51,7 +51,7 @@ test('Enter in an item keeps the items under it where they are', () => {
 });
 
 test('a marker typed at the start of any block makes it that block', () => {
-  expect(afterKeys('1. a\n2. ¦b', '[] ')).toBe('1. a\n- [ ] ¦b');
+  expect(afterKeys('1. a\n2. ¦b', '[] ')).toBe('1. a\n2. [ ] ¦b');
   expect(afterKeys('## ¦h', '[x] ')).toBe('- [x] ¦h');
   expect(afterKeys('> ¦q', '[] ')).toBe('> - [ ] ¦q');
   expect(afterKeys('> [!TIP]\n> - ¦q', '[] ')).toBe('> [!TIP]\n> - [ ] ¦q');
@@ -63,6 +63,7 @@ test('a marker typed at the start of any block makes it that block', () => {
   expect(afterKeys('a\n¦b\nc', '# ')).toBe('a\n# ¦b\nc');
   expect(afterKeys('> a\n> ¦b\n> c', '# ')).toBe('> a\n> # ¦b\n> c');
   expect(afterKeys('# ¦h\n- a', '## ')).toBe('## ¦h\n- a');
+  expect(afterKeys('1. ¦a', '[x] ')).toBe('1. [x] ¦a');
   // A later line of an item nests a new one; so does every other marker.
   expect(afterKeys('- a\n  ¦more', '[] ')).toBe('- a\n  - [ ] ¦more');
   expect(afterKeys('> 1. a\n>    ¦more', '[] ')).toBe('> 1. a\n>    - [ ] ¦more');
@@ -593,7 +594,7 @@ test('rows set in an item that goes move out with it', () => {
 test('a to-do lifted out of a numbered list keeps its box and what is in it', () => {
   expect(
     afterKeys('- a\n  1. b\n     - [ ] c¦\n       - d\n     - [x] e\n  2. f', 'Shift+Tab'),
-  ).toBe('- a\n  1. b\n  - [ ] c¦\n    - d\n    - [x] e\n  1. f');
+  ).toBe('- a\n  1. b\n  2. [ ] c¦\n     - d\n     - [x] e\n  3. f');
 });
 
 test('the text below the first line of an item follows the rules of the item', () => {
@@ -672,4 +673,11 @@ test('text typed in an empty cell is one step', () => {
   zen.type('ok');
   zen.editor.undo();
   expect(readMarked(zen)).toBe('| a | b |\n| --- | --- |\n| ¦ | d |');
+});
+
+test('a numbered task keeps its number and its box', () => {
+  expect(afterKeys('1. [x] a¦\n2. [ ] b', 'Enter')).toBe('1. [x] a\n2. [ ] ¦\n3. [ ] b');
+  expect(afterKeys('1. a\n2. [ ] b¦\n3. c', 'Ctrl+Enter')).toBe('1. a\n2. [x] b¦\n3. c');
+  expect(afterKeys('1. [ ] a\n2. [x] b¦', 'Tab')).toBe('1. [ ] a\n   1. [x] b¦');
+  expect(afterKeys('1. [ ] ¦a', 'Backspace')).toBe('¦a');
 });

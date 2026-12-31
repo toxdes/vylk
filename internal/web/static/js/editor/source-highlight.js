@@ -17,38 +17,90 @@
   const callout = /^\[!([A-Za-z]+)\]/;
   const list = /^([ \t]*)([-+*]|\d{1,9}[.)])([ \t]+)(\[[ xX]\](?=[ \t]|$))?/;
   const delimiterRow = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
-  const inline =
-    /(`+)[^`]*?\1|<!--.*?-->|<\/?[A-Za-z][^<>]*>|\[\[[^\]]+\]\]|!?\[[^\]\n]*\]\([^)\n]*\)|(?<![A-Za-z0-9$\\])\$(?!\s)(?:\\.|[^\\$\n])*(?:\\\S|[^\s\\$])\$(?![A-Za-z0-9$])|(\*\*|__|~~)(?=\S)(.*?\S)\2|\*(?=[^\s*])([^*]*?[^\s*])\*|\|/g;
+  const opener = /`+|<!--|<|!?\[|\$|\*\*?|__|~~|\|/g;
+  // These end at the next marker of their own kind, so trying each one stays quick.
+  const spans = {
+    '<': /<\/?[A-Za-z][^<>]*>/y,
+    $: /(?<![A-Za-z0-9$\\])\$(?!\s)(?:\\.|[^\\$])*(?:\\\S|[^\s\\$])\$(?![A-Za-z0-9$])/y,
+    '*': /\*(?=[^\s*])[^*]*?[^\s*]\*/y,
+  };
 
   const escape = (text) =>
     text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const span = (kind, text) => (text ? `<span class="sh-${kind}">${escape(text)}</span>` : '');
 
+  // Finds closing marks in `text`. Each search is remembered until the text passes its result,
+  // so a long line of marks that never close is read once, not once for every mark.
+  function closers(text) {
+    const found = new Map();
+    return (pattern, from) => {
+      const last = found.get(pattern);
+      if (last && last.from <= from && (last.at < 0 || last.at >= from)) return last.at;
+      const search = new RegExp(pattern, 'g');
+      search.lastIndex = from;
+      const at = search.exec(text)?.index ?? -1;
+      found.set(pattern, {from, at});
+      return at;
+    };
+  }
+
+  // The coloured span that starts with `mark` at `start`, as [end, html], or null.
+  function spanAt(text, start, mark, closer) {
+    const inside = start + mark.length;
+    if (mark === '|') return [inside, span('mark', mark)];
+    if (mark[0] === '`') {
+      const close = closer(`(?<!\`)${mark}(?!\`)`, inside);
+      return close < 0
+        ? null
+        : [close + mark.length, span('code', text.slice(start, close + mark.length))];
+    }
+    if (mark === '<!--') {
+      const close = closer('-->', inside);
+      return close < 0 ? null : [close + 3, span('mark', text.slice(start, close + 3))];
+    }
+    if (mark.endsWith('[')) {
+      const wiki = text.startsWith('[[', start);
+      const close = closer(']', wiki ? inside + 1 : inside);
+      if (wiki && close > inside + 1 && text[close + 1] === ']')
+        return [close + 2, span('link', text.slice(start, close + 2))];
+      const end = close >= 0 && text[close + 1] === '(' ? closer('\\)', close + 2) : -1;
+      if (end < 0) return null;
+      const label = span('mark', mark) + span('link', text.slice(inside, close));
+      return [end + 1, label + span('mark', text.slice(close, end + 1))];
+    }
+    if (mark.length === 2) {
+      const spaced = /\s/.test(text[inside] || ' ');
+      const close = spaced ? -1 : closer(`\\S${mark.replaceAll('*', '\\*')}`, inside);
+      return close < 0 ? null : [close + 3, marked(mark, text.slice(inside, close + 1))];
+    }
+    const pattern = spans[mark];
+    pattern.lastIndex = start;
+    const whole = pattern.exec(text)?.[0];
+    if (!whole) return null;
+    const html = {
+      '<': () => span('mark', whole),
+      $: () => span('math', whole),
+      '*': () => marked(mark, whole.slice(1, -1)),
+    }[mark]();
+    return [start + whole.length, html];
+  }
+
+  const marked = (mark, text) => span('mark', mark) + inlineHTML(text) + span('mark', mark);
+
   function inlineHTML(text) {
+    const closer = closers(text);
+    const marks = new RegExp(opener);
     let html = '';
     let at = 0;
-    for (const match of text.matchAll(inline)) {
-      const [whole, ticks, pair, , single] = match;
-      html += escape(text.slice(at, match.index));
-      at = match.index + whole.length;
-      if (ticks) html += span('code', whole);
-      else if (whole === '|' || whole[0] === '<') html += span('mark', whole);
-      else if (whole[0] === '$') html += span('math', whole);
-      else if (whole.startsWith('[[')) html += span('link', whole);
-      else if (pair || single !== undefined) {
-        const size = pair ? pair.length : 1;
-        html +=
-          span('mark', whole.slice(0, size)) +
-          inlineHTML(whole.slice(size, -size)) +
-          span('mark', whole.slice(-size));
-      } else {
-        const close = whole.indexOf('](');
-        const open = whole[0] === '!' ? 2 : 1;
-        html +=
-          span('mark', whole.slice(0, open)) +
-          span('link', whole.slice(open, close)) +
-          span('mark', whole.slice(close));
+    for (let match; (match = marks.exec(text));) {
+      const found = spanAt(text, match.index, match[0], closer);
+      // A mark that opens nothing is text, except for a run of backticks, which is one mark.
+      if (!found) {
+        if (match[0][0] !== '`') marks.lastIndex = match.index + 1;
+        continue;
       }
+      html += escape(text.slice(at, match.index)) + found[1];
+      at = marks.lastIndex = found[0];
     }
     return html + escape(text.slice(at));
   }
@@ -90,7 +142,7 @@
       return (
         html + span('mark', title[1]) + `<span class="sh-heading">${inlineHTML(title[2])}</span>`
       );
-    if (delimiterRow.test(rest) && rest.includes('-') && rest.includes('|'))
+    if (rest.includes('-') && rest.includes('|') && delimiterRow.test(rest))
       return html + span('mark', rest);
     const item = list.exec(rest);
     if (item) {
@@ -157,11 +209,15 @@
 
     function place() {
       const style = window.getComputedStyle(textarea);
-      for (const name of copied) mirror.style[name] = style[name];
-      mirror.style.top = `${textarea.offsetTop}px`;
-      mirror.style.left = `${textarea.offsetLeft}px`;
-      mirror.style.width = `${textarea.offsetWidth}px`;
-      mirror.style.height = `${textarea.offsetHeight}px`;
+      const {offsetTop, offsetLeft, offsetWidth, offsetHeight} = textarea;
+      // Read before any write: a read after one computes the style of every coloured line again.
+      const values = Object.fromEntries(copied.map((name) => [name, style[name]]));
+      Object.assign(mirror.style, values, {
+        top: `${offsetTop}px`,
+        left: `${offsetLeft}px`,
+        width: `${offsetWidth}px`,
+        height: `${offsetHeight}px`,
+      });
       scroll();
     }
 

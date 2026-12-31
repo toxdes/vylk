@@ -44,6 +44,7 @@ test.each([
     '<ul><li><input type="checkbox" checked> a</li><li><input type="checkbox"> b</li></ul>',
     '- [x] a\n- [ ] b',
   ],
+  ['<ol><li><input type="checkbox" checked> a</li><li>b</li></ol>', '1. [x] a\n2. b'],
   [
     '<ul><li role="checkbox" aria-checked="true">a</li><li role="checkbox" aria-checked="false">b</li></ul>',
     '- [x] a\n- [ ] b',
@@ -263,4 +264,10 @@ test.each([
   ['a |', '    b', 'a     b'],
 ])('plain text pasted at %j: %j', (source, text, expected) => {
   expect(pasted('', source, text)).toBe(expected);
+});
+
+test('lines pasted into a numbered task become numbered tasks', () => {
+  const source = '1. [x] a|\n2. [ ] z';
+  expect(pasted('', source, 'b\nc')).toBe('1. [x] ab\n2. [ ] c\n3. [ ] z');
+  expect(pasted('', source, '1. [x] b\n2. c')).toBe('1. [x] a\n2. [x] b\n3. c\n4. [ ] z');
 });

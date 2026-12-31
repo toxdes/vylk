@@ -287,3 +287,18 @@ test('lines pasted in a list become items', () => {
   insert('# Title\ntext');
   expect(editor.value).toBe('- item\n\n# Title\ntext');
 });
+
+test('a numbered task shows its number and a box to tick', () => {
+  const {editor, element} = createZen('1. [ ] one\n2. two\n3. [x] three');
+  expect(element.querySelectorAll('ol > li')).toHaveLength(3);
+  const boxes = element.querySelectorAll('.zen-todo-checkbox');
+  expect([...boxes].map((box) => box.checked)).toEqual([false, true]);
+  expect(element.querySelector('ol').textContent).not.toContain('[');
+  boxes[0].click();
+  expect(editor.value).toBe('1. [x] one\n2. two\n3. [x] three');
+});
+
+test('a list that starts at zero shows zero', () => {
+  const {element} = createZen('0. a\n1. b');
+  expect(element.querySelector('ol').getAttribute('start')).toBe('0');
+});

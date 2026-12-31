@@ -6,6 +6,7 @@
     frameOf,
     indentation,
     isList,
+    isTask,
     itemsOf,
     leadingColumns,
     noItems,
@@ -23,7 +24,7 @@
   // quoted content, so an indented list inside a callout keeps its indent.
   const quote = /^ {0,3}>(?:[ \t>]|$)/;
   const bullet = /^([ \t]*)([-+*])[ \t]+/;
-  const ordered = /^([ \t]*)(\d{1,9})[.)][ \t]+/;
+  const ordered = /^([ \t]*)(\d{1,9})[.)][ \t]+(?:\[([ xX])\](?:[ \t]+|$))?/;
   const todo = /^([ \t]*)(?:[-+*][ \t]+)?\[([ xX]?)\](?:[ \t]+|$)/;
   const fence = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/;
   const fenceMarker = (line) => line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1] || null;
@@ -49,7 +50,7 @@
   function textLine(line) {
     const own = line.block.type === 'quote' ? line.block.inner || line.block : line.block;
     const text = ['paragraph', 'continuation', 'quote'].includes(own.type) || isList(own.type);
-    const shown = own.type === 'todo' || Boolean(own.body.trim());
+    const shown = isTask(own) || Boolean(own.body.trim());
     return text && line.fence.kind === 'none' && shown;
   }
 
@@ -246,7 +247,7 @@
   }
 
   // Whether an item has nothing on its line. The box of a task is text in Markdown.
-  const bare = ({type, body, code}) => type !== 'todo' && !body && !code;
+  const bare = (block) => !isTask(block) && !block.body && !block.code;
 
   // The items open after a line that is not itself an item.
   function levelsAfter(source, block, fence, context) {
@@ -327,7 +328,8 @@
     const marker = check || dash || number;
     if (marker && !markerInText(source, context)) {
       const type = check ? 'todo' : dash ? 'bullet' : 'ordered';
-      const extra = check && {checked: /[xX]/.test(check[2])};
+      const box = check ? check[2] : number?.[3];
+      const extra = box !== undefined && {checked: /[xX]/.test(box)};
       return listItem(type, 'li', source, marker[0], context, extra);
     }
     // Only a line just started in an item leaves exactly the item's indentation; it is

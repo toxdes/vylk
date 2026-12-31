@@ -3,7 +3,7 @@
 
   // The box of a line on screen, and the controls in it. Its text is `VylkZenInline`'s.
 
-  const {isList} = global.VylkZenPlaces;
+  const {isList, isTask} = global.VylkZenPlaces;
 
   // Lines that show none of their source.
   const structural = new Set([
@@ -68,7 +68,7 @@
       if (hidden) element.classList.add('zen-details-hidden');
       if (firstBody) data.detailsBodyStart = '';
     }
-    if (item.type === 'todo') {
+    if (isTask(item)) {
       data.type = 'todo_item';
       data.done = String(item.checked);
     }
@@ -147,7 +147,7 @@
   // What the line of `block` shows in front of its text.
   function controls(block) {
     const item = block.inner || block;
-    if (item.type === 'todo') return taskBox(item);
+    if (isTask(item)) return taskBox(item);
     return drawn[block.type]?.(block) || [];
   }
 

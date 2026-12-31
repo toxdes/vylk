@@ -7,7 +7,14 @@ const lineHeight = 20;
 
 // jsdom has no text layout, so the mirror and Range rects are explicit. The
 // caret rect is separate from a character rect to model a soft-wrapped row.
-function setup({value, position, caretTop = 200, characterTop = null, markerTop = 60}) {
+function setup({
+  value,
+  position,
+  caretTop = 200,
+  characterTop = null,
+  markerTop = 60,
+  highlight = null,
+}) {
   const dom = new JSDOM(
     '<!doctype html><div class="editor-source-wrap"><textarea id="note-content"></textarea><div class="editor-current-line"></div></div>',
   );
@@ -73,6 +80,9 @@ function setup({value, position, caretTop = 200, characterTop = null, markerTop 
       y: top,
     };
   };
+  window.Range.prototype.getClientRects = function () {
+    return [{...this.getBoundingClientRect(), right: 10, width: 10}];
+  };
   let frame = null;
   window.requestAnimationFrame = (callback) => {
     frame = callback;
@@ -84,6 +94,7 @@ function setup({value, position, caretTop = 200, characterTop = null, markerTop 
   const controller = globalThis.VylkCaretController.create({
     document,
     getDocumentLength: () => value.length,
+    highlight,
     isZen: () => false,
     line,
     textarea,
@@ -134,6 +145,17 @@ test('source caret cue at the start of a line lands on that line', () => {
   context.controller.schedule();
   context.flush();
   expect(cueTop(context)).toBe('60px');
+});
+
+test('a selection is measured after the highlighter placed the caret at the same spot', () => {
+  const {controller, textarea} = setup({
+    value: 'first line',
+    position: 5,
+    highlight: {caretBox: () => ({top: 0, height: lineHeight})},
+  });
+  expect(controller.measure()).not.toBeNull();
+  textarea.setSelectionRange(0, 5);
+  expect(controller.measureSelection()).toMatchObject({left: 0, width: 10});
 });
 
 test('centring the caret keeps it away from the viewport edge', () => {

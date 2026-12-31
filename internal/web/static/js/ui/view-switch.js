@@ -36,8 +36,7 @@
     let current = null;
 
     function items() {
-      // Side by side has no room on a phone; its shortcut still applies.
-      const shown = VIEWS.filter(({panel}) => panel !== 'both' || panel === current);
+      const shown = VIEWS.filter(({panel}) => panel !== 'both');
       return [
         ...shown.map(({panel, label, icon}) => ({
           label,

@@ -157,6 +157,12 @@
     return type === 'bullet' || type === 'ordered' || type === 'todo';
   }
 
+  // Whether an item has a box. One with a number stays `ordered`, so it is numbered.
+  const isTask = (block) => typeof block?.checked === 'boolean';
+
+  // The dash or number of an item. `[ ]` without a dash counts as if it had one.
+  const markerOf = ({prefix}) => prefix.match(/^\s*([-+*]|\d+[.)])/)?.[1] || '-';
+
   global.VylkZenPlaces = {
     columns,
     emptyRow,
@@ -167,9 +173,11 @@
     indentation,
     inset,
     isList,
+    isTask,
     itemsKey,
     itemsOf,
     leadingColumns,
+    markerOf,
     noItems,
     noLevels,
     openItems,

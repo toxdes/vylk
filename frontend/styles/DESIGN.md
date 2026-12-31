@@ -70,8 +70,8 @@ not interface density.
 - Rhythm: `--doc-gap-block` between blocks, `--doc-gap-heading` before a heading, `--doc-gap-item`
   between list items and before a nested list. Items sit closer than paragraphs so a list reads as one block.
 - Lists: every item holds its marker (dot, number or to-do box) in one `--doc-list-gutter`, a box
-  and its gap wide, so bullet and to-do text align, mixed or nested. A done to-do is muted and
-  struck through.
+  and its gap wide, so bullet and to-do text align, mixed or nested. A numbered to-do has a gutter
+  for each. A done to-do is muted and struck through.
 - Quotes take a neutral `--doc-quote-tone` bar; links underline in `--doc-link-underline`, full
   colour on hover. Code and formulas span the text column.
 - Editing chrome stays out of the text: Rich shows the caret, and controls appear only where the

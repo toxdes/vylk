@@ -6,16 +6,14 @@
 
   const tableModel = global.VylkZenTableModel;
   const {fenceMarker} = global.VylkZenDocument;
-  const {frame, isList} = global.VylkZenPlaces;
+  const {frame, isList, isTask, markerOf} = global.VylkZenPlaces;
 
   const leading = (prefix) => prefix.match(/^[ \t]*/)[0];
 
   // The syntax of an item like `block` with nothing in it: same place, same
   // marker, and an open box.
   function emptyItem(block) {
-    if (block.type === 'todo')
-      return `${leading(block.prefix)}${block.prefix.trim()[0] === '[' ? '-' : block.prefix.trim()[0]} [ ] `;
-    return `${leading(block.prefix)}${block.prefix.trim()} `;
+    return `${leading(block.prefix)}${markerOf(block)} ${isTask(block) ? '[ ] ' : ''}`;
   }
 
   // Enter continues a list, quote, or code block by inserting the same prefix

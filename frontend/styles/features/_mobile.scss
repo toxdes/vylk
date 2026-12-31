@@ -287,10 +287,6 @@
     border-radius: 0;
   }
 
-  #editor:not(.zen-mode) .panel + .panel {
-    border-top: var(--hairline) solid var(--border);
-  }
-
   /* The view controls dock at the bottom, where the thumb is. */
   #editor:not(.zen-mode) .editor-toolbar {
     --icon-button-size: var(--control-touch-size);
@@ -331,7 +327,7 @@
     color: var(--muted);
   }
 
-  /* Side by side has no room on a phone; its shortcut still applies. */
+  /* Side by side has no room on a phone. */
   .view-control[data-panel='both'] {
     display: none;
   }

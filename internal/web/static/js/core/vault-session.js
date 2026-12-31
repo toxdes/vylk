@@ -65,13 +65,15 @@
     }
 
     async function setRoot(key, {remember = null, resuming = false, since = locks} = {}) {
+      // The server's answer may replace the configuration while this waits.
+      const {vault_id: vaultID, epoch} = config;
       const [noteKeys, assetKeys] = await Promise.all([
-        cryptography.noteKeys(key, config.vault_id),
-        cryptography.assetKeys(key, config.vault_id),
+        cryptography.noteKeys(key, vaultID),
+        cryptography.assetKeys(key, vaultID),
       ]);
       const locked = () => since !== locks;
       if (locked()) throw new Error(LOCKED);
-      await offlineStore.unlockVaultLocal(key, config.vault_id, remember, config.epoch, {resuming});
+      await offlineStore.unlockVaultLocal(key, vaultID, remember, epoch, {resuming});
       if (locked()) {
         offlineStore.lockVaultLocal();
         if (!resuming) await offlineStore.forgetRememberedVaultRoot();
@@ -83,19 +85,42 @@
       fileKeys = assetKeys;
     }
 
+    // The remembered key, and whether it opens the notes on this device.
+    async function remembered() {
+      const saved = await offlineStore.rememberedVaultRoot();
+      if (!saved) return {};
+      const marker = await offlineStore.vaultLocalMetadata();
+      const fits =
+        saved.vaultID === config.vault_id &&
+        saved.epoch === config.epoch &&
+        marker?.value === 1 &&
+        marker.vaultID === saved.vaultID &&
+        marker.epoch === saved.epoch;
+      return {saved, fits};
+    }
+
+    // Whether a session the server confirmed is one for the vault that is open here.
+    const accepts = (session) =>
+      ['encrypted', 'cleaning'].includes(session.vault_mode) &&
+      session.vault_epoch === config.epoch;
+
+    // Opens the notes on this device without asking the server, as it can be done offline.
+    // The caller checks the session afterwards.
+    async function openRemembered() {
+      if (!encrypted() || requiresSecureContext()) return false;
+      const since = locks;
+      const {saved, fits} = await remembered();
+      if (!fits) return false;
+      await setRoot(saved.key, {resuming: true, since});
+      return true;
+    }
+
     async function resumeRemembered() {
       if (!encrypted() || requiresSecureContext()) return null;
       const since = locks;
-      const saved = await offlineStore.rememberedVaultRoot();
+      const {saved, fits} = await remembered();
       if (!saved) return null;
-      const marker = await offlineStore.vaultLocalMetadata();
-      if (
-        saved.vaultID !== config.vault_id ||
-        saved.epoch !== config.epoch ||
-        marker?.value !== 1 ||
-        marker.vaultID !== saved.vaultID ||
-        marker.epoch !== saved.epoch
-      ) {
+      if (!fits) {
         await offlineStore.forgetRememberedVaultRoot();
         return null;
       }
@@ -110,11 +135,7 @@
         if (!['network', 'timeout'].includes(error.kind)) throw error;
         session = {offline: true};
       }
-      if (
-        !session.offline &&
-        (!['encrypted', 'cleaning'].includes(session.vault_mode) ||
-          session.vault_epoch !== saved.epoch)
-      ) {
+      if (!session.offline && !accepts(session)) {
         await offlineStore.forgetRememberedVaultRoot();
         return null;
       }
@@ -734,6 +755,8 @@
       restoreCached,
       deriveEarly,
       prepareUnlock,
+      accepts,
+      openRemembered,
       resumeRemembered,
       reset,
       sealTagSetting,

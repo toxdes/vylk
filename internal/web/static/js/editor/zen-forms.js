@@ -88,7 +88,7 @@
       const mark = own.match(underline)?.[1];
       if (!mark || !this.inText() || !this.beside(text)) return false;
       const {block} = this.last;
-      const item = block.type === 'bullet' || block.type === 'ordered';
+      const item = places.isList(block.type) && !places.isTask(block);
       const plain = block.type === 'paragraph' || (block.type === 'quote' && !block.inner);
       if (!item && !plain) return false;
       const {row} = this.origins.at(-1);
@@ -171,8 +171,9 @@
       const own = text.slice(marks);
       const mark = own.match(marker)?.[0];
       this.write(text, row);
-      const {type, prefix} = this.last.block.inner || this.last.block;
-      if (!mark || !['bullet', 'ordered'].includes(type)) return row;
+      const block = this.last.block.inner || this.last.block;
+      if (!mark || !places.isList(block.type) || places.isTask(block)) return row;
+      const {prefix} = block;
       const body = own.slice(prefix.length);
       if (!this.startsBlock(body, row)) return row;
       this.drop();

@@ -72,3 +72,31 @@ test('fences carry their state across lines', () => {
     '<span class="sh-code">`code`</span> and <span class="sh-math">$x$</span> and <span class="sh-mark">[</span><span class="sh-link">label</span><span class="sh-mark">](url)</span>',
   );
 });
+
+test('marks that never close stay text and do not slow a long line down', () => {
+  for (const text of [
+    '**a',
+    '__a',
+    '~~a',
+    '*a',
+    '`a',
+    '[a',
+    '[a](b',
+    '![a',
+    '[[a',
+    '<!-- a',
+    '<a',
+    '$a',
+  ])
+    expect(line(text)).toBe(text.replaceAll('<', '&lt;'));
+  expect(line('**a `b')).toBe('**a `b');
+  expect(line('**a *b*')).toBe('**a <span class="sh-mark">*</span>b<span class="sh-mark">*</span>');
+  const started = performance.now();
+  for (const mark of ['**bold ', '__b ', '~~s ', '[a', '![a](', '[[w', '<!-- ', '``` a `` b ` '])
+    line(mark.repeat(100_000 / mark.length));
+  expect(performance.now() - started).toBeLessThan(1500);
+});
+
+test('code in two backticks can hold one', () => {
+  expect(line('``a`b`` c')).toBe('<span class="sh-code">``a`b``</span> c');
+});

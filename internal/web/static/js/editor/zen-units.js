@@ -3,7 +3,7 @@
 
   // The blocks of a note as people see them: what the caret steps over, and what moves as one.
 
-  const {isList} = global.VylkZenPlaces;
+  const {isList, isTask} = global.VylkZenPlaces;
 
   // A unit is one visible block: a single line, or the lines grouped into a
   // list, quote, code fence, table, formula or section. Units are read from the
@@ -220,9 +220,8 @@
     if (!depth || editor.lines[index].block.type === 'blank') return null;
     let first = index;
     while (!isItem(editor.lines[first]) || editor.lines[first].block.indent !== depth - 1) first--;
-    const {type} = editor.lines[first].block;
     const last = itemLast(editor, first);
-    const label = type === 'todo' ? 'task' : 'list item';
+    const label = isTask(editor.lines[first].block) ? 'task' : 'list item';
     return {first, last, element: editor.lines[first].element, label, item: true};
   }
 

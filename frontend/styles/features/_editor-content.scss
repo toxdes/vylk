@@ -90,6 +90,12 @@
   list-style: none;
 }
 
+/* A numbered one keeps its number there, so its box needs a gutter of its own. */
+.preview ol > li:has(> input[type='checkbox'], > p:first-child > input[type='checkbox']) {
+  padding-left: var(--doc-list-gutter);
+  list-style: inherit;
+}
+
 .preview-list-item-body:has(> input[type='checkbox']) {
   padding-left: var(--doc-list-gutter);
 }

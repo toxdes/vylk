@@ -34,6 +34,13 @@ test('derived blocks describe real node types', () => {
   expect(doc.describe('3. item', none)).toMatchObject({type: 'ordered', tag: 'li'});
   expect(doc.describe('[] item', none)).toMatchObject({type: 'todo', checked: false});
   expect(doc.describe('- [x] done', none)).toMatchObject({type: 'todo', checked: true});
+  expect(doc.describe('2. [x] done', none)).toMatchObject({
+    type: 'ordered',
+    prefix: '2. [x] ',
+    body: 'done',
+    checked: true,
+  });
+  expect(doc.describe('2. [link](url)', none)).toMatchObject({body: '[link](url)'});
   expect(doc.describe('> quoted', none)).toMatchObject({type: 'quote', tag: 'blockquote'});
   expect(doc.describe('> - item', none).inner).toMatchObject({type: 'bullet'});
   expect(doc.describe('---', none)).toMatchObject({type: 'divider'});
