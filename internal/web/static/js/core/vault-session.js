@@ -438,15 +438,11 @@
       if (!unlocked()) throw new Error('vault is locked');
       if (note.epoch !== config.epoch) throw new Error('note uses an unavailable vault key epoch');
       // Only the envelopes speak for the note; the server writes the rest.
-      const {summary, body, title: _title, tags: _tags, content: _content, ...routing} = note;
-      const [metadata, content] = await Promise.all([
-        cryptography.decryptSummary(note, keys, config.vault_id, note.epoch),
-        body === undefined
-          ? undefined
-          : cryptography.decryptBody(note, keys, config.vault_id, note.epoch),
-      ]);
-      if (body === undefined) return {...routing, ...metadata};
-      return {...routing, ...metadata, content};
+      const {summary: _s, body: _b, title: _t, tags: _g, content: _c, ...routing} = note;
+      return {
+        ...routing,
+        ...(await cryptography.decryptNote(note, keys, config.vault_id, note.epoch)),
+      };
     }
 
     // A note asked for in full, which must come with both envelopes.

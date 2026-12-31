@@ -214,8 +214,10 @@ key. Their AES additional authenticated data (AAD) is compact UTF-8 JSON:
 The recovery wrapper uses the recovery wrapping key, not the password key.
 
 Derive note AES keys from the vault-key root using HKDF labels `vylk/v1/summary`
-and `vylk/v1/body`. Summary plaintext is UTF-8 JSON with string `title` and
-comma-separated string `tags`; body plaintext is UTF-8 Markdown. AAD is compact
+and `vylk/v1/body`. Summary plaintext is UTF-8 JSON with string `title`,
+comma-separated string `tags`, and `body_sha256`, the base64url SHA-256 of the body
+plaintext; body plaintext is UTF-8 Markdown. When you open both, refuse a body that
+does not match the hash. Notes saved by earlier versions have no hash. AAD is compact
 JSON `["vylk",1,"<vault-id>","<note-id>","summary",<epoch>]` or the same
 array with `"body"`. There must be no whitespace in the encoded AAD,
 and epoch is a JSON integer, not a string.

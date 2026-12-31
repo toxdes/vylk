@@ -197,18 +197,21 @@
     return {summary, body};
   }
 
+  const bodyHash = async (bytes) =>
+    toBase64(new Uint8Array(await root.crypto.subtle.digest('SHA-256', bytes)));
+
+  // The summary names the text it was saved with, so that the server cannot show the title of
+  // one version above the text of another.
   async function encryptNote(note, keys, vaultID, epoch) {
+    const content = encoder.encode(note.content);
+    const details = {title: note.title, tags: note.tags, body_sha256: await bodyHash(content)};
     const [summary, body] = await Promise.all([
       encrypt(
         keys.summary,
-        encoder.encode(JSON.stringify({title: note.title, tags: note.tags})),
+        encoder.encode(JSON.stringify(details)),
         noteContext(vaultID, note.id, 'summary', epoch),
       ),
-      encrypt(
-        keys.body,
-        encoder.encode(note.content),
-        noteContext(vaultID, note.id, 'body', epoch),
-      ),
+      encrypt(keys.body, content, noteContext(vaultID, note.id, 'body', epoch)),
     ]);
     return {summary, body};
   }
@@ -242,33 +245,22 @@
     return setting;
   }
 
+  // The title and tags of a note, and its text if the note came with it.
   async function decryptNote(note, keys, vaultID, epoch) {
-    const [summary, content] = await Promise.all([
-      decryptSummary(note, keys, vaultID, epoch),
-      decryptBody(note, keys, vaultID, epoch),
+    const open = (field) =>
+      decrypt(keys[field], note[field], noteContext(vaultID, note.id, field, epoch));
+    const [summaryBytes, bodyBytes] = await Promise.all([
+      open('summary'),
+      note.body === undefined ? undefined : open('body'),
     ]);
-    return {...note, ...summary, content};
-  }
-
-  async function decryptSummary(note, keys, vaultID, epoch) {
-    const summaryBytes = await decrypt(
-      keys.summary,
-      note.summary,
-      noteContext(vaultID, note.id, 'summary', epoch),
-    );
-    const summary = JSON.parse(decoder.decode(summaryBytes));
-    if (typeof summary.title !== 'string' || typeof summary.tags !== 'string')
+    const {title, tags, body_sha256: hash} = JSON.parse(decoder.decode(summaryBytes));
+    if (typeof title !== 'string' || typeof tags !== 'string')
       throw new Error('invalid encrypted note summary');
-    return summary;
-  }
-
-  async function decryptBody(note, keys, vaultID, epoch) {
-    const bodyBytes = await decrypt(
-      keys.body,
-      note.body,
-      noteContext(vaultID, note.id, 'body', epoch),
-    );
-    return bodyDecoder.decode(bodyBytes);
+    if (!bodyBytes) return {title, tags};
+    // Earlier versions of vylk saved no hash.
+    if (hash !== undefined && hash !== (await bodyHash(bodyBytes)))
+      throw new Error('the server sent the title and the text of different versions of a note');
+    return {title, tags, content: bodyDecoder.decode(bodyBytes)};
   }
 
   // Files: the marker, then 1 MiB plaintext chunks, each sealed as [12-byte nonce][ciphertext
@@ -595,8 +587,6 @@
     credential,
     decrypt,
     decryptNote,
-    decryptBody,
-    decryptSummary,
     decryptTagSetting,
     deriveBytes,
     encrypt,

@@ -107,7 +107,7 @@ Encryption protects your notes from a server that stores them but does not chang
 - A server that runs modified code can send the browser a modified app. That app can capture your password or recovery key when you unlock, or use a remembered key on your next visit.
 - If you turned encryption on in an earlier version and never changed your password, an operator who knows `VYLK_PASSWORD` can derive the vault key. vylk then shows **Choose your own password** above your notes.
 - `VYLK_AI_DEBUG=1` writes the text you share with AI Assist to the server log.
-- The server can replace a note with an older valid ciphertext of the same note. vylk does not detect this rollback.
+- The server can replace a note with an older valid ciphertext of the same note. vylk does not detect this rollback. It does refuse the title and tags of one version with the text of another, except for notes last saved by an earlier vylk, which kept no checksum of the text.
 - The server can present a file that was added before encryption as still not encrypted, even after you encrypted it. vylk then marks the file as not encrypted.
 - The server sees when you use AI Assist, for which note, and which device uploads each file. It also sees how many tags have settings, and when they change.
 - When you open a PDF or another file in a new tab, the browser can keep its name in the browsing history.

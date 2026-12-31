@@ -303,6 +303,9 @@
     // Most blocks carry no style attribute, so they keep the cheaper template.
     // The inert copy is sanitised before adoption: adopting an <img> would start
     // its fetch even though the later sanitise pass removes it.
+    // A second pass would remove what the first one drew in place of an image.
+    const sanitized = new WeakSet();
+
     function parseHTML(html) {
       const source = String(html ?? '');
       if (!/<[a-z][^>]*\sstyle=/i.test(source)) {
@@ -314,6 +317,7 @@
       sanitize(parsed.body);
       const fragment = document.createDocumentFragment();
       fragment.append(...parsed.body.childNodes);
+      sanitized.add(fragment);
       return fragment;
     }
 
@@ -345,6 +349,7 @@
     }
 
     function sanitize(container) {
+      if (sanitized.has(container)) return;
       [...container.querySelectorAll('*')].forEach((element) => {
         const namespace = element.namespaceURI;
         const svg = namespace === SVG_NAMESPACE;
@@ -466,6 +471,7 @@
           element.setAttribute('decoding', 'async');
           root.VylkAssetView?.decorate(element);
           root.VylkAssetView?.caption(element);
+          root.VylkRemoteImages?.decorate(element);
         }
         if (tag === 'INPUT' && element.getAttribute('type') !== 'checkbox') element.remove();
       });
