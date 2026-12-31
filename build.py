@@ -38,7 +38,8 @@ def stage_release_module(workdir):
     workdir = Path(workdir)
     for name in ("go.mod", "go.sum"):
         shutil.copy2(name, workdir / name)
-    shutil.copytree("cmd", workdir / "cmd")
+    for name in ("acknowledgements", "cmd"):
+        shutil.copytree(name, workdir / name)
     shutil.copytree(
         "internal",
         workdir / "internal",

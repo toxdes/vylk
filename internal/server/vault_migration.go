@@ -369,7 +369,6 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 		`INSERT INTO vault_notes (id, summary, filename, pinned, pin_order, created_at, updated_at, revision, epoch)
 		 SELECT n.id, s.summary, s.filename, n.pinned, n.pin_order, n.created_at, n.updated_at, n.revision, s.epoch
 		 FROM notes n JOIN vault_staged_notes s ON s.id = n.id`,
-		"DELETE FROM note_tags",
 		// Plaintext tag settings are dropped; the converting client re-uploads them sealed.
 		"DELETE FROM tag_settings",
 		"DROP TABLE IF EXISTS note_metadata_fts",

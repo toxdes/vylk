@@ -53,6 +53,15 @@ jobs:
       - name: Build Go packages
         run: go build ./...
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      # Releases and nightly builds go through build.py, which copies the module first.
+      - name: Build a release binary
+        run: python3 build.py --target-os linux --target-arch amd64 --output "$RUNNER_TEMP/vylk" --upx never
+
   s3:
     name: s3
     runs-on: ubuntu-latest
@@ -96,7 +105,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
 
       - name: Install frontend dependencies
         run: bun ci
@@ -138,7 +147,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
 
       - name: Install frontend dependencies
         run: bun ci

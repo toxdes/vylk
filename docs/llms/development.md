@@ -72,7 +72,7 @@ existing version is verified without signing it again.
 
 ## CI and releases
 
-CI checks Go formatting, modules, tests, vet, Staticcheck, and builds, plus
+CI checks Go formatting, modules, tests, vet, Staticcheck, and a release build, plus
 frontend formatting, generated CSS, linting, unit tests, acknowledgements, and
 release workflow tests. It also compares the S3 client with the AWS SDK and runs it
 against MinIO. Protect `main` with pull requests and the latest commit's

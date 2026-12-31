@@ -94,6 +94,7 @@ var Migrations = []Migration{
 	{Version: 35, Up: migratePlainAssets},
 	{Version: 36, Up: migrateDroppedBlobs},
 	{Version: 37, Up: migrateChosenPassword},
+	{Version: 38, Up: migrateDropTagIndex},
 }
 
 // asset_changes keeps one row per asset ID, so a client can catch up from a sequence and
@@ -479,7 +480,10 @@ func migrateTagIndex(tx *sql.Tx) error {
 		return err
 	}
 	for _, record := range records {
-		for _, tag := range ParseTags(record.tags) {
+		for _, tag := range strings.Split(record.tags, ",") {
+			if tag == "" {
+				continue
+			}
 			if _, err := tx.Exec("INSERT OR IGNORE INTO note_tags (note_id, tag) VALUES (?, ?)", record.id, tag); err != nil {
 				return err
 			}
@@ -713,5 +717,11 @@ func migrateChosenPassword(tx *sql.Tx) error {
 		memory_kib  INTEGER NOT NULL,
 		iterations  INTEGER NOT NULL,
 		proof_hash  BLOB NOT NULL)`)
+	return err
+}
+
+// Nothing reads it: the browser finds notes by tag.
+func migrateDropTagIndex(tx *sql.Tx) error {
+	_, err := tx.Exec("DROP TABLE IF EXISTS note_tags")
 	return err
 }

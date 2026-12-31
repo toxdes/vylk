@@ -1030,7 +1030,7 @@ input[type='checkbox']::before {
   height: calc(0.875 * var(--icon-size-sm));
   background: var(--on-accent);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 6 9 17l-5-5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    center/contain no-repeat;
+    center / contain no-repeat;
   content: '';
   transform: scale(0);
   transition: transform var(--control-duration) var(--control-ease);
@@ -1148,7 +1148,7 @@ input[type='range'].slider {
       var(--accent) calc(var(--progress, 0) * 100%),
       color-mix(in srgb, var(--fg) 16%, transparent) 0
     )
-    center/100% var(--space-1) no-repeat;
+    center / 100% var(--space-1) no-repeat;
   cursor: pointer;
 }
 
@@ -2804,7 +2804,7 @@ header .prefs-btn {
   cursor: pointer;
   appearance: none;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E")
-    center/contain no-repeat;
+    center / contain no-repeat;
 }
 
 /* Filter row: scope, tag chips, then sort at the far end. */
@@ -3148,13 +3148,13 @@ header .prefs-btn {
 
 /* Invisible marker after the rendered page of rows; reaching it renders the next page. */
 .note-more {
-  grid-column: 1/-1;
+  grid-column: 1 / -1;
   height: var(--hairline);
   list-style: none;
 }
 
 .note-empty {
-  grid-column: 1/-1;
+  grid-column: 1 / -1;
   padding: var(--space-8) 0;
   color: var(--muted);
   font-size: var(--text-sm);
@@ -3172,7 +3172,7 @@ header .prefs-btn {
 /* Title matches are shown; bodies are still being searched. */
 .note-searching {
   display: flex;
-  grid-column: 1/-1;
+  grid-column: 1 / -1;
   align-items: center;
   gap: var(--space-1-5);
   padding: var(--space-3);
@@ -4272,7 +4272,7 @@ header .prefs-btn {
   height: var(--doc-space-3);
   background: var(--muted);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6l-6 6'/%3E%3C/svg%3E")
-    center/contain no-repeat;
+    center / contain no-repeat;
   content: '';
   transition: transform var(--control-duration) var(--control-ease);
 }
@@ -5144,7 +5144,7 @@ zen-formula {
   max-width: 100%;
   height: auto;
   border-radius: var(--radius-card);
-  background: var(--asset-preview, var(--surface)) center/cover no-repeat;
+  background: var(--asset-preview, var(--surface)) center / cover no-repeat;
   /* What the browser writes for a picture that does not load. */
   color: var(--muted);
 }
@@ -5423,9 +5423,9 @@ zen-formula {
   background: var(--row-tone);
   mask:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3v4a1 1 0 0 0 1 1h4M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2zM9 13h6M9 17h4'/%3E%3C/svg%3E")
-      left/var(--icon-size) no-repeat,
+      left / var(--icon-size) no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h.01M12 12h.01M19 12h.01'/%3E%3C/svg%3E")
-      right/var(--icon-size) no-repeat;
+      right / var(--icon-size) no-repeat;
   pointer-events: none;
 }
 
@@ -5529,7 +5529,7 @@ zen-formula {
   max-width: 100%;
   height: auto;
   border-radius: var(--radius-card);
-  background: var(--asset-preview, var(--surface-hover)) center/cover no-repeat;
+  background: var(--asset-preview, var(--surface-hover)) center / cover no-repeat;
 }
 
 .media-player.is-video .media-controls {
@@ -6629,7 +6629,7 @@ zen-formula {
 }
 /* Stack font fields when enlarged interface type leaves too little reading space. */
 .font-control {
-  container: font-controls/inline-size;
+  container: font-controls / inline-size;
 }
 
 @container font-controls (width < 22em) {
@@ -6643,7 +6643,7 @@ zen-formula {
 }
 
 .font-input-wrap > .font-error {
-  grid-column: 1/-1;
+  grid-column: 1 / -1;
 }
 
 /* About opens with the app's icon, name, and tagline above the links. */
@@ -7207,7 +7207,7 @@ zen-formula {
 
 .notice-title ~ .notice-message,
 .notice-title ~ .notice-actions {
-  grid-column: 2/-1;
+  grid-column: 2 / -1;
 }
 
 .notice-title ~ .notice-actions {
@@ -7324,10 +7324,10 @@ zen-formula {
   }
   .notice-title ~ .notice-message,
   .notice-title ~ .notice-actions {
-    grid-column: 1/-1;
+    grid-column: 1 / -1;
   }
   .notice-message:not(.notice-title ~ *) + .notice-actions:has(> :nth-child(2)) {
-    grid-column: 2/-1;
+    grid-column: 2 / -1;
     justify-self: end;
   }
   .toast-region {
