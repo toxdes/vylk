@@ -53,6 +53,8 @@
     window,
     indexedDB = window.indexedDB,
     queueOperation,
+    // This device's changes to files that the server has not taken yet.
+    queuedOperations = async () => [],
     scheduleSync = () => {},
     prepareFile,
     request,
@@ -193,7 +195,8 @@
         return;
       }
       const rows = saved.filter((row) => row.id !== INDEX_STATE);
-      for (const row of await Promise.all(rows.map(openRow))) server.set(row.id, row);
+      for (const row of await withQueuedNames(await Promise.all(rows.map(openRow))))
+        server.set(row.id, row);
       sequence = state.sequence;
       maxSize = state.max_size || 0;
       bucket.reaches = state.bucket === true;
@@ -314,6 +317,21 @@
     async function openRow(row) {
       const meta = await openMeta(row.id, row.meta, row.epoch);
       return {...row, meta: meta?.plain && !row.plain ? {...meta, plain: undefined} : meta};
+    }
+
+    // The server lists a file by its old name until this device has sent the new one.
+    async function withQueuedNames(rows) {
+      const named = new Map(rows.map((row) => [row.id, row]));
+      const queued = rows.length ? await queuedOperations().catch(() => []) : [];
+      for (const {type, asset} of queued) {
+        const row = type === 'asset.rename' && named.get(asset.id);
+        if (!row?.meta) continue;
+        const {name} = asset.meta.name
+          ? asset.meta
+          : (await openMeta(row.id, asset.meta, row.epoch)) || {};
+        if (name) row.meta = {...row.meta, name};
+      }
+      return rows;
     }
 
     // Whether the server holds the file as it was before encryption was turned on. The sealed
@@ -443,7 +461,7 @@
         const known = server.get(row.id);
         if (known?.epoch && !known.plain) delete row.plain;
       }
-      const rows = await Promise.all((page.assets || []).map(openRow));
+      const rows = await withQueuedNames(await Promise.all((page.assets || []).map(openRow)));
       for (const row of rows) {
         if (!row.thumb) dropThumbURL(row.id);
         server.set(row.id, row);
