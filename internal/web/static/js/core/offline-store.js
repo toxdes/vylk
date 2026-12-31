@@ -1,6 +1,8 @@
 (function (root) {
   'use strict';
 
+  const SUMMARY_PAGE = 200;
+
   function create({
     databaseName = 'vylk-offline',
     databaseVersion = 6,
@@ -24,6 +26,9 @@
     const {excerpt, matches, summarize} = root.VylkNoteSummary;
     // Bodies read per transaction while searching; small enough to keep memory flat.
     const SEARCH_BATCH = 200;
+    // Marks storage that never held readable notes. See VylkFreshStorage.
+    const CLEAN_STORAGE = 'clean-storage';
+    const onlyOnThisDevice = (key) => /^(unresolvedConflict|rejectedSync):/.test(key);
     let summariesReady = null;
 
     function openOfflineDB() {
@@ -227,9 +232,19 @@
         const previous =
           identity?.value || (await requestValue(stores.state.get('serverInstanceID')))?.value;
         const marker = await requestValue(stores.state.get('vault-local-format'));
-        const vaultChanged = Boolean(
-          marker?.vaultID && (config.mode === 'legacy' || marker.vaultID !== config.vault_id),
-        );
+        const sealed = (mode) => ['encrypted', 'cleaning'].includes(mode);
+        const seen = (await requestValue(stores.keys.get('bootstrap')))?.value;
+        // Encryption never turns off, and a new epoch comes with a new vault. A server that says
+        // otherwise must not get the password, or notes that are not encrypted.
+        const lostEncryption = sealed(seen?.mode) && !sealed(config.mode);
+        const vaultChanged =
+          lostEncryption ||
+          Boolean(
+            marker?.vaultID &&
+            (config.mode === 'legacy' ||
+              marker.vaultID !== config.vault_id ||
+              (marker.epoch ?? config.epoch) !== config.epoch),
+          );
         const changed = Boolean(
           (config.instance_id &&
             ((previous && previous !== config.instance_id) ||
@@ -239,8 +254,11 @@
         );
         if (changed) {
           expectedInstanceID ||= previous || null;
-          return {changed: true};
+          return {changed: true, lostEncryption};
         }
+        if (!sealed(config.mode)) await requestValue(stores.keys.delete(CLEAN_STORAGE));
+        else if (!previous && !seen && !marker)
+          await requestValue(stores.keys.put({id: CLEAN_STORAGE}));
         if (config.instance_id) {
           expectedInstanceID = config.instance_id;
           boundDatasetIdentity = config.instance_id;
@@ -278,6 +296,7 @@
           return true;
         },
       );
+      if (cleared) await clearRememberedKey();
       lockVaultLocal();
       // Keep this page fenced until reload: its timers and in-flight callbacks
       // still belong to the previous dataset, even though clearing succeeded.
@@ -369,9 +388,7 @@
         if (previous && changed) {
           const records = await requestValue(stores.state.getAll());
           const pending = await requestValue(stores.queue.openCursor());
-          const guarded = records.some(
-            ({key}) => key.startsWith('unresolvedConflict:') || key.startsWith('rejectedSync:'),
-          );
+          const guarded = records.some(({key}) => onlyOnThisDevice(key));
           if (pending || guarded) return {blocked: true};
         }
         if (changed) {
@@ -397,17 +414,25 @@
       );
     }
 
+    // The record goes even when the browser refuses the cache, and opens nothing without it.
+    const clearRememberedKey = () =>
+      root.VylkRememberedKey.clear().catch((error) =>
+        console.warn('could not delete the remembered key', error),
+      );
+
     async function forgetRememberedVaultRoot() {
+      // A key of another dataset stays.
+      await rememberedRecord();
+      await clearRememberedKey();
       await withBoundTransaction(['keys'], 'readwrite', (stores) =>
         requestValue(stores.keys.delete('root')),
       );
     }
 
-    async function rememberedVaultRoot() {
-      return withBoundTransaction(['keys'], 'readonly', (stores) =>
-        requestValue(stores.keys.get('root')),
-      );
-    }
+    const rememberedRecord = () =>
+      withBoundTransaction(['keys'], 'readonly', (stores) => requestValue(stores.keys.get('root')));
+
+    const rememberedVaultRoot = async () => root.VylkRememberedKey.open(await rememberedRecord());
 
     async function cachedVaultBootstrap() {
       const db = await openOfflineDB();
@@ -487,7 +512,15 @@
       });
     }
 
-    async function unlockVaultLocal(rootKey, vaultID, remember = false, epoch = 1) {
+    // `remember` is the vault key's bytes on a device that stays signed in. `resuming` keeps the
+    // remembered key only while it is still there: signing out in another tab deletes it.
+    async function unlockVaultLocal(
+      rootKey,
+      vaultID,
+      remember = null,
+      epoch = 1,
+      {resuming = false} = {},
+    ) {
       let marker = await vaultLocalMetadata();
       let encrypted = marker?.value === 1;
       const previousEpochDiffers =
@@ -504,6 +537,13 @@
         allowPlaintext: !encrypted,
       });
       try {
+        // Without it, this device asks for the password on the next visit.
+        const record =
+          remember &&
+          (await root.VylkRememberedKey.seal(remember, vaultID, epoch).catch((error) => {
+            console.warn('could not remember the vault key', error);
+            return null;
+          }));
         if (!encrypted) await migrateVaultLocal(cryptor, vaultID, epoch);
         cryptor.setAllowPlaintext(false);
         await withBoundTransaction(['keys', 'state'], 'readwrite', async (stores) => {
@@ -515,8 +555,10 @@
           ) {
             throw new Error('local vault changed during unlock');
           }
-          if (remember)
-            await requestValue(stores.keys.put({id: 'root', vaultID, epoch, key: rootKey}));
+          if (resuming) {
+            if (!(await requestValue(stores.keys.get('root'))))
+              throw new Error('the remembered key was deleted');
+          } else if (record) await requestValue(stores.keys.put(record));
           else await requestValue(stores.keys.delete('root'));
           await requestValue(
             stores.state.put({key: 'vault-local-format', value: 1, vaultID, epoch}),
@@ -587,10 +629,27 @@
     // Every live note without its body, in list order; `deleted` keeps tombstones too.
     async function getNoteSummaries({deleted = false} = {}) {
       await ensureSummaries();
-      const summaries = await withOfflineStore(['notes'], 'readonly', (stores) =>
-        requestValue(stores.note_meta.getAll()),
-      );
+      // Read and decrypted in pages, between which the browser can draw and take input.
+      const summaries = await withOfflineStore(['notes'], 'readonly', async (stores) => {
+        const found = [];
+        let page;
+        do {
+          const after = page && root.IDBKeyRange.lowerBound(page.at(-1).id, true);
+          page = await requestValue(stores.note_meta.getAll(after, SUMMARY_PAGE));
+          found.push(...page);
+        } while (page.length === SUMMARY_PAGE);
+        return found;
+      });
       return (deleted ? summaries : summaries.filter((note) => !note.deleted)).sort(compareNotes);
+    }
+
+    // One live note without its body, or null.
+    async function getNoteSummary(id) {
+      await ensureSummaries();
+      const summary = await withOfflineStore(['notes'], 'readonly', (stores) =>
+        requestValue(stores.note_meta.get(id)),
+      );
+      return summary && !summary.deleted ? summary : null;
     }
 
     // Notes whose title, tags, or body contain every term, by id, each with its body's
@@ -626,12 +685,6 @@
         await requestValue(stores.state.put({key: 'pinOrder', value: next}));
         return next;
       });
-    }
-
-    function getAllLocalNotes() {
-      return withOfflineStore(['notes'], 'readonly', (stores) =>
-        requestValue(stores.notes.getAll()),
-      );
     }
 
     function getOfflineState(key) {
@@ -805,6 +858,20 @@
       );
     }
 
+    // The IDs of the notes and files with changes to send, without reading any note.
+    function pendingChanges() {
+      return withOfflineStore(['queue'], 'readonly', async (stores) => {
+        const byNote = stores.queue.index('note_id');
+        const notes = await root.VylkIndexedDB.uniqueKeys(byNote);
+        notes.delete('__prefs__');
+        const ofFiles = notes.delete('__assets__')
+          ? await requestValue(byNote.getAll('__assets__'))
+          : [];
+        const files = new Set(ofFiles.flatMap(({asset}) => (asset ? [asset.id] : [])));
+        return {notes, files};
+      });
+    }
+
     function pendingOperations() {
       return withOfflineStore(['queue'], 'readonly', async (stores) => {
         const items = await requestValue(stores.queue.getAll());
@@ -884,6 +951,8 @@
         },
         pinned: operation.pinned,
         prefs: operation.prefs || null,
+        delete_assets: Boolean(operation.delete_assets),
+        asset: operation.asset || null,
       });
     }
 
@@ -912,22 +981,25 @@
           queueOperationPayload(queued) !== queueOperationPayload(operation)
         )
           return false;
-        await requestValue(
-          stores.state.put({
-            key: rejectedSyncKey(operation.note_id),
-            value: {
-              op_id: operation.op_id,
-              client_sequence: operation.client_sequence,
-              note_id: operation.note_id,
-              type: operation.type,
-              reason: reason || 'server rejected the operation',
-              rejected_at: new Date().toISOString(),
-            },
-          }),
-        );
+        // A refused file is kept with its upload.
+        if (operation.type !== 'asset.create')
+          await requestValue(
+            stores.state.put({
+              key: rejectedSyncKey(operation.note_id),
+              value: {
+                op_id: operation.op_id,
+                client_sequence: operation.client_sequence,
+                note_id: operation.note_id,
+                type: operation.type,
+                reason: reason || 'server rejected the operation',
+                rejected_at: new Date().toISOString(),
+              },
+            }),
+          );
         queued.type = 'noop';
         delete queued.note;
         delete queued.prefs;
+        delete queued.asset;
         delete queued.base_revision;
         queued.rejected = true;
         queued.rejected_reason = reason || 'server rejected the operation';
@@ -1029,6 +1101,12 @@
                     base_content: hasLater ? operation.note.content : null,
                     base_title: hasLater ? operation.note.title : null,
                     base_tags: hasLater ? operation.note.tags : null,
+                    ...(hasLater || !acknowledgement.updated_at
+                      ? {}
+                      : {
+                          updated_at: acknowledgement.updated_at,
+                          tags: acknowledgement.tags ?? local.tags,
+                        }),
                   }
                 : {}),
             }),
@@ -1058,6 +1136,7 @@
     async function discardVaultLocalData(preserveMetadataFor = null) {
       beforeClear();
       lockVaultLocal();
+      await clearRememberedKey();
       const db = await openOfflineDB();
       summariesReady = null;
       const names = ['notes', 'note_meta', 'queue', 'state', 'keys'].filter((name) =>
@@ -1067,8 +1146,10 @@
         // Sign-in may already have cached the incoming vault's bootstrap and
         // wrappers. Keep only those matching it, never the old root or note data.
         const retained = [];
-        const identity = await requestValue(stores.keys.get('dataset-identity'));
-        if (identity) retained.push(identity);
+        for (const id of ['dataset-identity', CLEAN_STORAGE]) {
+          const record = await requestValue(stores.keys.get(id));
+          if (record) retained.push(record);
+        }
         if (preserveMetadataFor && stores.keys) {
           for (const id of ['bootstrap', 'wrappers']) {
             const record = await requestValue(stores.keys.get(id));
@@ -1096,6 +1177,8 @@
     }
 
     return Object.freeze({
+      CLEAN_STORAGE,
+      onlyOnThisDevice,
       checkServerIdentity,
       inspectDataset,
       switchDataset,
@@ -1106,9 +1189,9 @@
       discardVaultLocalData,
       closeOfflineDatabaseConnection,
       commitNoteAcknowledgement,
-      getAllLocalNotes,
       getLocalNote,
       getNoteSummaries,
+      getNoteSummary,
       getOfflineState,
       getUnresolvedConflict,
       hasPendingOperation,
@@ -1117,6 +1200,7 @@
       nextLocalPinOrder,
       openOfflineDB,
       hasPendingOperations,
+      pendingChanges,
       pendingOperations,
       pendingOperationsForNote,
       putLocalNote,

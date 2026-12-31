@@ -34,13 +34,20 @@
       editor: 'view.write',
       preview: 'view.preview',
       both: 'view.split',
+      zen: 'view.zen',
     };
-    const viewSwitches = [...document.querySelectorAll('[data-view-switch]')].map((anchor) =>
-      global.VylkViewSwitch.create({
-        anchor,
-        onChoose: (panel) => void onExecuteCommand(viewCommands[panel]),
+    const onChoose = (action) => void onExecuteCommand(viewCommands[action]);
+    const viewSwitches = [
+      ...[...document.querySelectorAll('[data-view-switch]')].map((anchor) =>
+        global.VylkViewSwitch.create({anchor, onChoose}),
+      ),
+      global.VylkViewSwitch.createMenu({
+        document,
+        window,
+        trigger: document.querySelector('[data-view-menu]'),
+        onChoose,
       }),
-    );
+    ];
 
     function storedRatio() {
       return Math.min(0.8, Math.max(0.2, Number(deviceState.get('panelRatio')) || 0.5));

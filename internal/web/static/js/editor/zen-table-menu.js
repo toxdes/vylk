@@ -57,8 +57,8 @@
           item('Delete column', 'column-delete', 'trash', {danger: true}),
         ];
       return [
-        item('Add row', 'add-row', 'plus'),
-        item('Add column', 'add-column', 'plus'),
+        item('Add row', target.beside ? 'row-below' : 'add-row', 'plus'),
+        item('Add column', target.beside ? 'column-right' : 'add-column', 'plus'),
         item('Row actions', 'row-menu', 'table', {disabled: rows === 0, submenu: true}),
         item('Column actions', 'column-menu', 'layout-columns', {submenu: true}),
         item('Copy table', 'copy-table', 'copy'),
@@ -66,16 +66,21 @@
       ];
     }
 
-    function show(kind, target, trigger, parent = null) {
+    function show(kind, target, trigger, parent = null, current = null) {
       const editor = getEditor();
       if (!editor) return;
       state = {editor, kind, target, trigger, parent, revision: editor.documentRevision};
+      // A touch screen's table has no button of its own to open at.
+      const anchor = trigger?.getClientRects().length ? trigger : editor.caretRect();
       menu.open({
+        anchor,
+        current,
         editor,
+        focusOnClose: target.beside || anchor !== trigger ? 'editor' : 'trigger',
         items: items(kind, target),
         label: labels[kind],
         // A submenu keeps the cell it belongs to and returns to the table menu.
-        onBack: parent ? () => show('table', target, trigger, null) : null,
+        onBack: parent ? () => show('table', target, trigger, null, `${kind}-menu`) : null,
         onChoose: (action) => apply(action, target, trigger, parent),
         revision: editor.documentRevision,
         trigger,

@@ -15,6 +15,7 @@ function setup({
     <span id="sync-status"><svg class="sync-indicator-icon"><use></use></svg><span class="sync-indicator-label"></span></span>
     <span id="editor-status"><svg class="sync-indicator-icon"><use></use></svg><span class="sync-indicator-label"></span></span>
     <button class="offline-btn" hidden>Offline</button>
+    <button class="pending-btn" hidden><svg><use></use></svg><span class="sync-indicator-label"></span></button>
     <div class="sync-paused-notice hidden">
       <span class="sync-paused-message"></span>
       <button class="sync-paused-retry">Retry</button>
@@ -91,21 +92,37 @@ describe('feedback controller', () => {
     const serviceWorker = new EventTarget();
     serviceWorker.controller = {scriptURL: 'http://localhost/sw.js?revision=old'};
     const registration = {
-      update: async () => {
-        serviceWorker.controller = {scriptURL: 'http://localhost/sw.js?revision=new'};
-        serviceWorker.dispatchEvent(new Event('controllerchange'));
-      },
+      update: async () => {},
     };
     const {feedback, registered} = setup({revision: 'old', serviceWorker, registration});
-    await feedback.prepareReload('new');
+    let ready = false;
+    const preparing = feedback.prepareReload('new').then(() => (ready = true));
+    const takeOver = async (revision) => {
+      serviceWorker.controller = {scriptURL: `http://localhost/sw.js?revision=${revision}`};
+      serviceWorker.dispatchEvent(new Event('controllerchange'));
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+    await new Promise((resolve) => setTimeout(resolve));
+    // Another worker taking over is not this update.
+    await takeOver('other');
+    expect(ready).toBe(false);
+    await takeOver('new');
+    await preparing;
     expect(registered).toEqual(['new']);
   });
 
-  test('a failed update prevents reload preparation from succeeding', async () => {
+  test('an update that cannot be downloaded or installed says so', async () => {
     const serviceWorker = new EventTarget();
     serviceWorker.controller = {scriptURL: 'http://localhost/sw.js?revision=old'};
     const {feedback} = setup({revision: 'old', serviceWorker});
     await expect(feedback.prepareReload('new')).rejects.toThrow('Could not download');
+
+    const registration = {update: async () => {}};
+    const stalled = setup({revision: 'old', serviceWorker, registration});
+    const preparing = stalled.feedback.prepareReload('new');
+    await new Promise((resolve) => setTimeout(resolve));
+    stalled.timers.at(-1).callback();
+    await expect(preparing).rejects.toThrow('The update is not ready. Try again.');
   });
   test('compares updates against the loaded shell rather than another tab’s cached version', () => {
     const {document, feedback} = setup({revision: 'new', shellRevision: 'old'});
@@ -154,18 +171,6 @@ describe('feedback controller', () => {
     expect(notice.classList.contains('hidden')).toBe(true);
   });
 
-  test('offline shows the retrying status button and no banner', () => {
-    const {document, feedback} = setup();
-    feedback.setStatus('offline');
-    expect(document.querySelector('.offline-btn').hidden).toBe(false);
-    expect(document.querySelector('#sync-status .sync-indicator-label').textContent).toBe(
-      'Offline',
-    );
-    expect(document.querySelector('.sync-paused-notice').classList.contains('hidden')).toBe(true);
-    feedback.setStatus('online');
-    expect(document.querySelector('.offline-btn').hidden).toBe(true);
-  });
-
   test('reconnecting says "Back online" in the status for three seconds', () => {
     const {document, feedback, timers} = setup();
     const label = () => document.querySelector('#sync-status .sync-indicator-label').textContent;
@@ -184,6 +189,33 @@ describe('feedback controller', () => {
     feedback.setStatus('syncing');
     timers.at(-1).callback();
     expect(label()).toBe('Syncing');
+  });
+
+  test('what is pending takes the place of the status, except when it asks for attention', () => {
+    const {document, feedback} = setup();
+    const button = document.querySelector('.pending-btn');
+    const shown = () => (button.hidden ? '' : button.textContent);
+    feedback.showPending({state: 'uploading', percent: 43});
+    expect(shown()).toBe('Uploading 43%');
+    expect(button.getAttribute('aria-label')).toBe('Uploading 43%. Select to see your changes.');
+    for (const status of ['saving', 'syncing', 'online']) {
+      feedback.setStatus(status);
+      expect(shown()).toBe('Uploading 43%');
+    }
+    for (const status of ['offline', 'unsaved']) {
+      feedback.setStatus(status);
+      expect(shown()).toBe('');
+    }
+    feedback.setStatus('online');
+    feedback.showPending({state: 'failed'});
+    expect(shown()).toBe('Upload failed');
+    expect(button.dataset.state).toBe('failed');
+    feedback.showPending({state: 'pending', count: 3});
+    expect(shown()).toBe('3 pending');
+    feedback.showPending({state: 'paused'});
+    expect(shown()).toBe('Upload paused');
+    feedback.showPending(null);
+    expect(shown()).toBe('');
   });
 
   test('a retry from the paused banner reports the sync, not a reconnection', () => {

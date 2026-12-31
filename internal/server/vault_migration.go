@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"vylk/internal/httpx"
 	notepkg "vylk/internal/note"
@@ -66,6 +68,11 @@ func (a *app) handleVaultMigrationStart(w http.ResponseWriter, r *http.Request) 
 			httpx.WriteAPIError(w, http.StatusServiceUnavailable, "note_recovery_failed", "finish note file recovery before encrypting")
 			return
 		}
+		// Staged text must not stay behind in the clear.
+		if err := a.removeOrphanedStageFiles(); err != nil {
+			httpx.WriteAPIError(w, http.StatusServiceUnavailable, "note_recovery_failed", "finish note file recovery before encrypting")
+			return
+		}
 		var pending int
 		if err := a.db.QueryRow("SELECT COUNT(*) FROM file_operations").Scan(&pending); err != nil || pending != 0 {
 			httpx.WriteAPIError(w, http.StatusServiceUnavailable, "note_recovery_pending", "finish note file recovery before encrypting")
@@ -73,6 +80,13 @@ func (a *app) handleVaultMigrationStart(w http.ResponseWriter, r *http.Request) 
 		}
 		if err := a.checkLegacyNoteFiles(); err != nil {
 			httpx.WriteAPIError(w, http.StatusConflict, "unexpected_note_files", err.Error())
+			return
+		}
+		if !a.refuseUnfinishedUploads(w) {
+			return
+		}
+		if err := a.dropThumbnails(); err != nil {
+			httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_status_failed", "could not remove thumbnails")
 			return
 		}
 		backupPath, err := os.MkdirTemp(filepath.Dir(a.notesDir), ".vylk-migration-backup-")
@@ -127,9 +141,15 @@ func (a *app) handleVaultMigrationStatus(w http.ResponseWriter, r *http.Request)
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_status_failed", "could not count migration progress")
 		return
 	}
+	sourceFiles, stagedFiles, err := store.AssetMetaProgress(a.db)
+	if err != nil {
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_status_failed", "could not count migration progress")
+		return
+	}
 	httpx.WriteJSON(w, map[string]any{
 		"mode": config.Mode, "backup_ready": config.BackupReady,
 		"source_notes": source, "staged_notes": staged, "verified_notes": verified,
+		"source_files": sourceFiles, "staged_files": stagedFiles,
 	})
 }
 
@@ -296,6 +316,11 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 		httpx.WriteAPIError(w, http.StatusConflict, "vault_migration_incomplete", "some notes are not verified")
 		return
 	}
+	sourceFiles, stagedFiles, err := store.AssetMetaProgress(a.db)
+	if err != nil || sourceFiles != stagedFiles {
+		httpx.WriteAPIError(w, http.StatusConflict, "vault_migration_incomplete", "some file names are not encrypted")
+		return
+	}
 	if err := a.checkLegacyNoteFiles(); err != nil {
 		httpx.WriteAPIError(w, http.StatusConflict, "unexpected_note_files", err.Error())
 		return
@@ -351,7 +376,7 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 		"DROP TABLE IF EXISTS note_metadata_fts",
 		"DELETE FROM notes",
 		"DELETE FROM sync_operations",
-		"UPDATE sync_operation_stats SET operation_count = 0, payload_bytes = 0 WHERE id = 1",
+		"UPDATE sync_operation_stats SET operation_count = 0 WHERE id = 1",
 		"UPDATE vault_config SET mode = 'cleaning' WHERE id = 1",
 	}
 	for _, statement := range statements {
@@ -359,6 +384,10 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 			httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_commit_failed", "could not complete cutover")
 			return
 		}
+	}
+	if err := store.SwapAssetMetaTx(tx, config.Epoch); err != nil {
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_commit_failed", "could not switch files to their encrypted details")
+		return
 	}
 	if err := a.sessions.RevokeAllTx(tx, "vault_encrypted"); err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_commit_failed", "could not revoke old sessions")
@@ -371,8 +400,11 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 	// Legacy reads during conversion may have filled the server's plaintext
 	// note cache. Drop its references as soon as encrypted rows become active.
 	a.noteCache = notepkg.NewCache()
+	dropBrowserCache(w)
 	if err := a.finishVaultCleanup(config); err != nil {
-		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_cleanup_pending", "encrypted cutover succeeded; cleanup will resume after restart")
+		log.Printf("remove plaintext: %v", err)
+		go a.retryVaultCleanup()
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_cleanup_pending", "encrypted cutover succeeded; the server is still removing readable copies")
 		return
 	}
 	httpx.WriteJSON(w, map[string]any{"ok": true, "mode": store.VaultReady})
@@ -410,13 +442,13 @@ func (a *app) finishVaultCleanup(config *store.VaultConfig) error {
 	if err := notepkg.SyncDirectory(a.notesDir); err != nil {
 		return err
 	}
-	if _, err := a.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+	if err := store.EmptyWAL(a.db); err != nil {
 		return err
 	}
 	if _, err := a.db.Exec("VACUUM"); err != nil {
 		return err
 	}
-	if _, err := a.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+	if err := store.EmptyWAL(a.db); err != nil {
 		return err
 	}
 	if config.BackupPath != "" {
@@ -443,11 +475,30 @@ func (a *app) finishVaultCleanup(config *store.VaultConfig) error {
 }
 
 func (a *app) resumeVaultCleanup() error {
+	a.noteMu.Lock()
+	defer a.noteMu.Unlock()
 	config, err := store.GetVaultConfig(a.db)
 	if err != nil || config == nil || config.Mode != store.VaultCleaning {
 		return err
 	}
-	a.noteMu.Lock()
-	defer a.noteMu.Unlock()
 	return a.finishVaultCleanup(config)
+}
+
+const vaultCleanupRetry = 30 * time.Second
+
+// retryVaultCleanup removes readable copies once what stopped it is over, such as another
+// program reading the database.
+func (a *app) retryVaultCleanup() {
+	for {
+		select {
+		case <-a.streamsClosed:
+			return
+		case <-time.After(vaultCleanupRetry):
+		}
+		err := a.resumeVaultCleanup()
+		if err == nil {
+			return
+		}
+		log.Printf("remove plaintext: %v", err)
+	}
 }

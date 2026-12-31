@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"strconv"
@@ -32,7 +33,6 @@ func randID() (string, error) {
 }
 
 func (a *app) handleListNotes(w http.ResponseWriter, r *http.Request) {
-	tag := r.URL.Query().Get("tag")
 	limitParam := r.URL.Query().Get("limit")
 	if limitParam != "" {
 		limit, err := strconv.Atoi(limitParam)
@@ -40,7 +40,7 @@ func (a *app) handleListNotes(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_page_limit", "invalid page limit")
 			return
 		}
-		page, err := store.ListNotesPage(a.db, tag, r.URL.Query().Get("cursor"), limit)
+		page, err := store.ListNotesPage(a.db, r.URL.Query().Get("cursor"), limit)
 		if err != nil {
 			if errors.Is(err, store.ErrInvalidCursor) {
 				httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_cursor", "invalid cursor")
@@ -52,12 +52,31 @@ func (a *app) handleListNotes(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, page)
 		return
 	}
-	notes, err := store.ListNotes(a.db, tag)
+	if a.notesUnchanged(w, r, false) {
+		return
+	}
+	notes, err := store.ListNotes(a.db)
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "list_notes_failed", "could not list notes")
 		return
 	}
 	httpx.WriteJSON(w, notes)
+}
+
+// notesUnchanged answers 304 when the device's copy, named by its digest, is what the list
+// would describe. Only a request that names one pays for the check.
+func (a *app) notesUnchanged(w http.ResponseWriter, r *http.Request, vault bool) bool {
+	known := r.Header.Get("If-None-Match")
+	if known == "" {
+		return false
+	}
+	digest, err := store.NotesDigest(a.db, vault)
+	if err != nil || known != `"`+digest+`"` {
+		return false
+	}
+	w.Header().Set("ETag", known)
+	w.WriteHeader(http.StatusNotModified)
+	return true
 }
 
 func (a *app) handleSyncChanges(w http.ResponseWriter, r *http.Request) {
@@ -183,7 +202,9 @@ func (a *app) bulkNotes(w http.ResponseWriter, r *http.Request, encrypted bool) 
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "load_notes_failed", message)
 		return
 	}
-	httpx.WriteJSON(w, map[string]any{"notes": notes, "missing": missing})
+	if err := httpx.WriteJSONList(w, "notes", notes, map[string]any{"missing": missing}); err != nil {
+		log.Printf("send notes: %v", err)
+	}
 }
 
 func (a *app) readBatch(ids []string, encrypted bool) ([]any, []string, error) {
@@ -365,18 +386,6 @@ func (a *app) handleDeleteNote(w http.ResponseWriter, r *http.Request) {
 	}
 	a.publishChange("notes")
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (a *app) handleListTags(w http.ResponseWriter, r *http.Request) {
-	tags, err := store.ListTags(a.db)
-	if err != nil {
-		httpx.WriteAPIError(w, http.StatusInternalServerError, "list_tags_failed", "could not list tags")
-		return
-	}
-	if tags == nil {
-		tags = []string{}
-	}
-	httpx.WriteJSON(w, tags)
 }
 
 func (a *app) handleGetPrefs(w http.ResponseWriter, r *http.Request) {

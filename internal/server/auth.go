@@ -32,6 +32,7 @@ type app struct {
 	noteCache              *notepkg.Cache
 	rl                     *auth.RateLimiter
 	events                 *event.Broker
+	assets                 *assetBackend
 	// Closed when the server shuts down; event streams never end on their own.
 	streamsClosed chan struct{}
 }
@@ -109,6 +110,7 @@ func (a *app) handleLogout(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteAPIError(w, http.StatusInternalServerError, "logout_failed", "could not sign out device")
 			return
 		}
+		a.abandonDeviceUploads(id)
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session",
@@ -119,8 +121,13 @@ func (a *app) handleLogout(w http.ResponseWriter, r *http.Request) {
 		Secure:   a.isSecureRequest(r),
 		SameSite: http.SameSiteLaxMode,
 	})
+	dropBrowserCache(w)
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// dropBrowserCache makes the browser forget the plaintext files it kept. Browsers obey it on
+// HTTPS and localhost only.
+func dropBrowserCache(w http.ResponseWriter) { w.Header().Set("Clear-Site-Data", `"cache"`) }
 
 func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) {
 	ip := a.rl.RealIP(r)
@@ -181,10 +188,14 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.setSessionCookie(w, r, token)
-	httpx.WriteJSON(w, map[string]any{
+	result := map[string]any{
 		"ok":          true,
 		"version":     version,
 		"revision":    appRevision,
 		"instance_id": a.instanceID,
-	})
+	}
+	if config != nil && config.Mode != store.VaultPreparing {
+		result["vault_keys"] = vaultKeys(config)
+	}
+	httpx.WriteJSON(w, result)
 }

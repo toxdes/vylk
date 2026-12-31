@@ -2,6 +2,7 @@ import {describe, expect, test} from 'bun:test';
 import {JSDOM} from 'jsdom';
 
 await import('../core/motion.js');
+await import('../core/back-button.js');
 await import('./modal.js');
 
 function setup() {
@@ -104,9 +105,6 @@ describe('modal controller', () => {
     context.controller.open(above);
     const depth = (modal) => Number(modal.style.getPropertyValue('--modal-depth'));
     expect(depth(above)).toBeGreaterThan(depth(below));
-    // Only the first modal dims the page.
-    expect(below.classList.contains('is-stacked')).toBe(false);
-    expect(above.classList.contains('is-stacked')).toBe(true);
     context.window.close();
   });
 

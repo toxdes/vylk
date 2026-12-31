@@ -16,7 +16,6 @@ describe('navigation route restoration', () => {
   test('does not restore a note after a newer Back route has been selected', async () => {
     const app = track(await createApp());
     const localNote = deferred();
-    const listeners = new Map();
     const routeElements = new Map();
     let currentRoute = 'note';
     let dashboardVisible = false;
@@ -70,7 +69,7 @@ describe('navigation route restoration', () => {
       startNewNote: vi.fn(),
       unresolvedConflictIDs: vi.fn(async () => []),
       window: {
-        addEventListener: (type, listener) => listeners.set(type, listener),
+        addEventListener: vi.fn(),
         history: {state: null},
       },
     });
@@ -83,6 +82,5 @@ describe('navigation route restoration', () => {
 
     expect(dashboardVisible).toBe(true);
     expect(showNoteInEditor).not.toHaveBeenCalled();
-    expect(listeners.has('popstate')).toBe(true);
   });
 });

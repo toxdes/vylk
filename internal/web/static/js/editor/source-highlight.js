@@ -18,7 +18,7 @@
   const list = /^([ \t]*)([-+*]|\d{1,9}[.)])([ \t]+)(\[[ xX]\](?=[ \t]|$))?/;
   const delimiterRow = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
   const inline =
-    /(`+)[^`]*?\1|<!--.*?-->|<\/?[A-Za-z][^<>]*>|\[\[[^\]]+\]\]|!?\[[^\]\n]*\]\([^)\n]*\)|\$[^$\n]+\$|(\*\*|__|~~)(?=\S)(.*?\S)\2|\*(?=[^\s*])([^*]*?[^\s*])\*|\|/g;
+    /(`+)[^`]*?\1|<!--.*?-->|<\/?[A-Za-z][^<>]*>|\[\[[^\]]+\]\]|!?\[[^\]\n]*\]\([^)\n]*\)|(?<![A-Za-z0-9$\\])\$(?!\s)(?:\\.|[^\\$\n])*(?:\\\S|[^\s\\$])\$(?![A-Za-z0-9$])|(\*\*|__|~~)(?=\S)(.*?\S)\2|\*(?=[^\s*])([^*]*?[^\s*])\*|\|/g;
 
   const escape = (text) =>
     text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -105,6 +105,8 @@
     left === right || (left && right && left.marker === right.marker && left.math === right.math);
   const lineHTML = (html) => `<div>${html || '<br>'}</div>`;
 
+  // The line height comes from the stylesheet: its computed pixels round differently from the
+  // textarea's own, which moves the text a line away from the caret in a long note.
   const copied = [
     'boxSizing',
     'paddingTop',
@@ -123,7 +125,6 @@
     'fontKerning',
     'fontFeatureSettings',
     'fontVariantLigatures',
-    'lineHeight',
     'letterSpacing',
     'wordSpacing',
     'tabSize',
@@ -247,6 +248,8 @@
       nodes.splice(top, oldStop - top, ...added);
       fences.splice(top, oldStop - top, ...states);
       lines = next;
+      // The text scrolled for a new last line before the copy had that line to scroll to.
+      scroll();
     }
 
     // The caret's box in the textarea's content, read from the rendered line, which
@@ -313,15 +316,14 @@
       if (document.activeElement !== textarea) return;
       const style = window.getComputedStyle(textarea);
       const probe = document.createElement('div');
+      probe.className = 'editor-caret-measure';
       for (const name of copied) probe.style[name] = style[name];
-      probe.style.position = 'absolute';
-      probe.style.visibility = 'hidden';
       probe.style.width = `${textarea.offsetWidth}px`;
       probe.style.overflowY = textarea.scrollHeight > textarea.clientHeight ? 'scroll' : 'hidden';
       probe.textContent = textarea.value.slice(0, textarea.selectionEnd);
       const mark = probe.appendChild(document.createElement('span'));
       mark.textContent = '\u200b';
-      document.body.append(probe);
+      wrap.append(probe);
       const top = mark.offsetTop - parseFloat(style.paddingTop);
       const bottom = mark.offsetTop + mark.offsetHeight + parseFloat(style.paddingBottom);
       probe.remove();
@@ -403,5 +405,5 @@
     return {caretBox, refresh: place, setEnabled};
   }
 
-  root.VylkSourceHighlight = {create, line};
+  root.VylkSourceHighlight = {create};
 })(typeof window !== 'undefined' ? window : globalThis);

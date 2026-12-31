@@ -29,11 +29,9 @@ func (rl *RateLimiter) RealIP(r *http.Request) string {
 		}
 		return r.RemoteAddr
 	}
-	if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
-		if i := strings.IndexByte(fwd, ','); i != -1 {
-			return strings.TrimSpace(fwd[:i])
-		}
-		return strings.TrimSpace(fwd)
+	// The trusted proxy adds the last address. A client can send any before it.
+	if fwd := strings.Join(r.Header.Values("X-Forwarded-For"), ","); fwd != "" {
+		return strings.TrimSpace(fwd[strings.LastIndexByte(fwd, ',')+1:])
 	}
 	if real := r.Header.Get("X-Real-IP"); real != "" {
 		return real

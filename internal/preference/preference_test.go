@@ -105,3 +105,24 @@ func TestEveryFieldSyncs(t *testing.T) {
 		}
 	}
 }
+
+func TestStorageChoices(t *testing.T) {
+	for key, values := range map[string][]string{
+		"imageQuality": {"compressed", "original"},
+		"unusedFiles":  {UnusedFilesKeep, UnusedFilesDelete30d},
+	} {
+		for _, value := range values {
+			raw, _ := json.Marshal(value)
+			if err := ValidateField(key, raw); err != nil {
+				t.Errorf("%s %q: %v", key, value, err)
+			}
+		}
+		if err := ValidateField(key, json.RawMessage(`"sometimes"`)); err == nil {
+			t.Errorf("%s accepted an unknown value", key)
+		}
+	}
+	defaults := Defaults()
+	if defaults.ImageQuality != "compressed" || defaults.UnusedFiles != UnusedFilesKeep || !defaults.Thumbnails {
+		t.Errorf("storage defaults = %q, %q, %t", defaults.ImageQuality, defaults.UnusedFiles, defaults.Thumbnails)
+	}
+}

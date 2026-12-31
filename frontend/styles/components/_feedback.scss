@@ -29,7 +29,7 @@
   --sync-color: var(--status-offline);
 }
 
-.sync-indicator[data-state='unsaved'] {
+.sync-indicator:is([data-state='unsaved'], [data-state='failed']) {
   --sync-color: var(--status-error);
 }
 
@@ -198,9 +198,9 @@
   }
 }
 
-/* Manual sync: a persistent reminder of notes waiting to sync, which opens their list.
+/* Pending: what still has to leave this device, which opens the list of it.
    Offline: the status itself, which retries. */
-:is(.unsynced-btn, .offline-btn) {
+:is(.pending-btn, .offline-btn) {
   cursor: pointer;
   font-family: inherit;
 
@@ -218,13 +218,10 @@
   }
 }
 
-/* Either button replaces the status while it shows, and stays whatever the status display. */
-.header-right:has(> .unsynced-btn:not([hidden])) > .sync-indicator[role='status'] {
-  display: none;
-}
-
-// Screen readers still hear the status announce "Offline" behind the button.
-.header-right:has(> .offline-btn:not([hidden])) > .sync-indicator[role='status'] {
+/* Either button replaces the status while it shows, and stays whatever the status display.
+   Screen readers still hear the status behind it. */
+.header-right:has(> :is(.offline-btn, .pending-btn):not([hidden]))
+  > .sync-indicator[role='status'] {
   position: absolute;
   width: var(--hairline);
   height: var(--hairline);
@@ -239,8 +236,8 @@
 
 :root[data-status-display]
   :is(
-    .unsynced-btn:not([hidden]),
     .offline-btn:not([hidden]),
+    .pending-btn:not([hidden]),
     .sync-indicator[data-state='reconnected']
   ) {
   display: inline-flex;
@@ -248,57 +245,6 @@
 
   .sync-indicator-label {
     display: inline;
-  }
-}
-
-.unsynced-list {
-  max-height: calc(16 * var(--font-size));
-  margin: 0 0 var(--space-4);
-  padding: var(--space-1);
-  overflow-y: auto;
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-card);
-  list-style: none;
-
-  &:empty {
-    display: none;
-  }
-}
-
-.unsynced-note {
-  display: grid;
-  gap: var(--space-0-5);
-  width: 100%;
-  min-height: var(--control-compact-height);
-  padding: var(--space-2) var(--space-2-5);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  font-size: var(--text-sm);
-  text-align: left;
-  overflow-wrap: anywhere;
-
-  &:hover:not(:disabled) {
-    background: var(--surface-hover);
-  }
-
-  &:disabled {
-    color: var(--muted);
-  }
-
-  .unsynced-note-snippet {
-    overflow: hidden;
-    color: var(--muted);
-    font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &:focus-visible {
-    outline: var(--focus-outline);
-    outline-offset: var(--focus-offset-inset);
   }
 }
 

@@ -14,11 +14,9 @@ var (
 	initDB                          = store.InitDB
 	getPrefs                        = store.GetPrefs
 	savePrefs                       = store.SavePrefs
-	listNotes                       = store.ListNotes
 	listNotesPage                   = store.ListNotesPage
 	listSyncChanges                 = store.ListSyncChanges
 	getNote                         = store.GetNote
-	listTags                        = store.ListTags
 	decodeNoteCursor                = store.DecodeNoteCursor
 	pruneMigrationBackups           = store.PruneMigrationBackups
 	migrateRepairSyncOperationStats = store.MigrateRepairSyncOperationStats

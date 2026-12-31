@@ -1,5 +1,5 @@
 import {expect, test} from 'vitest';
-import {createZen} from './zen-fixture.js';
+import {createMarked, createZen, readMarked} from './zen-fixture.js';
 
 const source = '| Name | Status |\n| --- | :---: |\n| API | Done |\n| UI | In progress |';
 
@@ -69,7 +69,7 @@ test('hand-written tables round-trip byte-for-byte', () => {
   expect(element.querySelector('table')).not.toBeNull();
 });
 
-test('the slash menu inserts a table, splits the line and keeps the text around it', () => {
+test('the slash menu inserts a table below the text it is asked for in', () => {
   const empty = createZen('', 0, 0);
   empty.type('/table');
   empty.key('Enter');
@@ -85,7 +85,7 @@ test('the slash menu inserts a table, splits the line and keeps the text around 
   const both = createZen('abc def', 4, 4);
   both.type('/table');
   both.key('Enter');
-  expect(both.editor.value).toBe('abc\n\n|  |  |\n| --- | --- |\n|  |  |\n|  |  |\n\ndef');
+  expect(both.editor.value).toBe('abc def\n\n|  |  |\n| --- | --- |\n|  |  |\n|  |  |\n');
 
   both.editor.undo();
   expect(both.editor.value).toBe('abc /tabledef');
@@ -108,12 +108,13 @@ test('typing |-- inserts the same table and undo restores the typed trigger', ()
 test('Tab moves row-major, appends a row in the last cell and clamps at the start', () => {
   const {editor, key} = createZen('| a | b |\n| --- | --- |\n| c | d |', 2, 2);
   expect(caret(editor)).toEqual([0, 0, 0]);
+  // The caret goes after the text, ready to add to it, in both directions.
   key('Tab');
-  expect(caret(editor)).toEqual([0, 1, 0]);
+  expect(caret(editor)).toEqual([0, 1, 1]);
   key('Tab');
-  expect(caret(editor)).toEqual([2, 0, 0]);
+  expect(caret(editor)).toEqual([2, 0, 1]);
   key('Tab');
-  expect(caret(editor)).toEqual([2, 1, 0]);
+  expect(caret(editor)).toEqual([2, 1, 1]);
   key('Tab');
   expect(editor.value).toBe('| a | b |\n| --- | --- |\n| c | d |\n|  |  |');
   expect(caret(editor)).toEqual([3, 0, 0]);
@@ -135,29 +136,18 @@ test('Enter inserts <br> in the cell and typing a pipe stores the escape', () =>
   press('insertParagraph');
   type('Y');
   expect(editor.value).toBe('| aX<br>Y | b |\n| --- | --- |\n| c | d |');
-  expect(cell(element, 0, 0).querySelector('br')).not.toBeNull();
+  expect(cell(element, 0, 0).textContent).toMatch(/^aX\nY/);
   press('insertLineBreak');
   type('Z');
   expect(editor.value).toBe('| aX<br>Y<br>Z | b |\n| --- | --- |\n| c | d |');
   type('|');
   expect(editor.value).toBe('| aX<br>Y<br>Z\\| | b |\n| --- | --- |\n| c | d |');
-  expect(editor.lines[0].state.cells[0].state.text).toBe('aXYZ|');
+  expect(editor.lines[0].state.cells[0].state.text).toBe('aX\nY\nZ|');
   editor.undo();
   expect(editor.value).toBe('| aX<br>Y<br> | b |\n| --- | --- |\n| c | d |');
 });
 
-test('Backspace after a cell break and Delete before one remove the break', () => {
-  const table = '| apple | b |\n| --- | --- |\n| c | d |';
-  const {editor, type, press} = createZen(table, 4, 4);
-  press('insertParagraph');
-  expect(editor.value).toBe('| ap<br>ple | b |\n| --- | --- |\n| c | d |');
-  press('deleteContentBackward');
-  expect(editor.value).toBe(table);
-  press('insertParagraph');
-  type('X');
-  expect(editor.value).toBe('| ap<br>Xple | b |\n| --- | --- |\n| c | d |');
-
-  // The caret at the end of the text before a break, where a click puts it.
+test('Delete before a cell break removes it where a click puts the caret', () => {
   const before = '| ab<br>cd | b |\n| --- | --- |\n| c | d |';
   const end = createZen(before);
   end.window.getSelection().collapse(cell(end.element, 0, 0).firstChild, 2);
@@ -165,7 +155,7 @@ test('Backspace after a cell break and Delete before one remove the break', () =
   expect(end.editor.value).toBe('| abcd | b |\n| --- | --- |\n| c | d |');
 });
 
-test('Backspace and Delete never merge cells or join the table to its neighbours', () => {
+test('Backspace and Delete never merge cells, and select the table from beside it', () => {
   const table = '| a | b |\n| --- | --- |\n| c | d |';
   const start = createZen(table, 2, 2);
   start.press('deleteContentBackward');
@@ -174,14 +164,15 @@ test('Backspace and Delete never merge cells or join the table to its neighbours
   end.press('deleteContentForward');
   expect(end.editor.value).toBe(table);
 
-  // Beside a table, Backspace and Delete step into it; nothing is selected or joined.
   const after = createZen(`${table}\n\nnext`, table.length + 2, table.length + 2);
   after.press('deleteContentBackward');
   expect(after.editor.value).toBe(`${table}\n\nnext`);
-  expect(after.editor.nodeSelection).toBeFalsy();
-  expect(caret(after.editor)).toEqual([2, 1, 1]);
+  expect(after.editor.nodeSelection.label).toBe('Table');
+  after.press('deleteContentBackward');
+  expect(after.editor.value).toBe('next');
 
   const empty = createZen(`${table}\n\n`, table.length + 2, table.length + 2);
+  // An empty line goes first, and the caret moves into the table.
   empty.press('deleteContentBackward');
   expect(empty.editor.value).toBe(table);
   expect(caret(empty.editor)).toEqual([2, 1, 1]);
@@ -189,7 +180,7 @@ test('Backspace and Delete never merge cells or join the table to its neighbours
   const before = createZen(`above\n\n${table}`, 5, 5);
   before.press('deleteContentForward');
   expect(before.editor.value).toBe(`above\n\n${table}`);
-  expect(before.editor.nodeSelection).toBeFalsy();
+  expect(before.editor.nodeSelection.label).toBe('Table');
 
   const blank = createZen(`\n\n${table}`, 0, 0);
   blank.press('deleteContentForward');
@@ -225,7 +216,7 @@ test('Enter twice in the last row leaves the table for a new line', () => {
 
 test('arrows move between cells, out of the table and remember the column', () => {
   const value = `${source}\n`;
-  const {editor, key} = createZen(value, 2, 2);
+  const {editor, key, window} = createZen(value, 2, 2);
   editor.cellCaret(0, 0, 4);
   key('ArrowRight');
   expect(caret(editor)).toEqual([0, 1, 0]);
@@ -237,20 +228,21 @@ test('arrows move between cells, out of the table and remember the column', () =
   expect(caret(editor)).toEqual([3, 0, 0]);
   key('ArrowDown');
   expect(caret(editor)).toBeNull();
-  expect(editor.selection().start).toBe(value.length);
+  // An empty paragraph opens below, and goes when the caret leaves it unused.
+  expect(editor.value).toBe(value);
   key('ArrowUp');
+  expect(editor.value).toBe(value);
   expect(caret(editor)).toEqual([3, 0, 2]);
   key('ArrowUp');
   key('ArrowUp');
   expect(caret(editor)).toEqual([0, 0, 4]);
+  // Above it too.
   key('ArrowUp');
-  expect(editor.selection().start).toBe(6);
-
-  editor.cellCaret(2, 1, 0);
-  key('Home');
-  expect(caret(editor)).toEqual([2, 1, 0]);
-  key('End');
-  expect(caret(editor)).toEqual([2, 1, 4]);
+  expect(caret(editor)).toBeNull();
+  expect(editor.value).toBe(value);
+  key('ArrowDown');
+  window.document.dispatchEvent(new window.Event('selectionchange'));
+  expect(caret(editor)).toEqual([0, 0, 0]);
 });
 
 test('Shift+Arrow selects cells, and typing or Backspace works on the range', () => {
@@ -268,7 +260,7 @@ test('Shift+Arrow selects cells, and typing or Backspace works on the range', ()
   typed.key('ArrowRight', {shiftKey: true});
   typed.type('X');
   expect(typed.editor.value).toBe(
-    '|  | X |\n| --- | :---: |\n| API | Done |\n| UI | In progress |',
+    '| X |  |\n| --- | :---: |\n| API | Done |\n| UI | In progress |',
   );
   typed.editor.undo();
   expect(typed.editor.value).toBe(source);
@@ -420,6 +412,15 @@ test('a copied range carries HTML, TSV and Markdown; paste fills cells and expan
   expect(markdown.editor.value).toBe('| a | b |\n| --- | :---: |\n| c | d |\n| UI | In progress |');
 });
 
+test('Ctrl+A pressed again outside a table keeps the whole note selected', () => {
+  const {editor, key, type} = createZen('Text\n\n| A | B |\n| --- | --- |\n| c | d |');
+  editor.setSelection(0);
+  key('a', {ctrlKey: true});
+  key('a', {ctrlKey: true});
+  type('z');
+  expect(editor.value).toBe('z');
+});
+
 test('pasting a table outside the table inserts a real table and keeps alignment', () => {
   const tsv = createZen('', 0, 0);
   paste(tsv.editor, tsv.window, {'text/plain': 'p\tq\nr\ts'});
@@ -541,17 +542,15 @@ test('Sort descending orders the body numerically and keeps every row byte', () 
   expect(editor.value).toBe('| n | t |\n| ---- | -----: |\n| 1 | c |\n| 2 | b |\n| 10 | a |');
 });
 
-test('a body edit keeps unaffected cells and updates the source mapping', () => {
-  const {editor, element} = createZen('| a | b | c |\n| - | - | - |\n| d | e | f |');
+test('a cell edit leaves the other cells in place and typing in them right', () => {
+  const {editor, element, type} = createZen('| a | b | c |\n| - | - | - |\n| d | e | f |');
   const first = element.querySelector('td');
   const at = editor.value.indexOf(' e ') + 2;
   editor.replaceRange(at, at, 'dit');
   expect(element.querySelector('td')).toBe(first);
-  expect(editor.lines[2].state.cells[2].start + editor.offsets.prefix(2)).toBe(
-    editor.value.indexOf('f'),
-  );
-  editor.undo();
-  expect(editor.value.endsWith('| d | e | f |')).toBe(true);
+  editor.setSelection(editor.value.indexOf('f'));
+  type('X');
+  expect(editor.value.endsWith('| d | edit | Xf |')).toBe(true);
 });
 
 test('copied prose that contains a table pastes as its text, not as the table alone', () => {
@@ -594,4 +593,93 @@ test('resizing writes the widths comment once and even columns remove it', () =>
   editor.undo();
   editor.undo();
   expect(editor.value).toBe(`${source}\n<!-- vylk:columns 40 60 -->\n\nAfter`);
+});
+
+test('an empty cell is one line high, and a cell ending in a break has two', () => {
+  const {element} = createZen('| a |\n| --- |\n|  |\n| x<br> |');
+  const [, empty, broken] = element.querySelectorAll('.zen-table-cell');
+  expect(empty.textContent).toBe('\u200b');
+  expect(broken.textContent).toBe('x\n\u200b');
+});
+
+test('the arrow keys open a submenu of the table menu and go back', () => {
+  const {editor, key, window} = createZen('| a |\n| --- |\n| b |', 18, 18);
+  const {document} = window;
+  const press = (name) =>
+    document.activeElement.dispatchEvent(
+      new window.KeyboardEvent('keydown', {key: name, bubbles: true, cancelable: true}),
+    );
+  const focused = () => document.activeElement.textContent.trim();
+  key('F10', {altKey: true});
+  press('ArrowRight');
+  expect(focused()).toBe('Add row');
+  press('ArrowDown');
+  press('ArrowDown');
+  press('ArrowRight');
+  expect(focused()).toBe('Back');
+  press('ArrowLeft');
+  expect(focused()).toBe('Row actions');
+
+  // A chosen submenu keeps the focus, so the arrows choose in it.
+  document.activeElement.click();
+  press('ArrowDown');
+  expect(focused()).toBe('Insert row above');
+  document.activeElement.click();
+  expect(editor.value).toBe('| a |\n| --- |\n|  |\n| b |');
+  expect(document.activeElement).toBe(editor.element);
+});
+
+test('text dragged into a cell is moved with its formatting, and undo selects it again', () => {
+  const rows = '| a | b |\n| --- | --- |\n| c |  |\n\n';
+  const drop = (note, column) => {
+    const zen = createMarked(rows + note);
+    const {editor, element, window} = zen;
+    const before = readMarked(zen);
+    const send = (type, data) =>
+      element.dispatchEvent(
+        Object.assign(new window.Event(type, {bubbles: true, cancelable: true}), data),
+      );
+    const dataTransfer = {types: ['text/plain'], getData: () => ''};
+    send('dragstart');
+    send('drop');
+    send('beforeinput', {inputType: 'deleteByDrag'});
+    editor.cellCaret(2, column, column ? 0 : 1);
+    send('beforeinput', {inputType: 'insertFromDrop', dataTransfer});
+    const {source} = editor;
+    editor.undo();
+    expect(readMarked(zen)).toBe(before);
+    return source.slice(rows.indexOf('| c'));
+  };
+  expect(drop('one ¦**two**¦', 0)).toBe('| c**two** |  |\n\none ');
+  expect(drop('x `¦a|b¦`', 0)).toBe('| c`a\\|b` |  |\n\nx ');
+  expect(drop('¦one\ntwo¦ x', 0)).toBe('| cone<br>two |  |\n\n x');
+  expect(drop('¦one¦ x', 1)).toBe('| c | one |\n\n x');
+});
+
+test('the selected text of a cell is that cell alone, also right after formatting it', () => {
+  const rows = '| a | b |\n| --- | --- |\n| c | ¦d e¦ |\n|  | f |';
+  const zen = createMarked(rows);
+  zen.editor.applyFormat('strong');
+  const bold = readMarked(zen);
+  expect(bold).toBe(rows.replace('¦d e¦', '**¦d e**¦'));
+  expect(cell(zen.element, 1, 1).classList.contains('is-caret-cell')).toBe(true);
+  zen.type('x');
+  expect(zen.editor.source).toBe(rows.replace('¦d e¦', '**x**'));
+  zen.editor.undo();
+  expect(readMarked(zen)).toBe(bold);
+  // The start of a cell is not the end of the one before.
+  for (const at of ['| c | ¦d', '| ¦ | f |']) {
+    const placed = rows.replaceAll('¦', '').replace(at.replace('¦', ''), at);
+    expect(readMarked(createMarked(placed))).toBe(placed);
+  }
+});
+
+test('a table command that moves a row next to text is one undo step', () => {
+  const quoted = '> | b | c |\n> | --- | --- |\n> | d | f |\n> | - | - |\np';
+  const {editor, element, window, key} = createZen(quoted, 4);
+  element.querySelector('.zen-table-header [data-zen-table-menu="column"]').click();
+  window.document.querySelector('.zen-menu [data-menu-action="sort-asc"]').click();
+  expect(editor.value).toBe('> | b | c |\n> | --- | --- |\n> | - | - |\n> | d | f |\n\np');
+  key('z', {ctrlKey: true});
+  expect(editor.value).toBe(quoted);
 });

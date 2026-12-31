@@ -19,7 +19,9 @@
     'HR',
     'IMG',
     'INPUT',
+    'KBD',
     'LI',
+    'MARK',
     'OL',
     'P',
     'PRE',
@@ -35,6 +37,7 @@
     'TH',
     'THEAD',
     'TR',
+    'U',
     'UL',
   ]);
   const ALLOWED_ATTRIBUTES = new Set([
@@ -72,6 +75,7 @@
     'preview-math-source',
   ]);
   const MATH_SPAN_CLASS = /^tml-[a-z0-9-]+$/;
+  const INLINE_MATH = /^preview-math-inline(?: preview-math-(?:pending|error))?$/;
 
   const MATHML_NAMESPACE = 'http://www.w3.org/1998/Math/MathML';
   // Exactly the presentation MathML Temml 0.14.1 emits for a formula, with
@@ -215,13 +219,15 @@
     );
   }
 
-  // Temml puts equation tags and references in spans inside its MathML.
+  // The box of a formula within text, or one of the spans Temml puts inside its MathML for
+  // equation tags and references.
   function isRenderedMathSpan(element) {
     const names = classNames(element);
+    if (INLINE_MATH.test(names.join(' '))) return true;
     return (
       names.length > 0 &&
       names.every((name) => MATH_SPAN_CLASS.test(name)) &&
-      Boolean(element.closest('.preview-math'))
+      Boolean(element.closest('.preview-math, .preview-math-inline'))
     );
   }
 
@@ -335,7 +341,6 @@
         col.style.width = `${(value / total) * 100}%`;
       }
       table.prepend(group);
-      table.classList.add('has-widths');
       table.style.setProperty('--table-span', `${Math.min(100, total)}%`);
     }
 
@@ -403,9 +408,9 @@
           }
         } else if (!svg) {
           const emptyLines = element.getAttribute('data-empty-lines');
-          const emptyFlush = element.hasAttribute('data-empty-flush');
+          const emptyFlush = emptyLines && element.hasAttribute('data-empty-flush');
           const widths = name === 'TABLE' && element.getAttribute('data-widths');
-          const emptyClosed = element.hasAttribute('data-empty-closed');
+          const emptyClosed = emptyLines && element.hasAttribute('data-empty-closed');
           [...element.attributes].forEach((attribute) => {
             const attributeName = attribute.name.toLowerCase();
             if (!ALLOWED_ATTRIBUTES.has(attributeName) || attributeName.startsWith('on'))
@@ -418,6 +423,8 @@
             if (emptyClosed) element.classList.add('is-closed');
             element.style.setProperty('--empty-lines', emptyLines);
           }
+          if (name === 'TABLE')
+            element.style.setProperty('--table-columns', element.rows[0]?.cells.length || 1);
           if (widths && /^\d{1,3}(?: \d{1,3})*$/.test(widths)) sizeColumns(element, widths);
         }
         if (svg) {
@@ -444,6 +451,10 @@
         if (tag === 'A') {
           const href = element.getAttribute('href');
           if (href && !safeURL(href, true)) element.removeAttribute('href');
+          else if (href) {
+            root.VylkAssetView?.decorate(element);
+            root.VylkNoteLinkView?.decorate(element);
+          }
         }
         if (tag === 'IMG') {
           const src = element.getAttribute('src');
@@ -453,6 +464,8 @@
           }
           element.setAttribute('loading', 'lazy');
           element.setAttribute('decoding', 'async');
+          root.VylkAssetView?.decorate(element);
+          root.VylkAssetView?.caption(element);
         }
         if (tag === 'INPUT' && element.getAttribute('type') !== 'checkbox') element.remove();
       });
@@ -461,7 +474,7 @@
     const markdownRenderOptions = () =>
       root.VylkPreviewMarkdown.optionsFor(getMarked(), escapeHTML);
 
-    return {linkifyWikiLinks, markdownRenderOptions, parseHTML, safeURL, sanitize};
+    return {linkifyWikiLinks, markdownRenderOptions, parseHTML, sanitize};
   }
 
   root.VylkPreviewContent = {create};

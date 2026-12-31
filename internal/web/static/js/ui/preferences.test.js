@@ -18,6 +18,7 @@ describe('preference policy', () => {
       startZen: false,
       interactivePreview: true,
       hideSaveButton: true,
+      thumbnails: true,
       zenFontFamily: 'Inter',
       zenFontFamilyGoogle: true,
       zenFontSize: '1.25rem',

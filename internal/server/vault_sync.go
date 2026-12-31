@@ -26,6 +26,9 @@ type vaultSyncOperation struct {
 	Epoch          int64                   `json:"epoch,omitempty"`
 	Pinned         bool                    `json:"pinned,omitempty"`
 	Prefs          *preference.Preferences `json:"prefs,omitempty"`
+	AssetIDs       *[]string               `json:"asset_ids,omitempty"`
+	DeleteAssets   bool                    `json:"delete_assets,omitempty"`
+	Asset          *notesync.AssetCreate   `json:"asset,omitempty"`
 }
 
 type vaultSyncPushRequest struct {
@@ -41,13 +44,20 @@ func validateVaultOperation(operation vaultSyncOperation) bool {
 	case "note.save":
 		return notepkg.ValidID(operation.NoteID) && operation.BaseRevision != nil &&
 			*operation.BaseRevision >= 0 && operation.Epoch > 0 &&
-			validVaultSummary(operation.Summary) && validVaultEnvelope(operation.Body)
+			validVaultSummary(operation.Summary) && validVaultEnvelope(operation.Body) &&
+			notesync.ValidAssetIDs(operation.AssetIDs)
 	case "note.pin":
 		return notepkg.ValidID(operation.NoteID) && operation.BaseRevision != nil &&
 			*operation.BaseRevision >= 0 && operation.Epoch > 0
 	case "note.delete":
 		return notepkg.ValidID(operation.NoteID) && operation.BaseRevision != nil &&
 			*operation.BaseRevision > 0 && operation.Epoch > 0
+	case "asset.create":
+		return operation.NoteID == notesync.AssetsNoteID && operation.Epoch > 0 &&
+			notesync.ValidAssetCreate(operation.Asset) && validVaultEnvelope(operation.Asset.Meta)
+	case "asset.rename":
+		return operation.NoteID == notesync.AssetsNoteID && operation.Epoch > 0 &&
+			notesync.ValidAssetRename(operation.Asset) && validVaultEnvelope(operation.Asset.Meta)
 	case "prefs.save":
 		return operation.Prefs != nil && preference.Validate(operation.Prefs) == nil &&
 			preference.ValidatePatch(operation.Prefs.SyncPatch) == nil
@@ -70,6 +80,10 @@ func (a *app) handleVaultSyncPush(w http.ResponseWriter, r *http.Request) {
 	for _, operation := range request.Operations {
 		if !validateVaultOperation(operation) {
 			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_encrypted_operation", "invalid encrypted sync operation")
+			return
+		}
+		if operation.Type == "asset.create" && !a.assetSizeAllowed(operation.Asset, true) {
+			httpx.WriteAPIError(w, http.StatusBadRequest, assetTooLarge, errAssetTooLarge.Error())
 			return
 		}
 	}
@@ -98,16 +112,17 @@ func (a *app) handleVaultSyncPush(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusServiceUnavailable, "note_file_recovery_blocked", "encrypted file recovery is pending")
 		return
 	}
+	uploader := a.assetUploader(r)
 	applyBatch(a, w, request.DeviceID, request.Operations, true,
 		func(op vaultSyncOperation) operationIdentity {
 			return operationIdentity{op.ClientSequence, op.OpID, op.Type}
 		},
 		func(op vaultSyncOperation) (syncOperationResult, error) {
-			return a.applyVaultSyncOperation(request.DeviceID, op, config.Epoch)
+			return a.applyVaultSyncOperation(request.DeviceID, op, config.Epoch, uploader)
 		})
 }
 
-func (a *app) applyVaultSyncOperation(deviceID string, operation vaultSyncOperation, epoch int64) (syncOperationResult, error) {
+func (a *app) applyVaultSyncOperation(deviceID string, operation vaultSyncOperation, epoch int64, uploader assetUploader) (syncOperationResult, error) {
 	result := syncOperationResult{ClientSequence: operation.ClientSequence, OpID: operation.OpID, Status: "applied"}
 	var stageRelative string
 	var fileOperation *vaultFileOperation
@@ -133,7 +148,8 @@ func (a *app) applyVaultSyncOperation(deviceID string, operation vaultSyncOperat
 		return result, err
 	}
 	defer tx.Rollback()
-	now := time.Now().UTC().Format(time.RFC3339)
+	appliedAt := time.Now().UTC()
+	now := appliedAt.Format(time.RFC3339)
 	switch operation.Type {
 	case "note.save", "note.pin", "note.delete":
 		current, err := store.CheckVaultRevisionTx(tx, operation.NoteID, *operation.BaseRevision)
@@ -151,6 +167,7 @@ func (a *app) applyVaultSyncOperation(deviceID string, operation vaultSyncOperat
 			if err != nil {
 				return result, err
 			}
+			result.UpdatedAt = now
 			if current == 0 && operation.Pinned {
 				if err := tx.QueryRow("SELECT COALESCE(MAX(pin_order), 0) + 1 FROM vault_notes WHERE pinned = 1").Scan(&result.PinOrder); err != nil {
 					return result, err
@@ -158,6 +175,9 @@ func (a *app) applyVaultSyncOperation(deviceID string, operation vaultSyncOperat
 				if _, err := tx.Exec("UPDATE vault_notes SET pinned = 1, pin_order = ? WHERE id = ?", result.PinOrder, operation.NoteID); err != nil {
 					return result, err
 				}
+			}
+			if err := applyNoteAssetRefs(tx, operation.Type, operation.NoteID, operation.AssetIDs, false, appliedAt); err != nil {
+				return result, err
 			}
 			operationID, err := randID()
 			if err != nil {
@@ -195,6 +215,9 @@ func (a *app) applyVaultSyncOperation(deviceID string, operation vaultSyncOperat
 			if err := tx.QueryRow("SELECT filename FROM vault_notes WHERE id = ?", operation.NoteID).Scan(&filename); err != nil {
 				return result, err
 			}
+			if err := applyNoteAssetRefs(tx, operation.Type, operation.NoteID, nil, operation.DeleteAssets, appliedAt); err != nil {
+				return result, err
+			}
 			result.Revision, err = store.DeleteVaultNoteTx(tx, operation.NoteID)
 			if err != nil {
 				return result, err
@@ -205,6 +228,14 @@ func (a *app) applyVaultSyncOperation(deviceID string, operation vaultSyncOperat
 			}
 			fileOperation = &vaultFileOperation{ID: operationID, Action: fileOperationDelete,
 				NoteID: operation.NoteID, TargetName: filename}
+		}
+	case "asset.create":
+		if err := applyAssetCreate(tx, operation.Asset, operation.OpID, epoch, uploader, now, &result); err != nil {
+			return result, err
+		}
+	case "asset.rename":
+		if err := applyAssetRename(tx, operation.Asset, epoch); err != nil {
+			return result, err
 		}
 	case "prefs.save":
 		if err := applyPreferences(tx, operation.Prefs, operation.BaseRevision, &result); err != nil {
@@ -220,19 +251,7 @@ func (a *app) applyVaultSyncOperation(deviceID string, operation vaultSyncOperat
 	if err != nil {
 		return result, err
 	}
-	const operationMarker = `{"encrypted":true}`
-	if _, err := tx.Exec(`INSERT INTO sync_operations
-		(device_id, client_sequence, op_id, op_type, result, operation, applied_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, deviceID, operation.ClientSequence, operation.OpID,
-		operation.Type, string(encoded), operationMarker, now); err != nil {
-		return result, err
-	}
-	if _, err := tx.Exec(`UPDATE sync_operation_stats
-		SET operation_count = operation_count + 1, payload_bytes = payload_bytes + ? WHERE id = 1`,
-		len(operationMarker)); err != nil {
-		return result, err
-	}
-	if err := compactSyncOperationAcknowledgements(tx); err != nil {
+	if err := acknowledgeSyncOperation(tx, deviceID, operation.ClientSequence, operation.OpID, operation.Type, string(encoded), now); err != nil {
 		return result, err
 	}
 	if _, err := tx.Exec("UPDATE sync_device_state SET last_sequence = ? WHERE device_id = ?", operation.ClientSequence, deviceID); err != nil {

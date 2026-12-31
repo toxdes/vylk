@@ -139,6 +139,14 @@
   color: var(--accent);
 }
 
+// A setting's name with its status pill beside it.
+.pref-title-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 // The label column; a picker's shell is also a span, and sizes to its value.
 .pref-control > span:not(.select) {
   display: grid;
@@ -390,7 +398,19 @@
 
 @media (max-width: 40em) {
   .font-input-row {
-    grid-template-columns: minmax(0, 1fr) calc(8.5 * var(--font-size));
+    grid-template-columns: minmax(0, 1fr) calc(7 * var(--font-size));
+  }
+
+  // A wide control takes its own row, so the name and description keep the full width.
+  .pref-control:has(> :is(.segmented, .storage-actions):not([hidden])),
+  .pref-control:has(> span small):has(> .select),
+  .pref-restore-settings {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+
+    > span:first-child {
+      flex-basis: 100%;
+    }
   }
 
   .pref-row > span {

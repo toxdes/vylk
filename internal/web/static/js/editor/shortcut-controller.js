@@ -311,7 +311,7 @@
             return;
           }
           if (shortcuts.isReservedBinding(binding)) {
-            setStatus('That shortcut belongs to your browser or operating system.', true);
+            setStatus('Reserved by your browser or operating system.', true);
             return;
           }
           const conflict = conflictingCommand(recording.id, binding);
@@ -343,10 +343,9 @@
         }
         // The slash menu, callout picker and table menus own Escape while open;
         // Zen must not exit under them.
-        const popoverOpen = Boolean(
-          document.querySelector('.zen-slash-menu:not([hidden]), .zen-menu:not([hidden])'),
-        );
-        if (event.key === 'Escape' && !popoverOpen && onUnhandledEscape()) {
+        const popoverOpen = () =>
+          document.querySelector('.zen-suggest:not([hidden]), .zen-menu:not([hidden])');
+        if (event.key === 'Escape' && !popoverOpen() && onUnhandledEscape()) {
           event.preventDefault();
           return;
         }
@@ -405,7 +404,7 @@
         closeResetModal();
         showToast('Default shortcuts restored.', 'success');
       } catch (_) {
-        showToast('Could not restore shortcuts. Please try again.', 'warning');
+        showToast('Could not restore shortcuts. Try again.', 'warning');
       } finally {
         this.disabled = false;
       }

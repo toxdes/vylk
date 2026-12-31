@@ -1,11 +1,33 @@
 (function (root) {
   'use strict';
 
-  function create({apiClient, offlineStore, onBootstrap = async () => {}, onLock = () => {}}) {
+  const LOCKED = 'The vault was locked. Sign in again.';
+
+  // An answer that must never replace the saved one is refused.
+  function isBootstrap(answer) {
+    if (answer?.mode === 'legacy') return true;
+    return (
+      ['preparing', 'cleaning', 'encrypted'].includes(answer?.mode) &&
+      typeof answer.vault_id === 'string' &&
+      Number.isSafeInteger(answer.epoch)
+    );
+  }
+
+  function create({
+    apiClient,
+    offlineStore,
+    // The readable details of a file, or null when there is no such file.
+    fileDetails = async () => null,
+    onBootstrap = async () => {},
+    onLock = () => {},
+  }) {
     const cryptography = root.VylkVaultCrypto;
     let config = null;
     let rootKey = null;
     let keys = null;
+    let fileKeys = null;
+    // Counts locks, so that keys that were still being read then are not put in place.
+    let locks = 0;
 
     function encrypted() {
       return config && ['encrypted', 'cleaning'].includes(config.mode);
@@ -22,6 +44,7 @@
     async function bootstrap() {
       try {
         const incoming = await apiClient.request('/api/vault/bootstrap', {cache: 'no-store'});
+        if (!isBootstrap(incoming)) throw new Error('the server gave an incomplete answer');
         await onBootstrap(incoming);
         config = incoming;
         await offlineStore.cacheVaultBootstrap(config);
@@ -41,15 +64,28 @@
       return cached;
     }
 
-    async function setRoot(key, remember = false) {
-      const noteKeys = await cryptography.noteKeys(key, config.vault_id);
-      await offlineStore.unlockVaultLocal(key, config.vault_id, remember, config.epoch);
+    async function setRoot(key, {remember = null, resuming = false, since = locks} = {}) {
+      const [noteKeys, assetKeys] = await Promise.all([
+        cryptography.noteKeys(key, config.vault_id),
+        cryptography.assetKeys(key, config.vault_id),
+      ]);
+      const locked = () => since !== locks;
+      if (locked()) throw new Error(LOCKED);
+      await offlineStore.unlockVaultLocal(key, config.vault_id, remember, config.epoch, {resuming});
+      if (locked()) {
+        offlineStore.lockVaultLocal();
+        if (!resuming) await offlineStore.forgetRememberedVaultRoot();
+        throw new Error(LOCKED);
+      }
+      cryptography.releaseKDF();
       rootKey = key;
       keys = noteKeys;
+      fileKeys = assetKeys;
     }
 
     async function resumeRemembered() {
       if (!encrypted() || requiresSecureContext()) return null;
+      const since = locks;
       const saved = await offlineStore.rememberedVaultRoot();
       if (!saved) return null;
       const marker = await offlineStore.vaultLocalMetadata();
@@ -82,15 +118,51 @@
         await offlineStore.forgetRememberedVaultRoot();
         return null;
       }
-      await setRoot(saved.key, true);
+      try {
+        await setRoot(saved.key, {resuming: true, since});
+      } catch (error) {
+        // Signed out meanwhile, here or in another tab.
+        if (since !== locks || !(await offlineStore.rememberedVaultRoot())) return null;
+        throw error;
+      }
       return session;
     }
 
-    async function unlock(passphrase, {remember = false, recovery = false} = {}) {
+    // Called when the password is about to be typed.
+    function prepareUnlock() {
+      if (!encrypted() || requiresSecureContext()) return;
+      try {
+        cryptography.prepareKDF();
+        root.VylkVaultLocal.preload().catch(() => {});
+      } catch (_) {
+        // Signing in starts it again and reports the problem.
+      }
+    }
+
+    const kdfInputs = () => JSON.stringify([config.kdf, config.vault_id]);
+
+    // Derives the credential while the server's vault settings are still being checked. Nothing
+    // is sent, and unlock() ignores it if the settings turn out to have changed.
+    function deriveEarly(passphrase) {
+      if (!encrypted() || requiresSecureContext()) return null;
+      const credential = cryptography.credential(
+        passphrase,
+        config.kdf.salt,
+        config.vault_id,
+        config.kdf,
+      );
+      credential.catch(() => {});
+      return {inputs: kdfInputs(), credential};
+    }
+
+    async function unlock(passphrase, {remember = false, recovery = false, early = null} = {}) {
       if (!encrypted()) throw new Error('vault encryption is not active');
+      const since = locks;
       const credential = recovery
         ? await cryptography.recoveryCredential(passphrase, config.vault_id)
-        : await cryptography.credential(passphrase, config.kdf.salt, config.vault_id, config.kdf);
+        : await (early?.inputs === kdfInputs()
+            ? early.credential
+            : cryptography.credential(passphrase, config.kdf.salt, config.vault_id, config.kdf));
       let login;
       let wrappers;
       try {
@@ -100,7 +172,7 @@
             recovery ? {recovery_proof: credential.loginProof} : {proof: credential.loginProof},
           ),
         });
-        wrappers = await apiClient.request('/api/vault/keys');
+        wrappers = login.vault_keys || (await apiClient.request('/api/vault/keys'));
         await offlineStore.cacheVaultWrappers(wrappers);
       } catch (error) {
         if (!['network', 'timeout'].includes(error.kind)) throw error;
@@ -110,12 +182,17 @@
       }
       if (wrappers.vault_id !== config.vault_id || wrappers.epoch !== config.epoch)
         throw new Error('vault keys changed during sign-in');
-      const key = await cryptography.unwrapVaultKey(
+      const rawKey = await cryptography.unwrapRawVaultKey(
         recovery ? wrappers.wrapped_recovery_key : wrappers.wrapped_key,
         credential.wrappingKey,
         config.vault_id,
       );
-      await setRoot(key, remember);
+      try {
+        const key = await cryptography.importRoot(rawKey);
+        await setRoot(key, {remember: remember ? rawKey : null, since});
+      } finally {
+        rawKey.fill(0);
+      }
       return login;
     }
 
@@ -240,8 +317,10 @@
     }
 
     function lock() {
+      locks++;
       rootKey = null;
       keys = null;
+      fileKeys = null;
       offlineStore.lockVaultLocal();
       onLock();
     }
@@ -249,7 +328,8 @@
     async function decryptWire(note) {
       if (!unlocked()) throw new Error('vault is locked');
       if (note.epoch !== config.epoch) throw new Error('note uses an unavailable vault key epoch');
-      const {summary, body, ...routing} = note;
+      // Only the envelopes speak for the note; the server writes the rest.
+      const {summary, body, title: _title, tags: _tags, content: _content, ...routing} = note;
       const [metadata, content] = await Promise.all([
         cryptography.decryptSummary(note, keys, config.vault_id, note.epoch),
         body === undefined
@@ -260,10 +340,17 @@
       return {...routing, ...metadata, content};
     }
 
-    async function decryptNotes(notes) {
+    // A note asked for in full, which must come with both envelopes.
+    function decryptFull(note, id = note?.id) {
+      if (!note?.summary || !note.body || note.id !== id)
+        throw new Error('the server sent a note that is not encrypted');
+      return decryptWire(note);
+    }
+
+    async function decryptNotes(notes, decryptOne = decryptWire) {
       const result = [];
       for (let i = 0; i < notes.length; i += 25)
-        result.push(...(await Promise.all(notes.slice(i, i + 25).map(decryptWire))));
+        result.push(...(await Promise.all(notes.slice(i, i + 25).map((note) => decryptOne(note)))));
       return result;
     }
 
@@ -289,6 +376,57 @@
       return cryptography.decryptTagSetting(row.envelope, keys, config.vault_id, row.id, row.epoch);
     }
 
+    // Keys for files, as the service worker needs them; null when files are not encrypted.
+    function assetKeys() {
+      if (!encrypted() || !unlocked()) return null;
+      return {vaultID: config.vault_id, epoch: config.epoch, ...fileKeys};
+    }
+
+    // Seals files as they are added and opens their metadata; null when files are plain.
+    function assetCipher() {
+      if (!encrypted()) return null;
+      if (!unlocked()) throw new Error('vault is locked');
+      const vaultID = config.vault_id;
+      const epoch = config.epoch;
+      const {content, meta: metaKey} = fileKeys;
+      return {
+        epoch,
+        async seal(id, blob, meta) {
+          const scope = {vaultID, id, epoch};
+          const [sealed, envelope] = await Promise.all([
+            cryptography.sealAsset(blob, content, scope),
+            cryptography.sealAssetMeta(meta, metaKey, scope),
+          ]);
+          return {blob: sealed, meta: envelope};
+        },
+        sealMeta(id, meta) {
+          return cryptography.sealAssetMeta(meta, metaKey, {vaultID, id, epoch});
+        },
+        openMeta(id, envelope, rowEpoch) {
+          if (rowEpoch !== epoch) throw new Error('file uses an unavailable vault key epoch');
+          return cryptography.openAssetMeta(envelope, metaKey, {vaultID, id, epoch});
+        },
+        // Opens the file, of `size` bytes, or its thumbnail, which always fits in one chunk.
+        open(id, sealed, rowEpoch, {size, thumb = false}) {
+          if (rowEpoch !== epoch) throw new Error('file uses an unavailable vault key epoch');
+          const scope = {vaultID, id, epoch, label: thumb ? 'thumb-chunk' : 'chunk'};
+          const length = thumb ? sealed.size - cryptography.sealedAssetSize(0) : size;
+          const stream = cryptography.openAssetStream(content, scope, length);
+          return new Response(sealed.stream().pipeThrough(stream)).blob();
+        },
+        sealThumb(id, blob) {
+          return cryptography.sealAsset(blob, content, {vaultID, id, epoch, label: 'thumb-chunk'});
+        },
+        // For a file that is encrypted in parts: its stored size, and one part of it.
+        sealedSize: cryptography.sealedAssetSize,
+        async sealPart(id, size, span, readPlain) {
+          const nonceKey = await cryptography.assetNonceKey(rootKey, vaultID);
+          const scope = {vaultID, id, epoch};
+          return cryptography.sealAssetRange(readPlain, content, nonceKey, scope, size, span);
+        },
+      };
+    }
+
     async function request(path, options = {}) {
       if (!encrypted() || !path.startsWith('/api/') || path.startsWith('/api/vault/'))
         return apiClient.request(path, options);
@@ -306,13 +444,26 @@
       }
       const result = await apiClient.request(path, routed);
       if (path.startsWith('/api/sync/notes?')) {
-        return {...result, notes: await decryptNotes(result.notes)};
+        return {...result, notes: await decryptNotes(result.notes, decryptFull)};
       }
       if (path === '/api/notes' && Array.isArray(result)) return decryptNotes(result);
       if (path.startsWith('/api/notes?') && Array.isArray(result.notes))
         return {...result, notes: await decryptNotes(result.notes)};
-      if (path.startsWith('/api/notes/') && result?.summary) return decryptWire(result);
+      const [, id] = /^\/api\/notes\/([^/?]+)$/.exec(path) || [];
+      if (id && (options.method || 'GET') === 'GET') return decryptFull(result, id);
       return result;
+    }
+
+    // What to send of a file. One queued before this device knew of the encryption is readable.
+    async function sealFileOperation({type, asset}) {
+      if (asset.meta?.ciphertext) return asset;
+      const create = type === 'asset.create';
+      const details = create ? {} : await fileDetails(asset.id);
+      if (!details) return null;
+      const meta = await assetCipher().sealMeta(asset.id, {...details, ...asset.meta});
+      return create
+        ? {...asset, size: cryptography.sealedAssetSize(asset.size), meta}
+        : {...asset, meta};
     }
 
     async function syncFetch(path, options = {}) {
@@ -333,16 +484,25 @@
             );
             return {...routing, ...envelopes, epoch: config.epoch};
           }
-          if (operation.type === 'note.delete' || operation.type === 'note.pin')
+          if (['asset.create', 'asset.rename'].includes(operation.type)) {
+            const asset = await sealFileOperation(operation);
+            // The file is gone; the operation only uses its sequence number.
+            if (!asset) return {...routing, asset: undefined, type: 'noop'};
+            return {...routing, asset, epoch: config.epoch};
+          }
+          if (['note.delete', 'note.pin'].includes(operation.type))
             return {...routing, epoch: config.epoch};
           return routing;
         }),
       );
-      return apiClient.syncFetch(path, {
+      const sent = await apiClient.syncFetch(path, {
         ...options,
         headers: {...options.headers, 'X-Vylk-Vault-Protocol': '1'},
         body: JSON.stringify(outgoing),
       });
+      // The server cannot read tags, so it has none to correct.
+      for (const acknowledgement of sent.data?.acknowledged || []) delete acknowledgement.tags;
+      return sent;
     }
 
     async function longRequest(path, body) {
@@ -352,23 +512,41 @@
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(body),
       });
-      const value = await response.json();
-      if (!response.ok) {
-        const error = new Error(value.error || 'vault migration request failed');
-        error.status = response.status;
-        error.code = value.code;
-        throw error;
-      }
-      return value;
+      const value = await response.json().catch(() => ({}));
+      if (response.ok) return value;
+      const error = new Error(value.error || 'vault migration request failed');
+      error.status = response.status;
+      error.code = value.code;
+      throw error;
     }
 
-    async function migrate({
-      oldPassword,
-      master,
-      recoveryKey,
-      remember = false,
-      onProgress = () => {},
-    }) {
+    // Encrypts the details of each file, its name among them. The bytes stay as they are, which
+    // the details say too: the server alone cannot pass off a file as one from before encryption.
+    async function sealFileDetails(key, vaultID, onProgress) {
+      const {meta: metaKey} = await cryptography.assetKeys(key, vaultID);
+      onProgress('Encrypting file names…');
+      for (;;) {
+        const files = await apiClient.request('/api/vault/migration/assets/next');
+        if (!files.length) return;
+        const staged = await Promise.all(
+          files.map(async ({id, size, meta}) => {
+            const scope = {vaultID, id, epoch: 1};
+            const details = {...meta, mime: meta.mime || '', size, plain: true};
+            const envelope = await cryptography.sealAssetMeta(details, metaKey, scope);
+            const opened = await cryptography.openAssetMeta(envelope, metaKey, scope);
+            if (JSON.stringify(opened) !== JSON.stringify(details))
+              throw new Error('encrypted file details did not round-trip');
+            return {id, meta: envelope};
+          }),
+        );
+        await apiClient.request('/api/vault/migration/assets', {
+          method: 'POST',
+          body: JSON.stringify({files: staged}),
+        });
+      }
+    }
+
+    async function migrate({oldPassword, master, recoveryKey, onProgress = () => {}}) {
       const existing = config?.mode === 'preparing';
       let vaultID;
       let salt;
@@ -429,12 +607,16 @@
       }
       const noteKeys = await cryptography.noteKeys(key, vaultID);
       onProgress('Encrypting notes…');
+      const status = await apiClient.request('/api/vault/migration/status');
+      const notes = Number(status.source_notes) || 0;
+      let sealedNotes = Number(status.verified_notes) || 0;
       for (;;) {
         const remaining = await apiClient.request('/api/vault/migration/next');
         if (!remaining.length) break;
         for (const item of remaining) {
           const source = await apiClient.request(`/api/notes/${encodeURIComponent(item.id)}`);
           if (source.revision !== item.revision) throw new Error('note changed during migration');
+          onProgress(`Encrypting note ${source.title || 'Untitled'}`, sealedNotes / notes);
           const envelopes = await cryptography.encryptNote(source, noteKeys, vaultID, 1);
           await apiClient.request('/api/vault/migration/stage', {
             method: 'POST',
@@ -454,11 +636,12 @@
             method: 'POST',
             body: JSON.stringify({id: item.id, body_hash: staged.body_hash}),
           });
-          onProgress(`Encrypted and verified ${item.id}`);
+          sealedNotes++;
         }
       }
+      await sealFileDetails(key, vaultID, onProgress);
       onProgress('Encrypting local offline edits…');
-      await offlineStore.unlockVaultLocal(key, vaultID, remember, 1);
+      await offlineStore.unlockVaultLocal(key, vaultID, null, 1);
       onProgress('Removing active plaintext copies…');
       await longRequest('/api/vault/migration/commit', {});
       await bootstrap();
@@ -467,12 +650,13 @@
         body: JSON.stringify({proof: credential.loginProof}),
       });
       await offlineStore.cacheVaultWrappers(await apiClient.request('/api/vault/keys'));
+      fileKeys = await cryptography.assetKeys(key, vaultID);
       rootKey = key;
       keys = noteKeys;
       return login;
     }
 
-    async function reset({password, master, recoveryKey, remember = false}) {
+    async function reset({password, master, recoveryKey}) {
       if (!encrypted() || !config.reset_available)
         throw new Error('Starting a new vault is not available on this server.');
 
@@ -514,7 +698,7 @@
           throw new Error('The new vault could not be verified. Reload and sign in again.');
         }
         await offlineStore.cacheVaultWrappers(wrappers);
-        await setRoot(await cryptography.importRoot(rawKey), remember);
+        await setRoot(await cryptography.importRoot(rawKey));
         return result;
       } catch (cause) {
         if (resetCommitted) {
@@ -536,6 +720,8 @@
     }
 
     return {
+      assetCipher,
+      assetKeys,
       bootstrap,
       changeCredential,
       config: () => config,
@@ -546,6 +732,8 @@
       request,
       requiresSecureContext,
       restoreCached,
+      deriveEarly,
+      prepareUnlock,
       resumeRemembered,
       reset,
       sealTagSetting,

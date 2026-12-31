@@ -1,14 +1,17 @@
 import {afterEach, expect, test} from 'vitest';
 import {indexedDB} from 'fake-indexeddb';
 import sodium from 'libsodium-wrappers-sumo';
+import {createCacheStorage} from './cache-storage.js';
 
 await import('../internal/web/static/js/core/indexeddb.js');
 await import('../internal/web/static/js/core/vault-crypto.js');
 await import('../internal/web/static/js/core/vault-local.js');
+await import('../internal/web/static/js/core/remembered-key.js');
 await import('../internal/web/static/js/core/note-summary.js');
 await import('../internal/web/static/js/core/offline-store.js');
 await sodium.ready;
 globalThis.VylkSodium = sodium;
+globalThis.caches = createCacheStorage();
 const stores = [];
 
 function create(databaseName = crypto.randomUUID()) {
@@ -28,10 +31,8 @@ function pairedStores() {
 
 async function vaultIdentity() {
   const vaultID = globalThis.VylkVaultCrypto.toBase64(crypto.getRandomValues(new Uint8Array(16)));
-  const key = await globalThis.VylkVaultCrypto.importRoot(
-    crypto.getRandomValues(new Uint8Array(32)),
-  );
-  return {key, vaultID};
+  const rawKey = crypto.getRandomValues(new Uint8Array(32));
+  return {key: await globalThis.VylkVaultCrypto.importRoot(rawKey), rawKey, vaultID};
 }
 
 afterEach(async () => {
@@ -72,7 +73,7 @@ test('first-use adoption does not adopt an explicitly switched replacement', asy
   await offline.getNoteSummaries();
   await online.inspectDataset({instance_id: 'original', mode: 'legacy'});
   await online.switchDataset({instance_id: 'replacement', mode: 'legacy'});
-  expect(await offline.inspectDataset({instance_id: 'replacement', mode: 'legacy'})).toEqual({
+  expect(await offline.inspectDataset({instance_id: 'replacement', mode: 'legacy'})).toMatchObject({
     changed: true,
   });
   await expect(
@@ -82,9 +83,9 @@ test('first-use adoption does not adopt an explicitly switched replacement', asy
 
 test('an encrypted offline tab adopts the first public identity without losing its key or edits', async () => {
   const [offline, online] = pairedStores();
-  const {key, vaultID} = await vaultIdentity();
+  const {key, rawKey, vaultID} = await vaultIdentity();
   await offline.putLocalNote({id: 'pending', content: 'Private offline edits'});
-  await offline.unlockVaultLocal(key, vaultID, true, 1);
+  await offline.unlockVaultLocal(key, vaultID, rawKey, 1);
   const config = {instance_id: 'original', mode: 'encrypted', vault_id: vaultID, epoch: 1};
   expect(await online.inspectDataset(config)).toEqual({changed: false});
   expect((await offline.getLocalNote('pending')).content).toBe('Private offline edits');
@@ -98,18 +99,25 @@ test('detects a locked encrypted cache without decrypting it and switches only e
   const name = crypto.randomUUID();
   const store = create(name);
   const stale = create(name);
-  const {key, vaultID} = await vaultIdentity();
+  const {key, rawKey, vaultID} = await vaultIdentity();
   const original = {instance_id: 'old', mode: 'encrypted', vault_id: vaultID, epoch: 1};
   await store.inspectDataset(original);
   await store.putLocalNote({id: 'note', content: 'Private pending edits'});
-  await store.unlockVaultLocal(key, vaultID, true, 1);
+  await store.unlockVaultLocal(key, vaultID, rawKey, 1);
   await stale.inspectDataset(original);
   store.lockVaultLocal();
   const replacement = {instance_id: 'new', mode: 'legacy'};
   expect(await store.inspectDataset(replacement)).toMatchObject({changed: true});
   expect(await store.vaultLocalFormat()).toBe(true);
-  expect(await store.rememberedVaultRoot()).not.toBeNull();
+  expect(await store.rememberedVaultRoot()).toMatchObject({vaultID});
+  const cachedKeys = async () => (await caches.open('vylk-remembered-key')).keys();
+  expect(await cachedKeys()).not.toEqual([]);
   expect(await store.switchDataset(replacement)).toBe(true);
+  expect(await cachedKeys()).toEqual([]);
+  // A tab of the old dataset must not sign out the new one.
+  await (await caches.open('vylk-remembered-key')).put('/remembered-key/new', new Response('key'));
+  await expect(stale.forgetRememberedVaultRoot()).rejects.toThrow();
+  expect(await cachedKeys()).toHaveLength(1);
   const reloaded = create(name);
   await reloaded.inspectDataset(replacement);
   expect(await reloaded.vaultLocalFormat()).toBe(false);
@@ -194,7 +202,7 @@ test('the switching tab cannot reuse its old callbacks before the replacement pa
   await expect(
     oldPage.putLocalNote({id: 'old', content: 'Delayed save from the previous page'}),
   ).rejects.toMatchObject({code: 'server_instance_changed'});
-  expect(await oldPage.inspectDataset(replacement)).toEqual({changed: true});
+  expect(await oldPage.inspectDataset(replacement)).toMatchObject({changed: true});
   const newPage = create(name);
   expect(await newPage.inspectDataset(replacement)).toEqual({changed: false});
   expect(await newPage.getNoteSummaries()).toEqual([]);

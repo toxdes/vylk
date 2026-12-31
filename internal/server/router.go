@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"vylk/acknowledgements"
+	"vylk/internal/asset"
+	"vylk/internal/linkpreview"
 	notepkg "vylk/internal/note"
 	"vylk/internal/web"
 )
@@ -17,6 +19,7 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("GET /api/vault/bootstrap", a.handleVaultBootstrap)
 	mux.HandleFunc("POST /api/vault/reset", a.vaultChange(a.handleVaultReset))
 	mux.HandleFunc("GET /api/vault/keys", a.auth(a.handleVaultKeys))
+	mux.HandleFunc("POST /api/vault/clear-browser", a.handleClearBrowser)
 	mux.HandleFunc("POST /api/vault/credentials", a.auth(a.vaultChange(a.handleVaultCredentialChange)))
 	mux.HandleFunc("POST /api/vault/setup/verify-password", a.auth(a.vaultChange(a.handleVaultSetupPassword)))
 	mux.HandleFunc("POST /api/vault/migration/start", a.auth(a.vaultChange(a.handleVaultMigrationStart)))
@@ -26,6 +29,8 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("GET /api/vault/migration/staged/{id}", a.auth(a.handleVaultMigrationStagedNote))
 	mux.HandleFunc("POST /api/vault/migration/verify", a.auth(a.vaultChange(a.handleVaultMigrationVerify)))
 	mux.HandleFunc("POST /api/vault/migration/commit", a.auth(a.vaultChange(a.handleVaultMigrationCommit)))
+	mux.HandleFunc("GET /api/vault/migration/assets/next", a.auth(a.handleVaultMigrationAssetsNext))
+	mux.HandleFunc("POST /api/vault/migration/assets", a.auth(a.vaultChange(a.handleVaultMigrationAssetsStage)))
 	mux.HandleFunc("GET /manifest.json", assets.Manifest)
 	mux.HandleFunc("GET /licenses", handleLicenses)
 	mux.HandleFunc("POST /api/logout", a.handleLogout)
@@ -41,14 +46,32 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("GET /api/notes/{id}", compressJSON(a.vaultRoute(a.handleGetNote, a.handleVaultGetNote, false)))
 	mux.HandleFunc("POST /api/notes", a.vaultRoute(a.handleSaveNote, a.handleVaultSaveNote, true))
 	mux.HandleFunc("DELETE /api/notes/{id}", a.vaultRoute(a.handleDeleteNote, a.handleVaultDeleteNote, true))
-	mux.HandleFunc("GET /api/tags", a.vaultRoute(a.handleListTags, a.handleVaultClientSearch, false))
 	mux.HandleFunc("GET /api/device-state", a.auth(a.handleGetDeviceState))
 	mux.HandleFunc("PUT /api/device-state", a.auth(a.handlePutDeviceState))
 	mux.HandleFunc("GET /api/tag-settings", a.vaultRoute(a.handleListTagSettings, a.handleListTagSettings, false))
 	mux.HandleFunc("PUT /api/tag-settings/{id}", a.vaultRoute(a.handlePutPlainTagSetting, a.handlePutVaultTagSetting, true))
 	mux.HandleFunc("DELETE /api/tag-settings/{id}", a.vaultRoute(a.handleDeleteTagSetting, a.handleDeleteTagSetting, true))
+	// Asset bytes are opaque in both modes, so one handler serves each contract.
+	mux.HandleFunc("GET /api/assets", compressJSON(a.vaultRoute(a.handleListAssets, a.handleListAssets, false)))
+	mux.HandleFunc("GET /api/assets/room", a.vaultRoute(a.handleAssetRoom, a.handleAssetRoom, false))
+	mux.HandleFunc("GET /api/assets/bucket", a.vaultRoute(a.handleBucketCheck, a.handleBucketCheck, false))
+	mux.HandleFunc("GET /api/assets/{id}/meta", a.vaultRoute(a.handleAssetMeta, a.handleAssetMeta, false))
+	mux.HandleFunc("HEAD /api/assets/{id}/upload", a.vaultRoute(a.handleAssetUploadOffset, a.handleAssetUploadOffset, false))
+	mux.HandleFunc("PATCH /api/assets/{id}/upload", a.vaultRoute(a.handleAssetUpload, a.handleAssetUpload, true))
+	mux.HandleFunc("POST /api/assets/{id}/parts", a.vaultRoute(a.handleAssetParts, a.handleAssetParts, true))
+	mux.HandleFunc("POST /api/assets/{id}/parts/sign", a.vaultRoute(a.handleSignAssetPart, a.handleSignAssetPart, true))
+	mux.HandleFunc("GET /api/assets/{id}", a.vaultRoute(a.handleAssetDownload, a.handleAssetDownload, false))
+	mux.HandleFunc("DELETE /api/assets/{id}", a.vaultRoute(a.handleDeleteAsset, a.handleDeleteAsset, true))
+	mux.HandleFunc("POST /api/assets/{id}/restore", a.vaultRoute(a.handleRestoreAsset, a.handleRestoreAsset, true))
+	mux.HandleFunc("POST /api/assets/{id}/copy", a.vaultRoute(a.handleStartAssetCopy, a.handleStartAssetCopy, true))
+	mux.HandleFunc("DELETE /api/assets/{id}/copy", a.vaultRoute(a.handleDeleteAssetCopy, a.handleDeleteAssetCopy, true))
+	mux.HandleFunc("POST /api/assets/{id}/copy/commit", a.vaultRoute(a.handleCommitAssetCopy, a.handleCommitAssetCopy, true))
+	mux.HandleFunc("DELETE /api/assets/archived", a.vaultRoute(a.handleDeleteArchivedAssets, a.handleDeleteArchivedAssets, true))
+	mux.HandleFunc("GET /api/assets/{id}/thumb", a.vaultRoute(a.handleAssetThumbDownload, a.handleAssetThumbDownload, false))
+	mux.HandleFunc("PUT /api/assets/{id}/thumb", a.vaultRoute(a.handleAssetThumbUpload, a.handleAssetThumbUpload, true))
 	mux.HandleFunc("GET /api/prefs", compressJSON(a.auth(a.handleGetPrefs)))
 	mux.HandleFunc("PATCH /api/prefs", compressJSON(a.auth(a.handleSavePrefs)))
+	mux.HandleFunc("POST /api/link-preview", a.auth(a.handleLinkPreview(linkpreview.New())))
 	mux.HandleFunc("GET /api/ai/capabilities", a.aiEnabled(a.handleAICapabilities))
 	mux.HandleFunc("GET /api/ai/configurations", a.aiEnabled(a.handleAIConfigurations))
 	mux.HandleFunc("POST /api/ai/configurations", a.aiEnabled(a.handleAIConfigurations))
@@ -60,10 +83,17 @@ func newHandler(a *app, assets *web.Assets, artificialDelay time.Duration) http.
 	mux.HandleFunc("DELETE /api/ai/sessions/{id}", a.aiEnabled(a.handleAISession))
 	mux.HandleFunc("GET /api/ai/sessions/{id}", compressJSON(a.aiEnabled(a.handleAISession)))
 	mux.HandleFunc("POST /api/ai/sessions/{id}/{action}", compressJSON(a.aiEnabled(a.handleAISession)))
-	mux.Handle("GET /", assets.Handler(func(path string) bool {
-		return isPreferencesPath(path) || notepkg.ValidID(strings.TrimPrefix(path, "/"))
-	}))
-	return securityHeaders(artificialRTTDelayMiddleware(artificialDelay, mux))
+	shell := assets.Handler(func(path string) bool {
+		return isPreferencesPath(path) || notepkg.ValidID(strings.TrimPrefix(path, "/")) || isAssetPath(path)
+	})
+	mux.HandleFunc("GET /assets/{id}", a.handleAssetPage(shell))
+	mux.Handle("GET /", shell)
+	return securityHeaders(a.assets.origins(), artificialRTTDelayMiddleware(artificialDelay, mux))
+}
+
+func isAssetPath(path string) bool {
+	id, ok := strings.CutPrefix(path, "/assets/")
+	return ok && asset.ValidID(id)
 }
 
 func isPreferencesPath(path string) bool {
@@ -76,7 +106,7 @@ func isPreferencesPath(path string) bool {
 
 	sectionPath := strings.TrimPrefix(path, "/preferences/")
 	switch sectionPath {
-	case "appearance", "home", "editor", "zen", "shortcuts", "ai", "account", "encryption", "about":
+	case "appearance", "home", "editor", "zen", "shortcuts", "ai", "files", "account", "encryption", "about":
 		return true
 	case "encryption/setup", "encryption/passphrase", "encryption/recovery":
 		return true

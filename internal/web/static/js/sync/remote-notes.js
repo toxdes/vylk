@@ -1,8 +1,11 @@
 (function (global) {
   'use strict';
 
+  const BATCHES_AT_ONCE = 4;
+
   function create({
     api,
+    crypto = global.crypto,
     getAllNoteSummaries,
     getCurrentNoteID,
     getOfflineState,
@@ -10,7 +13,9 @@
     handleActiveDeletion,
     isDirty,
     onActiveChange = () => {},
+    onPartial = () => {},
     requestValue,
+    setOfflineState,
     updateOpenNote,
     withOfflineStore,
   }) {
@@ -21,18 +26,10 @@
     }
 
     async function guardsIn(stores) {
-      const guarded = new Set();
-      const queued = new Promise((resolve, reject) => {
-        const request = stores.queue.index('note_id').openKeyCursor(null, 'nextunique');
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (!cursor) return resolve();
-          guarded.add(cursor.key);
-          cursor.continue();
-        };
-      });
-      const [keys] = await Promise.all([requestValue(stores.state.getAllKeys()), queued]);
+      const [keys, guarded] = await Promise.all([
+        requestValue(stores.state.getAllKeys()),
+        global.VylkIndexedDB.uniqueKeys(stores.queue.index('note_id')),
+      ]);
       const conflicts = keys.filter(
         (key) => key.startsWith('unresolvedConflict:') || key.startsWith('rejectedSync:'),
       );
@@ -47,6 +44,13 @@
 
     function loadGuards() {
       return withOfflineStore(['queue', 'state'], 'readonly', guardsIn);
+    }
+
+    function localRevisions(ids) {
+      return withOfflineStore(['notes'], 'readonly', async (stores) => {
+        const notes = await Promise.all(ids.map((id) => requestValue(stores.note_meta.get(id))));
+        return new Map(notes.filter((n) => n && !n.deleted).map((n) => [n.id, n.revision]));
+      });
     }
 
     async function download(noteIDs) {
@@ -131,12 +135,29 @@
       return apply(notes, ids, sequence, instanceID);
     }
 
+    // Names this device's copies as the server names its own; null where the browser has no
+    // cryptography, as over plain HTTP.
+    async function digest(revisions) {
+      if (!crypto?.subtle) return null;
+      const lines = [...revisions]
+        .filter(([, revision]) => revision)
+        .sort(([a], [b]) => (a < b ? -1 : 1));
+      const text = lines.map(([id, revision]) => `${id}:${revision}\n`).join('');
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    }
+
     async function reconcile(sequence = null, instanceID = null) {
-      const summaries = await api('/api/notes', {syncRequest: true});
-      if (!Array.isArray(summaries)) throw new Error('could not reconcile local notes');
-      const guards = await loadGuards();
       const locals = sequence === null ? await getAllNoteSummaries() : [];
       const revisions = new Map(locals.filter((n) => !n.deleted).map((n) => [n.id, n.revision]));
+      const known = sequence === null ? await digest(revisions) : null;
+      const summaries = await api('/api/notes', {
+        syncRequest: true,
+        ...(known ? {headers: {'If-None-Match': `"${known}"`}} : {}),
+      });
+      if (summaries === null) return new Set();
+      if (!Array.isArray(summaries)) throw new Error('could not reconcile local notes');
+      const guards = await loadGuards();
       const ids = new Set(summaries.map((note) => note.id));
       const wanted = summaries
         .filter(
@@ -145,22 +166,47 @@
             (!revisions.has(note.id) || revisions.get(note.id) !== note.revision),
         )
         .map((note) => note.id);
-      const notes = await download(wanted);
-      for (const id of wanted)
-        if (!notes.get(id)) throw new Error('could not download reconciled note');
-      return applySnapshot(notes, ids, sequence, instanceID);
+      // Each batch is stored as it arrives, newest notes first, so the list need not wait for
+      // the last one. The cursor is saved only at the end.
+      const changed = new Set();
+      const batches = [];
+      for (let index = 0; index < wanted.length; index += downloadBatchSize)
+        batches.push(wanted.slice(index, index + downloadBatchSize));
+      const coming = [];
+      for (let index = 0; index < batches.length; index++) {
+        // The next few are on their way while this one is stored.
+        while (coming.length < Math.min(index + BATCHES_AT_ONCE, batches.length)) {
+          const loading = download(batches[coming.length]);
+          loading.catch(() => {});
+          coming.push(loading);
+        }
+        const batch = batches[index];
+        const notes = await coming[index];
+        coming[index] = null;
+        for (const id of batch)
+          if (!notes.get(id)) throw new Error('could not download reconciled note');
+        for (const id of await apply(notes, null, null)) changed.add(id);
+        onPartial();
+      }
+      for (const id of await applySnapshot(new Map(), ids, sequence, instanceID)) changed.add(id);
+      return changed;
     }
 
-    async function pull() {
+    // `sent` is what a push just stored.
+    async function pull(sent = null) {
       let since = Number((await getOfflineState('syncSequence')) || 0);
       let changed = false;
+      if (sent?.complete && sent.from === since) {
+        await setOfflineState('syncSequence', sent.to);
+        return {changed};
+      }
       for (;;) {
         const page = await api(`/api/sync?since=${since}&limit=100`, {syncRequest: true});
         if (!page) throw new Error('could not fetch sync changes');
         const replaced = await handleServerIdentity(page.instance_id);
         if (replaced || page.resetRequired) {
           await reconcile(
-            replaced ? 0 : Number(page.nextSequence || 0),
+            Number((replaced ? page.latestSequence : page.nextSequence) || 0),
             replaced ? page.instance_id : null,
           );
           return {snapshot: true, changed: true};
@@ -173,22 +219,32 @@
         )
           throw Object.assign(
             new Error(
-              `Sync paused because the server cursor did not advance (since ${since}, next ${nextSince}). Your local changes are kept. Reload or use Retry to try again.`,
+              `Sync paused because the server cursor did not advance (since ${since}, next ${nextSince}). Your changes are saved on this device. Reload or select Retry.`,
             ),
             {code: 'sync_no_progress'},
           );
         if (page.changes.length || nextSince !== since) {
           const guards = await loadGuards();
           const latest = new Map(page.changes.map((change) => [change.note_id, change]));
+          const held = await localRevisions([...latest.keys()]);
           const changes = [...latest.values()].filter(
-            (change) => change.deleted || !guards.has(change.note_id),
+            ({deleted, note_id, revision}) =>
+              deleted || (!guards.has(note_id) && held.get(note_id) !== revision),
           );
-          const ids = changes.filter((change) => !change.deleted).map((change) => change.note_id);
-          const downloaded = await download(ids);
-          for (const id of ids)
-            if (!downloaded.has(id)) throw new Error('could not download changed notes');
-          const applied = await applyChangePage(changes, downloaded, nextSince);
-          if (applied.size) changed = true;
+          // Each batch is stored before the next is downloaded. The cursor is saved with the
+          // last one, so an interrupted page is read again.
+          let index = 0;
+          do {
+            const batch = changes.slice(index, index + downloadBatchSize);
+            index += downloadBatchSize;
+            const ids = batch.filter((change) => !change.deleted).map((change) => change.note_id);
+            const downloaded = await download(ids);
+            for (const id of ids)
+              if (!downloaded.has(id)) throw new Error('could not download changed notes');
+            const last = index >= changes.length;
+            const applied = await applyChangePage(batch, downloaded, last ? nextSince : null);
+            if (applied.size) changed = true;
+          } while (index < changes.length);
         }
         since = nextSince;
         if (!page.hasMore) return {changed};

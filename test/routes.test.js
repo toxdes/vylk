@@ -3,6 +3,9 @@ import {JSDOM} from 'jsdom';
 
 await import('../internal/web/static/js/core/routes.js');
 
+const DASHBOARD = {app: 'vylk', screen: 'dashboard'};
+const noteRoute = (noteID) => ({app: 'vylk', screen: 'note', noteID});
+
 describe('application routes', () => {
   let window;
   let routes;
@@ -14,7 +17,7 @@ describe('application routes', () => {
 
   test('initializes dashboard, note, and preferences URLs', () => {
     routes.initialize();
-    expect(window.history.state).toEqual(routes.dashboardState());
+    expect(window.history.state).toEqual(DASHBOARD);
 
     routes.setNote('note_1');
     expect(window.location.pathname).toBe('/note_1');
@@ -25,30 +28,23 @@ describe('application routes', () => {
     expect(window.history.state).toEqual({
       app: 'vylk',
       screen: 'preferences',
-      returnRoute: routes.noteState('note_1'),
-      section: 'appearance',
-      preferencesDepth: 1,
-    });
-    expect(routes.current()).toEqual({
-      app: 'vylk',
-      screen: 'preferences',
-      returnRoute: routes.noteState('note_1'),
+      returnRoute: noteRoute('note_1'),
       section: 'appearance',
       preferencesDepth: 1,
     });
     routes.setPreferences({section: 'encryption', replace: true});
     expect(window.location.pathname).toBe('/preferences/encryption');
-    expect(routes.current().section).toBe('encryption');
+    expect(window.history.state.section).toBe('encryption');
     routes.setPreferences({section: 'encryption', detail: 'setup', push: true});
-    expect(routes.current().preferencesDepth).toBe(2);
+    expect(window.history.state.preferencesDepth).toBe(2);
     routes.setPreferences({section: 'encryption', replace: true});
-    expect(routes.current().preferencesDepth).toBe(2);
+    expect(window.history.state.preferencesDepth).toBe(2);
   });
 
   test('rejects malformed note paths and preserves an existing valid route', () => {
-    window.history.replaceState(routes.noteState('kept'), '', '/kept');
+    window.history.replaceState(noteRoute('kept'), '', '/kept');
     routes.initialize();
-    expect(routes.current()).toEqual(routes.noteState('kept'));
+    expect(window.history.state).toEqual(noteRoute('kept'));
 
     window.history.replaceState(null, '', '/not%20a%20note');
     expect(routes.noteID()).toBeNull();
@@ -108,6 +104,6 @@ describe('application routes', () => {
     window.history.back();
     await popped;
     expect(window.location.pathname).toBe('/');
-    expect(window.history.state).toEqual(routes.dashboardState());
+    expect(window.history.state).toEqual(DASHBOARD);
   });
 });

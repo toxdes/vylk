@@ -23,8 +23,26 @@ var ErrRevisionConflict = errors.New("revision conflict")
 const MaxMigrationBackups = 3
 const maxSyncChanges = 100000
 
+// protectDB keeps the database from other users of this computer: it holds sessions, wrapped keys
+// and API keys. SQLite gives its side files the mode of the database.
+func protectDB(path string) {
+	if file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0600); err == nil {
+		file.Close()
+	}
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		info, err := os.Stat(name)
+		if err != nil || info.Mode().Perm()&0007 == 0 {
+			continue
+		}
+		if err := os.Chmod(name, info.Mode().Perm()&^0007); err != nil {
+			log.Printf("other users of this computer can read %s: %v", name, err)
+		}
+	}
+}
+
 func OpenDB(path string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", path+"?_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL&_cache_size=-8000")
+	protectDB(path)
+	db, err := sql.Open("sqlite", path+"?_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL")
 	if err != nil {
 		return nil, err
 	}
@@ -69,6 +87,53 @@ var Migrations = []Migration{
 	{Version: 28, Up: migrateTagBarPosition},
 	{Version: 29, Up: migrateRenameNoteView},
 	{Version: 30, Up: migrateNoteIndexes},
+	{Version: 31, Up: migrateAssets},
+	{Version: 32, Up: migrateDropSyncOperationPayloads},
+	{Version: 33, Up: migrateDropUnusedRows},
+	{Version: 34, Up: migrateAssetUploadID},
+	{Version: 35, Up: migratePlainAssets},
+	{Version: 36, Up: migrateDroppedBlobs},
+}
+
+// asset_changes keeps one row per asset ID, so a client can catch up from a sequence and
+// learn about deletions without a tombstone table that grows. vault_staged_assets holds the
+// sealed copies uploaded while encryption is being turned on.
+func migrateAssets(tx *sql.Tx) error {
+	_, err := tx.Exec(`CREATE TABLE assets (
+			id                 TEXT PRIMARY KEY,
+			op_id              TEXT NOT NULL,
+			blob_key           TEXT NOT NULL,
+			thumb_key          TEXT NOT NULL DEFAULT '',
+			size               INTEGER NOT NULL,
+			meta               TEXT NOT NULL,
+			epoch              INTEGER NOT NULL,
+			state              TEXT NOT NULL CHECK (state IN ('pending', 'ready', 'abandoned', 'deleting')),
+			uploader_device    TEXT NOT NULL,
+			uploader_name      TEXT NOT NULL,
+			created_at         TEXT NOT NULL,
+			progress_at        TEXT NOT NULL,
+			unreferenced_since TEXT,
+			delete_after       TEXT
+		);
+		CREATE TABLE asset_refs (
+			note_id  TEXT NOT NULL,
+			asset_id TEXT NOT NULL,
+			PRIMARY KEY (note_id, asset_id)
+		);
+		CREATE INDEX idx_asset_refs_asset ON asset_refs(asset_id);
+		CREATE TABLE asset_changes (
+			sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+			asset_id TEXT NOT NULL UNIQUE
+		);
+		CREATE TABLE vault_staged_assets (
+			id           TEXT PRIMARY KEY,
+			blob_key     TEXT NOT NULL,
+			old_blob_key TEXT NOT NULL,
+			size         INTEGER NOT NULL,
+			meta         TEXT NOT NULL,
+			epoch        INTEGER NOT NULL
+		);`)
+	return err
 }
 
 func migrateNoteIndexes(tx *sql.Tx) error {
@@ -595,5 +660,45 @@ func MigrateRepairSyncOperationStats(tx *sql.Tx) error {
 		SET operation_count = (SELECT COUNT(*) FROM sync_operations),
 		    payload_bytes = (SELECT COALESCE(SUM(length(operation)), 0) FROM sync_operations)
 		WHERE id = 1`)
+	return err
+}
+
+// Every save kept a copy of the note's text here that nothing read.
+func migrateDropSyncOperationPayloads(tx *sql.Tx) error {
+	_, err := tx.Exec(`
+		ALTER TABLE sync_operations DROP COLUMN operation;
+		ALTER TABLE sync_operation_stats DROP COLUMN payload_bytes;`)
+	return err
+}
+
+// The index repeated the primary key, the bans have been unused since version 11, and
+// deleting a note used to leave its tags behind.
+func migrateDropUnusedRows(tx *sql.Tx) error {
+	_, err := tx.Exec(`
+		DROP INDEX IF EXISTS idx_sync_changes_sequence;
+		DROP TABLE IF EXISTS ip_bans;
+		DELETE FROM note_tags WHERE note_id NOT IN (SELECT id FROM notes);`)
+	return err
+}
+
+// upload_id names the bucket's unfinished upload while a browser sends a file straight there.
+func migrateAssetUploadID(tx *sql.Tx) error {
+	_, err := tx.Exec(`ALTER TABLE assets ADD COLUMN upload_id TEXT NOT NULL DEFAULT ''`)
+	return err
+}
+
+// migrateDroppedBlobs lists blobs to delete, so that one the store could not delete is tried again.
+func migrateDroppedBlobs(tx *sql.Tx) error {
+	_, err := tx.Exec("CREATE TABLE dropped_blobs (blob_key TEXT PRIMARY KEY)")
+	return err
+}
+
+// migratePlainAssets marks files whose bytes are from before encryption, and ties the encrypted
+// copy of one to it. Turning on encryption now stages only the files' details.
+func migratePlainAssets(tx *sql.Tx) error {
+	_, err := tx.Exec(`ALTER TABLE assets ADD COLUMN plain INTEGER NOT NULL DEFAULT 0;
+		ALTER TABLE assets ADD COLUMN replaces TEXT NOT NULL DEFAULT '';
+		DROP TABLE vault_staged_assets;
+		CREATE TABLE vault_staged_assets (id TEXT PRIMARY KEY, meta TEXT NOT NULL);`)
 	return err
 }

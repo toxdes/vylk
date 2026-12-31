@@ -20,6 +20,8 @@
             '[data-zen-math-preview][aria-busy="true"]',
           ))
             paint(preview, preview.dataset.mathSource);
+          for (const formula of surface.querySelectorAll('.zen-md-math[data-state="pending"]'))
+            paintInline(formula);
         },
         {signal: listeners.signal},
       );
@@ -66,12 +68,32 @@
       global.VylkMath.mount(document, preview, result.html);
     }
 
+    // What each inline formula shows. A line's update keeps the element but not its state.
+    const painted = new WeakMap();
+
+    function paintInline(formula) {
+      const view = formula.firstChild;
+      const {tex} = view.dataset;
+      let shown = painted.get(view);
+      if (shown?.tex !== tex || shown.state === 'pending') {
+        const result = global.VylkMath.render(tex, {inline: true});
+        const state = result.html ? 'ready' : result.pending ? 'pending' : 'error';
+        shown = {tex, state, message: result.error || ''};
+        painted.set(view, shown);
+        const root = view.shadowRoot || view.attachShadow({mode: 'open'});
+        global.VylkMath.mount(document, root, result.html);
+      }
+      formula.dataset.state = shown.state;
+      formula.toggleAttribute('title', Boolean(shown.message));
+      if (shown.message) formula.title = shown.message;
+    }
+
     // A touch screen cannot find the source row by tapping the preview alone,
     // so every formula carries a visible edit control.
     function ensureEdit(editor, anchor) {
       const element = editor.lines[anchor]?.element;
       if (!element || element.querySelector(':scope > .zen-math-edit')) return;
-      const button = global.VylkZenInline.iconButton('zen-math-edit', 'Edit formula', 'edit');
+      const button = global.VylkZenLine.iconButton('zen-math-edit', 'Edit formula', 'edit');
       button.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -91,6 +113,10 @@
       const last = Math.min(to, editor.lines.length - 1);
       for (let index = first; index <= last; index++) {
         const line = editor.lines[index];
+        if (line?.state.formulas.length) {
+          ensureListeners();
+          line.element.querySelectorAll('.zen-md-math').forEach(paintInline);
+        }
         if (line?.block.type !== 'math-open') continue;
         ensureListeners();
         const preview = line.element.querySelector?.('[data-zen-math-preview]');
@@ -126,7 +152,7 @@
       if (target === null || target < 0) return false;
       event.preventDefault();
       editor.pendingFormats = null;
-      editor.typingGroup = false;
+      editor.typingGroup = null;
       editor.setSelection(direction < 0 ? editor.lineEnd(target) : editor.offsets.prefix(target));
       return true;
     }
@@ -140,5 +166,7 @@
     };
   }
 
-  global.VylkZenMath = {create};
+  global.VylkZenMath = {
+    create,
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

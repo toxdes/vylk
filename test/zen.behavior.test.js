@@ -415,7 +415,7 @@ test('partial formatting preserves surrounding styles and link labels', () => {
   key('z', {ctrlKey: true});
   expect(editor.value).toBe(source);
 
-  // Selecting across a code span formats only the text around it.
+  // A code span in the selection keeps its source and takes the format too.
   const literal = 'before ```` **literal** ```` after';
   editor.setValue(literal);
   editor.setSelection(0, literal.length);
@@ -423,8 +423,7 @@ test('partial formatting preserves surrounding styles and link labels', () => {
   expect(element.querySelector('code').textContent).toBe(' **literal** ');
   expect(editor.value).toContain('```` **literal** ````');
   expect([...element.querySelectorAll('strong')].map((mark) => mark.textContent)).toEqual([
-    'before',
-    'after',
+    'before  **literal**  after',
   ]);
   key('z', {ctrlKey: true});
   expect(editor.value).toBe(literal);
@@ -444,17 +443,18 @@ test('editing a large note keeps untouched line elements', () => {
     '[link](https://example.com)',
     ...Array.from({length: 5000}, (_, index) => `Paragraph ${index}`),
   ];
-  const {editor, element, window} = createZen(lines.join('\n'), 0, 0, {coarse: true});
+  const {editor, element, window} = createZen(lines.join('\n\n'), 0, 0, {coarse: true});
   const untouched = element.querySelectorAll('[data-zen-line]')[4000];
   editor.setSelection(3);
   for (let index = 0; index < 30; index++) editor.replaceSelection('x');
+  expect(editor.value.startsWith(`[li${'x'.repeat(30)}nk](`)).toBe(true);
   expect(element.querySelectorAll('[data-zen-line]')[4000]).toBe(untouched);
-  expect(element.querySelectorAll('[data-zen-line]')).toHaveLength(5001);
+  expect(element.querySelectorAll('[data-zen-line]')).toHaveLength(10001);
   editor.setSelection(editor.length);
   for (let i = 0; i < 5; i++) {
     editor.replaceSelection('y');
     window.document.dispatchEvent(new window.Event('selectionchange'));
-    expect(window.document.querySelector('[data-zen-block-drag]').dataset.unitFirst).toBe('5000');
+    expect(window.document.querySelector('[data-zen-block-drag]').dataset.unitFirst).toBe('10000');
   }
 });
 
@@ -480,4 +480,156 @@ test('the docked block button opens the actions for the caret block', async () =
   expect(
     [...menu.querySelectorAll('.zen-menu-item')].map((item) => item.textContent.trim()),
   ).toEqual(['Move up', 'Move down', 'Duplicate', 'Delete']);
+});
+
+// A Rich note with the caret in the line that reads `text`, and the bar's button for a label.
+async function richAt(content) {
+  const session = await open(server);
+  const {document} = session;
+  const source = await newNote(document, content);
+  await chooseView(document, 'Rich');
+  const bar = document.querySelector('.edit-actions');
+  return {
+    document,
+    button: (name) => bar.querySelector(`[aria-label="${name}"]:not([hidden])`),
+    caretIn: async (text) => {
+      const lines = [
+        ...document.querySelectorAll('#zen-source-editor :is(td, th, [data-zen-line])'),
+      ];
+      const {firstChild} = lines.find((line) => line.textContent.trim() === text);
+      document.defaultView.getSelection().collapse(firstChild, 1);
+      document.dispatchEvent(new document.defaultView.Event('selectionchange'));
+    },
+    choose: (name) => click(get(document.querySelector('.zen-menu'), 'menuitem', name)),
+    markdown: async () => {
+      await chooseView(document, 'Markdown');
+      return source.value;
+    },
+  };
+}
+
+test('the docked bar has a table button that adds beside the cell with the caret', async () => {
+  const note = await richAt('Text\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |');
+  await note.caretIn('Text');
+  await until(() => expect(note.button('Block actions')).not.toBeNull());
+  await note.caretIn('1');
+  await until(() => expect(note.button('Table actions')).not.toBeNull());
+  await click(note.button('Table actions'));
+  await note.choose('Add row');
+  await note.caretIn('1');
+  await click(note.button('Table actions'));
+  await note.choose('Add column');
+  expect(await note.markdown()).toBe(
+    'Text\n\n| A |  | B |\n| --- | --- | --- |\n| 1 |  | 2 |\n|  |  |  |\n| 3 |  | 4 |',
+  );
+});
+
+test('the docked bar moves a list item a level in and out', async () => {
+  const note = await richAt('Text\n\n- One\n- Two');
+  await note.caretIn('Two');
+  await until(() => expect(note.button('Indent')?.disabled).toBe(false));
+  expect(note.button('Outdent').disabled).toBe(true);
+  await click(note.button('Indent'));
+  await until(() => expect(note.button('Outdent').disabled).toBe(false));
+  expect(note.button('Indent').disabled).toBe(true);
+  await click(note.button('Outdent'));
+  await until(() => expect(note.button('Indent').disabled).toBe(false));
+  await click(note.button('Indent'));
+  await note.caretIn('Text');
+  await until(() => expect(note.button('Indent')).toBeNull());
+  expect(await note.markdown()).toBe('Text\n\n- One\n  - Two');
+});
+
+test('the view menu names the current view and switches views and Zen', async () => {
+  const {document} = await open(server);
+  await newNote(document, 'One');
+  await chooseView(document, 'Rich');
+  const trigger = document.querySelector('[data-view-menu]');
+  const options = () => [...document.querySelectorAll('.zen-menu:not([hidden]) .zen-menu-item')];
+  const label = (option) => option.textContent.trim();
+  const choose = async (name) => {
+    await click(trigger);
+    await click(options().find((option) => label(option) === name));
+  };
+  await click(trigger);
+  expect(options().map(label)).toEqual(['Rich', 'Markdown', 'Preview', 'Zen']);
+  expect(
+    options()
+      .filter((option) => option.ariaChecked === 'true')
+      .map(label),
+  ).toEqual(['Rich']);
+  await click(trigger);
+  expect(options()).toEqual([]);
+  await choose('Preview');
+  await until(() => expect(trigger.ariaLabel).toBe('View: Preview'));
+  await choose('Zen');
+  await until(() =>
+    expect(document.querySelector('#editor').classList.contains('zen-mode')).toBe(true),
+  );
+});
+
+test('by touch the block handle also belongs to the table with the caret', () => {
+  const table = 'One\n\n| A | B |\n| --- | --- |\n| 1 | 2 |';
+  const {editor, window} = createZen(table, 0, 0, {coarse: true});
+  editor.setSelection(table.indexOf('1'));
+  window.document.dispatchEvent(new window.Event('selectionchange'));
+  const handle = window.document.querySelector('[data-zen-block-drag]');
+  expect(handle.dataset.unitLabel).toBe('table');
+  handle.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+  const items = [...window.document.querySelectorAll('.zen-menu-item')];
+  expect(items.map((item) => item.textContent)).toContain('Duplicate');
+});
+
+test('Undo and Redo in the docked bar follow Rich, Markdown and Preview', async () => {
+  const session = await open(server);
+  const {document} = session;
+  const window = document.defaultView;
+  await newNote(document, 'One');
+  await chooseView(document, 'Rich');
+  const group = document.querySelector('.edit-actions');
+  const [undo, redo] = ['undo', 'redo'].map((name) =>
+    group.querySelector(`[data-history=${name}]`),
+  );
+  const zen = document.querySelector('#zen-source-editor');
+  const line = () => zen.querySelector('[data-zen-line]').textContent;
+  const enabled = (...expected) =>
+    until(() => expect([!undo.disabled, !redo.disabled]).toEqual(expected));
+  await enabled(false, false);
+  typeInto(zen, 'x');
+  await enabled(true, false);
+  const typed = line();
+  await click(undo);
+  expect(line()).toBe('One');
+  await enabled(false, true);
+  await click(redo);
+  expect(line()).toBe(typed);
+  await enabled(true, false);
+  // The press leaves the focus, and with it the keyboard, in the note.
+  const press = new window.Event('pointerdown', {bubbles: true, cancelable: true});
+  undo.dispatchEvent(press);
+  expect(press.defaultPrevented).toBe(true);
+
+  await chooseView(document, 'Markdown');
+  document.queryCommandEnabled = (command) => command === 'undo';
+  document.execCommand = vi.fn();
+  document.querySelector('#note-content').focus();
+  await enabled(true, false);
+  await click(undo);
+  expect(document.execCommand).toHaveBeenCalledWith('undo');
+  document.querySelector('#note-content').blur();
+  document.dispatchEvent(new window.Event('selectionchange'));
+  await enabled(false, false);
+
+  await chooseView(document, 'Preview');
+  await until(() => expect(group.hidden).toBe(true));
+});
+
+test('a selection is marked on the editor while it lasts', () => {
+  const {editor, element, window} = createZen('One\n\nTwo', 0, 0);
+  const marked = (start, end) => {
+    editor.setSelection(start, end);
+    window.document.dispatchEvent(new window.Event('selectionchange'));
+    return element.hasAttribute('data-zen-range');
+  };
+  expect([marked(0, 0), marked(0, 7), marked(2, 2)]).toEqual([false, true, false]);
 });

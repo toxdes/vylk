@@ -1,0 +1,37 @@
+/* Icon toolbar: a floating row of bare glyphs whose hit areas meet; the padding leaves room
+   for the outer half of each. Pair with .popover for the surface. */
+.icon-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--icon-button-size) - var(--icon-size-sm));
+  padding: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2 + var(--space-1));
+}
+
+.icon-toolbar[hidden],
+.icon-toolbar button[hidden] {
+  display: none;
+}
+
+.icon-toolbar button {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--fg);
+}
+
+.icon-toolbar button[aria-pressed='true'],
+.icon-toolbar button[aria-pressed='mixed'],
+.icon-toolbar button.is-active {
+  color: var(--accent);
+}
+
+.icon-toolbar button:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+
+@media (pointer: coarse) {
+  .icon-toolbar {
+    --icon-button-size: var(--control-touch-size);
+  }
+}

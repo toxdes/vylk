@@ -1,166 +1,96 @@
 # How-to guides
 
-If you have not used vylk before, start with [Getting started](getting-started.md).
+New to vylk? Start with [Getting started](getting-started.md).
 
 ## Write and organize
 
-### Organize notes with tags
-
-1. Open a note.
-2. Select **Edit note** (the pencil) next to the note title.
-3. In **Tags**, enter one or more tags, separated by commas. For example, enter `home, recipes`.
-4. Select **Save**.
-
-The tags appear above the notes list. Select a tag to show only the notes that have it. Select **All** to show every note.
-
-To change the order of a note's tags, drag a tag in **Edit note**. With the keyboard, press Backspace in the tags field to select a tag, then press `Alt+Left` or `Alt+Right`. Select **Save** to keep the new order.
-
-To show a note's tags above it, turn on **Preferences** > **Editor** > **Show tags**. Select **+** at the end of that line to edit them.
-
-### Link one note to another
-
-1. In the note text, enter the title of another note between double square brackets. For example, enter `[[Shopping list]]`.
-2. In the preview, select the link.
-
-vylk opens the note with that title. Upper and lower case do not matter. If no note has that title, vylk creates a new note with that title and opens it.
-
-### Pin a note to the top of the list
-
-In the notes list, select **Pin note** on the note. Pinned notes appear first. The other notes follow, with the most recently changed note first. To unpin a note, select **Unpin note**.
-
 ### Choose a view
 
-Select a view in the view switcher. Each view is an icon; the current one is highlighted, and holding the pointer over an icon shows its name. The switcher is in the top bar. To move it to the top corner of the note, or to a row above the note, change **Preferences** > **Editor** > **Switcher position**. On a phone the switcher is always in the bar at the bottom of the screen.
+| View         | Shows                              | Shortcut |
+| ------------ | ---------------------------------- | -------- |
+| **Rich**     | Formatted text that you edit       | `Ctrl+1` |
+| **Markdown** | The Markdown text                  | `Ctrl+2` |
+| **Preview**  | The formatted note                 | `Ctrl+3` |
+| **Split**    | Markdown and preview, side by side | `Ctrl+4` |
 
-| View         | Shows                                        | Shortcut |
-| ------------ | -------------------------------------------- | -------- |
-| **Rich**     | Formatted text that you edit directly        | `Ctrl+1` |
-| **Markdown** | The Markdown text only                       | `Ctrl+2` |
-| **Preview**  | The formatted note only                      | `Ctrl+3` |
-| **Split**    | The text and the formatted note side by side | `Ctrl+4` |
+Press `Ctrl+5` for **Zen**, which hides everything except the note. Press Escape to leave it.
 
-On macOS, use `Command` in place of `Ctrl`. On a phone, the menu does not show Split.
-
-In Split, drag the bar between the two panes to change their widths. In the preview, you can select task checkboxes and drag blocks to change their order.
-
-To choose the view that opens with each note, open **Preferences**, select **Editor**, and change **Open notes in**.
-
-### Write without distractions in Zen
-
-Zen hides everything around the note and shows it as one page. It works with every view.
-
-- To turn Zen on or off, select **Zen** next to the view switcher, or press `Ctrl+5`.
-- In Zen, the title, word count and view switcher sit in one row above the text. They fade while you type and come back when you move the pointer.
-- To leave Zen, select **Exit Zen mode** or press Escape. The note stays in the same view.
-
-To open every note in Zen, open **Preferences**, select **Editor**, and turn on **Start in Zen**.
+On macOS, use `Command` in place of `Ctrl`.
 
 ### Write in the Rich view
 
-The **Rich** view shows formatted text while the note stays Markdown. Type a prefix at the start of a line and press Space to change the line into a block. The prefix is not shown in the formatted text.
+Type `/` to add any block. Or type one of these at the start of a line, and then a space:
 
-| Type                | Block                 |
-| ------------------- | --------------------- |
-| `# `, `## `, `### ` | Heading 1, 2, or 3    |
-| `- ` or `* `        | Bulleted list         |
-| `1. `               | Numbered list         |
-| `[] ` or `- [ ] `   | To-do with a checkbox |
-| `> `                | Quote                 |
-| `---`               | Horizontal rule       |
-| `\|--`              | Table                 |
-| Three backticks     | Code block            |
+| Type                | Block              |
+| ------------------- | ------------------ |
+| `# `, `## `, `### ` | Heading 1, 2, or 3 |
+| `- `                | Bulleted list      |
+| `1. `               | Numbered list      |
+| `[] `               | Checklist item     |
+| `> `                | Quote              |
+| `---`               | Divider            |
+| `\|--`              | Table              |
+| Three backticks     | Code block         |
 
-- Press Enter to start a new paragraph, or to continue a list, quote, or code block. On an empty list item or quote line, Enter leaves the block. On the last, empty line of a code block, Enter leaves the code block.
-- Press `Shift+Enter` to add a line break in the same paragraph, list item, or quote.
-- Arrow Up and Arrow Down move from block to block. A blank line between blocks is spacing and is not a stop; click it to type there. `ArrowDown` at the end of the last block stays put.
-- Hold Shift with the arrow keys to extend the selection. `Shift+Up` and `Shift+Down` move one visible block at a time and skip spacing, dividers, formulas and the hidden body of a closed section. At the start or end of a line, `Shift+Left` and `Shift+Right` cross the spacing to the previous or next block. The caret keeps its column for the whole run, so the same number of presses back returns to where you started. A divider, formula or whole table covered by the selection gets an outline. Above or below a table, the first press enters a cell and the next starts a rectangular cell selection that clears as one block when you type.
-- `Ctrl+Home` and `Ctrl+End` go to the first and last visible block. `Ctrl+Shift+Up` and `Ctrl+Shift+Down` extend by a block; `Ctrl+Shift+Home` and `Ctrl+Shift+End` select from the first to the last visible text in the note body. Copy or cut a selection to take its Markdown, with one blank line between blocks.
-- Press Backspace at the start of a block to turn it back into a paragraph. Backspace otherwise removes the character you can see, not the Markdown syntax.
-- At the end of a block before a table, callout, formula, divider or section, Delete selects that block. Press Delete again to remove it. Backspace after a table, callout, formula or divider selects it the same way; Backspace after a section pulls the next paragraph into the section instead.
-- In a list, press Tab and `Shift+Tab` to indent and outdent an item. In a code block, Tab inserts two spaces and `Shift+Tab` removes them. In a section's title, Tab moves into its body, opening the section if it is closed; `Shift+Tab` in the body returns to the title. Elsewhere in prose, Tab does nothing and `Shift+Tab` moves focus out of the editor.
-- Hover a block to show its handle in the left gutter. Drag the handle to move the block, or click it for **Move up**, **Move down**, **Duplicate** and **Delete**. Sections and callouts use their own triangle or type picker instead. On a phone the handle follows the block with the caret, and the **⋮** button in the bottom bar opens the same menu. With the caret in a block, press `Alt+Shift+Up` or `Alt+Shift+Down` to move it, or `Alt+F10` for the same menu.
-- Press Escape to close a menu, then again to leave the editor and focus the view switch.
-- Type `/` at the start of a line or after a space to open the block menu. Type to filter it, use the arrow keys to choose an item, and press Enter to insert it. Press Escape to keep the typed text, or Tab to remove it. The menu lists items from A to Z. Items marked **Soon** are not available yet. Inserting a block from a list item keeps the item and puts the block after it; an empty item is replaced by the block, so no empty bullet is left behind.
-- Select text to open the formatting toolbar. It offers bold, italic, strikethrough, underline, links, quotes, inline code, code blocks, lists, to-dos, and dividers. The link dialog takes separate text and URL fields, so a link's text can contain spaces.
-- To add a collapsible section, type `/` and choose **Collapsible section**. Type the title, then press Enter to start the body. Select the triangle to collapse or expand it. In Markdown the section is `<details>` and `<summary>` HTML, with `open` when it is open; GitHub and other Markdown tools render it.
-- To add a callout, type `/` and choose **Callout**. Select the icon and label at the top to switch between **Note**, **Tip**, **Important**, **Warning**, and **Caution**. The body works like a quote. In Markdown a callout is a GitHub alert, `> [!NOTE]` followed by `> ` lines; GitHub and other Markdown tools render it. An HTML comment line directly above an alert is kept as written and hidden in Preview.
-- To add a table, type `/` and choose **Table**, or type `|--` at the start of a line. Tab moves to the next cell; Tab in the last cell adds a row. Enter adds a line break inside a cell. The row and column menus (the ⋮ buttons) insert, delete or move them, sort, or align a column. **Table actions** at the bottom right adds rows or columns and copies or deletes the table. Press `Alt+F10` in a cell for the table menu, then choose **Row actions** or **Column actions** to reach the same commands from the keyboard. Drag a border between columns to resize them, or drag the table's right edge to narrow the last column and the whole table. Double-click a border to make the columns even again. Preview uses the same widths. Pasting a Markdown, HTML, or tab-separated table creates a real table. In Markdown, leave a blank line between a list item or quote and a table below it; without one, the rows are text. On a phone the table spans the text column, and its row, column and table buttons sit in one gutter on the left.
-- To add a math block, type `/` and choose **LaTeX math block**, or type `$$` on an empty line and press Enter. Enter a formula in LaTeX; it renders above the source as you type. Pasting `$$…$$`, on one line or several, creates the same block. In Markdown a math block is a ` ```math ` fence; a ` ```latex ` fence stays an ordinary code block. If the formula is not valid LaTeX, the block shows the error and keeps the source editable.
-- An empty line shows **Type / for commands…**. The empty first line of a section shows **Add section content…**, and an empty note shows **Start writing…**.
+- Select text to format it.
+- Drag the handle to the left of a block to move it, or select it for more actions.
+- If vylk formats something you want as plain text, press `Ctrl+Z`.
 
-Shortcuts for moving blocks:
+### Organize notes with tags
 
-| Action              | Shortcut         |
-| ------------------- | ---------------- |
-| Move the block up   | `Alt+Shift+Up`   |
-| Move the block down | `Alt+Shift+Down` |
-| Block menu          | `Alt+F10`        |
+1. In a note, select **Edit note** (the pencil).
+2. In **Tags**, enter tags separated by commas.
+3. Select **Save**.
 
-The caret moves through visible characters only. Undo restores earlier Markdown, including the syntax used to create formatting. Switch to **Markdown** to see your latest edits and change the syntax directly.
+Select a tag above the notes list to show only its notes.
 
-### Change how vylk looks
+### Link to a note, a file or a web page
 
-1. Select **Preferences**.
-2. Select **Appearance** to change the theme, the accent color, the interface font, and the content width.
-3. Select **Home** to choose the layout of the note list and whether it shows titles only.
-4. Select **Editor** to change the Markdown font, the font for Rich and Preview, whether the Markdown view and Split color Markdown syntax, and how this device syncs.
-5. Select **Zen mode** to change the page width, the font Rich and Preview use in Zen, and what shows above the text.
+- In the Rich view, type `@` and part of the name of a note or file.
+- For a web page, select text and press `Ctrl+K`.
 
-vylk saves each change at once and applies it to all your devices. The **Sync** setting applies only to the device where you change it. To undo all changes, select **Account**, select **Restore default settings**, and then select **Restore settings**. Your notes do not change.
+### Attach files and images
+
+Paste a file, or drop it onto the note. In the Rich view, you can also type `/` and select **Attach files…**.
+
+Images open in an editor first, where you can crop them and choose their quality. To rename, download, or remove a file, open its **⋯** menu.
+
+Files upload in the background. Select the status in the header to pause or cancel an upload.
+
+### Manage files
+
+Open **Preferences** > **Files**, and then select **Manage**. You can delete only files that no note uses.
 
 ### Sync manually on one device
 
-Manual sync keeps your changes on this device until you sync them. The device still receives changes from your other devices.
-
-1. Select **Preferences**, and then select **Editor**.
-2. In **Sync**, select **Manual**.
-3. Select **Turn off sync**. vylk asks for this confirmation once on each device.
-
-The header shows how many notes have pending changes, for example **2 pending**. To see those notes, select that button. To sync them, select **Sync now** or press `Ctrl+S`.
-
-To return to automatic sync, select **Automatic** in **Sync**. vylk sends the pending changes immediately.
+Open **Preferences** > **Editor**, and set **Sync** to **Manual**. Press `Ctrl+S` to sync.
 
 Do not clear your browser data while changes are pending. Clearing it deletes them.
 
 ### Use keyboard shortcuts
 
-Some shortcuts are a key combination. Others are a sequence: press the prefix `Ctrl+E`, release it, and then press one more key.
+| Action             | Shortcut           |
+| ------------------ | ------------------ |
+| Sync now           | `Ctrl+S`           |
+| Bold               | `Ctrl+B`           |
+| Italic             | `Ctrl+I`           |
+| Add or edit a link | `Ctrl+K`           |
+| Create a note      | `Ctrl+E`, then `N` |
+| Open preferences   | `Ctrl+E`, then `P` |
+| Open AI Assist     | `Ctrl+E`, then `A` |
 
-| Action                                         | Shortcut                      |
-| ---------------------------------------------- | ----------------------------- |
-| Sync your changes now                          | `Ctrl+S`                      |
-| Bold                                           | `Ctrl+B`                      |
-| Italic                                         | `Ctrl+I`                      |
-| Add or edit a link                             | `Ctrl+K`                      |
-| Underline in the Rich view                     | `Ctrl+U`                      |
-| Inline code in the Rich view, with a selection | `Ctrl+E`                      |
-| Inline code in the Rich view                   | `Ctrl+Shift+E` or ``Ctrl+` `` |
-| Strikethrough in the Rich view                 | `Ctrl+Shift+X`                |
-| Create a note                                  | `Ctrl+E`, then `N`            |
-| Open preferences                               | `Ctrl+E`, then `P`            |
-| Edit the title                                 | `Ctrl+E`, then `T`            |
-| Edit the tags                                  | `Ctrl+E`, then `G`            |
-| Return to the editor                           | `Ctrl+E`, then `E`            |
-| Switch between the editor and the preview      | `Ctrl+E`, then `4`            |
-| Open AI Assist, when it is on                  | `Ctrl+E`, then `A`            |
-
-On macOS, use `Command` in place of `Ctrl`.
-
-To change a shortcut or the prefix, open **Preferences** and select **Shortcuts**.
+To see or change every shortcut, open **Preferences** > **Shortcuts**.
 
 ## AI Assist
 
-AI Assist sends text from a note to an AI service that you choose. The AI can answer questions and suggest changes. vylk changes the note only when you accept a suggestion. AI Assist is off until you turn it on.
-
 ### Set up AI Assist
 
-You need an API key from an AI service. A chat subscription, such as ChatGPT Plus or Claude Pro, does not include an API key. The service bills API use separately.
+You need an API key. A chat subscription, such as ChatGPT Plus or Claude Pro, does not include one.
 
-1. Create an API key on the API keys page of the service. The table has a link for each service.
-2. In vylk, open **Preferences**, select **AI**, and turn on **Enable AI Assist**.
-3. Select **Add configuration**.
-4. Enter a **Name**, the **Endpoint**, the **Model**, and the **API Key**. Use the endpoint from the table. For a model name, see the website of the service or [models.dev](https://models.dev/).
-5. Select **Test**. When **OK** appears, select **Save**.
+1. Open **Preferences** > **AI**, and turn on **Enable AI Assist**.
+2. Select **Add configuration**.
+3. Enter a name, the endpoint, a model, and your API key.
+4. Select **Test**, and then **Save**.
 
 | Service    | Endpoint                       | API keys                                                         |
 | ---------- | ------------------------------ | ---------------------------------------------------------------- |
@@ -168,41 +98,31 @@ You need an API key from an AI service. A chat subscription, such as ChatGPT Plu
 | OpenAI     | `https://api.openai.com/v1`    | [OpenAI API keys](https://platform.openai.com/api-keys)          |
 | Anthropic  | `https://api.anthropic.com/v1` | [Claude Console keys](https://platform.claude.com/settings/keys) |
 
-To try AI Assist at no cost, use OpenRouter with the model `openrouter/free`. Free models have usage limits.
-
-Other services that support the OpenAI API format also work, including a model that runs on your own computer. The first configuration that you save after a successful test is put in use, marked **In use**. To switch, open the **More actions** menu (⋯) next to another configuration and select **Use this provider**, or choose it from the provider list in the AI panel.
+Other services with an OpenAI-compatible API also work. To try it at no cost, use OpenRouter with the model `openrouter/free`.
 
 ### Ask the AI about a note
 
-1. Open a note in the Markdown view, outside Zen. AI Assist is not available in the other views.
-2. Select **Open AI**, or press `Ctrl+E`, then `A`. To ask about part of the note, select the text first and then select **Ask AI**.
-3. Choose what the AI can read: **No note text**, **Selected text**, or **Entire note**.
-4. Type your request and press `Enter`.
-5. Review each suggested change. To accept a change, select its check mark. To reject it, select its cross. To decide on every change, select **Accept all** or **Reject all**. vylk saves each accepted change to the note.
+1. In the Markdown view, select **Open AI**.
+2. Choose what the AI can read: **No note text**, **Selected text**, or **Entire note**.
+3. Type your request and press Enter.
+4. Accept or reject each suggested change.
 
-The AI does not see the title, the tags, or text that you did not share. vylk sends the shared text and your messages through your vylk server to the AI service. This includes encrypted notes: vylk decrypts the shared text on your device before it sends it. The server keeps API keys in its database, so keep your backups private.
+The text you share goes through your vylk server to the AI service, even when your notes are encrypted.
 
 ## Use other devices
 
 ### Open vylk on another device
 
-Use this method for a phone, a tablet, or another computer on the same network. It works only while encryption is off. With encryption on, [set up HTTPS](#set-up-https) first.
+On the same network, open `http://ADDRESS:8080`, where `ADDRESS` is the IP address of the computer that runs vylk.
 
-1. Find the local IP address of the computer that runs vylk, such as `192.168.1.10`.
-2. Allow incoming connections to port `8080` in that computer's firewall.
-3. On the other device, open `http://192.168.1.10:8080`. Use your own address.
-4. Sign in with your vylk password.
-
-On a plain `http://` address, anyone on the network can read your password and notes as they travel. Use this method only on a network that you trust. If you run vylk in Docker with `-p 127.0.0.1:8080:8080`, other devices cannot connect. Use a reverse proxy, or change the option to `-p 8080:8080`.
+Anyone on that network can read what you send. Encryption, offline use, and installing the app need HTTPS.
 
 ### Set up HTTPS
 
-You need HTTPS to use encryption from other devices, to install vylk as an app, and to use vylk offline on other devices. vylk does not create certificates. A reverse proxy, such as [Caddy](https://caddyserver.com), receives HTTPS connections and forwards them to vylk.
-
-This example assumes that you have a domain name, such as `notes.example.com`, that points to your server. Caddy gets a certificate for it.
+You need a domain name that points to your server. [Caddy](https://caddyserver.com) gets the certificate.
 
 1. Install Caddy on the computer that runs vylk.
-2. Put these lines in the Caddy configuration file, `Caddyfile`.
+2. Put this in its `Caddyfile`:
 
 ```text
 notes.example.com {
@@ -210,125 +130,61 @@ notes.example.com {
 }
 ```
 
-3. Start vylk with `VYLK_TRUST_PROXY=1`. With this setting, vylk reads the client address and the HTTPS status from the headers that Caddy adds.
-4. Block port `8080` in the firewall, so that devices connect only through Caddy.
-5. Open `https://notes.example.com` on each device.
-
-Every device must trust the certificate. A certificate for a public domain name, such as the one that Caddy gets, is trusted by default.
+3. Start vylk with `VYLK_TRUST_PROXY=1`.
+4. Block port `8080` in the firewall.
 
 ### Install vylk as an app
 
-You can add vylk to the home screen of a phone or to the app list of a computer. The address must use HTTPS, or `localhost` on the computer that runs vylk.
-
-- In Chrome or Edge on a computer, select the install icon in the address bar.
-- In Chrome on Android, open the menu, and then select **Add to Home screen** or **Install app**.
-- In Safari on iPhone or iPad, select **Share**, and then select **Add to Home Screen**.
-
-### Use vylk offline
-
-1. Open vylk over HTTPS, or on `localhost`, on the device.
-2. Sign in while the device can reach vylk.
-
-You can now open vylk and edit notes on that device without a connection. The status shows **Offline · Retry**, even when the status display is compact or off. To try to reconnect, select it. Your changes sync when the device reconnects, and the status briefly shows **Back online**. Do not clear the browser data for vylk while the status shows **Offline** or **Saving**, or you lose those changes.
+- Chrome or Edge on a computer: select the install icon in the address bar.
+- Chrome on Android: open the menu, and then select **Add to Home screen**.
+- Safari on iPhone or iPad: select **Share**, and then **Add to Home Screen**.
 
 ### Sign out a device
 
-1. Open **Preferences**, and then select **Account**.
-2. Find the device in **Devices**. The current device shows **This device**.
-3. Select **Sign out** next to the device.
-4. Select **Sign out** again to confirm.
+Open **Preferences** > **Account**, and select **Sign out** next to the device. The device keeps the notes that it already has.
 
-A device that is offline signs out when it reconnects. Signing out does not delete the notes that the device already has. If you lost a device and encryption is on, also [change your password](#change-your-password).
+If you lost it and encryption is on, also [change your password](#change-your-password).
 
 ## Encryption
 
 ### Turn on encryption
 
-Before you start:
+1. [Back up your notes](#back-up-your-notes).
+2. Open vylk over HTTPS, or on `localhost`.
+3. Open **Preferences** > **Encryption**, and select **Set up encryption**.
+4. Enter your password. Save the 24 words of your recovery key away from the server, and confirm them.
+5. Select **Encrypt notes**, and keep the window open until it finishes.
+6. Sign in again, and [change your password](#change-your-password). Until you do, the server's `VYLK_PASSWORD` can unlock your notes.
+7. Restart vylk, and sign in on your other devices.
 
-- [Back up your notes](#back-up-your-notes).
-- Open vylk over HTTPS, or on `localhost` on the computer that runs vylk.
-- Keep the setup window open until it finishes. It can take several minutes for many notes.
+If setup stops, return to **Preferences** > **Encryption** and select **Resume encryption**.
 
-To turn on encryption:
+### Encrypt files added before encryption
 
-1. Open **Preferences**, and then select **Encryption**.
-2. Select **Set up encryption**.
-3. In **Current password**, enter your vylk password, and then select **Continue**.
-4. Write down the 24 words of your recovery key, or select **Download recovery key**. Keep the recovery key away from the computer that runs vylk.
-5. Select **I've saved my key**.
-6. Enter the 24 words in order, one at a time.
-7. Select **Encrypt notes**.
-
-When setup finishes, every device is signed out. Sign in again with the same password. Then:
-
-1. Restart vylk.
-2. [Change your password](#change-your-password). Until you do, the server's `VYLK_PASSWORD` setting can unlock your notes.
-3. Open vylk on each of your other devices and sign in. Each device encrypts its stored notes when you sign in.
-
-For an explanation of what encryption protects, read [End-to-end encryption](encryption.md).
-
-### Resume encryption setup
-
-If setup stopped before it finished, vylk keeps your notes readable but does not save changes to them.
-
-1. Open **Preferences**, and then select **Encryption**.
-2. Select **Resume encryption**.
-3. Enter your vylk password, the password used when setup started, and the recovery key from that setup.
-
-### Sign in with your recovery key
-
-1. On the sign-in page, select **Forgot password?**.
-2. Select **I have my recovery key**.
-3. Enter the 24 words in order, or paste the whole key.
-4. Select **Sign in**.
-
-vylk asks you to change your password. Select **Change password** and choose a new one.
+1. Open **Preferences** > **Files**, and select **Show files**.
+2. Select the files, and then **Encrypt**.
 
 ### Change your password
 
-1. Open **Preferences**, and then select **Encryption**.
-2. Select **Change password**.
-3. Select **I know my encryption password** or **I have my recovery key**, and enter it.
-4. Enter the new password in **New password** and **Repeat new password**.
-5. To keep other devices signed in, clear **Sign out other devices**.
-6. Select **Save password**.
+Open **Preferences** > **Encryption**, and select **Change password**. Your recovery key stays the same.
 
-Use the new password to sign in on every device. Your recovery key does not change.
+### Sign in with your recovery key
 
-### Replace your recovery key
-
-Replace the recovery key if someone else might have seen it.
-
-1. Open **Preferences**, and then select **Encryption**.
-2. Select **Change recovery key**.
-3. Confirm that it is you with your password or your current recovery key.
-4. Write down or download the new 24 words, and then confirm them.
-5. Select **Save recovery key**.
-
-The old recovery key stops working. Your other devices are signed out.
+On the sign-in page, select **Forgot password?**, and then **Use recovery key**.
 
 ### If you lose your password and recovery key
 
-Nobody can decrypt your notes, and a backup does not help, because the backup is encrypted too. To use vylk again, start with an empty notes list:
-
-1. Stop vylk.
-2. Move the notes folder and the `vylk.db` file to another folder. Do not delete them if you might find your password or recovery key later.
-3. Start vylk.
-
-vylk starts with no notes and no encryption. Each device shows **Notes database changed**. Select **Switch** on each device.
+Nobody can recover your notes. To start again with none, stop vylk, move the notes folder and `vylk.db` away, and start vylk.
 
 ## Keep your notes safe
 
 ### Back up your notes
 
-A backup must contain the notes folder and the database file from the same moment.
-
 1. Stop vylk.
-2. Copy the notes folder and the `vylk.db` file to your backup location. If the files `vylk.db-wal` and `vylk.db-shm` exist, copy them too.
+2. Copy the notes folder and every file whose name starts with `vylk.db`. If you use `VYLK_ASSET_DIR` or an S3 bucket, copy that too.
 3. Start vylk.
 
-If vylk runs in Docker, copy the `vylk-data` volume:
+With Docker, copy the volume:
 
 ```sh
 docker stop vylk
@@ -336,73 +192,26 @@ docker run --rm -v vylk-data:/data -v "$PWD":/backup alpine tar czf /backup/vylk
 docker start vylk
 ```
 
-The file `vylk-backup.tar.gz` is created in the current folder. If encryption is on, keep your password or recovery key separately from the backup. You need one of them to read the backup.
-
-### Restore a backup
-
-1. Stop vylk.
-2. Move the current notes folder and `vylk.db` file to another folder.
-3. Copy the notes folder and the database files from the backup to their places.
-4. Start vylk.
-5. Reload vylk on each device.
-
-If the backup came from another installation, each device shows **Notes database changed**. See the next guide.
-
-### Respond to "Notes database changed"
-
-vylk shows this message when the address now serves a different database than the one that the device synced with. For an explanation, read [When the database changes](concepts.md#when-the-database-changes).
-
-- Select **Keep changes** if the device has changes that you want to keep. Then restart vylk with the earlier notes folder and database, and reload the page. The changes sync to that database.
-- Select **Switch** to use the new database. This deletes the notes and the unsynced changes stored on this device. Notes stored by the program are not affected. You then sign in again.
+To restore, stop vylk, put the copies back, and start vylk. To move to another computer, put them where vylk will run.
 
 ### Resolve conflicting edits
 
-vylk shows **Resolve conflicting edits** when two devices changed the same part of a note.
+When two devices change the same part of a note, vylk shows both versions. Pick one or edit the result, and then select **Save resolution**.
 
-1. Compare **This device** and **Other device**.
-2. Select **Use this device** or **Use other device**. You can then edit the result in **Merged note to save**. To see the text that both versions started from, select **Show the common original**.
-3. Select **Save resolution**.
+### Respond to "Notes database changed"
 
-To keep both versions, select **Keep as copy**. To decide later, select **Resolve later**. The note keeps a conflict mark until you resolve it.
+The address now serves a different database.
+
+- **Switch** uses the new one. This deletes the unsynced changes on this device.
+- **Keep changes** keeps them. Then start vylk with the earlier notes folder and database, and reload the page.
 
 ### Update vylk
 
-Updates keep your notes and settings.
+- Ubuntu or Debian: `sudo apt update && sudo apt upgrade vylk`
+- Fedora: `sudo dnf upgrade vylk`
+- Arch Linux: `yay -Syu vylk-bin`
+- macOS: `brew update && brew upgrade vylk`
+- Docker: `docker rm -f vylk`, and then your `docker run` command with the new version
+- Downloaded program: replace the file
 
-- Ubuntu or Debian: run `sudo apt update && sudo apt upgrade vylk`.
-- Fedora: run `sudo dnf upgrade vylk`.
-- Arch Linux: run `yay -Syu vylk-bin`.
-- macOS with Homebrew: run `brew update && brew upgrade vylk`.
-- Downloaded program: download the new version and replace the old file.
-- Docker: remove the container with `docker rm -f vylk`. Then run your `docker run` command again with the new version tag. Keep the same volume.
-
-After you update, restart vylk, and then reload vylk on each device.
-
-### Move vylk to another computer
-
-1. On the old computer, [back up your notes](#back-up-your-notes).
-2. On the new computer, [install vylk](getting-started.md#install-vylk).
-3. Copy the notes folder and the database files to the folder where you will start vylk.
-4. Start vylk with the same password.
-
-Your devices keep their notes and sync with the new computer if they use the same address. If the address changes, sign in at the new address on each device.
-
-## Run vylk on a server
-
-### Read the password from a file
-
-Use `VYLK_PASSWORD_FILE` to keep the password out of the command line and the environment, for example with Docker secrets.
-
-```sh
-printf '%s' 'replace-with-your-password' > vylk-password
-chmod 600 vylk-password
-docker run -d --name vylk -p 127.0.0.1:8080:8080 -v vylk-data:/data -v "$PWD/vylk-password":/run/secrets/vylk_password:ro -e VYLK_PASSWORD_FILE=/run/secrets/vylk_password toxdes/vylk:__VYLK_VERSION__
-```
-
-### Run vylk without opening a browser
-
-On a server without a screen, start vylk with `--no-browser`, or set `VYLK_NO_BROWSER=1`.
-
-### Run a public demo
-
-Set `VYLK_DISABLE_VAULT_CHANGES=true`. Visitors can still sign in and change notes, but they cannot turn on encryption, change the password or recovery key, or sign out other devices. For every setting, see the [command-line reference](cli-reference.md#environment-variables).
+Then restart vylk, and reload it on each device.

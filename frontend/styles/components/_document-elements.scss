@@ -51,6 +51,20 @@
   font-size: var(--doc-text-sm);
 }
 
+.preview kbd {
+  padding: var(--doc-code-padding);
+  border: var(--hairline) solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: var(--doc-text-sm);
+}
+
+.preview mark {
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warning) 25%, transparent);
+  color: inherit;
+}
+
 .preview a,
 .zen-source-editor .zen-md-link {
   color: var(--accent);
@@ -59,9 +73,15 @@
   text-underline-offset: var(--underline-offset);
 }
 
+/* A link to a note that is gone. */
+.preview a.note-link.is-missing,
+.zen-source-editor a.note-link.is-missing {
+  color: var(--muted);
+  text-decoration-style: dashed;
+}
+
 .preview blockquote,
-#editor.is-rich .zen-quote-group,
-#editor.is-rich .zen-editor-line.zen-block-quote {
+#editor.is-rich .zen-quote-group {
   padding-inline-start: var(--doc-space-3);
   border-inline-start: var(--doc-quote-bar) solid var(--doc-quote-tone);
   color: var(--muted);
@@ -89,15 +109,33 @@
   block-size: calc(0.875 * var(--todo-box));
 }
 
-/* A done to-do reads as finished. An item holding a nested list keeps its text, since the
-   strike would run through the nested items. */
-.preview li:has(> input:checked):not(:has(> :is(ul, ol))),
-.preview li:has(> p > input:checked):not(:has(> :is(ul, ol))),
+/* A done task reads as finished. */
+.preview li:has(> input:checked),
+.preview li:has(> p > input:checked),
 .preview-list-item-body:has(> input:checked),
-#editor.is-rich .zen-block-todo[data-done='true']:not(:has(> .zen-list)) {
+#editor.is-rich .zen-block-todo[data-done='true'] {
   color: var(--muted);
   text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+
+/* The lists nested in it keep their own look: a line through text does not enter an inline
+   block or a float. Beside an inline block, the caret at the end of the text would be drawn
+   there, so the editor uses a float. */
+.preview li:has(> input:checked, > p > input:checked) > :is(ul, ol),
+#editor.is-rich .zen-block-todo[data-done='true'] > .zen-list {
+  display: inline-block;
+  width: 100%;
+  color: var(--fg);
+  vertical-align: top;
+}
+
+#editor.is-rich .zen-block-todo[data-done='true'] {
+  display: flow-root;
+}
+
+#editor.is-rich .zen-block-todo[data-done='true'] > .zen-list {
+  float: left;
 }
 
 .preview th,
@@ -149,4 +187,296 @@
 .preview .preview-callout-caution,
 #editor.is-rich .zen-quote-group[data-callout='caution'] {
   --callout-tone: var(--danger);
+}
+
+/* Attached files. An image keeps its final size from the moment it is inserted and shows its
+   blurred preview until the bytes arrive; a status line sits on it while it uploads. Any
+   other file is a row when it is alone on its line, and a chip within text. */
+.preview .asset-frame,
+.zen-source-editor .asset-frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.preview .asset-image,
+.zen-source-editor .asset-frame img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-card);
+  background: var(--asset-preview, var(--surface)) center / cover no-repeat;
+
+  /* What the browser writes for a picture that does not load. */
+  color: var(--muted);
+}
+
+/* A label on a picture or video: its status, its Download button, or a video's length and size. */
+.asset-frame[data-status]::after,
+.asset-frame > .asset-load,
+.media-label {
+  position: absolute;
+  inset-inline-start: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-on-media);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+}
+
+.asset-frame[data-status]::after {
+  content: attr(data-status);
+  inset-block-end: var(--space-2);
+}
+
+/* A picture's caption, on the line below it. A player without one shows its file's name there. */
+.preview .asset-caption,
+.asset-frame[data-name]::after {
+  display: block;
+  margin-block-start: var(--doc-space-1);
+  color: var(--muted);
+  font-size: var(--doc-text-sm);
+}
+
+/* No wider than the player, which keeps the menu button on its corner. */
+.asset-frame[data-name]::after {
+  content: attr(data-name);
+  width: 0;
+  min-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* An image that is not on this device loads when its Download button, or the picture, is chosen. */
+.asset-frame.is-held {
+  cursor: pointer;
+}
+
+.asset-frame > .asset-load,
+.asset-frame > .asset-more {
+  z-index: 1;
+}
+
+.asset-frame > :is(.asset-load, .asset-more):focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.asset-frame > .asset-load {
+  inset-block-end: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.asset-load::after {
+  content: attr(data-text);
+}
+
+.asset-frame.is-held:hover > .asset-load {
+  background: var(--card-bg);
+}
+
+/* The button for a picture's menu shows while the pointer or focus is on the picture, and
+   always where nothing hovers. */
+.asset-frame > .asset-more {
+  --icon-size: var(--icon-size-lg);
+
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+  display: grid;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface-on-media);
+  color: var(--fg);
+  place-items: center;
+}
+
+@media (hover: hover) {
+  .asset-frame:not(:hover, :focus-within) > .asset-more:not([aria-expanded='true']) {
+    opacity: 0;
+  }
+
+  .asset-frame > .asset-more:hover {
+    color: var(--accent);
+  }
+}
+
+.asset-frame > .asset-more[aria-expanded='true'] {
+  color: var(--accent);
+}
+
+.preview a.asset-file:not(.is-words),
+.zen-source-editor a.asset-file:not(.is-words) {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--doc-space-1-5);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  font-size: var(--doc-text-sm);
+  text-decoration: none;
+}
+
+.asset-file-name::before {
+  content: attr(data-text);
+}
+
+.preview a.asset-file.is-waiting:not(.is-words),
+.zen-source-editor a.asset-file.is-waiting:not(.is-words) {
+  background: var(--surface-hover);
+  color: var(--muted);
+}
+
+/* A deleted file. While it can be restored it says so in place; once its bytes are gone only
+   its name stays. Text comes from attributes: the Rich editor maps every text node in a line
+   to editable text. */
+.asset-frame:is(.is-gone, .is-deleted) > img {
+  display: none;
+}
+
+.preview .asset-notice,
+.zen-source-editor .asset-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--doc-space-1-5);
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: var(--doc-text-sm);
+  line-height: var(--leading-normal);
+}
+
+.asset-notice [data-text]::before {
+  content: attr(data-text);
+}
+
+.asset-frame.is-gone {
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.preview .is-gone:hover .asset-notice,
+.zen-source-editor .is-gone:hover .asset-notice {
+  color: var(--fg);
+}
+
+.asset-frame.is-gone:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.preview .is-deleted .asset-notice,
+.zen-source-editor .is-deleted .asset-notice {
+  --icon-size: var(--icon-size-sm);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  padding: var(--doc-space-3);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--warning) 10%, var(--card-bg));
+}
+
+.asset-frame.is-deleted .asset-notice > .icon {
+  color: var(--warning);
+}
+
+.asset-frame.is-deleted .asset-notice > .icon + span {
+  color: var(--fg);
+  font-weight: var(--weight-medium);
+}
+
+.asset-frame.is-deleted .asset-notice > :nth-child(n + 3) {
+  grid-column: 2;
+}
+
+.asset-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The reader shows notes it cannot change. */
+.note-reader-body [data-asset-action='remove'] {
+  display: none;
+}
+
+.preview a.asset-file.is-gone::after,
+.zen-source-editor a.asset-file.is-gone::after {
+  flex: none;
+  content: '(deleted)';
+  margin-inline-start: var(--doc-space-1);
+}
+
+.preview a.asset-file.is-deleted,
+.zen-source-editor a.asset-file.is-deleted {
+  background: color-mix(in srgb, var(--danger) 10%, var(--card-bg));
+  color: var(--danger);
+}
+
+/* A file's row: its icon, its name over its size and type or its status, and the menu's dots.
+   One mask draws both icons, so the link holds nothing but its name. In a list the file stays
+   a chip beside its marker. */
+.preview a.asset-file.is-row,
+.zen-source-editor a.asset-file.is-row {
+  --icon-size: var(--icon-size-md);
+  --row-inset: var(--space-4);
+  --row-tone: var(--muted);
+
+  position: relative;
+  display: inline-block;
+  width: var(--asset-row-width);
+  max-width: 100%;
+  margin-block: var(--doc-space-1);
+  padding: var(--space-3) calc(var(--row-inset) + var(--icon-size) + var(--space-3));
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.preview a.asset-file.is-row::before,
+.zen-source-editor a.asset-file.is-row::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--row-inset);
+  background: var(--row-tone);
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3v4a1 1 0 0 0 1 1h4M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2zM9 13h6M9 17h4'/%3E%3C/svg%3E")
+      left / var(--icon-size) no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h.01M12 12h.01M19 12h.01'/%3E%3C/svg%3E")
+      right / var(--icon-size) no-repeat;
+  pointer-events: none;
+}
+
+.preview a.asset-file.is-row::after,
+.zen-source-editor a.asset-file.is-row::after {
+  content: attr(data-detail);
+  display: block;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+
+.preview a.asset-file.is-row:is(:hover, [aria-expanded='true']),
+.zen-source-editor a.asset-file.is-row:is(:hover, [aria-expanded='true']) {
+  --row-tone: var(--fg);
+
+  border-color: var(--border-strong);
+}
+
+.preview a.asset-file.is-row:is(.is-gone, .is-deleted),
+.zen-source-editor a.asset-file.is-row:is(.is-gone, .is-deleted) {
+  --row-tone: var(--danger);
 }

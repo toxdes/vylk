@@ -35,6 +35,46 @@ describe('vault note encryption', () => {
     ).rejects.toThrow('authentication');
   });
 
+  test('keeps a byte order mark a note starts with', async () => {
+    const vaultID = vault.toBase64(vault.randomBytes(16));
+    const keys = await vault.noteKeys(await vault.importRoot(vault.randomBytes(32)), vaultID);
+    const note = {id: 'note-a', title: '', tags: '', content: '\ufeff# From another editor'};
+    const wire = {id: note.id, ...(await vault.encryptNote(note, keys, vaultID, 1))};
+    expect((await vault.decryptNote(wire, keys, vaultID, 1)).content).toBe(note.content);
+  });
+
+  test('the prepared worker derives one key, and is let go when it is not needed', async () => {
+    const workers = [];
+    globalThis.Worker = class {
+      constructor() {
+        workers.push(this);
+      }
+      postMessage() {
+        this.used = (this.used || 0) + 1;
+        queueMicrotask(() => this.onmessage({data: {key: new Uint8Array(32).buffer}}));
+      }
+      terminate() {
+        this.ended = true;
+      }
+    };
+    const salt = vault.toBase64(vault.randomBytes(16));
+    vault.prepareKDF();
+    vault.prepareKDF();
+    expect(workers).toHaveLength(1);
+    await vault.credential('one', salt, salt);
+    await vault.credential('two', salt, salt);
+    vault.prepareKDF();
+    workers.at(-1).onerror({});
+    vault.prepareKDF();
+    vault.releaseKDF();
+    expect(workers.map(({used, ended}) => [used, ended])).toEqual([
+      [1, true],
+      [1, true],
+      [undefined, undefined],
+      [undefined, true],
+    ]);
+  });
+
   test('wraps the random vault key with an independent recovery secret', async () => {
     const vaultID = vault.toBase64(vault.randomBytes(16));
     const raw = vault.randomBytes(32);

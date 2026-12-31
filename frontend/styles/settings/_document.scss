@@ -25,7 +25,6 @@
   --doc-space-2-5: 0.625em;
   --doc-space-3: 0.75em;
   --doc-space-4: 1em;
-  --doc-space-5: 1.25em;
   --doc-space-6: 1.5em;
 
   /* Rhythm: between blocks, before a heading, between list items. */
@@ -47,9 +46,8 @@
   --doc-link-underline: color-mix(in srgb, var(--accent) 45%, transparent);
   --doc-table-cell-min: 4em;
 
-  /* Margins: Rich's block-handle gutter, the side gutter, and room below the last line so it
+  /* Margins: Rich's block-handle gutter, and room below the last line so it
      can scroll clear of floating controls. */
   --doc-block-gutter: 1.5em;
-  --doc-gutter: 2em;
   --doc-end-space: 4.95em;
 }

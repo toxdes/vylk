@@ -143,6 +143,48 @@ test('browser Back saves the edited note before returning to the dashboard', asy
   );
 });
 
+test('Back returns through linked notes, one note at a time, to the dashboard', async () => {
+  const session = await openApp({realMarked: true});
+  const {app, document} = session;
+  const title = () => document.querySelector('#note-title').value;
+  const follow = (name) =>
+    click(() =>
+      [...document.querySelectorAll('#preview .wiki-link')].find(
+        (link) => link.textContent.trim() === name,
+      ),
+    );
+  await newNote(document);
+  await renameNote(document, 'Linked B');
+  fill(document.querySelector('#note-content'), 'On to [[Linked C]]');
+  await saveNote(session);
+  await click(document.querySelector('#back-btn'));
+  await until(() => expect(visible(dashboard(document))).toBe(true));
+  await newNote(document);
+  await renameNote(document, 'Linked A');
+  fill(document.querySelector('#note-content'), 'See [[Linked B]]');
+  await saveNote(session);
+  const first = app.window.location.pathname;
+
+  await follow('Linked B');
+  await until(() => expect(title()).toBe('Linked B'));
+  const second = app.window.location.pathname;
+  expect(second).not.toBe(first);
+  // Following a link to a missing note creates it, one step further on.
+  await follow('Linked C');
+  await until(() => expect(title()).toBe('Linked C'));
+  await until(() => expect([first, second, '/']).not.toContain(app.window.location.pathname));
+
+  await click(document.querySelector('#back-btn'));
+  await until(() => expect(app.window.location.pathname).toBe(second));
+  await until(() => expect(title()).toBe('Linked B'));
+  app.window.history.back();
+  await until(() => expect(title()).toBe('Linked A'));
+  expect(app.window.location.pathname).toBe(first);
+  await click(document.querySelector('#back-btn'));
+  await until(() => expect(visible(dashboard(document))).toBe(true));
+  expect(app.window.location.pathname).toBe('/');
+});
+
 test('browser Back closes Preferences and returns to the edited note', async () => {
   const session = await openApp();
   const {app, document} = session;

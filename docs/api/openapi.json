@@ -48,6 +48,10 @@
     {
       "name": "AI",
       "description": "Configure AI providers and edit notes with AI. Every route needs the `aiEnabled` preference. The [client protocol](client-protocol.md#byok-ai) describes the request flow and its limits."
+    },
+    {
+      "name": "Files",
+      "description": "Files attached to notes. A note links to a file by `/assets/{id}`, and the file's bytes upload after it is announced with an `asset.create` sync operation."
     }
   ],
   "paths": {
@@ -206,6 +210,13 @@
                   "type": "string"
                 },
                 "example": "session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+              },
+              "Clear-Site-Data": {
+                "description": "Asks the browser to drop cached files. Browsers obey it on HTTPS and localhost.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"cache\""
               }
             }
           },
@@ -639,9 +650,9 @@
             }
           },
           {
-            "name": "tag",
-            "in": "query",
-            "description": "Returns only notes with this exact tag. Plaintext vault only.",
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "Names the copies this client holds, without `limit`: the SHA-256, in hex and quoted, of one `id:revision` line for each note, sorted by ID, each ending in a line feed.",
             "schema": {
               "type": "string"
             }
@@ -686,6 +697,9 @@
               }
             }
           },
+          "304": {
+            "description": "The copies named in `If-None-Match` are current. The response has no body."
+          },
           "400": {
             "description": "Bad request.",
             "content": {
@@ -725,25 +739,6 @@
                     "value": {
                       "error": "unauthorized",
                       "code": "authentication_required"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "client_search_required": {
-                    "summary": "The vault is encrypted. Decrypt the note summaries and search or filter them on the client.",
-                    "value": {
-                      "error": "filter tags on this device",
-                      "code": "client_search_required"
                     }
                   }
                 }
@@ -1386,29 +1381,83 @@
         }
       }
     },
-    "/api/tags": {
-      "get": {
-        "operationId": "listTags",
+    "/api/link-preview": {
+      "post": {
+        "operationId": "readLinkPreview",
         "tags": ["Notes"],
-        "summary": "List tags",
-        "description": "Lists every tag in use, sorted without regard to case. Plaintext vault only.",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/VaultProtocol"
+        "summary": "Read a web page's title and picture",
+        "description": "Reads the page at `url` and returns the title and picture that it gives itself, for a card about a link in a note. Needs the `linkPreviews` preference, which is off by default because the server learns the address, in encrypted vaults too. The server reads only `http` and `https` pages on public addresses, follows up to 5 redirects, and sends the site no cookies and no information about the client. It stores nothing.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["url"],
+                "additionalProperties": false,
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "description": "The address of the page, with its scheme."
+                  }
+                }
+              },
+              "example": {
+                "url": "https://lakeferries.example/timetable"
+              }
+            }
           }
-        ],
+        },
         "responses": {
           "200": {
-            "description": "The tags.",
+            "description": "What the page says about itself.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
+                  "type": "object",
+                  "required": ["title"],
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "description": "The page's title on one line, up to 200 characters. Empty if it has none or if the server could not read the page."
+                    },
+                    "image": {
+                      "type": "string",
+                      "description": "The page's picture as a `data:` URL: JPEG, PNG, WebP, or GIF, up to 1 MiB before encoding. Absent if there is none that can be used."
+                    }
                   }
                 },
-                "example": ["errands", "home", "travel"]
+                "example": {
+                  "title": "Summer timetable",
+                  "image": "data:image/png;base64,iVBORw0KGgo="
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_address": {
+                    "summary": "The address is not one of a web page.",
+                    "value": {
+                      "error": "not a web address",
+                      "code": "invalid_address"
+                    }
+                  },
+                  "invalid_request": {
+                    "summary": "The body is not the expected JSON.",
+                    "value": {
+                      "error": "invalid request",
+                      "code": "invalid_request"
+                    }
+                  }
+                }
               }
             }
           },
@@ -1431,57 +1480,19 @@
               }
             }
           },
-          "409": {
-            "description": "Conflict.",
+          "403": {
+            "description": "Forbidden.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 },
                 "examples": {
-                  "client_search_required": {
-                    "summary": "The vault is encrypted. Decrypt the note summaries and search or filter them on the client.",
+                  "link_previews_disabled": {
+                    "summary": "The `linkPreviews` preference is off.",
                     "value": {
-                      "error": "search encrypted notes on this device",
-                      "code": "client_search_required"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "423": {
-            "description": "Locked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "vault_maintenance_in_progress": {
-                    "summary": "The server is removing plaintext data after encryption setup.",
-                    "value": {
-                      "error": "vault maintenance is in progress",
-                      "code": "vault_maintenance_in_progress"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "Upgrade required.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "encrypted_client_required": {
-                    "summary": "The vault is encrypted and the request has no `X-Vylk-Vault-Protocol: 1` header.",
-                    "value": {
-                      "error": "update Vylk to sync this encrypted vault",
-                      "code": "encrypted_client_required"
+                      "error": "link previews are off",
+                      "code": "link_previews_disabled"
                     }
                   }
                 }
@@ -1489,18 +1500,18 @@
             }
           },
           "500": {
-            "description": "Internal server error. The `code` field names the step that failed.",
+            "description": "Internal server error.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 },
                 "examples": {
-                  "list_tags_failed": {
-                    "summary": "The server could not complete the request.",
+                  "link_preview_failed": {
+                    "summary": "The server could not read the preferences.",
                     "value": {
-                      "error": "could not list tags",
-                      "code": "list_tags_failed"
+                      "error": "could not read preferences",
+                      "code": "link_preview_failed"
                     }
                   }
                 }
@@ -1953,7 +1964,8 @@
                       "client_sequence": 1,
                       "op_id": "op-1",
                       "status": "applied",
-                      "revision": 1
+                      "revision": 1,
+                      "updated_at": "2026-07-01T09:30:00Z"
                     },
                     {
                       "client_sequence": 2,
@@ -1969,7 +1981,9 @@
                       "current_revision": 2
                     }
                   ],
-                  "expected_sequence": 4
+                  "expected_sequence": 4,
+                  "sync_from": 41,
+                  "sync_to": 43
                 }
               }
             }
@@ -2001,6 +2015,17 @@
                     "value": {
                       "error": "invalid note save operation",
                       "code": "invalid_sync_operation",
+                      "permanent": true,
+                      "operation_index": 0,
+                      "client_sequence": 1,
+                      "op_id": "op-1"
+                    }
+                  },
+                  "asset_too_large": {
+                    "summary": "An `asset.create` is for a file over `VYLK_ASSET_MAX_SIZE`. Do not retry it. An encrypted vault's error has only `error` and `code`.",
+                    "value": {
+                      "error": "file is larger than this server allows",
+                      "code": "asset_too_large",
                       "permanent": true,
                       "operation_index": 0,
                       "client_sequence": 1,
@@ -2063,7 +2088,7 @@
                     "summary": "`X-Vylk-Instance-ID` does not match the server. The database changed. Do not resend the queue without a decision from the user.",
                     "value": {
                       "code": "server_instance_changed",
-                      "error": "The server database changed. Sync is paused to protect your unsynced edits. Restore the previous database and notes directory, then choose Retry."
+                      "error": "The server database changed. Sync is paused. Restore the previous database and notes directory, then select Retry."
                     }
                   },
                   "invalid_replayed_operation": {
@@ -2184,7 +2209,7 @@
         "operationId": "subscribeEvents",
         "tags": ["Sync"],
         "summary": "Stream events",
-        "description": "Opens a Server-Sent Events stream. The stream starts with `retry: 3000`, a `server` event, and a `heartbeat` event. It sends a heartbeat every 25 seconds. A `change` event has a `type`. `notes` or `preferences`: pull the changes. `ai`: list the AI configurations again. Pull the changes after each reconnect too. When the session ends, the server sends `session-expired` and closes the stream. The events have no IDs, and the server ignores `Last-Event-ID`. The stream does not carry note data and is not a durable feed.",
+        "description": "Opens a Server-Sent Events stream. The stream starts with `retry: 3000`, a `server` event, and a `heartbeat` event. It sends a heartbeat every 25 seconds. A `change` event has a `type`. `notes` or `preferences`: pull the changes. `ai`: list the AI configurations again. `tag_settings`: list the tag settings again. `assets`: list the files changed since your last `sequence`. Pull the changes after each reconnect too. When the session ends, the server sends `session-expired` and closes the stream. The events have no IDs, and the server ignores `Last-Event-ID`. The stream does not carry note data and is not a durable feed.",
         "responses": {
           "200": {
             "description": "The event stream stays open.",
@@ -2622,6 +2647,60 @@
         }
       }
     },
+    "/api/vault/clear-browser": {
+      "post": {
+        "operationId": "clearBrowser",
+        "tags": ["Encryption"],
+        "summary": "Clear browser storage",
+        "description": "Makes the browser delete everything it stores for this site: databases, caches, settings, and the service worker. The session cookie stays. The app calls it once on a device that kept notes before encryption. Send pending changes first.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Vylk-Vault-Protocol",
+            "in": "header",
+            "required": true,
+            "description": "Set it to `1`. Pages of other sites cannot send this header, so they cannot clear a browser.",
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The browser clears its storage. The response has no body.",
+            "headers": {
+              "Clear-Site-Data": {
+                "description": "Browsers obey it on HTTPS and localhost.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"storage\""
+              }
+            }
+          },
+          "426": {
+            "description": "Upgrade required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "encrypted_client_required": {
+                    "summary": "The request has no `X-Vylk-Vault-Protocol: 1` header.",
+                    "value": {
+                      "error": "update Vylk to clear this browser",
+                      "code": "encrypted_client_required"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/vault/keys": {
       "get": {
         "operationId": "getWrappedKeys",
@@ -2634,26 +2713,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": ["vault_id", "epoch", "wrapped_key", "wrapped_recovery_key"],
-                  "properties": {
-                    "vault_id": {
-                      "$ref": "#/components/schemas/VaultID"
-                    },
-                    "epoch": {
-                      "type": "integer",
-                      "format": "int64",
-                      "description": "Current vault epoch."
-                    },
-                    "wrapped_key": {
-                      "$ref": "#/components/schemas/Envelope",
-                      "description": "Vault key, encrypted with the password key."
-                    },
-                    "wrapped_recovery_key": {
-                      "$ref": "#/components/schemas/Envelope",
-                      "description": "Vault key, encrypted with the recovery key."
-                    }
-                  }
+                  "$ref": "#/components/schemas/VaultKeys"
                 },
                 "example": {
                   "epoch": 1,
@@ -3479,6 +3539,14 @@
                       "error": "unexpected legacy note path \"notes/trip-notes.md\"",
                       "code": "unexpected_note_files"
                     }
+                  },
+                  "uploads_unfinished": {
+                    "summary": "A file upload has not finished. Finish or remove it, then start again.",
+                    "value": {
+                      "error": "Finish or remove 1 upload first.",
+                      "code": "uploads_unfinished",
+                      "count": 1
+                    }
                   }
                 }
               }
@@ -3556,7 +3624,7 @@
         "operationId": "getMigrationStatus",
         "tags": ["Migration"],
         "summary": "Get the encryption progress",
-        "description": "Returns the vault mode and the number of notes that are uploaded and verified. Encryption can finish when `verified_notes` equals `source_notes`.",
+        "description": "Returns the vault mode, the number of notes that are uploaded and verified, and the number of files whose details are encrypted. Encryption can finish when `verified_notes` equals `source_notes` and `staged_files` equals `source_files`.",
         "responses": {
           "200": {
             "description": "The progress.",
@@ -3569,7 +3637,9 @@
                     "backup_ready",
                     "source_notes",
                     "staged_notes",
-                    "verified_notes"
+                    "verified_notes",
+                    "source_files",
+                    "staged_files"
                   ],
                   "properties": {
                     "mode": {
@@ -3590,6 +3660,14 @@
                     "verified_notes": {
                       "type": "integer",
                       "description": "Uploaded copies that the client has verified."
+                    },
+                    "source_files": {
+                      "type": "integer",
+                      "description": "Files whose details must be encrypted."
+                    },
+                    "staged_files": {
+                      "type": "integer",
+                      "description": "Files with encrypted details."
                     }
                   }
                 },
@@ -3598,7 +3676,9 @@
                   "mode": "preparing",
                   "source_notes": 2,
                   "staged_notes": 0,
-                  "verified_notes": 0
+                  "verified_notes": 0,
+                  "source_files": 2,
+                  "staged_files": 1
                 }
               }
             }
@@ -4211,7 +4291,7 @@
         "operationId": "commitEncryptionMigration",
         "tags": ["Migration"],
         "summary": "Finish encryption",
-        "description": "Switches the vault to encrypted storage. Every note must have a verified copy. The request has no body. The server deletes the plaintext notes, the plaintext indexes, and the stored sync operations, and it revokes every session. Sign in again with the derived `proof`. Sync queue sequence numbers continue. Do not restart them at 1. If the response is 500 with `vault_cleanup_pending`, the switch succeeded. The server finishes the cleanup at its next start. Do not start a new setup.",
+        "description": "Switches the vault to encrypted storage. Every note must have a verified copy, and every file must have encrypted details. The request has no body. The server deletes the plaintext notes, file details, thumbnails, indexes, and stored sync operations, and it revokes every session. The bytes of each file stay readable, marked `plain`, until `POST /api/assets/{id}/copy/commit` replaces them. Sign in again with the derived `proof`. Sync queue sequence numbers continue. Do not restart them at 1. If the response is 500 with `vault_cleanup_pending`, the switch succeeded. The server is still deleting readable copies and tries again every 30 seconds. Do not start a new setup.",
         "responses": {
           "200": {
             "description": "The vault is encrypted.",
@@ -4292,7 +4372,7 @@
                     }
                   },
                   "vault_migration_incomplete": {
-                    "summary": "Some notes have no verified copy.",
+                    "summary": "A note has no verified copy, or a file has no encrypted details.",
                     "value": {
                       "error": "some notes are not verified",
                       "code": "vault_migration_incomplete"
@@ -4332,10 +4412,314 @@
                     }
                   },
                   "vault_cleanup_pending": {
-                    "summary": "The switch succeeded. Cleanup resumes when the server restarts.",
+                    "summary": "The switch succeeded. The server tries the cleanup again every 30 seconds.",
                     "value": {
-                      "error": "encrypted cutover succeeded; cleanup will resume after restart",
+                      "error": "encrypted cutover succeeded; the server is still removing readable copies",
                       "code": "vault_cleanup_pending"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vault/migration/assets/next": {
+      "get": {
+        "operationId": "listMigrationFiles",
+        "tags": ["Migration"],
+        "summary": "List files with plaintext details",
+        "description": "Lists up to 100 files whose details are not encrypted yet, in ascending ID order. Send the encrypted details with `POST /api/vault/migration/assets`, and then call this again. An empty array means that no file is left.",
+        "responses": {
+          "200": {
+            "description": "The files whose details to encrypt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "size", "meta"],
+                    "properties": {
+                      "id": {
+                        "$ref": "#/components/schemas/AssetID"
+                      },
+                      "size": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Plaintext size in bytes."
+                      },
+                      "meta": {
+                        "type": "object",
+                        "description": "Plaintext file metadata, as stored by `asset.create`."
+                      }
+                    }
+                  }
+                },
+                "example": [
+                  {
+                    "id": "ab3dkq7mzx2vlp5r6yfh4wncte",
+                    "size": 48213,
+                    "meta": {
+                      "name": "receipt.pdf",
+                      "mime": "application/pdf",
+                      "size": 48213
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "vault_migration_not_ready": {
+                    "summary": "Setup has not started or the backup is not saved.",
+                    "value": {
+                      "error": "vault migration is not ready",
+                      "code": "vault_migration_not_ready"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "vault_migration_list_failed": {
+                    "summary": "The server could not list the files.",
+                    "value": {
+                      "error": "could not list remaining files",
+                      "code": "vault_migration_list_failed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "File storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "assets_unavailable": {
+                    "summary": "The server has no file store.",
+                    "value": {
+                      "error": "file storage is unavailable",
+                      "code": "assets_unavailable"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vault/migration/assets": {
+      "post": {
+        "operationId": "stageFileDetails",
+        "tags": ["Migration"],
+        "summary": "Upload encrypted file details",
+        "description": "Uploads the encrypted metadata of one or more files. It replaces the plaintext metadata at commit. The stored bytes do not change: at commit each file is marked `plain`, and `POST /api/assets/{id}/copy` encrypts it later. Sending a file again replaces what was sent before.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["files"],
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["id", "meta"],
+                      "properties": {
+                        "id": {
+                          "$ref": "#/components/schemas/AssetID"
+                        },
+                        "meta": {
+                          "$ref": "#/components/schemas/Envelope"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "files": [
+                  {
+                    "id": "ab3dkq7mzx2vlp5r6yfh4wncte",
+                    "meta": {
+                      "v": 1,
+                      "nonce": "p5ErQVu1FwrjfG5y",
+                      "ciphertext": "j2AABCqv8cUGf_xvNOCFt_RSv8hlXuGc37TQ"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The details are stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                },
+                "example": {
+                  "ok": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_encrypted_asset": {
+                    "summary": "An ID is malformed or the metadata is not an envelope.",
+                    "value": {
+                      "error": "invalid encrypted file details",
+                      "code": "invalid_encrypted_asset"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "vault_changes_disabled": {
+                    "summary": "The server runs with `VYLK_DISABLE_VAULT_CHANGES` set to true.",
+                    "value": {
+                      "error": "vault changes are disabled on this instance",
+                      "code": "vault_changes_disabled"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "vault_migration_not_ready": {
+                    "summary": "Setup has not started or the backup is not saved.",
+                    "value": {
+                      "error": "vault migration is not ready",
+                      "code": "vault_migration_not_ready"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "vault_stage_failed": {
+                    "summary": "The server could not store the details.",
+                    "value": {
+                      "error": "could not record the encrypted file details",
+                      "code": "vault_stage_failed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "File storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "assets_unavailable": {
+                    "summary": "The server has no file store.",
+                    "value": {
+                      "error": "file storage is unavailable",
+                      "code": "assets_unavailable"
                     }
                   }
                 }
@@ -6714,6 +7098,1954 @@
           }
         }
       }
+    },
+    "/api/assets": {
+      "get": {
+        "operationId": "listAssets",
+        "tags": ["Files"],
+        "summary": "List files",
+        "description": "Lists the file index in pages of changes, oldest first. Without `since`, every file. With `since`, only files changed after that sequence, plus `deleted` IDs. While `more` is true, call again with the returned `sequence`. The `assets` event carries the latest sequence.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "A `sequence` from an earlier response.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "example": 40
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Most changes in one page. A deleted file counts as one.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetList"
+                },
+                "example": {
+                  "sequence": 41,
+                  "assets": [
+                    {
+                      "id": "ab3dkq7mzx2vlp5r6yfh4wncte",
+                      "size": 284113,
+                      "meta": {
+                        "name": "whiteboard.jpg",
+                        "mime": "image/jpeg",
+                        "w": 1600,
+                        "h": 1200,
+                        "compressed": true
+                      },
+                      "state": "ready",
+                      "uploader_device": "bab973f17508af32c70e314d45d17307",
+                      "uploader_name": "Firefox on Linux",
+                      "created_at": "2026-12-21T09:14:02Z",
+                      "notes": ["k3Jq9vX2mLp0"],
+                      "sequence": 41
+                    }
+                  ],
+                  "deleted": [],
+                  "more": false,
+                  "max_size": 104857600,
+                  "storage": "disk"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_sequence": {
+                    "summary": "`since` is not a non-negative integer.",
+                    "value": {
+                      "error": "invalid sequence",
+                      "code": "invalid_sequence"
+                    }
+                  },
+                  "invalid_limit": {
+                    "summary": "`limit` is not between 1 and 500.",
+                    "value": {
+                      "error": "limit must be between 1 and 500",
+                      "code": "invalid_limit"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/room": {
+      "get": {
+        "operationId": "checkAssetRoom",
+        "tags": ["Files"],
+        "summary": "Check for space",
+        "description": "Tells whether the server has room for a file, before you add it. Uploads can use 80% of the free disk space, shared between those that run at the same time. Files sent straight to an S3 bucket need no room there.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": true,
+            "description": "The file's size in bytes.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "example": 734003200
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The file fits. The response has no body."
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_size": {
+                    "summary": "`size` is not a number of bytes.",
+                    "value": {
+                      "error": "size must be a number of bytes",
+                      "code": "invalid_size"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "Insufficient storage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "server_disk_full": {
+                    "summary": "The server does not have enough space.",
+                    "value": {
+                      "error": "not enough space on the server",
+                      "code": "server_disk_full"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/bucket": {
+      "get": {
+        "operationId": "checkAssetBucket",
+        "tags": ["Files"],
+        "summary": "Check the way to the bucket",
+        "description": "Gives a URL of a stored file in the S3 bucket. If your client can read a byte of it, files can go straight to and from the bucket.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The URL to try.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["url"],
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "description": "Works for at least 30 minutes. Empty when no file is stored yet, or without S3 storage."
+                    }
+                  }
+                },
+                "example": {
+                  "url": "https://bucket.s3.eu-west-1.amazonaws.com/3f9c?X-Amz-Signature=5d672d79"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{id}": {
+      "get": {
+        "operationId": "downloadAsset",
+        "tags": ["Files"],
+        "summary": "Download a file's stored bytes",
+        "description": "Streams the stored bytes as a download, never inline and never compressed. A request with a single `Range` gets only those bytes. An encrypted vault's bytes are the encrypted blob. To open a plaintext file in the browser, use `/assets/{id}` instead. With `direct`, a file in an S3 bucket is not sent: the answer has the header `Vylk-Direct: 1` and names a URL to read the bytes from. The URL works for at least 30 minutes, and stays the same for up to 30 so the browser can cache the file. `/assets/{id}` takes `direct` too.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          },
+          {
+            "name": "direct",
+            "in": "query",
+            "description": "Answer with where the bytes are, if they can skip the server. Empty files, and all files without S3 storage, are sent as usual.",
+            "allowEmptyValue": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "206": {
+            "description": "The bytes that the `Range` header asked for; `Content-Range` names them.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                },
+                "example": "(binary)"
+              }
+            }
+          },
+          "416": {
+            "description": "The range starts past the end of the file (`invalid_range`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_range": {
+                    "summary": "The range starts past the end",
+                    "value": {
+                      "error": "the file has no such bytes",
+                      "code": "invalid_range"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The bytes, or with `direct`, where they are.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                },
+                "example": "(binary)"
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectDownload"
+                },
+                "example": {
+                  "url": "https://files.s3.eu-west-1.amazonaws.com/kq7mzx2vlp5r6yfh4wncteab3d?X-Amz-Signature=…",
+                  "range": "bytes=0-1048575",
+                  "status": 206,
+                  "headers": {
+                    "Accept-Ranges": "bytes",
+                    "Content-Length": "1048576",
+                    "Content-Range": "bytes 0-1048575/734003200",
+                    "Content-Type": "application/octet-stream"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Names the stored bytes. Send it back in `If-None-Match` to skip a download you already have.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"kq7mzx2vlp5r6yfh4wncteab3d\""
+              },
+              "Vylk-Direct": {
+                "description": "Present when the body is a `DirectDownload` instead of the bytes.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  },
+                  "asset_not_ready": {
+                    "summary": "The file is still uploading or was abandoned.",
+                    "value": {
+                      "error": "this file has not finished uploading",
+                      "code": "asset_not_ready"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The bytes named in `If-None-Match` are still current. The response has no body."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAsset",
+        "tags": ["Files"],
+        "summary": "Delete a file",
+        "description": "Schedules a file that no note links to for deletion 24 hours from now. Until then `delete_after` is set and the file still serves; restoring it or linking to it cancels the delete. Repeating the request does not extend the time. An upload that never finished is deleted at once, even if notes link to it. A finished file still in use is refused with the notes that use it.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The file is scheduled for deletion, or an unfinished upload is deleted. The response has no body."
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_in_use": {
+                    "summary": "Notes still link to the file. `notes` lists them.",
+                    "value": {
+                      "code": "asset_in_use",
+                      "error": "notes still use this file",
+                      "notes": ["k3Jq9vX2mLp0"]
+                    }
+                  },
+                  "upload_in_progress": {
+                    "summary": "The file's bytes are arriving right now.",
+                    "value": {
+                      "code": "upload_in_progress",
+                      "error": "this file is still uploading"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{id}/restore": {
+      "post": {
+        "operationId": "restoreAsset",
+        "tags": ["Files"],
+        "summary": "Restore a deleted file",
+        "description": "Cancels a scheduled delete. Restoring a file that is not scheduled for deletion does nothing.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The file is kept. The response has no body."
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID, or its bytes are already gone.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{id}/copy": {
+      "post": {
+        "operationId": "startEncryptedCopy",
+        "tags": ["Files"],
+        "summary": "Start encrypting a file",
+        "description": "Starts the encrypted copy of a file that was added before encryption was turned on, or returns the one that was started before. Upload the encrypted bytes to the copy's ID with `POST /api/assets/{id}/parts` or `PATCH /api/assets/{id}/upload`, and then commit it. Any device can continue a copy. A copy without progress for 7 days is deleted. The file index does not list copies.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The copy to upload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id", "size", "state"],
+                  "properties": {
+                    "id": {
+                      "$ref": "#/components/schemas/AssetID"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "Encrypted size in bytes."
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": ["pending", "ready"],
+                      "description": "`ready` when every byte has arrived."
+                    }
+                  }
+                },
+                "example": {
+                  "id": "kq7mzx2vlp5r6yfh4wncteab3d",
+                  "size": 48249,
+                  "state": "pending"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID, or it is scheduled for deletion.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_already_encrypted": {
+                    "summary": "The file's bytes are encrypted.",
+                    "value": {
+                      "error": "this file is already encrypted",
+                      "code": "asset_already_encrypted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "encrypt_asset_failed": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not encrypt the file",
+                      "code": "encrypt_asset_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteEncryptedCopy",
+        "tags": ["Files"],
+        "summary": "Stop encrypting a file",
+        "description": "Deletes the encrypted copy and keeps the file as it is. Does nothing when there is no copy.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "There is no copy. The response has no body."
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "upload_in_progress": {
+                    "summary": "Another request is writing the copy.",
+                    "value": {
+                      "error": "this file is still uploading",
+                      "code": "upload_in_progress"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "encrypt_asset_failed": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not encrypt the file",
+                      "code": "encrypt_asset_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{id}/copy/commit": {
+      "post": {
+        "operationId": "commitEncryptedCopy",
+        "tags": ["Files"],
+        "summary": "Replace a file with its encrypted copy",
+        "description": "Puts a complete copy in the place of the file and deletes the plaintext bytes. The file keeps its ID, its notes and its dates. The server or the bucket checked the SHA-256 of each part when it was stored. This cannot be undone.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["copy", "meta", "sequence"],
+                "properties": {
+                  "copy": {
+                    "$ref": "#/components/schemas/AssetID"
+                  },
+                  "meta": {
+                    "$ref": "#/components/schemas/Envelope"
+                  },
+                  "sequence": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "The file's `sequence` that `meta` was made from."
+                  }
+                }
+              },
+              "example": {
+                "copy": "kq7mzx2vlp5r6yfh4wncteab3d",
+                "meta": {
+                  "v": 1,
+                  "nonce": "p5ErQVu1FwrjfG5y",
+                  "ciphertext": "j2AABCqv8cUGf_xvNOCFt_RSv8hlXuGc37TQ"
+                },
+                "sequence": 42
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The file is encrypted, but its plaintext bytes could not be deleted yet. The server tries again every hour and at its next start.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["original"],
+                  "properties": {
+                    "original": {
+                      "type": "string",
+                      "const": "pending"
+                    }
+                  }
+                },
+                "example": {
+                  "original": "pending"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "The file is encrypted and its plaintext bytes are deleted. The response has no body."
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_encrypted_asset": {
+                    "summary": "The metadata is not an envelope.",
+                    "value": {
+                      "error": "invalid encrypted file details",
+                      "code": "invalid_encrypted_asset"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID, or it has no copy.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_already_encrypted": {
+                    "summary": "The file's bytes are encrypted.",
+                    "value": {
+                      "error": "this file is already encrypted",
+                      "code": "asset_already_encrypted"
+                    }
+                  },
+                  "asset_copy_not_ready": {
+                    "summary": "The copy is unfinished or is not this file's copy.",
+                    "value": {
+                      "error": "the encrypted copy is not complete",
+                      "code": "asset_copy_not_ready"
+                    }
+                  },
+                  "asset_changed": {
+                    "summary": "The file changed after `sequence`. Read it again.",
+                    "value": {
+                      "error": "the file changed",
+                      "code": "asset_changed"
+                    }
+                  },
+                  "upload_in_progress": {
+                    "summary": "Another request is using this file.",
+                    "value": {
+                      "error": "this file is in use",
+                      "code": "upload_in_progress"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "encrypt_asset_failed": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not encrypt the file",
+                      "code": "encrypt_asset_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{id}/meta": {
+      "get": {
+        "operationId": "getAsset",
+        "tags": ["Files"],
+        "summary": "Get one file's index row",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                },
+                "example": {
+                  "id": "ab3dkq7mzx2vlp5r6yfh4wncte",
+                  "size": 284113,
+                  "meta": {
+                    "name": "whiteboard.jpg",
+                    "mime": "image/jpeg",
+                    "w": 1600,
+                    "h": 1200,
+                    "compressed": true
+                  },
+                  "state": "ready",
+                  "uploader_device": "bab973f17508af32c70e314d45d17307",
+                  "uploader_name": "Firefox on Linux",
+                  "created_at": "2026-12-21T09:14:02Z",
+                  "notes": ["k3Jq9vX2mLp0"],
+                  "sequence": 41
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{id}/upload": {
+      "head": {
+        "operationId": "getUploadOffset",
+        "tags": ["Files"],
+        "summary": "Get an upload's offset",
+        "description": "Reports how many bytes the server holds, so an interrupted upload resumes there. A finished file reports its full size.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The offset, in headers only.",
+            "headers": {
+              "Upload-Offset": {
+                "description": "Bytes the server holds.",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "Upload-Length": {
+                "description": "Bytes the upload needs in all.",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. A HEAD response has no body."
+          },
+          "404": {
+            "description": "No file has this ID."
+          },
+          "410": {
+            "description": "The file was abandoned or is being deleted."
+          }
+        }
+      },
+      "patch": {
+        "operationId": "uploadAsset",
+        "tags": ["Files"],
+        "summary": "Upload a file's bytes",
+        "description": "Appends one piece, sent as `application/offset+octet-stream`, at `Upload-Offset`. A piece is at most 16 MiB. The server keeps it only if it is complete and matches `Upload-SHA256`. Send one request at a time per file. An offset below what the server holds rewrites from there; a higher one is refused with the server's offset. The request that delivers the last piece stores the file and marks it `ready`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          },
+          {
+            "name": "Upload-Offset",
+            "in": "header",
+            "required": true,
+            "description": "Where this body starts.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "example": "16777216"
+          },
+          {
+            "name": "Upload-SHA256",
+            "in": "header",
+            "required": true,
+            "description": "SHA-256 of this body, in lowercase hex.",
+            "schema": {
+              "$ref": "#/components/schemas/SHA256"
+            },
+            "example": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The bytes are stored. The response has no body.",
+            "headers": {
+              "Upload-Offset": {
+                "description": "Bytes the server holds.",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "Upload-Length": {
+                "description": "Bytes the upload needs in all.",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_upload_offset": {
+                    "summary": "`Upload-Offset` is missing or negative.",
+                    "value": {
+                      "error": "invalid Upload-Offset",
+                      "code": "invalid_upload_offset"
+                    }
+                  },
+                  "invalid_sha256": {
+                    "summary": "`Upload-SHA256` is missing or not a SHA-256.",
+                    "value": {
+                      "error": "Upload-SHA256 must be 64 lowercase hex digits",
+                      "code": "invalid_sha256"
+                    }
+                  },
+                  "upload_damaged": {
+                    "summary": "The body does not match `Upload-SHA256`. Send it again.",
+                    "value": {
+                      "error": "the piece does not match Upload-SHA256",
+                      "code": "upload_damaged"
+                    }
+                  },
+                  "upload_interrupted": {
+                    "summary": "The body ended early. `Upload-Offset` says where to resume.",
+                    "value": {
+                      "error": "the upload was interrupted",
+                      "code": "upload_interrupted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "upload_offset_mismatch": {
+                    "summary": "`Upload-Offset` is past the bytes the server holds. Resume from the `Upload-Offset` response header.",
+                    "value": {
+                      "error": "resume from Upload-Offset",
+                      "code": "upload_offset_mismatch"
+                    }
+                  },
+                  "upload_in_progress": {
+                    "summary": "Another request is sending this file's bytes.",
+                    "value": {
+                      "error": "this file is already uploading",
+                      "code": "upload_in_progress"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_pending": {
+                    "summary": "The file was abandoned or is being deleted.",
+                    "value": {
+                      "error": "this upload can no longer finish",
+                      "code": "asset_not_pending"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "upload_too_large": {
+                    "summary": "The body is over 16 MiB, or runs past the size from `asset.create`.",
+                    "value": {
+                      "error": "the piece is larger than 16 MiB or than the rest of the file",
+                      "code": "upload_too_large"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "vault_migration_in_progress": {
+                    "summary": "Encryption is being turned on.",
+                    "value": {
+                      "error": "note writes are paused for encryption",
+                      "code": "vault_migration_in_progress"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "Insufficient Storage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "server_disk_full": {
+                    "summary": "The server cannot stage the rest of the file.",
+                    "value": {
+                      "error": "not enough space on the server",
+                      "code": "server_disk_full"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{id}/parts": {
+      "post": {
+        "operationId": "continueDirectUpload",
+        "tags": ["Files"],
+        "summary": "Upload a file straight to the bucket",
+        "description": "Lists the parts that the S3 bucket still needs. Get a URL for each from `POST /api/assets/{id}/parts/sign`, send its bytes there, and then call this again. When no parts are left, the file is stored and `ready`. The bucket keeps the parts, so an upload can continue after a reload, and any number of parts can be sent at once. If the bucket cannot be reached, use `PATCH /api/assets/{id}/upload` instead.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The parts to send next, at most 16.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadParts"
+                },
+                "example": {
+                  "stored": 16777216,
+                  "parts": [
+                    {
+                      "start": 16777216,
+                      "end": 33554432
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "upload_through_server": {
+                    "summary": "The file is empty, the server holds some of its bytes already, there is no S3 storage, or the bucket does not check what it receives. Use `PATCH /api/assets/{id}/upload`.",
+                    "value": {
+                      "error": "send this file to the server",
+                      "code": "upload_through_server"
+                    }
+                  },
+                  "upload_in_progress": {
+                    "summary": "Another request for this file is running.",
+                    "value": {
+                      "error": "this file is already uploading",
+                      "code": "upload_in_progress"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_pending": {
+                    "summary": "The file was abandoned or is being deleted.",
+                    "value": {
+                      "error": "this upload can no longer finish",
+                      "code": "asset_not_pending"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "commit_upload_failed": {
+                    "summary": "The bucket refused a request.",
+                    "value": {
+                      "error": "could not store the file",
+                      "code": "commit_upload_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{id}/parts/sign": {
+      "post": {
+        "operationId": "signUploadPart",
+        "tags": ["Files"],
+        "summary": "Get a URL for one part",
+        "description": "Signs a URL that takes one part from `POST /api/assets/{id}/parts`, and only if its bytes have the given SHA-256. The bucket itself checks this.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["start", "sha256"],
+                "properties": {
+                  "start": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0,
+                    "description": "Where the part starts in the file."
+                  },
+                  "sha256": {
+                    "$ref": "#/components/schemas/SHA256"
+                  }
+                }
+              },
+              "example": {
+                "start": 16777216,
+                "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where to send the part.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedPart"
+                },
+                "example": {
+                  "url": "https://files.s3.eu-west-1.amazonaws.com/kq7mzx2vlp5r6yfh4wncteab3d?partNumber=2&X-Amz-Signature=…",
+                  "headers": {
+                    "X-Amz-Content-Sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_sha256": {
+                    "summary": "`sha256` is missing or not a SHA-256.",
+                    "value": {
+                      "error": "sha256 must be 64 lowercase hex digits",
+                      "code": "invalid_sha256"
+                    }
+                  },
+                  "invalid_part": {
+                    "summary": "No part starts at `start`.",
+                    "value": {
+                      "error": "no part of this file starts there",
+                      "code": "invalid_part"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "upload_not_started": {
+                    "summary": "The upload has no open parts. Call `POST /api/assets/{id}/parts` first.",
+                    "value": {
+                      "error": "ask for the parts of this file first",
+                      "code": "upload_not_started"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/archived": {
+      "delete": {
+        "operationId": "deleteArchivedAssets",
+        "tags": ["Files"],
+        "summary": "Delete files a vault reset left",
+        "description": "Deletes now the files that vault resets kept in their archives. Nothing can open them, and each archive deletes its files when it expires 30 days after the reset. The archived notes stay until then. `archived` in the file list counts these files.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The files are deleted. The response has no body."
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "delete_archived_files_failed": {
+                    "summary": "A file could not be deleted. Try again.",
+                    "value": {
+                      "error": "could not delete the old files",
+                      "code": "delete_archived_files_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{id}/thumb": {
+      "get": {
+        "operationId": "downloadAssetThumbnail",
+        "tags": ["Files"],
+        "summary": "Download a file's thumbnail",
+        "description": "Streams the stored thumbnail as a download: a small JPEG, or an encrypted blob in a vault. To show a plaintext thumbnail in the browser, use `/assets/{id}/thumb` instead.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The thumbnail bytes.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                },
+                "example": "(binary)"
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Names the stored bytes. Send it back in `If-None-Match` to skip a download you already have.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"kq7mzx2vlp5r6yfh4wncteab3d\""
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  },
+                  "asset_not_ready": {
+                    "summary": "The file is still uploading or was abandoned.",
+                    "value": {
+                      "error": "this file has not finished uploading",
+                      "code": "asset_not_ready"
+                    }
+                  },
+                  "thumbnail_not_found": {
+                    "summary": "The file has no thumbnail.",
+                    "value": {
+                      "error": "this file has no thumbnail",
+                      "code": "thumbnail_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The bytes named in `If-None-Match` are still current. The response has no body."
+          }
+        }
+      },
+      "put": {
+        "operationId": "uploadAssetThumbnail",
+        "tags": ["Files"],
+        "summary": "Store a file's thumbnail",
+        "description": "The body is the whole thumbnail, at most 512 KiB: a JPEG, or in a vault the JPEG encrypted like a file with the `thumb-chunk` context. It replaces any earlier thumbnail. Thumbnails are derived data: any device can make one, and turning on encryption deletes the plaintext ones.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VaultProtocol"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "File ID chosen by the client: 26 characters of lowercase base32.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "example": "ab3dkq7mzx2vlp5r6yfh4wncte"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Stored."
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_thumbnail": {
+                    "summary": "The body is not a JPEG, or not encrypted in a vault.",
+                    "value": {
+                      "error": "the thumbnail is not in the expected format",
+                      "code": "invalid_thumbnail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "No file has this ID.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_ready": {
+                    "summary": "The file is still uploading or was abandoned.",
+                    "value": {
+                      "error": "this file has not finished uploading",
+                      "code": "asset_not_ready"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "thumbnail_too_large": {
+                    "summary": "The thumbnail is over 512 KiB.",
+                    "value": {
+                      "error": "the thumbnail is too large",
+                      "code": "thumbnail_too_large"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6903,6 +9235,10 @@
           "instance_id": {
             "type": "string",
             "description": "Identity of the server database. It changes only when the database is replaced."
+          },
+          "vault_keys": {
+            "$ref": "#/components/schemas/VaultKeys",
+            "description": "Same as `GET /api/vault/keys`. Present when `mode` is `encrypted` or `cleaning`."
           }
         }
       },
@@ -7258,7 +9594,7 @@
       "ChangesPage": {
         "title": "Changes page",
         "type": "object",
-        "required": ["changes", "nextSequence", "hasMore", "instance_id"],
+        "required": ["changes", "nextSequence", "latestSequence", "hasMore", "instance_id"],
         "properties": {
           "changes": {
             "type": "array",
@@ -7266,6 +9602,11 @@
               "$ref": "#/components/schemas/Change"
             },
             "description": "Changes, oldest first."
+          },
+          "latestSequence": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The newest sequence when the page was read. A full listing read after it holds every change up to there."
           },
           "nextSequence": {
             "type": "integer",
@@ -7305,12 +9646,20 @@
           },
           "type": {
             "type": "string",
-            "enum": ["note.save", "note.delete", "note.pin", "prefs.save", "noop"],
-            "description": "Operation type. `note.save`, `note.delete`, and `note.pin` change a note. `prefs.save` changes preferences. `noop` only uses a sequence number."
+            "enum": [
+              "note.save",
+              "note.delete",
+              "note.pin",
+              "asset.create",
+              "asset.rename",
+              "prefs.save",
+              "noop"
+            ],
+            "description": "Operation type. `note.save`, `note.delete`, and `note.pin` change a note. `prefs.save` changes preferences. `noop` only uses a sequence number. `asset.create` announces a file and `asset.rename` gives it another name."
           },
           "note_id": {
             "$ref": "#/components/schemas/ID",
-            "description": "Target note. Required for note operations."
+            "description": "Target note. Required for note operations. Operations on files use `__assets__`."
           },
           "base_revision": {
             "type": "integer",
@@ -7340,6 +9689,29 @@
           "prefs": {
             "$ref": "#/components/schemas/Preferences",
             "description": "Preferences. Required for `prefs.save`."
+          },
+          "asset_ids": {
+            "type": "array",
+            "maxItems": 10000,
+            "items": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "description": "`note.save` only. Every file the note links to, replacing the previous set. Absent leaves the set unchanged."
+          },
+          "delete_assets": {
+            "type": "boolean",
+            "description": "`note.delete` only. Files that no other note links to are deleted after 24 hours unless something links to them again."
+          },
+          "asset": {
+            "description": "Required for operations on files.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetCreate"
+              },
+              {
+                "$ref": "#/components/schemas/AssetRename"
+              }
+            ]
           }
         }
       },
@@ -7362,12 +9734,20 @@
           },
           "type": {
             "type": "string",
-            "enum": ["note.save", "note.delete", "note.pin", "prefs.save", "noop"],
-            "description": "Operation type. `note.save`, `note.delete`, and `note.pin` change a note. `prefs.save` changes preferences. `noop` only uses a sequence number."
+            "enum": [
+              "note.save",
+              "note.delete",
+              "note.pin",
+              "asset.create",
+              "asset.rename",
+              "prefs.save",
+              "noop"
+            ],
+            "description": "Operation type. `note.save`, `note.delete`, and `note.pin` change a note. `prefs.save` changes preferences. `noop` only uses a sequence number. `asset.create` announces a file and `asset.rename` gives it another name."
           },
           "note_id": {
             "$ref": "#/components/schemas/ID",
-            "description": "Target note. Required for note operations."
+            "description": "Target note. Required for note operations. Operations on files use `__assets__`."
           },
           "base_revision": {
             "type": "integer",
@@ -7395,6 +9775,29 @@
           "prefs": {
             "$ref": "#/components/schemas/Preferences",
             "description": "Preferences. Required for `prefs.save`."
+          },
+          "asset_ids": {
+            "type": "array",
+            "maxItems": 10000,
+            "items": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "description": "`note.save` only. Every file the note links to, replacing the previous set. Absent leaves the set unchanged."
+          },
+          "delete_assets": {
+            "type": "boolean",
+            "description": "`note.delete` only. Files that no other note links to are deleted after 24 hours unless something links to them again."
+          },
+          "asset": {
+            "description": "Required for operations on files.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetCreate"
+              },
+              {
+                "$ref": "#/components/schemas/AssetRename"
+              }
+            ]
           }
         }
       },
@@ -7471,6 +9874,15 @@
             "type": "integer",
             "format": "int64",
             "description": "New pin position. `note.pin` only."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "New `updated_at` of the note. `note.save` only."
+          },
+          "tags": {
+            "type": "string",
+            "description": "The stored tags, when they differ from those sent. `note.save` only."
           }
         }
       },
@@ -7491,6 +9903,16 @@
             "format": "int64",
             "minimum": 1,
             "description": "`client_sequence` that the server expects next."
+          },
+          "sync_from": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sequence of the newest change before this push."
+          },
+          "sync_to": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sequence of the newest change after this push. Every change after `sync_from` comes from this push."
           }
         }
       },
@@ -7628,7 +10050,7 @@
           "showAppVersion": {
             "type": "boolean",
             "default": false,
-            "description": "Shows the app version next to the logo on Home."
+            "description": "Shows the version next to the logo on Home."
           },
           "showEncryptionStatus": {
             "type": "boolean",
@@ -7644,6 +10066,28 @@
           "statusDisplay": {
             "type": "string",
             "description": "Sync status display. The web app uses `normal`, `compact`, or `off`."
+          },
+          "imageQuality": {
+            "type": "string",
+            "enum": ["compressed", "original"],
+            "default": "compressed",
+            "description": "Whether pasted or dropped images are compressed before upload."
+          },
+          "unusedFiles": {
+            "type": "string",
+            "enum": ["keep", "delete-30d"],
+            "default": "keep",
+            "description": "Whether files no note uses are kept or deleted 30 days after the last note stopped using them."
+          },
+          "thumbnails": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether devices make and show small previews of images and videos."
+          },
+          "linkPreviews": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether pointing at a link to a web page shows the page's title and picture, which the server reads."
           },
           "contentWidth": {
             "$ref": "#/components/schemas/ContentWidth",
@@ -8400,6 +10844,317 @@
           },
           "envelope": {
             "$ref": "#/components/schemas/Envelope"
+          }
+        }
+      },
+      "AssetID": {
+        "type": "string",
+        "pattern": "^[a-z2-7]{26}$",
+        "description": "128 random bits in lowercase base32, chosen by the client."
+      },
+      "AssetCreate": {
+        "title": "AssetCreate",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "size", "meta"],
+        "description": "Announces a file before its bytes upload, so a note can link to it at once.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AssetID"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Bytes the server will store: the file itself, or its encrypted blob in an encrypted vault. At most the server's `asset_max_size` plus the blob format's overhead."
+          },
+          "meta": {
+            "description": "At most 4 KiB. A plaintext vault sends a JSON object that needs a non-empty `name` and may carry `mime`, `w`, `h`, `thumbhash` and `compressed`. An encrypted vault sends an envelope sealed with the asset metadata key.",
+            "oneOf": [
+              {
+                "type": "object"
+              },
+              {
+                "$ref": "#/components/schemas/Envelope"
+              }
+            ]
+          }
+        }
+      },
+      "AssetRename": {
+        "title": "AssetRename",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "meta"],
+        "description": "Gives a file another name. A file that no longer exists is skipped.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AssetID"
+          },
+          "meta": {
+            "description": "At most 4 KiB. A plaintext vault sends a JSON object of which only `name` is used; a name with another extension than the file has is skipped. An encrypted vault sends the complete metadata in an envelope sealed with the asset metadata key, and the client must keep the extension.",
+            "oneOf": [
+              {
+                "type": "object"
+              },
+              {
+                "$ref": "#/components/schemas/Envelope"
+              }
+            ]
+          }
+        }
+      },
+      "Asset": {
+        "title": "Asset",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "size",
+          "meta",
+          "state",
+          "uploader_device",
+          "uploader_name",
+          "created_at",
+          "notes",
+          "sequence"
+        ],
+        "description": "One file in the index. The server never reads an encrypted vault's metadata.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AssetID"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Stored bytes."
+          },
+          "thumb": {
+            "type": "boolean",
+            "description": "Whether the file has a thumbnail. Left out when it has none."
+          },
+          "meta": {
+            "description": "The metadata from `asset.create`, with the name from the last `asset.rename`."
+          },
+          "epoch": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Key epoch of the encrypted metadata, and of the bytes unless `plain` is true. Absent in a plaintext vault."
+          },
+          "plain": {
+            "type": "boolean",
+            "description": "True for a file in an encrypted vault whose bytes are from before encryption was turned on. Left out otherwise."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["pending", "ready", "abandoned", "deleting"],
+            "description": "`pending` until every byte has arrived. Only `ready` files serve bytes."
+          },
+          "uploader_device": {
+            "type": "string",
+            "description": "Device ID of the session that announced the file."
+          },
+          "uploader_name": {
+            "type": "string",
+            "description": "That device's name, for \"Uploading from\" labels."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "unreferenced_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the last note stopped linking to the file. Absent while a note links to it."
+          },
+          "delete_after": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a deleted file's bytes go. Absent unless the file, or a note with its files, was deleted. A new link or a restore cancels it."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ID"
+            },
+            "description": "Notes that link to the file."
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Change sequence of this row."
+          }
+        }
+      },
+      "AssetList": {
+        "title": "AssetList",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sequence", "assets", "deleted", "more", "max_size", "storage"],
+        "properties": {
+          "sequence": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pass it as `since` to fetch only later changes."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Whether more changes follow this page."
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Asset"
+            }
+          },
+          "deleted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetID"
+            },
+            "description": "Files removed since `since`. Empty without `since`."
+          },
+          "max_size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Largest file the server accepts, in bytes before encryption. 0 means no limit."
+          },
+          "storage": {
+            "type": "string",
+            "enum": ["disk", "s3"],
+            "description": "Where the server keeps files: its own disk, or S3-compatible storage."
+          },
+          "archived": {
+            "type": "object",
+            "description": "Files that vault resets left, which nothing can open. Absent when there are none.",
+            "required": ["files", "bytes", "expires_at"],
+            "properties": {
+              "files": {
+                "type": "integer",
+                "description": "Number of files."
+              },
+              "bytes": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Their stored size, in bytes."
+              },
+              "expires_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the last archive expires and deletes its files."
+              }
+            }
+          }
+        }
+      },
+      "SHA256": {
+        "title": "SHA256",
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "SignedPart": {
+        "title": "SignedPart",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["url", "headers"],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Takes the part with `PUT` for one hour, in exactly its length."
+          },
+          "headers": {
+            "type": "object",
+            "description": "Headers to send with the part. The bucket refuses a part that does not match them.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "UploadParts": {
+        "title": "UploadParts",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["stored", "parts"],
+        "properties": {
+          "stored": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes the bucket holds."
+          },
+          "parts": {
+            "type": "array",
+            "description": "Parts to send next. Empty once the file is stored.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["start", "end"],
+              "properties": {
+                "start": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Where the part starts in the file."
+                },
+                "end": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Where it ends. This byte is not part of it."
+                }
+              }
+            }
+          }
+        }
+      },
+      "DirectDownload": {
+        "title": "DirectDownload",
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The response the server would have sent, with its body at `url`.",
+        "required": ["url", "status", "headers"],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Serves the bytes with `GET`."
+          },
+          "range": {
+            "type": "string",
+            "description": "The `Range` header to send. Absent for the whole file."
+          },
+          "status": {
+            "type": "integer",
+            "description": "The status of the response."
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Its headers."
+          }
+        }
+      },
+      "VaultKeys": {
+        "title": "Wrapped vault keys",
+        "type": "object",
+        "required": ["vault_id", "epoch", "wrapped_key", "wrapped_recovery_key"],
+        "properties": {
+          "vault_id": {
+            "$ref": "#/components/schemas/VaultID"
+          },
+          "epoch": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Current vault epoch."
+          },
+          "wrapped_key": {
+            "$ref": "#/components/schemas/Envelope",
+            "description": "Vault key, encrypted with the password key."
+          },
+          "wrapped_recovery_key": {
+            "$ref": "#/components/schemas/Envelope",
+            "description": "Vault key, encrypted with the recovery key."
           }
         }
       }

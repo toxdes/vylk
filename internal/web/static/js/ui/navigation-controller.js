@@ -20,6 +20,7 @@
     loadDashboard,
     noteSaver,
     openPreferences,
+    prepareNote = async () => {},
     hasPendingOperations,
     putLocalNote,
     routes,
@@ -55,28 +56,27 @@
       }
       const data = local ?? (await getLocalNote(id));
       if (!data || !isCurrent()) return false;
+      await prepareNote(data);
+      if (!isCurrent()) return false;
       if (isEditorVisible() && !leaveConfirmed && !(await beforeLeave())) return false;
       if (!isCurrent()) return false;
       showNoteInEditor(data);
       if (route === 'push') routes.setNote(id);
-      else if (route === 'replace') routes.setNote(id, {replace: true});
       await showConflictResolverFor(id, isCurrent);
       return isCurrent();
     }
 
-    function normalizeWikiTitle(title) {
-      return title.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
-    }
-
+    // A followed link stacks: Back returns to the note that holds it.
     async function followWikiLink(title) {
       title = title.trim().replace(/\s+/g, ' ');
       if (!title) return;
       if (isDirty()) await saveCurrentNote(false);
+      const {normalizeTitle} = global.VylkNoteLinks;
       const existing = (await getNoteSummaries()).find(
-        (note) => normalizeWikiTitle(note.title || '') === normalizeWikiTitle(title),
+        (note) => normalizeTitle(note.title) === normalizeTitle(title),
       );
       if (existing) {
-        await openNote(existing.id, {route: 'replace'});
+        await openNote(existing.id);
         return;
       }
       if (!(await beforeLeave())) return;
@@ -165,6 +165,7 @@
             route: 'none',
             section: window.history.state?.section,
             detail: window.history.state?.detail,
+            list: window.history.state?.list,
           });
           return;
         }
@@ -175,6 +176,7 @@
             route: 'none',
             section: window.history.state?.section,
             detail: window.history.state?.detail,
+            list: window.history.state?.list,
           });
           return;
         }
@@ -187,6 +189,7 @@
             route: 'none',
             section: window.history.state?.section,
             detail: window.history.state?.detail,
+            list: window.history.state?.list,
           });
         return;
       }

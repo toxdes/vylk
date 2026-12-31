@@ -97,21 +97,37 @@ func TestManifestUsesConfiguredAppName(t *testing.T) {
 	if manifest["name"] != "Acme Notes" || manifest["short_name"] != "Acme Notes" {
 		t.Fatalf("manifest names = %#v", manifest)
 	}
+	maskable := false
+	for _, entry := range manifest["icons"].([]any) {
+		icon := entry.(map[string]any)
+		file := httptest.NewRecorder()
+		assets.Handler(func(string) bool { return false }).ServeHTTP(file, httptest.NewRequest(http.MethodGet, icon["src"].(string), nil))
+		if file.Code != http.StatusOK {
+			t.Fatalf("manifest icon %s = status %d", icon["src"], file.Code)
+		}
+		maskable = maskable || icon["purpose"] == "maskable"
+	}
+	if !maskable {
+		t.Fatal("manifest has no maskable icon")
+	}
 }
 
 func TestAppRevisionIncludesConfiguredAppName(t *testing.T) {
 	if web.Revision("VYLK") == web.Revision("Acme Notes") {
 		t.Fatal("app revision did not change with configured app name")
 	}
+	if web.Revision("VYLK") == web.Revision("VYLK", "https://files.example.com") {
+		t.Fatal("app revision did not change with the servers its pages may reach")
+	}
 }
 
 func TestSecurityHeadersUseStrictCSP(t *testing.T) {
-	handler := securityHeaders(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	handler := securityHeaders(nil, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	result := httptest.NewRecorder()
 	handler.ServeHTTP(result, httptest.NewRequest(http.MethodGet, "/", nil))
 
 	csp := result.Header().Get("Content-Security-Policy")
-	for _, directive := range []string{"script-src 'self' 'wasm-unsafe-eval'", "style-src 'self'", "connect-src 'self'", "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com", "worker-src 'self'", "object-src 'none'"} {
+	for _, directive := range []string{"script-src 'self' 'wasm-unsafe-eval'", "style-src 'self'", "img-src 'self' https: data: blob:;", "media-src 'self' blob:;", "connect-src 'self'", "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com", "worker-src 'self'", "object-src 'none'"} {
 		if !strings.Contains(csp, directive) {
 			t.Fatalf("CSP %q is missing %q", csp, directive)
 		}
@@ -195,8 +211,8 @@ func TestLegacyIPBansAreClearedByMigration(t *testing.T) {
 		t.Fatalf("apply ban-clearing migration: %v", err)
 	}
 	var count int
-	if err := db.QueryRow("SELECT COUNT(*) FROM ip_bans").Scan(&count); err != nil || count != 0 {
-		t.Fatalf("legacy bans after migration = %d, %v; want 0", count, err)
+	if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE name = 'ip_bans'").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("legacy ban tables after migration = %d, %v; want 0", count, err)
 	}
 }
 

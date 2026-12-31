@@ -53,15 +53,7 @@
       return element('span', {className: 'tag-dot', 'aria-hidden': 'true'});
     }
 
-    function icon(name) {
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.setAttribute('class', 'icon');
-      svg.setAttribute('aria-hidden', 'true');
-      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-      use.setAttribute('href', `#icon-${name}`);
-      svg.append(use);
-      return svg;
-    }
+    const icon = (name) => root.VylkIcon.element(document, name);
 
     function colorLabel(id) {
       return palette.find((color) => color.id === id)?.label || 'None';
@@ -177,8 +169,8 @@
     // Rows are rebuilt on every change; `focus` names the control to return to.
     function render(focus) {
       summary.textContent = tags.length
-        ? `${tags.length} ${tags.length === 1 ? 'tag' : 'tags'}. Changes apply to every note with the tag.`
-        : 'No tags yet. Add one here or type it into a note.';
+        ? `${tags.length} ${tags.length === 1 ? 'tag' : 'tags'}. Changes apply to all notes.`
+        : 'No tags. Add one here or in a note.';
       const rowsFor = (tag) => {
         const rows = [row(tag)];
         if (paletteFor === tag.name) rows.push(paletteRow(tag.name));
@@ -191,7 +183,7 @@
         ...(tags.length
           ? [
               groupLabel(
-                tagColors.bar() ? 'Shown in bar' : 'Shown in bar · most used',
+                tagColors.bar() ? 'Shown in bar' : 'Shown in bar, most used first',
                 'tags-group-shown',
               ),
               ...(shown.length
@@ -199,7 +191,7 @@
                 : [
                     element('li', {
                       className: 'tags-bar-empty',
-                      textContent: 'Drag tags here to show them in the bar.',
+                      textContent: 'Drag tags here to show them.',
                     }),
                   ]),
               groupLabel('Hidden from bar', 'tags-group-hidden'),
@@ -528,5 +520,5 @@
     return {close, open};
   }
 
-  root.VylkTagManager = {create, listTags};
+  root.VylkTagManager = {create};
 })(typeof window !== 'undefined' ? window : globalThis);

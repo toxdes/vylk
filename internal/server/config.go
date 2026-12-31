@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"vylk/internal/asset"
 	"vylk/internal/store"
 	"vylk/internal/web"
 )
@@ -24,6 +25,11 @@ type runtimeConfig struct {
 	OpenBrowser            bool
 	ArtificialDelay        time.Duration
 	AIConcurrency          int
+	// AssetDir defaults to a folder inside NotesDir once that path is absolute.
+	AssetDir     string
+	AssetMaxSize int64
+	// AssetS3 keeps files in a bucket instead of AssetDir; staging stays in AssetDir.
+	AssetS3 *asset.S3Config
 }
 
 func validateRuntimeCredentials(config runtimeConfig, vault *store.VaultConfig) error {
@@ -73,6 +79,25 @@ func loadRuntimeConfig(args []string, getenv func(string) string, secret func(st
 	if err != nil || aiConcurrency < 1 || aiConcurrency > 8 {
 		return runtimeConfig{}, fmt.Errorf("VYLK_AI_CONCURRENCY must be an integer from 1 to 8")
 	}
+	assetMaxSize := int64(0) // no limit
+	if value := getenv("VYLK_ASSET_MAX_SIZE"); value != "" {
+		if assetMaxSize, err = asset.ParseSize(value); err != nil {
+			return runtimeConfig{}, fmt.Errorf("VYLK_ASSET_MAX_SIZE: %w", err)
+		}
+	}
+	var assetS3 *asset.S3Config
+	switch storeKind := valueOrDefault(getenv("VYLK_ASSET_STORE"), "local"); storeKind {
+	case "local":
+	case "s3":
+		if assetS3, err = loadS3Config(getenv, secret); err != nil {
+			return runtimeConfig{}, err
+		}
+		if asset.MaxStoredSize(assetMaxSize) > asset.MaxS3ObjectSize {
+			return runtimeConfig{}, fmt.Errorf("VYLK_ASSET_MAX_SIZE must leave files under 5 TiB with S3 storage, the largest object S3 stores")
+		}
+	default:
+		return runtimeConfig{}, fmt.Errorf("VYLK_ASSET_STORE must be local or s3, not %q", storeKind)
+	}
 	return runtimeConfig{
 		AIConcurrency:          aiConcurrency,
 		AppName:                appName,
@@ -85,7 +110,47 @@ func loadRuntimeConfig(args []string, getenv func(string) string, secret func(st
 		RequireStrongPasswords: requireStrongPasswords,
 		OpenBrowser:            shouldOpenBrowser(args, getenv),
 		ArtificialDelay:        parseArtificialRTTDelay(getenv(artificialRTTDelayEnv)),
+		AssetDir:               getenv("VYLK_ASSET_DIR"),
+		AssetMaxSize:           assetMaxSize,
+		AssetS3:                assetS3,
 	}, nil
+}
+
+func loadS3Config(getenv func(string) string, secret func(string) (string, error)) (*asset.S3Config, error) {
+	config := &asset.S3Config{
+		Endpoint: getenv("VYLK_S3_ENDPOINT"),
+		Bucket:   getenv("VYLK_S3_BUCKET"),
+		Prefix:   getenv("VYLK_S3_PREFIX"),
+		Region:   valueOrDefault(getenv("AWS_REGION"), getenv("AWS_DEFAULT_REGION")),
+	}
+	config.AccessKeyID = getenv("AWS_ACCESS_KEY_ID")
+	var err error
+	if config.SecretAccessKey, err = secret("AWS_SECRET_ACCESS_KEY"); err != nil {
+		return nil, fmt.Errorf("AWS_SECRET_ACCESS_KEY: %w", err)
+	}
+	if config.SessionToken, err = secret("AWS_SESSION_TOKEN"); err != nil {
+		return nil, fmt.Errorf("AWS_SESSION_TOKEN: %w", err)
+	}
+	if config.PathStyle, err = strconv.ParseBool(valueOrDefault(getenv("VYLK_S3_FORCE_PATH_STYLE"), "false")); err != nil {
+		return nil, fmt.Errorf("VYLK_S3_FORCE_PATH_STYLE must be true, false, 1, or 0: %w", err)
+	}
+	// Most S3-compatible services accept us-east-1 when they have no regions.
+	if config.Region == "" && config.Endpoint != "" {
+		config.Region = "us-east-1"
+	}
+	switch {
+	case config.Bucket == "":
+		return nil, fmt.Errorf("VYLK_S3_BUCKET is required with VYLK_ASSET_STORE=s3")
+	case config.Region == "":
+		return nil, fmt.Errorf("AWS_REGION is required with VYLK_ASSET_STORE=s3 on AWS")
+	case config.AccessKeyID == "" || config.SecretAccessKey == "":
+		return nil, fmt.Errorf("AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are required with VYLK_ASSET_STORE=s3")
+	}
+	// Validates the endpoint now rather than at startup.
+	if _, err := asset.NewS3Store(*config); err != nil {
+		return nil, err
+	}
+	return config, nil
 }
 
 func valueOrDefault(value, fallback string) string {

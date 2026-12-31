@@ -1,0 +1,80 @@
+[
+  {
+    "why": "no header sends the whole file",
+    "header": "",
+    "size": 10,
+    "range": null
+  },
+  {
+    "why": "the first bytes",
+    "header": "bytes=0-3",
+    "size": 10,
+    "range": [0, 3]
+  },
+  {
+    "why": "an open end runs to the last byte",
+    "header": "bytes=4-",
+    "size": 10,
+    "range": [4, 9]
+  },
+  {
+    "why": "an end past the file stops at it",
+    "header": "bytes=4-99",
+    "size": 10,
+    "range": [4, 9]
+  },
+  {
+    "why": "a suffix is the last bytes",
+    "header": "bytes=-3",
+    "size": 10,
+    "range": [7, 9]
+  },
+  {
+    "why": "a suffix longer than the file is all of it",
+    "header": "bytes=-30",
+    "size": 10,
+    "range": [0, 9]
+  },
+  {
+    "why": "a start past the end cannot be met",
+    "header": "bytes=10-",
+    "size": 10,
+    "range": false
+  },
+  {
+    "why": "an empty suffix cannot be met",
+    "header": "bytes=-0",
+    "size": 10,
+    "range": false
+  },
+  {
+    "why": "an empty file has no range",
+    "header": "bytes=0-",
+    "size": 0,
+    "range": false
+  },
+  {
+    "why": "several ranges are ignored",
+    "header": "bytes=0-1,4-5",
+    "size": 10,
+    "range": null
+  },
+  {
+    "why": "a reversed range is ignored",
+    "header": "bytes=5-2",
+    "size": 10,
+    "range": null
+  },
+  {
+    "why": "another unit is ignored",
+    "header": "items=0-3",
+    "size": 10,
+    "range": null
+  },
+  {
+    "why": "no numbers are ignored",
+    "header": "bytes=-",
+    "size": 10,
+    "range": null
+  }
+]

@@ -14,7 +14,7 @@
     syncing: {label: 'Syncing', title: 'Synchronizing changes', icon: 'cloud'},
     offline: {
       label: 'Offline',
-      title: 'Offline — changes are saved on this device',
+      title: 'Offline. Changes are saved on this device.',
       icon: 'cloud-off',
     },
     unsaved: {
@@ -23,13 +23,22 @@
       icon: 'alert-circle',
     },
   };
+  // What still has to leave this device takes the place of the status, except of these.
+  const OUTRANKS_PENDING = ['offline', 'unsaved', 'reconnected'];
+  const PENDING_STATES = {
+    pending: {label: 'pending', icon: 'cloud-upload'},
+    uploading: {label: 'Uploading', icon: 'cloud-upload'},
+    paused: {label: 'Upload paused', icon: 'player-pause'},
+    failed: {label: 'Upload failed', icon: 'alert-circle'},
+  };
   const BACK_ONLINE = {
     label: 'Back online',
     title: 'Back online. Changes synced.',
     icon: 'cloud-check',
   };
 
-  function waitForRevisionController(serviceWorker, revision, timeoutMs = 15000) {
+  const WORKER_WAIT_MS = 15_000;
+  function waitForRevisionController(window, serviceWorker, revision) {
     const matches = () => {
       if (!serviceWorker.controller) return false;
       return new URL(serviceWorker.controller.scriptURL).searchParams.get('revision') === revision;
@@ -37,7 +46,7 @@
     if (matches()) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const finish = (error) => {
-        clearTimeout(timer);
+        window.clearTimeout(timer);
         serviceWorker.removeEventListener('controllerchange', changed);
         if (error) reject(error);
         else resolve();
@@ -45,9 +54,9 @@
       const changed = () => {
         if (matches()) finish();
       };
-      const timer = setTimeout(
-        () => finish(new Error('The update is not ready yet. Try Reload again.')),
-        timeoutMs,
+      const timer = window.setTimeout(
+        () => finish(new Error('The update is not ready. Try again.')),
+        WORKER_WAIT_MS,
       );
       serviceWorker.addEventListener('controllerchange', changed);
       changed();
@@ -75,6 +84,8 @@
     let statusRevealTimer = null;
     let statusGeneration = 0;
     let currentStatus = 'online';
+    let shownStatus = 'online';
+    let pending = null;
     let reconnectedTimer = null;
     let pausedMessage = '';
     let diagnostic = {detail: '', responseStatus: 0};
@@ -106,6 +117,31 @@
           .setAttribute('href', `#icon-${config.icon}`);
       });
       for (const button of selectAll('.offline-btn')) button.hidden = state !== 'offline';
+      shownStatus = state;
+      drawPending();
+    }
+
+    // `next` is how many changes wait for a manual sync, or what uploads are doing, or null.
+    function showPending(next) {
+      pending = next;
+      drawPending();
+    }
+
+    function drawPending() {
+      const shown = pending && !OUTRANKS_PENDING.includes(shownStatus);
+      for (const button of selectAll('.pending-btn')) {
+        button.hidden = !shown;
+        if (!shown) continue;
+        const {state, count, percent} = pending;
+        const {label, icon} = PENDING_STATES[state];
+        const text =
+          {pending: `${count} ${label}`, uploading: `${label} ${percent}%`}[state] || label;
+        button.dataset.state = state;
+        button.title = `${text}. Select to see your changes.`;
+        button.setAttribute('aria-label', button.title);
+        button.querySelector('.sync-indicator-label').textContent = text;
+        button.querySelector('use').setAttribute('href', `#icon-${icon}`);
+      }
     }
 
     // The status says "Back online" for a moment, then returns to whatever it would show.
@@ -153,9 +189,21 @@
 
     // kind: 'info' (default), 'success', 'warning', or 'error'. Errors that belong to no
     // single field show here; they stay a little longer, since they ask the reader to act.
-    function showToast(text, kind = '') {
+    // An `action` ({label, run}) adds a button, and time to reach it.
+    function showToast(text, kind = '', action = null) {
       const {toast} = createToast(kind || 'info', text);
-      window.setTimeout(() => dismissToast(toast), kind === 'error' ? 6000 : 3200);
+      if (action) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-primary toast-action';
+        button.textContent = action.label;
+        button.addEventListener('click', () => {
+          dismissToast(toast);
+          action.run();
+        });
+        toast.append(button);
+      }
+      window.setTimeout(() => dismissToast(toast), action || kind === 'error' ? 6000 : 3200);
     }
 
     function showUpdateAvailable() {
@@ -173,8 +221,7 @@
           await beforeReload();
           const target = latestRevision;
           await prepareReload(target);
-          if (target !== latestRevision)
-            throw new Error('Another update arrived. Try Reload again.');
+          if (target !== latestRevision) throw new Error('A newer update is available. Try again.');
           window.location.reload();
         } catch (error) {
           console.warn('app update failed', error);
@@ -190,10 +237,9 @@
     async function prepareReload(revision = latestRevision) {
       if (!navigator.serviceWorker) return;
       const registration = await registerServiceWorker(revision);
-      if (!registration)
-        throw new Error('Could not download the update. Try again when connected.');
+      if (!registration) throw new Error('Could not download the update. Check your connection.');
       await registration.update();
-      await waitForRevisionController(navigator.serviceWorker, revision);
+      await waitForRevisionController(window, navigator.serviceWorker, revision);
     }
 
     function setDiagnostic(detail, responseStatus = 0) {
@@ -319,9 +365,10 @@
       showSyncComplete,
       showSyncPaused,
       showToast,
+      showPending,
       statusCheckIsCurrent,
     };
   }
 
-  root.VylkFeedback = {create, waitForRevisionController};
+  root.VylkFeedback = {create};
 })(typeof window !== 'undefined' ? window : globalThis);

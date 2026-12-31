@@ -347,6 +347,43 @@ test.each([409, 200])('bounds repeated identical push batches after HTTP %s', as
   expect(requests).toBe(2);
 });
 
+test.each([
+  {
+    name: 'its own changes only',
+    results: [
+      [4, 5],
+      [5, 6],
+    ],
+    complete: true,
+  },
+  {
+    name: 'a change from elsewhere between batches',
+    results: [
+      [4, 5],
+      [6, 7],
+    ],
+    complete: false,
+  },
+  {name: 'a server that does not say', results: [[], []], complete: false},
+])('a push of two batches knows it holds every change: $name', async ({results, complete}) => {
+  const batches = results.map((_, index) => [
+    {op_id: `edit-${index}`, client_sequence: index + 1, type: 'noop'},
+  ]);
+  const flush = globalThis.VylkSyncPusher.create({
+    APIError: globalThis.VylkHTTP.APIError,
+    claimBatch: async () => batches.shift() || [],
+    getDeviceID: async () => 'device-a',
+    serialize: (item) => item,
+    applyAcknowledgement: async () => {},
+    syncFetch: async (_path, {body}) => {
+      const [sync_from, sync_to] = results[body.operations[0].client_sequence - 1];
+      const acknowledged = [{op_id: body.operations[0].op_id, status: 'applied'}];
+      return {response: {status: 200, ok: true}, data: {acknowledged, sync_from, sync_to}};
+    },
+  });
+  expect((await flush()).complete).toBe(complete);
+});
+
 test('does not repair sequences or discard edits when a push reaches a replacement database', async () => {
   const repairSequenceGap = vi.fn();
   const quarantine = vi.fn();
@@ -425,4 +462,54 @@ test('manual sync downloads in the background and uploads only when asked', asyn
   expect(flush).toHaveBeenCalledTimes(1);
   expect(queued).toHaveLength(0);
   expect(dependencies.finishStatus).toHaveBeenLastCalledWith('online');
+});
+
+test('a page of changes is stored a batch at a time, and an interrupted one is read again', async () => {
+  const changes = Array.from({length: 60}, (_, index) => ({
+    note_id: `n${index}`,
+    revision: 1,
+    deleted: index === 59,
+  }));
+  const state = new Map();
+  const notes = new Map([['n59', {id: 'n59', revision: 0}]]);
+  // How many notes are stored when each batch is asked for.
+  const storedAt = [];
+  let broken = true;
+  const table = (map, keyOf) => ({
+    get: (key) => map.get(key),
+    getAllKeys: () => [...map.keys()],
+    put: (value) => map.set(keyOf(value), value),
+    delete: (key) => map.delete(key),
+  });
+  vi.stubGlobal('VylkIndexedDB', {uniqueKeys: async () => new Set()});
+  const remote = globalThis.VylkRemoteNotes.create({
+    api: async (path) => {
+      if (path.startsWith('/api/sync?')) return {changes, nextSequence: 60, hasMore: false};
+      storedAt.push(notes.size);
+      if (broken && storedAt.length === 2) throw new Error('offline');
+      const ids = decodeURIComponent(path.split('ids=')[1]).split(',');
+      return {notes: ids.map((id) => ({id, revision: 1})), missing: []};
+    },
+    getCurrentNoteID: () => null,
+    getOfflineState: async (key) => state.get(key)?.value,
+    handleServerIdentity: async () => false,
+    isDirty: () => false,
+    requestValue: async (value) => value,
+    withOfflineStore: async (_names, _mode, work) =>
+      work({
+        notes: table(notes, (note) => note.id),
+        note_meta: table(notes, (note) => note.id),
+        queue: {index: () => null},
+        state: table(state, (entry) => entry.key),
+      }),
+  });
+  await expect(remote.pull()).rejects.toThrow('offline');
+  expect(state.has('syncSequence')).toBe(false);
+  broken = false;
+  await expect(remote.pull()).resolves.toEqual({changed: true});
+  // The first try stored 25, which the second does not ask for again.
+  expect(storedAt).toEqual([1, 26, 26, 51]);
+  expect([notes.size, notes.has('n59')]).toEqual([59, false]);
+  expect(state.get('syncSequence').value).toBe(60);
+  vi.unstubAllGlobals();
 });

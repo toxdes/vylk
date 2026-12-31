@@ -147,18 +147,18 @@
         // Key problems belong to the words; anything else is not the field's fault.
         const keyMessage =
           error.code === 'invalid_credentials' || error.name === 'OperationError'
-            ? 'That recovery key did not unlock your notes. Check the words and their order.'
+            ? 'Incorrect recovery key. Check the words and their order.'
             : /24 words/i.test(error.message || '')
-              ? 'Check that your recovery key has the correct 24 words in order.'
+              ? 'Check the 24 words and their order.'
               : '';
         if (keyMessage) errors.field(recoveryWordTarget, keyMessage);
         else
           errors.alert(
             error.code === 'login_rate_limited'
-              ? 'Too many attempts. Please try again later.'
+              ? 'Too many attempts. Try again later.'
               : error.kind === 'network' || error.kind === 'timeout'
-                ? 'Could not reach Vylk. Reconnect and try again.'
-                : 'Could not sign in. Please try again.',
+                ? 'Could not reach the server. Try again.'
+                : 'Could not sign in. Try again.',
             'Could not sign in',
           );
       } finally {
@@ -180,6 +180,8 @@
       setAuthenticationRequired(false);
       clearDiagnostic();
       try {
+        const password = event.target.password.value;
+        const early = vaultSession.deriveEarly(password);
         // Another device may have rotated the KDF salt or reset the vault since
         // this page loaded. Bootstrap retains its cached offline fallback.
         await vaultSession.bootstrap();
@@ -188,12 +190,10 @@
           return;
         }
         const result = vaultSession.encrypted()
-          ? await vaultSession.unlock(event.target.password.value, {
-              remember: true,
-            })
+          ? await vaultSession.unlock(password, {remember: true, early})
           : await api('/api/login', {
               method: 'POST',
-              body: JSON.stringify({password: event.target.password.value}),
+              body: JSON.stringify({password}),
             });
         await completeSignIn(result);
       } catch (error) {
@@ -202,8 +202,8 @@
         if (error.code === 'invalid_credentials')
           document.querySelector('#login-error').textContent = 'Wrong password';
         else if (error.code === 'login_rate_limited')
-          showToast('Too many attempts. Please try again later.', 'error');
-        else errors.alert('Could not sign in. Please try again.', 'Could not sign in');
+          showToast('Too many attempts. Try again later.', 'error');
+        else errors.alert('Could not sign in. Try again.', 'Could not sign in');
       }
     });
   }

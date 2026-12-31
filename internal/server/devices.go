@@ -91,5 +91,6 @@ func (a *app) handleSignOutDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	// A signed-out device's layout would otherwise outlive it forever.
 	_ = store.DeleteDeviceUIState(a.db, id)
+	a.abandonDeviceUploads(id)
 	w.WriteHeader(http.StatusNoContent)
 }

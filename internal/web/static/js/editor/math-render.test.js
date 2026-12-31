@@ -22,8 +22,32 @@ test('a formula renders block MathML', () => {
   expect(result.error).toBeUndefined();
   expect(result.html).toStartWith('<math display="block"');
   expect(result.html).toContain('<msup>');
-  expect(math.ready()).toBe(true);
-  expect(math.load()).resolves.toBe(true);
+});
+
+test('a formula within text renders inline MathML', () => {
+  const {html} = math.render('x^2', {inline: true});
+  expect(html).toStartWith('<math');
+  expect(html).not.toContain('display="block"');
+});
+
+test('dollars mark a formula only where they touch it and nothing touches them', () => {
+  const token = (source, before) => math.tokenizeInline(source, before && [{raw: before}])?.text;
+  expect(token('$x^2$ and $y$')).toBe('x^2');
+  expect(token('$a$, b')).toBe('a');
+  expect(token('$\\text{\\$5}$')).toBe('\\text{\\$5}');
+  expect(token('$x$', 'see (')).toBe('x');
+  for (const source of [
+    '$5 and $10',
+    '$HOME/$USER',
+    '$ x$',
+    '$x $',
+    '$$x$$',
+    '$x$$',
+    '$a\nb$',
+    '$',
+  ])
+    expect(token(source)).toBeUndefined();
+  for (const before of ['US', '5', '$', '\\']) expect(token('$x$', before)).toBeUndefined();
 });
 
 test('invalid LaTeX returns a readable one-line error instead of throwing', () => {

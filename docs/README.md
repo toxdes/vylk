@@ -1,22 +1,34 @@
 # vylk documentation
 
-These files are the only source of the vylk documentation. The [website](https://vylk.app/docs/) renders them from each release tag.
+These files are the only source of the vylk documentation. The [website](https://vylk.app/docs/) publishes them from each release tag.
 
-| Page | Type | Reader |
-| --- | --- | --- |
-| [getting-started.md](getting-started.md) | Tutorial | Anyone. No programming knowledge assumed. |
-| [how-to.md](how-to.md) | How-to guides | Anyone. No programming knowledge assumed. |
-| [concepts.md](concepts.md) | Explanation | Anyone. No programming knowledge assumed. |
-| [encryption.md](encryption.md) | Explanation | Technical readers. Linked from the app's **Learn More** links. |
-| [cli-reference.md](cli-reference.md) | Reference | Technical readers. |
-| [api/README.md](api/README.md) | Reference | Client developers. |
-| [development.md](development.md) | How-to guides | Contributors. Not published on the website. |
+## For people
+
+Keep these pages short: what to do, and what can go wrong.
+
+- [Getting started](getting-started.md)
+- [How-to guides](how-to.md)
+- [How vylk works](concepts.md)
+- [End-to-end encryption](encryption.md)
+- [Command-line reference](cli-reference.md)
+- [HTTP API](api/README.md)
+- [Development](development.md), which the website does not publish
+
+## For AI agents
+
+These pages hold the complete detail. [llms.txt](llms.txt) is their index.
+
+- [The vylk app](llms/app.md)
+- [Running a vylk server](llms/server.md)
+- [End-to-end encryption](llms/encryption.md)
+- [Client protocol](api/client-protocol.md)
+- [Development](llms/development.md), which the website does not publish
 
 ## Rules
 
-- Update these pages in the same change as the behavior they describe.
+- When behavior changes, update the page for AI agents in the same change. Update the page for people only if it says something about that behavior.
 - Name UI elements with their exact labels, in bold.
-- Link between pages with relative `.md` links. The website converts them.
-- Write `__VYLK_VERSION__` where a release version belongs. The website replaces it.
-- Use only headings, paragraphs, flat lists, tables, fenced code, bold, inline code, and links. The website build fails on other Markdown.
+- Link with relative `.md` links. In `llms.txt`, use full addresses.
+- Write `__VYLK_VERSION__` where a release version belongs.
+- Use only headings, paragraphs, flat lists, tables, fenced code, bold, inline code, and links.
 - Keep the `encryption.md` file name. The app links to `/docs/encryption.html`.

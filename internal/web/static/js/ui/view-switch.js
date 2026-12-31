@@ -30,5 +30,45 @@
     return {update};
   }
 
-  root.VylkViewSwitch = Object.freeze({create});
+  // One button for every view and Zen, where the bar has no room for a button each.
+  function createMenu({document, window, trigger, onChoose}) {
+    const menu = root.VylkZenMenu.create({document, window});
+    let current = null;
+
+    function items() {
+      // Side by side has no room on a phone; its shortcut still applies.
+      const shown = VIEWS.filter(({panel}) => panel !== 'both' || panel === current);
+      return [
+        ...shown.map(({panel, label, icon}) => ({
+          label,
+          icon: icon.replace('#icon-', ''),
+          action: panel,
+          checked: panel === current,
+        })),
+        {label: 'Zen', icon: 'zen', action: 'zen'},
+      ];
+    }
+
+    trigger.addEventListener('click', () => {
+      if (menu.isOpen()) return menu.close({refocus: true});
+      menu.open({
+        items: items(),
+        label: 'View',
+        onChoose: (action) => (action === current ? trigger.focus() : onChoose(action)),
+        trigger,
+      });
+      trigger.setAttribute('aria-expanded', 'true');
+    });
+
+    function update(panel) {
+      current = panel;
+      const {label, icon} = VIEWS.find((view) => view.panel === panel);
+      trigger.title = trigger.ariaLabel = `View: ${label}`;
+      trigger.querySelector('use').setAttribute('href', icon);
+    }
+
+    return {update};
+  }
+
+  root.VylkViewSwitch = Object.freeze({create, createMenu});
 })(typeof window !== 'undefined' ? window : globalThis);

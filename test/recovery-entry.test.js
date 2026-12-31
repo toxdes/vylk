@@ -2,6 +2,7 @@ import {JSDOM} from 'jsdom';
 import {describe, expect, test} from 'vitest';
 
 await import('../internal/web/static/js/core/motion.js');
+await import('../internal/web/static/js/core/back-button.js');
 await import('../internal/web/static/js/ui/recovery-entry.js');
 
 describe('recovery word confirmation', () => {
@@ -30,7 +31,7 @@ describe('recovery word confirmation', () => {
     input.dispatchEvent(paste);
     expect(paste.defaultPrevented).toBe(true);
     expect(entry.value()).toBe('');
-    expect(error).toContain('Enter each recovery word yourself');
+    expect(error).toContain('Type each word');
 
     input.value = 'abandon ability';
     entry.addCurrent();
@@ -48,6 +49,18 @@ describe('recovery word confirmation', () => {
     input.dispatchEvent(backspace);
     expect(backspace.defaultPrevented).toBe(false);
     expect(entry.value()).toBe('abandon');
+    const type = (value) => {
+      input.value = value;
+      input.dispatchEvent(new window.Event('input', {bubbles: true}));
+    };
+    type('ability');
+    expect(entry.value()).toBe('abandon');
+    type('ability ');
+    expect(entry.value()).toBe('abandon ability');
+    expect(input.value).toBe('');
+    type(' ');
+    expect(entry.value()).toBe('abandon ability');
+    expect(input.value).toBe('');
     entry.clear();
     expect(entry.value()).toBe('');
     entry.setConfirmation(false);

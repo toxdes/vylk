@@ -11,6 +11,7 @@
     'shortcuts',
     'account',
     'ai',
+    'files',
     'encryption',
     'about',
   ]);
@@ -47,13 +48,21 @@
 
     const dashboardState = () => ({app: appState, screen: 'dashboard'});
     const noteState = (id) => ({app: appState, screen: 'note', noteID: id});
-    const preferencesState = (returnRoute, section = 'appearance', detail = null, depth = 1) => ({
+    // `list` is set while a phone shows the list of sections instead of the section.
+    const preferencesState = (
+      returnRoute,
+      section = 'appearance',
+      detail = null,
+      depth = 1,
+      list = false,
+    ) => ({
       app: appState,
       screen: 'preferences',
       returnRoute,
       section,
       preferencesDepth: depth,
       ...(detail ? {detail} : {}),
+      ...(list ? {list} : {}),
     });
 
     function isNote(state = history.state) {
@@ -77,6 +86,7 @@
           history.state.section || 'appearance',
           history.state.detail || null,
           history.state.preferencesDepth || 1,
+          history.state.list,
         );
       if (isNote()) return noteState(history.state.noteID);
       if (isDashboard()) return dashboardState();
@@ -147,6 +157,7 @@
       returnRoute = isPreferences() ? history.state.returnRoute : current(),
       section = 'appearance',
       detail = null,
+      list = false,
     } = {}) {
       if (!preferenceSections.has(section)) section = 'appearance';
       if (section !== 'encryption' || !encryptionDetails.has(detail)) detail = null;
@@ -159,10 +170,12 @@
           ? (history.state.preferencesDepth || 1) + 1
           : history.state.preferencesDepth || 1
         : 1;
-      const state = preferencesState(returnRoute, section, detail, depth);
-      if (isPreferencesPath() && location.pathname === path && !location.search && !location.hash) {
+      const state = preferencesState(returnRoute, section, detail, depth, list);
+      const here = location.pathname === path && !location.search && !location.hash;
+      if (here && !push) {
         if (
           !isPreferences() ||
+          Boolean(history.state.list) !== list ||
           history.state.section !== section ||
           (history.state.detail || null) !== detail
         )
@@ -177,14 +190,10 @@
     }
 
     return Object.freeze({
-      current,
-      dashboardState,
       initialize,
       isNote,
       isPreferences,
       noteID,
-      noteState,
-      preferencesState,
       setDashboard,
       setNote,
       setPreferences,

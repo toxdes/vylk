@@ -136,8 +136,8 @@ test('Enter on an empty trailing line leaves the block', () => {
   const note = '```math\nE = mc^2\n\n```';
   const {editor, press, element} = createZen(note, '```math\nE = mc^2\n'.length);
   press('insertParagraph');
-  expect(editor.value).toBe('```math\nE = mc^2\n```\n');
-  expect(editor.selection().start).toBe('```math\nE = mc^2\n```\n'.length);
+  expect(editor.value).toBe('```math\nE = mc^2\n```\n\n');
+  expect(editor.selection().start).toBe(editor.value.length);
   expect(element.querySelector('math')).not.toBeNull();
 });
 
@@ -165,9 +165,9 @@ test('Delete never joins the closer and Backspace selects the formula node', () 
   after.press('deleteContentBackward');
   expect(after.editor.value).toBe(note);
   expect(after.element.querySelector('.is-node-selected')).not.toBeNull();
-  // The second press removes the whole formula, leaving one empty line.
+  // The second press removes the whole formula and the gap below it.
   after.press('deleteContentBackward');
-  expect(after.editor.value).toBe('\nAfter');
+  expect(after.editor.value).toBe('After');
   after.editor.undo();
   expect(after.editor.value).toBe(note);
   expect(after.editor.selection().start).toBe('```math\nE = mc^2\n```\n'.length);

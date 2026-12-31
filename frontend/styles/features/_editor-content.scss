@@ -28,6 +28,13 @@
   scrollbar-gutter: stable both-edges;
 }
 
+/* The copies laid over or under the note's text. A pixel value copied from the text would
+   round differently on every line. */
+.editor-caret-measure,
+.source-highlight {
+  line-height: var(--doc-leading);
+}
+
 .preview {
   outline: none;
   overflow-wrap: anywhere;
@@ -192,11 +199,36 @@
   margin: 0 0 var(--doc-space-3);
 }
 
+/* The marker is Rich's section chevron, in the same place. */
 .preview summary {
+  position: relative;
+  padding-inline-start: var(--doc-space-4);
   border-radius: var(--radius-sm);
+  list-style: none;
   cursor: pointer;
   font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
+}
+
+.preview summary::-webkit-details-marker {
+  display: none;
+}
+
+.preview summary::before {
+  position: absolute;
+  inset-block-start: calc((var(--leading-snug) * 1em - var(--doc-space-3)) / 2);
+  inset-inline-start: 0;
+  width: var(--doc-space-3);
+  height: var(--doc-space-3);
+  background: var(--muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6l-6 6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  content: '';
+  transition: transform var(--control-duration) var(--control-ease);
+}
+
+.preview details[open] > summary::before {
+  transform: rotate(90deg);
 }
 
 .preview summary:focus-visible {
@@ -238,21 +270,18 @@
   max-width: 100%;
   margin: 0 0 var(--doc-space-4);
   overflow-x: auto;
-  scrollbar-gutter: stable;
 }
 
+/* As in Rich, a table spans the text column with even columns, or the share its stored
+   widths name, and scrolls sideways once every column is at its minimum. */
 .preview .preview-table-scroll table {
   display: table;
-  width: max-content;
+  width: var(--table-span, 100%);
+  min-width: calc(var(--table-columns, 1) * var(--doc-table-cell-min));
   margin: 0;
   border-collapse: collapse;
   font-size: var(--doc-text-sm);
   line-height: var(--leading-snug);
-}
-
-/* Stored column widths, as in Rich: the table spans their share of the width. */
-.preview .preview-table-scroll table.has-widths {
-  width: var(--table-span, 100%);
   table-layout: fixed;
 }
 
@@ -268,18 +297,14 @@
 
 /* Interactive Markdown preview: controls never displace rendered content. */
 .interactive-preview-active {
-  // Icon-button geometry (DESIGN.md): glyph-sized boxes, spaced so their --icon-button-size
-  // hit areas meet without overlapping, with half that spacing at the edges.
+  // The controls sit in the text inset, the handle before the block as in Rich and the edit
+  // button after it, so the text is as wide as in the other views.
   --preview-action-size: var(--icon-size-sm);
-  --preview-action-gap: calc(var(--icon-button-size) - var(--icon-size-sm));
-  --preview-action-edge: calc(var(--preview-action-gap) / 2);
-  --preview-action-lane: calc(
-    2 * var(--preview-action-edge) + 2 * var(--preview-action-size) + var(--preview-action-gap)
-  );
+  --preview-action-edge: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2);
 
   // The frame is a positioned overlay (::before), so no layout box moves to make room for it.
-  // It sits the control edge inset left of the content and reaches past the card vertically.
-  --preview-frame-x: var(--preview-action-edge);
+  // It holds both controls and reaches past the card vertically.
+  --preview-frame-x: var(--icon-button-size);
   --preview-frame-y: var(--space-1);
 }
 
@@ -296,7 +321,7 @@
   max-width: 100%;
   min-width: 0;
   margin: 0;
-  padding: 0 var(--preview-action-lane) 0 0;
+  padding: 0;
   isolation: isolate;
 }
 
@@ -304,8 +329,7 @@
 .interactive-preview-card::before {
   position: absolute;
   z-index: -1;
-  inset: calc(-1 * var(--preview-frame-y)) 0 calc(-1 * var(--preview-frame-y))
-    calc(-1 * var(--preview-frame-x));
+  inset: calc(-1 * var(--preview-frame-y)) calc(-1 * var(--preview-frame-x));
   border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   content: '';
@@ -322,7 +346,7 @@
   position: absolute;
   z-index: 1;
   top: var(--preview-action-top);
-  right: var(--preview-action-edge);
+  right: calc(100% + var(--preview-action-edge));
   display: grid;
   width: var(--preview-action-size);
   height: var(--preview-action-size);
@@ -343,8 +367,7 @@
     opacity var(--control-duration) var(--control-ease);
 }
 
-.interactive-preview-card:is(:hover, :focus-within) > .preview-drag-handle,
-.preview-drag-ghost .preview-drag-handle {
+.interactive-preview-card:is(:hover, :focus-within) > .preview-drag-handle {
   opacity: 1;
 }
 
@@ -362,7 +385,7 @@
   position: absolute;
   z-index: 1;
   top: var(--preview-action-top);
-  right: calc(var(--preview-action-edge) + var(--preview-action-size) + var(--preview-action-gap));
+  left: calc(100% + var(--preview-action-edge));
   display: grid;
   width: var(--preview-action-size);
   height: var(--preview-action-size);
@@ -388,7 +411,7 @@
   transform: translateY(-50%);
 }
 
-.preview-drag-ghost .preview-edit-button {
+.preview-drag-ghost :is(.preview-drag-handle, .preview-edit-button) {
   display: none;
 }
 
@@ -410,6 +433,20 @@
 // Blank lines past the first, kept as empty lines (see preview-markdown.js). The lengths are
 // registered so they resolve in the note's text size, not a heading's. The margin outgrows
 // the gap above and collapses with it, inside a block card too.
+// How far a list item and a section set in what they hold, in the size of the note's text
+// also on a heading or code.
+@property --zen-list-gutter {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --zen-section-gutter {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+
 @property --preview-empty-line {
   syntax: '<length>';
   inherits: true;
@@ -521,6 +558,8 @@
 .interactive-preview-block-card:has(> .preview-block-content > .preview-table-scroll) {
   --preview-line-offset: calc(var(--hairline) + var(--doc-text-sm) / 2);
   --preview-line: calc(var(--doc-text-sm) * var(--leading-snug));
+
+  width: 100%;
 }
 
 // A divider keeps --doc-space-6 on each side, as the hr does elsewhere.
@@ -560,6 +599,23 @@
 .interactive-preview-active .interactive-preview-list-item > :is(ul, ol) {
   margin: var(--doc-gap-item) 0 0 var(--doc-list-gutter);
   padding-left: 0;
+}
+
+// These are as wide as the item, so the item must be as wide as the text column.
+.interactive-preview-list-item:has(.preview-callout, hr) {
+  width: auto;
+
+  > .interactive-preview-list-card {
+    width: 100%;
+  }
+}
+
+// A callout is as far from the next item as a table or code is.
+.interactive-preview-list-item:not(:last-child)
+  > .interactive-preview-list-card
+  .preview-list-item-body
+  > .preview-callout:last-child {
+  margin-bottom: var(--doc-gap-block);
 }
 
 // Neighbouring items' frames reach half the gap each, so they meet without overlapping.
@@ -706,11 +762,11 @@
     --preview-action-size: var(--control-touch-size);
     --preview-action-tray-left: 0rem;
     --preview-action-tray-top: 0rem;
+    --preview-frame-x: var(--space-2);
   }
 
   .interactive-preview-card {
     width: fit-content;
-    padding-right: 0;
   }
 
   .interactive-preview-list-item {
@@ -723,13 +779,9 @@
     background: color-mix(in srgb, var(--accent) 5%, transparent);
   }
 
-  .interactive-preview-card > .preview-drag-handle,
-  .interactive-preview-card > .preview-edit-button {
-    width: var(--preview-action-size);
-    height: var(--preview-action-size);
-    opacity: 0;
-    pointer-events: none;
-    visibility: hidden;
+  // The controls show in a tray, and only for the selected block.
+  .interactive-preview-card:not(.is-selected) > :is(.preview-drag-handle, .preview-edit-button) {
+    display: none;
   }
 
   .interactive-preview-card.is-selected > .preview-drag-handle,
@@ -737,14 +789,12 @@
     position: fixed;
     z-index: 8;
     top: var(--preview-action-tray-top);
-    height: var(--preview-action-size);
     padding: 0;
     color: var(--fg);
     opacity: 1;
     border: 0;
     background: transparent;
     pointer-events: auto;
-    visibility: visible;
     transform: none;
   }
 
@@ -773,14 +823,125 @@
   .interactive-preview-card.is-selected > :is(.preview-drag-handle, .preview-edit-button):active {
     color: var(--fg);
   }
+}
 
-  .preview-drag-ghost :is(.preview-drag-handle, .preview-edit-button) {
-    visibility: hidden;
+/* Rich: an image stands on its own row with its caption, if any, below it. */
+#editor.is-rich .zen-image {
+  display: flex;
+  width: fit-content;
+  margin-block: var(--doc-space-3) var(--doc-space-1);
+}
+
+/* A file's row keeps its space outside its outline, and a file within text stays in its line. */
+#editor.is-rich .zen-file {
+  width: var(--asset-row-width);
+  max-width: 100%;
+  margin-block: var(--doc-space-1);
+}
+
+#editor.is-rich .zen-file > .is-row {
+  width: 100%;
+  margin-block: 0;
+}
+
+#editor.is-rich .zen-file.is-chip {
+  display: inline-flex;
+  width: auto;
+  margin-block: 0;
+}
+
+/* A selected image is outlined; the block tint would sit behind the picture. */
+#editor.is-rich .zen-image:is(.is-node-selected, .is-range-selected) {
+  border-radius: var(--radius-card);
+  background: none;
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+/* A player shows its name below it, which the outline leaves out like a caption. */
+#editor.is-rich .zen-image.is-media {
+  display: block;
+
+  &:is(.is-node-selected, .is-range-selected) {
+    outline: none;
+
+    > .media-player {
+      border-radius: var(--radius-card);
+      outline: var(--focus-outline);
+      outline-offset: var(--focus-offset);
+    }
+  }
+}
+
+/* The picture's place in the text holds the caret but takes no room. In a table cell the
+   caret also shows there. */
+#editor.is-rich .zen-image-place {
+  position: absolute;
+  color: transparent;
+}
+
+#editor.is-rich .zen-image-place:not(.zen-table-cell *) {
+  font-size: 0;
+}
+
+/* A formula wider than the text scrolls. The padding keeps its tall parts unclipped. */
+@mixin wide-formula {
+  max-inline-size: 100%;
+  margin-block: calc(-1 * var(--doc-space-2));
+  padding-block: var(--doc-space-2);
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+/* A formula shows rendered until the caret touches it; then its source shows in place. */
+zen-formula {
+  display: none;
+}
+
+#editor.is-rich .zen-math-inline-source {
+  color: var(--status-violet);
+  font-family: var(--mono);
+  font-size: var(--doc-text-sm);
+}
+
+#editor.is-rich .zen-md-math:not(.is-editing) {
+  &[data-state='ready'] {
+    cursor: text;
+
+    > zen-formula {
+      display: inline-flex;
+
+      @include wide-formula;
+    }
+
+    > .zen-math-inline-source {
+      color: transparent;
+      font-size: 0;
+    }
   }
 
-  .interactive-preview-card:not(.is-selected):is(:hover, :focus-within) > .preview-drag-handle,
-  .interactive-preview-card:not(.is-selected):is(:hover, :focus-within) > .preview-edit-button {
-    opacity: 0;
-    pointer-events: none;
+  &[data-state='error'] > .zen-math-inline-source {
+    color: var(--danger);
   }
+}
+
+.preview .preview-math-inline:has(> math) {
+  display: inline-flex;
+
+  @include wide-formula;
+}
+
+.preview .preview-math-inline:is(.preview-math-pending, .preview-math-error) {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--doc-text-sm);
+}
+
+.preview .preview-math-inline.preview-math-error {
+  color: var(--danger);
+}
+
+#editor.is-rich .zen-md-image-alt {
+  color: var(--muted);
+  font-size: var(--doc-text-sm);
 }

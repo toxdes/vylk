@@ -4,7 +4,8 @@
   const focusableSelector =
     'button, input, textarea, select, a[href], [tabindex]:not([tabindex="-1"])';
 
-  function create({document, onEscape, window}) {
+  // A `routed` dialog has a place in the page history, so Back closes it already.
+  function create({document, onEscape, routed = () => false, window}) {
     const stateByModal = new WeakMap();
     const openModals = [];
     const motionProperties = [
@@ -31,14 +32,12 @@
       }
     }
 
-    // Later modals stack above earlier ones, whatever their order in the page, and only the
-    // first dims the page.
+    // Later modals stack above earlier ones, whatever their order in the page.
     function syncActiveModal() {
       const active = openModals.at(-1);
       for (const [depth, modal] of openModals.entries()) {
         const isActive = modal === active;
         modal.style.setProperty('--modal-depth', String(depth));
-        modal.classList.toggle('is-stacked', depth > 0);
         modal.toggleAttribute('inert', !isActive);
         modal.setAttribute('aria-hidden', String(!isActive));
       }
@@ -47,7 +46,7 @@
     function stateFor(modal) {
       let state = stateByModal.get(modal);
       if (!state) {
-        state = {cancelClose: null, opener: null};
+        state = {cancelClose: null, opener: null, release: null};
         stateByModal.set(modal, state);
         modal.addEventListener('keydown', handleKeydown);
       }
@@ -104,6 +103,7 @@
       }
       if (existing !== -1) openModals.splice(existing, 1);
       openModals.push(modal);
+      if (!routed(modal)) state.release ??= root.VylkBackButton.watch(window, modal);
       modal.classList.remove('hidden', 'is-closing');
       syncActiveModal();
       const initialFocus =
@@ -117,6 +117,8 @@
     function close(modal) {
       if (modal.classList.contains('hidden') || modal.classList.contains('is-closing')) return;
       const state = stateFor(modal);
+      state.release?.();
+      state.release = null;
       const reduced = root.VylkMotion.reduced(document, window);
       if (!reduced) captureMotionStart(modal);
       modal.classList.add('is-closing');
@@ -142,7 +144,10 @@
       }
     }
 
-    return {close, open};
+    // The open dialogs, the one in front first.
+    const stack = () => [...openModals].reverse();
+
+    return {close, open, stack};
   }
 
   root.VylkModal = {create};

@@ -103,13 +103,7 @@
       Object.entries(theme.vars).forEach(([name, value]) =>
         documentRoot.style.setProperty(`--${kebabCase(name)}`, value),
       );
-      if (prefs.accentColor) {
-        documentRoot.style.setProperty('--accent', prefs.accentColor);
-        documentRoot.style.setProperty(
-          '--accent-hover',
-          'color-mix(in srgb,var(--accent) 82%,#000)',
-        );
-      }
+      if (prefs.accentColor) documentRoot.style.setProperty('--accent', prefs.accentColor);
       const fills = {...theme.vars, accent: prefs.accentColor || theme.vars.accent};
       for (const fill of ['accent', 'danger', 'syncing'])
         documentRoot.style.setProperty(`--on-${fill}`, readableOn(fills[fill]));

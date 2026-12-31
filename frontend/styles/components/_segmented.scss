@@ -1,0 +1,55 @@
+/* Segmented control: an outlined row of options for picking one value, built on radios so
+   arrow keys move the choice. Filters use tabs instead. */
+.segmented {
+  display: inline-flex;
+  flex: none;
+  overflow: hidden;
+  border: var(--hairline) solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+}
+
+.segmented > label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-compact-height);
+  padding: 0 var(--space-2-5);
+  color: var(--fg);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+// An option can be hidden; the divider follows the first shown one.
+.segmented > label[hidden] {
+  display: none;
+}
+
+.segmented > label:not([hidden]) ~ label {
+  box-shadow: inset var(--hairline) 0 0 var(--border-strong);
+}
+
+.segmented input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.segmented > label:has(input:checked) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.segmented > label:has(input:focus-visible) {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset-inset);
+}
+
+.segmented > label:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: var(--opacity-disabled);
+}

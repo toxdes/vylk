@@ -21,7 +21,7 @@
       menu.open({
         anchor: {left: rect.left, top: rect.top, width: rect.width, height},
         editor,
-        items: doc.calloutTypes.map((type) => ({
+        items: global.VylkCalloutTypes.types.map((type) => ({
           label: type.label,
           action: type.kind,
           icon: type.icon,
@@ -31,6 +31,7 @@
         onChoose: (kind) => {
           trigger = null;
           editor.setCalloutKind(line.index, kind);
+          editor.settle();
         },
         revision: editor.documentRevision,
         trigger: button,

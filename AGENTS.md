@@ -32,7 +32,7 @@
 
 ## Documentation
 
-- `docs/` is the only source of user, CLI, and API documentation. Update the affected page in the same change as any user-visible behavior, UI label, setting, startup message, or endpoint. Follow `docs/README.md`.
+- `docs/` is the only source of user, CLI, and API documentation. Update the page in `docs/llms/` (or `docs/api/`) in the same change as any user-visible behavior, UI label, setting, startup message, or endpoint. The pages directly in `docs/` are for people: change them only when they say something that is no longer true, and keep them short. Follow `docs/README.md`.
 
 ## Pre-push checks
 

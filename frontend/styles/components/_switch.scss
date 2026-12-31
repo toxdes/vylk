@@ -1,0 +1,50 @@
+/* Switch: a checkbox drawn as a pill with a sliding thumb, for settings that turn on or off. */
+input[type='checkbox'].switch {
+  --switch-thumb: calc(var(--switch-height) - 2 * var(--switch-inset));
+
+  position: relative;
+  width: var(--switch-width);
+  height: var(--switch-height);
+  padding: 0;
+  border: 0;
+  margin: 0;
+  appearance: none;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+  cursor: pointer;
+  transition: background var(--control-duration) var(--control-ease);
+  flex-shrink: 0;
+}
+
+input[type='checkbox'].switch::before {
+  position: absolute;
+  top: var(--switch-inset);
+  left: var(--switch-inset);
+  width: var(--switch-thumb);
+  height: var(--switch-thumb);
+  border-radius: 50%;
+  background: var(--switch-thumb-color);
+
+  // The thumb reuses the checkbox's ::before; drop the check-mark mask it carries.
+  mask: none;
+  content: '';
+  transform: none;
+  transition: transform var(--control-duration) var(--control-ease);
+}
+
+input[type='checkbox'].switch:hover:not(:checked, :disabled) {
+  background: var(--border-strong);
+}
+
+input[type='checkbox'].switch:checked {
+  background: var(--accent);
+}
+
+input[type='checkbox'].switch:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+input[type='checkbox'].switch:checked::before {
+  transform: translateX(calc(var(--switch-width) - var(--switch-height)));
+}

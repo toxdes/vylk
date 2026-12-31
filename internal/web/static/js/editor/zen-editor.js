@@ -1,32 +1,44 @@
 (function (global) {
   'use strict';
 
-  const doc = global.VylkZenDocument;
-  const inline = global.VylkZenInline;
-  const tableModule = global.VylkZenTable;
-  const {changedRange, graphemeBoundary, FenwickTree} = doc;
-  const pendingParagraph = {type: 'paragraph'};
-  const {SHOW_TEXT = 4, FILTER_ACCEPT = 1, FILTER_SKIP = 3} = global.NodeFilter || {};
+  // The Rich editor. The note is Markdown source, one element for each line of it. An edit
+  // changes the source and draws again what it touched, so nothing is read back from the page
+  // but what the browser wrote there itself.
+  //
+  // This file holds the session. The methods are in `zen-editor/`, one file for each concern,
+  // and build on these modules:
+  //   zen-text, zen-places, zen-document   what each line is
+  //   zen-markdown, zen-list-model, zen-table-model, zen-escapes, zen-forms   writing Markdown
+  //   zen-line, zen-inline, zen-marks, zen-typed-marks   a line's box, its text and its marks
+  //   zen-groups, zen-table   the boxes around lines
+  //   zen-units, zen-navigation   blocks, and moving between them
+  // The menus and overlays are controllers that the editor creates.
 
-  // What `groupLines` reads from a line. While it is unchanged, a
-  // re-rendered line can take the old element's place in its container.
-  const groupKey = (block) =>
-    `${block.type}\u0000${block.indent || 0}\u0000${block.details?.depth || 0}\u0000${
-      block.details?.hidden ? 1 : 0
-    }\u0000${block.callout?.anchor ?? ''}\u0000${block.callout?.kind || ''}\u0000${
-      block.callout?.header ? 1 : 0
-    }\u0000${block.table?.anchor ?? ''}\u0000${block.table?.row || ''}\u0000${
-      block.table?.columns ?? ''
-    }\u0000${block.math?.anchor ?? ''}\u0000${block.math?.role || ''}\u0000${
-      block.type === 'ordered' ? block.prefix : ''
-    }${block.inner ? `\u0000${groupKey(block.inner)}` : ''}`;
+  const groups = global.VylkZenGroups;
+  const {changedRange, FenwickTree} = global.VylkZenText;
 
-  // A CRLF note keeps its `\r` bytes; block grammar sees the line without it.
-  function lineSource(text) {
-    return text.endsWith('\r') ? text.slice(0, -1) : text;
-  }
+  // What the editor keeps each controller as.
+  const controllers = Object.entries({
+    selectionController: 'VylkZenSelection',
+    slash: 'VylkZenSlash',
+    mention: 'VylkZenMention',
+    callout: 'VylkZenCallout',
+    tableMenu: 'VylkZenTableMenu',
+    math: 'VylkZenMath',
+    blockMenu: 'VylkZenBlockMenu',
+    chrome: 'VylkZenBlockChrome',
+  });
 
   class ZenEditor extends EventTarget {
+    // Gives every editor the methods of `Part`.
+    static add(Part) {
+      const own = Object.getOwnPropertyDescriptors(Part.prototype);
+      delete own.constructor;
+      for (const name in own)
+        if (name in ZenEditor.prototype) throw new Error(`Two editor methods are named ${name}`);
+      Object.defineProperties(ZenEditor.prototype, own);
+    }
+
     constructor(element) {
       super();
       this.element = element;
@@ -42,7 +54,10 @@
       this.pendingFormats = null;
       this.history = [];
       this.future = [];
-      this.typingGroup = false;
+      this.typingGroup = null;
+      this.stepTime = 0;
+      this.openStep = null;
+      this.draft = null;
       this.lastSelection = {start: 0, end: 0, direction: 'none'};
       this.activeLine = null;
       this.pointerSelecting = false;
@@ -66,130 +81,16 @@
       );
       element.setAttribute('autocapitalize', 'sentences');
       element.setAttribute('enterkeyhint', 'enter');
-      this.listeners = new global.AbortController();
-      const {signal} = this.listeners;
-      const listen = (type, fn, options) =>
-        element.addEventListener(type, fn, {...options, signal});
-      listen('beforeinput', (event) => this.onBeforeInput(event));
-      // Non-cancelable browser replacements provide no data in beforeinput.
-      // The native input event is the only record of what the browser wrote.
-      listen('input', () => this.onNativeInput());
-      listen('pointerdown', (event) => {
-        if (event.target.closest?.('[data-zen-table-resize]')) {
-          this.startColumnResize(event);
-          return;
-        }
-        // The triangle toggles and the callout picker opens without moving the caret.
-        this.focusedBeforePress = this.element.ownerDocument.activeElement === this.element;
-        if (
-          event.target.closest?.(
-            '[data-zen-details-toggle], [data-zen-callout-picker], [data-zen-table-action], [data-zen-table-menu]',
-          )
-        )
-          event.preventDefault();
-        else this.resetTableRange?.();
-        if (event.button === 0 && event.isPrimary !== false) this.pointerSelecting = true;
-      });
-      listen('wheel', () => this.cancelTypingAnchor(), {passive: true});
-      listen('touchstart', () => this.cancelTypingAnchor(), {passive: true});
-      listen('blur', () => {
-        this.pastePlain = false;
-        this.cancelTypingAnchor();
-      });
-      listen('keydown', (event) => this.onKeyDown(event));
-      listen('keyup', (event) => this.onKeyUp(event));
-      listen('paste', (event) => this.onPaste(event));
-      // A drag inside the note is a move. The drop applies it as one edit.
-      listen('dragstart', () => {
-        const selection = this.selection();
-        this.dragSource =
-          selection.start === selection.end
-            ? null
-            : {...selection, value: this.value, revision: this.documentRevision};
-      });
-      listen('drop', () => {
-        this.internalDrop = this.dragSource;
-      });
-      listen('dragend', () => {
-        this.dragSource = null;
-        this.internalDrop = null;
-      });
-      listen('copy', (event) => this.onCopy(event));
-      listen('cut', (event) => this.onCut(event));
-      listen('click', (event) => this.onClick(event));
-      listen('dblclick', (event) => {
-        if (event.target.closest?.('[data-zen-table-resize]')) this.resetColumnWidths(event);
-      });
-      listen('compositionstart', () => this.onCompositionStart());
-      listen('compositionend', () => this.finishComposition());
-      document.addEventListener(
-        'selectionchange',
-        () => {
-          this.leaveTodoBox();
-          this.updateActiveLine();
-          this.syncRangeSelection?.();
-        },
-        {signal},
-      );
-      for (const type of ['pointerup', 'pointercancel'])
-        document.addEventListener(type, () => this.finishPointerSelection(), {signal});
+      this.listen();
       this.setValue('');
-      this.selectionController = global.VylkZenSelection?.create({
-        editor: this,
-        document,
-        window: global,
-      });
-      this.slash = global.VylkZenSlash?.create({document, window: global, getEditor: () => this});
-      this.callout = global.VylkZenCallout?.create({
-        document,
-        window: global,
-        getEditor: () => this,
-      });
-      this.tableMenu = global.VylkZenTableMenu?.create({
-        document,
-        window: global,
-        getEditor: () => this,
-      });
-      this.math = global.VylkZenMath?.create({
-        document,
-        window: global,
-        getEditor: () => this,
-      });
-      this.blockMenu = global.VylkZenBlockMenu?.create({
-        document,
-        window: global,
-        getEditor: () => this,
-      });
-      this.chrome = global.VylkZenBlockChrome?.create({
-        document,
-        editor: this,
-        getEditor: () => this,
-        window: global,
-      });
-      // A phone keyboard shrinks the editor without moving the caret into view.
-      const keepCaret = () => {
-        if (document.activeElement !== element) return;
-        global.requestAnimationFrame(() =>
-          global.VylkZenNavigation?.revealFocus(this, this.selectionEnd),
-        );
-      };
-      global.addEventListener('resize', keepCaret, {signal});
-      global.visualViewport?.addEventListener('resize', keepCaret, {signal});
+      const options = {document, window: global, editor: this, getEditor: () => this};
+      for (const [name, controller] of controllers) this[name] = global[controller].create(options);
     }
 
     destroy() {
       this.listeners.abort();
       this.resetSession();
-      for (const controller of [
-        this.selectionController,
-        this.slash,
-        this.callout,
-        this.tableMenu,
-        this.math,
-        this.blockMenu,
-        this.chrome,
-      ])
-        controller?.destroy();
+      for (const [name] of controllers) this[name]?.destroy();
     }
 
     wordCount() {
@@ -198,7 +99,14 @@
       return this.words;
     }
 
+    // The note as saved: without an empty paragraph nothing was typed in yet.
     get value() {
+      const {source, draft} = this;
+      if (!draft) return source;
+      return source.slice(0, draft.start) + source.slice(draft.start + draft.inserted.length);
+    }
+
+    get source() {
       if (this.cachedValue === null)
         this.cachedValue = this.lines.map((line) => line.text).join('\n');
       return this.cachedValue;
@@ -212,7 +120,7 @@
       this._active = Boolean(value);
       if (!this._active) {
         this.clearEditingState();
-        this.slash?.close();
+        this.closeLists();
       }
     }
 
@@ -229,19 +137,21 @@
     }
 
     clearEditingState() {
+      this.dropDraft();
       this.pendingFormats = null;
       this.nativeEdit = null;
       this.dragSource = null;
       this.internalDrop = null;
-      this.typingGroup = false;
+      this.typingGroup = null;
+      this.noteSelected = null;
       this.tablePendingSpace = null;
       this.selectionGoalX = null;
       this.clearNodeSelection();
-      this.clearRangeSelection?.();
+      this.clearRangeSelection();
       this.callout?.close();
       this.tableMenu?.close();
       this.blockMenu?.close();
-      this.resetTableRange?.();
+      this.resetTableRange();
       this.selectionController?.cancel();
       this.cancelTypingAnchor();
     }
@@ -249,85 +159,16 @@
     resetSession() {
       if (this.composing) this.finishComposition({commit: false});
       this.clearEditingState();
-      this.slash?.close();
+      this.closeLists();
       this.history = [];
       this.future = [];
       this.documentRevision++;
     }
 
-    // A line re-renders when its text, fence state, continuation context or
-    // section/callout state changes. The fence state includes the marker and
-    // quote depth it passes on, which decide where the fence closes. The details
-    // state carries open/hidden/depth, which decide grouping and layout. The
-    // callout state carries its anchor, kind and header row.
-    lineSignature(text, fence, details, context, callout = null, table = null, math = null) {
-      const next = fence.next ? `${fence.next.marker}\u0000${fence.next.depth}` : '';
-      const section =
-        details && (details.depth || details.hidden || details.anchor >= 0 || details.firstBody)
-          ? `${details.kind}\u0000${details.open ? 1 : 0}\u0000${details.depth}\u0000${
-              details.hidden ? 1 : 0
-            }\u0000${details.anchor}\u0000${details.summaryLine}\u0000${details.firstBody ? 1 : 0}`
-          : '';
-      const alert = callout
-        ? `${callout.anchor}\u0000${callout.kind}\u0000${callout.header ? 1 : 0}`
-        : '';
-      const cells = table
-        ? `${table.anchor}\u0000${table.row}\u0000${table.columns}\u0000${table.aligns.join(
-            ',',
-          )}\u0000${table.cells.length}`
-        : '';
-      const formula = math ? `${math.anchor}\u0000${math.role}\u0000${math.depth}` : '';
-      return `${text}\u0000${fence.kind}\u0000${fence.language || ''}\u0000${next}\u0000${
-        doc.continuable(context) ? 1 : 0
-      }\u0000${section}\u0000${alert}\u0000${cells}\u0000${formula}`;
-    }
-
-    // Each source line owns one editable element. Containers that group
-    // consecutive lines are assembled separately by `refresh`.
-    createLine(
-      text,
-      index,
-      previousFence,
-      context,
-      previousDetails,
-      nextText,
-      previousTable,
-      previousMath,
-    ) {
-      const sourceText = lineSource(text);
-      const next = typeof nextText === 'string' ? lineSource(nextText) : nextText;
-      const fence = doc.fenceState(sourceText, previousFence);
-      const details = doc.detailsState(sourceText, fence, previousDetails, index, next);
-      const callout = doc.calloutState(sourceText, fence, context, index, next);
-      const table = doc.tableState(sourceText, fence, previousTable, index, next, context);
-      const math = doc.mathState(fence, previousMath, index);
-      const block = doc.describe(sourceText, fence, context, details, callout, table, math);
-      const built = inline.build(text, block);
-      const line = {
-        text,
-        index,
-        element: built.element,
-        state: built.state,
-        block,
-        fence,
-        details,
-        callout,
-        table,
-        math,
-        signature: this.lineSignature(text, fence, details, context, callout, table, math),
-      };
-      this.lineOf.set(built.element, line);
-      return line;
-    }
-
-    lineAt(node) {
-      const element = inline.closest(node, '[data-zen-line]');
-      return element && this.element.contains(element) ? this.lineOf.get(element) || null : null;
-    }
-
     setValue(value, selectionStart = 0, selectionEnd = selectionStart) {
       this.clearEditingState();
-      this.slash?.close();
+      this.untouched = true;
+      this.closeLists();
       this.documentRevision++;
       this.composing = false;
       this.composition = null;
@@ -336,26 +177,15 @@
       this.unitCache = this.blockUnitCache = null;
       this.words = null;
       const texts = source.split('\n');
-      for (const [index, text] of texts.entries()) {
-        const previous = this.lines[index - 1];
-        this.lines.push(
-          this.createLine(
-            text,
-            index,
-            previous?.fence.next,
-            previous?.block,
-            previous?.details,
-            texts[index + 1],
-            previous?.table,
-            previous?.math,
-          ),
-        );
-      }
+      for (const [index, text] of texts.entries())
+        this.lines.push(this.createLine(text, index, this.lines[index - 1], texts[index + 1]));
       this.offsets = new FenwickTree(this.lines.map((line) => line.text.length + 1));
       this.cachedValue = source;
+      this.draft = null;
       this.history = [];
       this.future = [];
-      this.element.replaceChildren(...inline.groupLines(this.lines));
+      this.typedFence = null;
+      this.element.replaceChildren(...groups.paginate(groups.groupLines(this.lines)));
       this.structureVersion++;
       this.applyGaps(0, this.lines.length - 1);
       this.syncSectionPlaceholders();
@@ -364,173 +194,17 @@
       this.setSelection(selectionStart, selectionEnd);
     }
 
-    // Re-renders lines from `from` until, past `through`, one's signature is
-    // unchanged: from there on fence and continuation state agree again.
-    // Containers are regrouped around `regroup`, a [first, last] line range,
-    // and around each line whose grouping changed.
-    refresh({from = 0, through = from, force = false, regroup = null} = {}) {
-      // A section opener's block depends on the line after it, and an alert
-      // marker becomes a callout header only when the next line is quoted, so
-      // either has to be re-evaluated when that next line changes.
-      if (!force && from > 0) {
-        const previous = this.lines[from - 1]?.text || '';
-        if (
-          doc.isDetailsOpener(previous) ||
-          doc.isCalloutOpener(previous) ||
-          doc.isTableHeaderCandidate(previous)
-        )
-          from--;
-      }
-      let [low, high] = force ? [0, this.lines.length - 1] : regroup || [Infinity, -Infinity];
-      let previous = this.lines[from - 1] || null;
-      let visited = Math.min(from, this.lines.length - 1);
-      for (let index = from; index < this.lines.length; index++) {
-        visited = index;
-        const line = this.lines[index];
-        const sourceText = lineSource(line.text);
-        const next = this.lines[index + 1] ? lineSource(this.lines[index + 1].text) : undefined;
-        const fence = doc.fenceState(sourceText, previous?.fence.next);
-        const details = doc.detailsState(sourceText, fence, previous?.details, index, next);
-        const context = previous?.block;
-        const previousTable = previous?.table;
-        const callout = doc.calloutState(sourceText, fence, context, index, next);
-        const table = doc.tableState(sourceText, fence, previousTable, index, next, context);
-        const math = doc.mathState(fence, previous?.math, index);
-        previous = line;
-        const signature = this.lineSignature(
-          line.text,
-          fence,
-          details,
-          context,
-          callout,
-          table,
-          math,
-        );
-        line.fence = fence;
-        if (!force && line.signature === signature) {
-          if (index >= through) break;
-          continue;
-        }
-        const block = doc.describe(sourceText, fence, context, details, callout, table, math);
-        if (groupKey(block) !== groupKey(line.block)) {
-          low = Math.min(low, index);
-          high = Math.max(high, index);
-        }
-        const oldElement = line.element;
-        this.renderLine(line, block);
-        if (line.element !== oldElement) this.structureVersion++;
-        line.details = details;
-        line.callout = callout;
-        line.table = table;
-        line.math = math;
-        line.signature = signature;
-      }
-      if (low <= high) inline.regroup(this.element, this.lines, low, high);
-      // A changed line can change the gap of the blank line before or after it.
-      const gapFrom = Math.max(0, Math.min(from, regroup?.[0] ?? from) - 1);
-      const gapTo = Math.min(this.lines.length - 1, Math.max(visited, regroup?.[1] ?? through) + 1);
-      if (low <= high) this.structureVersion++;
-      this.applyGaps(gapFrom, gapTo);
-      this.syncSectionPlaceholders();
-      // A changed formula body repaints its opener's preview, so the sync window
-      // backs up to the opener from any source or closer line in the walk.
-      let syncFrom = Math.min(from, regroup?.[0] ?? from);
-      while (syncFrom > 0) {
-        const type = this.lines[syncFrom]?.block.type;
-        if (type !== 'math' && type !== 'math-close') break;
-        syncFrom--;
-      }
-      this.math?.sync(syncFrom, Math.max(visited, regroup?.[1] ?? visited));
-      this.chrome?.sync();
-    }
-
-    // The first body line of a section names its placeholder while the body is
-    // still empty. It is derived state, so it is recomputed from the lines, not
-    // stored on the block.
-    syncSectionPlaceholders() {
-      for (const line of this.lines) {
-        if (line.block.type !== 'details-summary') continue;
-        const range = this.detailsRange(line.block.details?.anchor);
-        if (!range) continue;
-        const first = this.lines[range.summary + 1];
-        if (!first || first.index >= range.close) continue;
-        const empty = this.lines
-          .slice(range.summary + 1, range.close)
-          .every((entry) => !entry.text.trim());
-        if (empty && first.block.type === 'blank') first.element.dataset.empty = 'true';
-        else delete first.element.dataset.empty;
-      }
-    }
-
-    // Each blank line carries the gap it represents. The attribute is written
-    // only when it changes, so typing never rewrites unchanged lines.
-    applyGaps(from, to) {
-      const last = Math.min(to, this.lines.length - 1);
-      for (let index = Math.max(0, from); index <= last; index++) {
-        const line = this.lines[index];
-        if (line.block.type !== 'blank') continue;
-        const gap = this.gapAt(index);
-        if (line.element.dataset.zenGap !== gap) line.element.dataset.zenGap = gap;
-      }
-      this.syncCaretGaps();
-    }
-
-    // The spacing of the blank line at `index`, from the blocks `blockAt` puts
-    // around it. A run of blanks opens with the gap its neighbours name; each
-    // further blank is an empty line, and a run of three or more closes with the
-    // gap again, so an empty paragraph keeps the spacing it had holding the caret.
-    gapAt(index, blockAt = (i) => this.lines[i]?.block) {
-      if (index === 0) return 'first';
-      // Inside a run neither edge is needed; finding them would rescan the run per blank.
-      if (blockAt(index - 1)?.type === 'blank' && blockAt(index + 1)?.type === 'blank')
-        return 'line';
-      let start = index;
-      while (blockAt(start - 1)?.type === 'blank') start--;
-      let end = index;
-      while (blockAt(end + 1)?.type === 'blank') end++;
-      const closes = index === end && end - start >= 2 && start > 0;
-      if (index !== start && !closes) return 'line';
-      return doc.blankGap(blockAt(start - 1), blockAt(end + 1));
-    }
-
-    // A blank line holding the caret is spaced as the paragraph it is about to
-    // become; its blank neighbours carry that spacing until the caret leaves.
-    syncCaretGaps() {
-      for (const element of this.caretGaps || []) delete element.dataset.zenCaretGap;
-      this.caretGaps = [];
-      const active = this.lineAt(this.activeLine);
-      if (active?.block.type !== 'blank') return;
-      const block = (index) =>
-        index === active.index ? pendingParagraph : this.lines[index]?.block;
-      for (const index of [active.index - 1, active.index + 1]) {
-        const element = this.lines[index]?.block.type === 'blank' && this.lines[index].element;
-        if (!element) continue;
-        const gap = this.gapAt(index, block);
-        if (gap === element.dataset.zenGap) continue;
-        element.dataset.zenCaretGap = gap;
-        this.caretGaps.push(element);
-      }
-    }
-
-    renderLine(line, block) {
-      const old = line.element;
-      const built = inline.build(line.text, block, old);
-      if (built.element !== old) old.parentNode?.replaceChild(built.element, old);
-      line.element = built.element;
-      line.state = built.state;
-      line.block = block;
-      this.lineOf.set(built.element, line);
-    }
-
     // A value coming from another view is a document boundary. Keeping
     // transactions whose offsets refer to the old revision would corrupt
     // text on undo, so history is reset instead of rebased.
     applyValue(value, start = 0, end = start, direction = 'forward') {
       const next = String(value ?? '');
-      if (next !== this.value) {
+      this.dropDraft();
+      if (next !== this.source) {
+        this.below = null;
         this.history = [];
         this.future = [];
-        const change = changedRange(this.value, next);
+        const change = changedRange(this.source, next);
         this.replaceRange(change.start, change.end, change.inserted, {
           inputType: 'insertReplacementText',
           record: false,
@@ -543,645 +217,12 @@
       this.element.focus(options);
     }
 
-    selection() {
-      const selection = global.getSelection?.();
-      if (
-        !selection?.rangeCount ||
-        !this.element.contains(selection.anchorNode) ||
-        !this.element.contains(selection.focusNode)
-      )
-        return {...this.lastSelection};
-      const anchor = this.pointOffset(selection.anchorNode, selection.anchorOffset);
-      const focus = this.pointOffset(selection.focusNode, selection.focusOffset);
-      this.lastSelection = {
-        start: Math.min(anchor, focus),
-        end: Math.max(anchor, focus),
-        direction: anchor > focus ? 'backward' : 'forward',
-      };
-      return {...this.lastSelection};
-    }
-
-    // A caret in the formula's rendered row belongs to the first source line;
-    // a caret in the closing fence belongs after the block. Null for other lines.
-    mathOffset(line) {
-      if (line.block.type === 'math-open') {
-        const next = this.nearestVisibleLine(line.index + 1, 1);
-        return this.offsets.prefix(next >= 0 ? next : line.index);
-      }
-      if (line.block.type === 'math-close') {
-        const next = this.nearestVisibleLine(line.index + 1, 1);
-        if (next >= 0) return this.offsets.prefix(next);
-        const previous = this.nearestVisibleLine(line.index - 1, -1);
-        return previous >= 0 ? this.lineEnd(previous) : this.offsets.prefix(line.index);
-      }
-      return null;
-    }
-
-    pointOffset(node, offset) {
-      if (node === this.element) {
-        const child = this.element.childNodes[offset];
-        const line = this.lineAt(
-          child?.matches?.('[data-zen-line]') ? child : child?.querySelector?.('[data-zen-line]'),
-        );
-        if (!line) return offset <= 0 ? 0 : this.length;
-        const math = this.mathOffset(line);
-        return math === null ? this.offsets.prefix(line.index) : math;
-      }
-      const line = this.lineAt(node);
-      if (!line) return 0;
-      // The formula row owns the rendered math; every caret in it belongs to
-      // the first source line below, so typing can never reach the fence.
-      const math = this.mathOffset(line);
-      if (math !== null) return math;
-      const element = line.element;
-      const range = document.createRange();
-      range.setStart(element, 0);
-      try {
-        range.setEnd(node, offset);
-      } catch (_) {
-        range.setEnd(element, element.childNodes.length);
-      }
-      const visible = range.toString().replaceAll('\u200b', '').length;
-      const base = this.offsets.prefix(line.index);
-      const mapped = line.state.map[visible] ?? line.text.length;
-      // A caret at the end of a link label sits before the hidden closing
-      // bracket. The visible boundary alone cannot tell it from the caret after
-      // the link, so the selection names the label end while the DOM caret is
-      // there; typing still goes outside the link (`outsideLink`).
-      const anchor = inline.closest(node, '.zen-md-link');
-      const link = anchor
-        ? line.state.spans.find(
-            (entry) =>
-              entry.kind === 'link' &&
-              mapped === entry.end &&
-              visible === inline.visibleFromSource(element, entry.contentEnd),
-          )
-        : null;
-      if (link) return Math.min(this.length, base + link.contentEnd);
-      return Math.min(this.length, base + mapped);
-    }
-
-    domPoint(offset) {
-      const location = this.offsets.locate(Math.max(0, Math.min(this.length, offset)));
-      const line = this.lines[location.line];
-      const details = line?.block?.details;
-      // Hidden source belongs to a closed section: the caret goes to the
-      // outermost closed section's title, which is always visible.
-      if (details?.hidden && details.collapsedSummary >= 0) {
-        const summary = this.lines[details.collapsedSummary];
-        if (summary) return this.domPointForVisible(summary, inline.visibleLength(summary.element));
-      }
-      if (
-        line?.block.type === 'details-open' ||
-        line?.block.type === 'callout' ||
-        line?.block.type === 'math-open'
-      ) {
-        const next = this.nearestVisibleLine(location.line + 1, 1);
-        if (next >= 0) return this.domPointForVisible(this.lines[next], 0);
-      }
-      if (line?.block.type === 'math-close') {
-        const next = this.nearestVisibleLine(location.line + 1, 1);
-        if (next >= 0) return this.domPointForVisible(this.lines[next], 0);
-        const previous = this.nearestVisibleLine(location.line - 1, -1);
-        if (previous >= 0)
-          return this.domPointForVisible(
-            this.lines[previous],
-            inline.visibleLength(this.lines[previous].element),
-          );
-      }
-      // A code closing fence is hidden; its offset belongs after the block.
-      if (line?.block.type === 'code' && line.block.closer) {
-        const next = this.nearestVisibleLine(location.line + 1, 1);
-        if (next >= 0) return this.domPointForVisible(this.lines[next], 0);
-        const previous = this.nearestVisibleLine(location.line - 1, -1);
-        if (previous >= 0)
-          return this.domPointForVisible(
-            this.lines[previous],
-            inline.visibleLength(this.lines[previous].element),
-          );
-      }
-      if (line?.block.type === 'details-close') {
-        const previous = this.nearestVisibleLine(location.line - 1, -1);
-        if (previous >= 0)
-          return this.domPointForVisible(
-            this.lines[previous],
-            inline.visibleLength(this.lines[previous].element),
-          );
-      }
-      if (['delimiter', 'widths'].includes(line?.block.table?.row)) {
-        const next = this.nearestVisibleLine(location.line + 1, 1);
-        if (next >= 0) return this.domPointForVisible(this.lines[next], 0);
-        const previous = this.nearestVisibleLine(location.line - 1, -1);
-        if (previous >= 0)
-          return this.domPointForVisible(
-            this.lines[previous],
-            inline.visibleLength(this.lines[previous].element),
-          );
-        return {node: line.element, offset: 0};
-      }
-      const visible = inline.visibleFromSource(line.element, location.offset);
-      return this.domPointForVisible(line, visible);
-    }
-
-    hiddenLine(index) {
-      const block = this.lines[index]?.block;
-      return (
-        !block ||
-        block.type === 'details-open' ||
-        block.type === 'details-close' ||
-        block.type === 'callout' ||
-        block.type === 'math-open' ||
-        block.type === 'math-close' ||
-        (block.table && ['delimiter', 'widths'].includes(block.table.row)) ||
-        Boolean(block.details?.hidden)
-      );
-    }
-
-    nearestVisibleLine(index, direction) {
-      for (let cursor = index; cursor >= 0 && cursor < this.lines.length; cursor += direction)
-        if (!this.hiddenLine(cursor)) return cursor;
-      return -1;
-    }
-
-    // Walks only the line's own text: nested lines and lists come after it.
-    // An empty line's caret sits at its placeholder break, after any checkbox.
-    domPointForVisible(line, visible) {
-      const cell = line.block.table ? tableModule.cellAtVisible(line.element, visible) : null;
-      if (cell) return tableModule.cellPoint(cell, visible);
-      const own = (node) => node.parentElement.closest('[data-zen-line]') === line.element;
-      let remaining = visible;
-      const walker = document.createTreeWalker(line.element, SHOW_TEXT, {
-        acceptNode: (node) => (own(node) ? FILTER_ACCEPT : FILTER_SKIP),
-      });
-      let node;
-      while ((node = walker.nextNode())) {
-        if (remaining <= node.data.length) return {node, offset: remaining};
-        remaining -= node.data.length;
-      }
-      const placeholder = [...line.element.querySelectorAll('br')].find(own);
-      return placeholder
-        ? {
-            node: placeholder.parentNode,
-            offset: [...placeholder.parentNode.childNodes].indexOf(placeholder),
-          }
-        : {node: line.element, offset: 0};
-    }
-
-    setSelection(start, end = start, direction = 'forward') {
-      this.lastSelection = {start: Math.min(start, end), end: Math.max(start, end), direction};
-      this.placeSelection(start, end, direction);
-      this.updateActiveLine();
-      this.syncRangeSelection?.();
-    }
-
-    // Each selection write makes the browser update the whole selection,
-    // which is slow in long notes, so an unchanged selection is not rewritten.
-    placeSelection(start, end, direction) {
-      const selection = global.getSelection?.();
-      if (!selection) return;
-      const anchor = this.domPoint(direction === 'backward' ? end : start);
-      const focus = this.domPoint(direction === 'backward' ? start : end);
-      if (
-        selection.anchorNode === anchor.node &&
-        selection.anchorOffset === anchor.offset &&
-        selection.focusNode === focus.node &&
-        selection.focusOffset === focus.offset
-      )
-        return;
-      selection.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
-    }
-
-    visibleLocation(offset) {
-      const location = this.offsets.locate(Math.max(0, Math.min(this.length, offset)));
-      const line = this.lines[location.line];
-      return {
-        line: location.line,
-        offset: location.offset,
-        visible: inline.visibleFromSource(line.element, location.offset),
-      };
-    }
-
-    sourceForVisible(lineIndex, visible) {
-      return (
-        this.offsets.prefix(lineIndex) +
-        inline.sourceFromVisible(this.lines[lineIndex].element, visible)
-      );
-    }
-
-    // A visible selection that covers the document from its first to its last
-    // visible character is the whole note, including hidden syntax around it.
-    // Lines hidden by structure (fences, closers) do not extend the bounds.
-    visibleBounds() {
-      let first = this.nearestVisibleLine(0, 1);
-      for (let index = first; index >= 0 && index < this.lines.length; index++) {
-        if (this.hiddenLine(index)) continue;
-        if (inline.visibleLength(this.lines[index].element) > 0) {
-          first = index;
-          break;
-        }
-      }
-      let last = this.nearestVisibleLine(this.lines.length - 1, -1);
-      for (let index = last; index >= 0; index--) {
-        if (this.hiddenLine(index)) continue;
-        if (inline.visibleLength(this.lines[index].element) > 0) {
-          last = index;
-          break;
-        }
-      }
-      if (first < 0 || last < 0) return {start: 0, end: 0};
-      return {
-        start: this.sourceForVisible(first, 0),
-        end: this.sourceForVisible(last, inline.visibleLength(this.lines[last].element)),
-      };
-    }
-
-    // The source range covered by a visible selection. Collapsed caret
-    // positions use boundary offsets; ranges use exact visible characters.
-    visibleSourceRange(start, end) {
-      const first = this.visibleLocation(start);
-      const last = this.visibleLocation(end);
-      const line = this.lines[first.line];
-      const base = this.offsets.prefix(first.line);
-      const leading = inline.charRange(line.element, first.visible);
-      const from =
-        start === end
-          ? this.collapsedSource(first)
-          : base + (leading?.start ?? inline.sourceFromVisible(line.element, first.visible));
-      let to = from;
-      if (first.line === last.line) {
-        const trailing = inline.charRange(line.element, Math.max(0, last.visible - 1));
-        to =
-          base +
-          (start === end
-            ? from - base
-            : (trailing?.end ?? inline.sourceFromVisible(line.element, last.visible)));
-      } else {
-        to = this.sourceForVisible(last.line, last.visible);
-      }
-      if (start !== end) {
-        // A range that ends at a block's first visible character does not
-        // include the hidden structure before it (a callout marker, a fence
-        // opener, a section tag); deleting that structure would corrupt the
-        // block the person is selecting up to.
-        if (last.visible === 0) {
-          let hidden = last.line;
-          while (hidden > 0 && this.hiddenLine(hidden - 1)) hidden--;
-          to = Math.min(to, this.offsets.prefix(hidden));
-        }
-        return this.tableSourceRange({start: from, end: Math.max(from, to)}, first, last);
-      }
-      return {start: from, end: Math.max(from, to)};
-    }
-
-    // A collapsed caret at a wrapper boundary keeps the source offset the DOM
-    // caret names. Only a caret strictly inside hidden syntax snaps to the
-    // visible boundary.
-    collapsedSource(location) {
-      const line = this.lines[location.line];
-      const base = this.offsets.prefix(location.line);
-      const hidden = line.state.syntax.some(
-        (run) => location.offset > run.from && location.offset < run.to,
-      );
-      if (hidden) return base + inline.sourceFromVisible(line.element, location.visible);
-      return base + location.offset;
-    }
-
-    // A range that covers a table from its first row to its last must include
-    // the row syntax (`|` and cell padding), or a copy is not a table and a
-    // delete strands the first pipe.
-    tableSourceRange(range, first, last) {
-      const firstLine = this.lines[first.line];
-      if (!firstLine?.block.table || first.visible !== 0) return range;
-      const tableRange = this.tableRange(firstLine.block.table.anchor);
-      if (!tableRange) return range;
-      if (last.line < tableRange.end) return range;
-      if (
-        last.line === tableRange.end &&
-        last.visible < inline.visibleLength(this.lines[last.line].element)
-      )
-        return range;
-      return {
-        start: this.offsets.prefix(tableRange.header),
-        end: Math.max(range.end, this.lineEnd(tableRange.end)),
-      };
-    }
-
-    caretRect() {
-      const selection = global.getSelection?.();
-      if (!selection?.rangeCount || !this.element.contains(selection.focusNode)) return null;
-      const range = document.createRange();
-      range.setStart(selection.focusNode, selection.focusOffset);
-      range.collapse(true);
-      const lineElement = inline.closest(selection.focusNode, '[data-zen-line]');
-      return range.getClientRects?.()[0] || lineElement?.getBoundingClientRect() || null;
-    }
-
-    cancelTypingAnchor() {
-      if (this.typingAnchorFrame != null) global.cancelAnimationFrame(this.typingAnchorFrame);
-      this.typingAnchorFrame = null;
-    }
-
-    // Typing below the editor's bottom scroll padding scrolls just enough to
-    // keep the line above it, so each new line scrolls by exactly one line.
-    scheduleTypingAnchor() {
-      if (this.typingAnchorFrame !== null) return;
-      this.typingAnchorFrame = global.requestAnimationFrame(() => {
-        this.typingAnchorFrame = null;
-        if (!this.active || document.activeElement !== this.element) return;
-        const rect = this.caretRect();
-        if (!rect) return;
-        const margin =
-          Number.parseFloat(global.getComputedStyle(this.element).scrollPaddingBottom) || 0;
-        const delta = rect.bottom - (this.element.getBoundingClientRect().bottom - margin);
-        if (delta > 1) this.element.scrollTop += delta;
-      });
-    }
-
-    ensureSelectionVisible() {
-      this.scheduleTypingAnchor();
-    }
-
-    visibleTextBetween(start, end) {
-      const first = this.visibleLocation(start);
-      const last = this.visibleLocation(end);
-      if (first.line === last.line)
-        return inline
-          .visibleText(this.lines[first.line].element)
-          .slice(first.visible, last.visible);
-      const parts = [inline.visibleText(this.lines[first.line].element).slice(first.visible)];
-      for (let index = first.line + 1; index < last.line; index++)
-        parts.push(inline.visibleText(this.lines[index].element));
-      parts.push(inline.visibleText(this.lines[last.line].element).slice(0, last.visible));
-      return parts.join('\n');
-    }
-
-    // Offset just past line `index`'s text.
-    lineEnd(index) {
-      return this.offsets.prefix(index) + this.lines[index].text.length;
-    }
-
-    // Gives the last undo step the selection from before a multi-step edit.
-    amendLastStep(selectionBefore) {
-      const step = this.history.at(-1);
-      if (!step) return;
-      step.selectionBefore = selectionBefore;
-      step.selectionAfter = this.selection();
-    }
-
-    textBetween(start, end) {
-      if (end <= start) return '';
-      const first = this.offsets.locate(start);
-      const last = this.offsets.locate(end);
-      if (first.line === last.line)
-        return this.lines[first.line].text.slice(first.offset, last.offset);
-      const parts = [this.lines[first.line].text.slice(first.offset)];
-      for (let index = first.line + 1; index < last.line; index++)
-        parts.push(this.lines[index].text);
-      parts.push(this.lines[last.line].text.slice(0, last.offset));
-      return parts.join('\n');
-    }
-
     emitInput(inputType, data) {
       this.dispatchEvent(
         new CustomEvent('input', {detail: {inputType, data, length: this.length}}),
       );
     }
-
-    replaceRange(start, end, inserted, options = {}) {
-      const {inputType = 'insertText', record = true, group = false} = options;
-      this.clearNodeSelection();
-      const selectionBefore = record ? this.selection() : null;
-      const safeStart = Math.max(0, Math.min(this.length, start));
-      const safeEnd = Math.max(safeStart, Math.min(this.length, end));
-      const replacement = String(inserted ?? '');
-      const removed = this.textBetween(safeStart, safeEnd);
-      const first = this.offsets.locate(safeStart);
-      const last = this.offsets.locate(safeEnd);
-      const combined =
-        this.lines[first.line].text.slice(0, first.offset) +
-        replacement +
-        this.lines[last.line].text.slice(last.offset);
-      const nextTexts = combined.split('\n');
-      const oldLines = this.lines.slice(first.line, last.line + 1);
-      if (this.words !== null) {
-        const count = global.VylkZenOverlays.countWords;
-        for (const line of oldLines) this.words -= count(line.text);
-        for (const text of nextTexts) this.words += count(text);
-      }
-      const caret = safeStart + replacement.length;
-      const oldType = oldLines[0].block.type;
-      const countChanged = nextTexts.length !== oldLines.length;
-      if (countChanged) {
-        let previous = this.lines[first.line - 1];
-        const after = this.lines[first.line + oldLines.length]?.text;
-        const newLines = nextTexts.map((text, index) => {
-          previous = this.createLine(
-            text,
-            first.line + index,
-            previous?.fence.next,
-            previous?.block,
-            previous?.details,
-            index + 1 < nextTexts.length ? nextTexts[index + 1] : after,
-            previous?.table,
-            previous?.math,
-          );
-          return previous;
-        });
-        // Detach replaced elements, with what grouping nested in them, so no
-        // stale node survives the regroup.
-        for (const line of oldLines) line.element.remove();
-        this.lines.splice(first.line, oldLines.length, ...newLines);
-        for (let index = first.line; index < this.lines.length; index++)
-          this.lines[index].index = index;
-        // A line before the change may have become (or stopped being) a section
-        // opener, so the refresh starts at it when it is one. `through` keeps
-        // the first line after the new block, so an unchanged opener does not
-        // end the walk before that line is checked.
-        const nextLine = first.line + newLines.length;
-        let from = nextLine;
-        if (first.line > 0) {
-          const previousText = this.lines[first.line - 1].text;
-          if (
-            doc.isDetailsOpener(previousText) ||
-            doc.isCalloutOpener(previousText) ||
-            doc.isTableHeaderCandidate(previousText)
-          )
-            from--;
-        }
-        this.refresh({
-          from,
-          through: nextLine,
-          regroup: [first.line, first.line + newLines.length - 1],
-        });
-        this.offsets = new FenwickTree(this.lines.map((line) => line.text.length + 1));
-      } else {
-        oldLines.forEach((line, index) => {
-          line.text = nextTexts[index];
-          this.offsets.set(line.index, line.text.length + 1);
-        });
-        this.refresh({from: first.line, through: last.line});
-      }
-      this.cachedValue = null;
-      this.element.classList.toggle('is-empty', this.length === 0);
-      this.setSelection(caret, caret);
-      if (record && (removed || replacement))
-        this.recordChange({
-          start: safeStart,
-          removed,
-          inserted: replacement,
-          selectionBefore,
-          group,
-        });
-      // A transform is its own undo step, not part of the preceding typing run.
-      // Literal source lines (code and math) keep punctuation in the same run,
-      // so one undo removes a whole typed expression such as `\frac{`.
-      const newType = this.lines[first.line].block.type;
-      const plainTypes = ['paragraph', 'blank'];
-      const literalLine = newType === 'code' || newType === 'math';
-      const typeChanged =
-        oldType !== newType && !(plainTypes.includes(oldType) && plainTypes.includes(newType));
-      const transform =
-        countChanged || typeChanged || (!literalLine && /[^\p{L}\p{N}\s]/u.test(replacement));
-      if (transform) this.typingGroup = false;
-      this.emitInput(inputType, replacement);
-      this.scheduleTypingAnchor();
-      this.slash?.sync();
-    }
-
-    // Consecutive typing extends the previous undo step.
-    recordChange({start, removed, inserted, selectionBefore, group}) {
-      const selectionAfter = this.selection();
-      const previous = this.history.at(-1);
-      if (
-        group &&
-        this.typingGroup &&
-        !removed &&
-        previous &&
-        !previous.removed &&
-        previous.start + previous.inserted.length === start &&
-        previous.selectionAfter.start === selectionBefore.start &&
-        previous.selectionAfter.end === selectionBefore.end
-      ) {
-        previous.inserted += inserted;
-        previous.selectionAfter = selectionAfter;
-      } else {
-        this.history.push({start, removed, inserted, selectionBefore, selectionAfter});
-        if (this.history.length > 200) this.history.shift();
-      }
-      this.typingGroup = group && !removed;
-      this.future = [];
-    }
-
-    replaceSelection(inserted, inputType = 'insertText') {
-      const selection = this.selection();
-      this.replaceVisibleRange(selection.start, selection.end, inserted, {inputType});
-    }
-
-    // Edits are expressed in visible offsets, then converted to source ranges.
-    // `visibleEdit` closes and reopens wrappers a line break splits.
-    replaceVisibleRange(start, end, inserted, options = {}) {
-      // Select All covers every visible character. Replacing it starts a new
-      // document instead of keeping the first block's hidden prefix.
-      const bounds = this.visibleBounds();
-      if (start !== end && start <= bounds.start && end >= bounds.end) {
-        this.replaceRange(0, this.length, inserted, options);
-        return {start: 0, end: this.length, inserted, caret: inserted.length};
-      }
-      const range = this.visibleSourceRange(start, end);
-      const spans = this.inlineSpans(range.start, range.end);
-      const change = inline.visibleEdit(
-        (from, to) => this.textBetween(from, to),
-        range.start,
-        range.end,
-        inserted,
-        spans,
-      );
-      this.replaceRange(change.start, change.end, change.inserted, options);
-      this.setSelection(change.caret);
-      if (this.history.length) this.history.at(-1).selectionAfter = this.selection();
-      return change;
-    }
-
-    inlineSelections(start, end) {
-      const first = this.offsets.locate(start).line;
-      const last = this.offsets.locate(end).line;
-      const selections = [];
-      for (let index = first; index <= last; index++) {
-        const base = this.offsets.prefix(index);
-        selections.push({
-          element: this.lines[index].element,
-          source: this.lines[index].text,
-          start: Math.max(0, start - base),
-          end: Math.min(this.lines[index].text.length, end - base),
-        });
-      }
-      return selections;
-    }
-
-    inlineSpans(start, end = start) {
-      const first = this.offsets.locate(start).line;
-      const last = this.offsets.locate(end).line;
-      const entries = [];
-      for (let index = first; index <= last; index++) {
-        const base = this.offsets.prefix(index);
-        for (const span of inline.spans(this.lines[index].element))
-          entries.push({
-            ...span,
-            start: base + span.start,
-            end: base + span.end,
-            contentStart: base + span.contentStart,
-            contentEnd: base + span.contentEnd,
-          });
-      }
-      return entries;
-    }
-
-    undo() {
-      this.pendingFormats = null;
-      this.typingGroup = false;
-      this.slash?.close();
-      const transaction = this.history.pop();
-      if (!transaction) return;
-      this.replaceRange(
-        transaction.start,
-        transaction.start + transaction.inserted.length,
-        transaction.removed,
-        {inputType: 'historyUndo', record: false},
-      );
-      if (transaction.selectionBefore)
-        this.setSelection(
-          transaction.selectionBefore.start,
-          transaction.selectionBefore.end,
-          transaction.selectionBefore.direction,
-        );
-      this.future.push(transaction);
-    }
-
-    redo() {
-      this.pendingFormats = null;
-      this.typingGroup = false;
-      const transaction = this.future.pop();
-      if (!transaction) return;
-      this.replaceRange(
-        transaction.start,
-        transaction.start + transaction.removed.length,
-        transaction.inserted,
-        {inputType: 'historyRedo', record: false},
-      );
-      if (transaction.selectionAfter)
-        this.setSelection(
-          transaction.selectionAfter.start,
-          transaction.selectionAfter.end,
-          transaction.selectionAfter.direction,
-        );
-      this.history.push(transaction);
-    }
   }
 
-  global.VylkZenInput?.attach(ZenEditor.prototype, {changedRange, doc, inline});
-  global.VylkZenFormat?.attach(ZenEditor.prototype, {doc, inline, changedRange});
-  global.VylkZenBlocks?.attach(ZenEditor.prototype, {doc, inline, graphemeBoundary});
-  global.VylkZenBlockActions?.attach(ZenEditor.prototype, {doc});
-  global.VylkZenTable?.attach(ZenEditor.prototype);
   global.VylkZenEditor = ZenEditor;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -128,6 +128,58 @@ func TestMigrationRetiresPurpleTagColor(t *testing.T) {
 	}
 }
 
+func TestMigrationDropsSyncOperationPayloads(t *testing.T) {
+	db, err := OpenDB(filepath.Join(t.TempDir(), "vylk.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := InitDB(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`ALTER TABLE sync_operations ADD COLUMN operation TEXT NOT NULL DEFAULT '{}';
+		ALTER TABLE sync_operation_stats ADD COLUMN payload_bytes INTEGER NOT NULL DEFAULT 0;
+		INSERT INTO sync_operations (device_id, client_sequence, op_id, op_type, result, operation, applied_at)
+		VALUES ('device', 1, 'op', 'note.save', '{"status":"applied"}', 'the note text', '2026-01-01');
+		DELETE FROM schema_migrations WHERE version = 32`); err != nil {
+		t.Fatal(err)
+	}
+	if err := InitDB(db); err != nil {
+		t.Fatal(err)
+	}
+	var result string
+	if err := db.QueryRow("SELECT result FROM sync_operations WHERE op_id = 'op'").Scan(&result); err != nil || result != `{"status":"applied"}` {
+		t.Fatalf("acknowledgement = %q, %v", result, err)
+	}
+	if _, err := db.Exec("SELECT operation FROM sync_operations"); err == nil {
+		t.Fatal("payload column kept")
+	}
+}
+
+func TestMigrationClearsTagsOfDeletedNotes(t *testing.T) {
+	db, err := OpenDB(filepath.Join(t.TempDir(), "vylk.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := InitDB(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO notes (id, title, filename, tags, created_at, updated_at)
+		VALUES ('kept', 'Kept', 'kept.md', 'work', '2026-01-01', '2026-01-01');
+		INSERT INTO note_tags (note_id, tag) VALUES ('kept', 'work'), ('deleted', 'old');
+		DELETE FROM schema_migrations WHERE version = 33`); err != nil {
+		t.Fatal(err)
+	}
+	if err := InitDB(db); err != nil {
+		t.Fatal(err)
+	}
+	var tags string
+	if err := db.QueryRow("SELECT group_concat(tag) FROM note_tags").Scan(&tags); err != nil || tags != "work" {
+		t.Fatalf("tags = %q, %v; want work", tags, err)
+	}
+}
+
 func TestMigrationRenamesNoteView(t *testing.T) {
 	db, err := OpenDB(filepath.Join(t.TempDir(), "vylk.db"))
 	if err != nil {

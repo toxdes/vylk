@@ -84,7 +84,7 @@
         id: 'view.rich',
         group: 'View',
         label: 'Rich view',
-        description: 'Edit formatted text while the note stays Markdown.',
+        description: 'Edit formatted text.',
         defaultBinding: directShortcut('1'),
         scope: 'editor',
         run: () => setView('rich'),
@@ -120,7 +120,7 @@
         id: 'view.zen',
         group: 'View',
         label: 'Toggle Zen',
-        description: 'Hide the app around the current view. Press Escape to return.',
+        description: 'Show only the current view. Press Escape to exit.',
         defaultBinding: directShortcut('5'),
         scope: 'editor',
         run: toggleZen,
@@ -144,7 +144,7 @@
       ['format.ul', 'Bulleted list', 'Turn text into a bulleted list.', 'ul'],
       ['format.ol', 'Numbered list', 'Turn text into a numbered list.', 'ol'],
       ['format.task', 'Task list', 'Turn text into a task list.', 'task'],
-      ['format.blockquote', 'Blockquote', 'Turn text into a quote.', 'blockquote'],
+      ['format.blockquote', 'Quote', 'Turn text into a quote.', 'blockquote'],
     ].map(([id, label, description, formatID, defaultBinding = null]) => ({
       id,
       group: 'Formatting',
@@ -157,5 +157,5 @@
     return [...commands, ...formatting];
   }
 
-  global.VylkDefaultCommands = {create, directShortcut, sequenceShortcut};
+  global.VylkDefaultCommands = {create};
 })(typeof window !== 'undefined' ? window : globalThis);

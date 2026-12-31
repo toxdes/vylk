@@ -5,7 +5,7 @@
   // and the preview must agree on what is a table, so the recognition rules here
   // follow marked's block tokenizer: a header line, a delimiter line with the same
   // cell count, then body rows until a blank line or another block starts.
-  const rule = /^ {0,3}(?:-{3,}|\*{3,}|_{3,})[ \t]*$/;
+  const rule = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
   const heading = /^ {0,3}#{1,6}(?:[ \t]|$)/;
   const quote = /^ {0,3}>/;
   const fence = /^ {0,3}(`{3,}|~{3,})/;
@@ -119,8 +119,10 @@
   }
 
   function delimiter(text) {
-    if (indented.test(text)) return null;
-    if (!/[|:]/.test(text)) return null;
+    // `- |` is a list item, and `|-` or `:-` is more likely text being typed than a line
+    // under a header.
+    if (indented.test(text) || /^ *-[ \t]/.test(text)) return null;
+    if (!/[|:]/.test(text) || /^ *(?:(?:\| *)?:?-:?|:?-:? *\|)[ \t]*$/.test(text)) return null;
     const row = splitRow(text);
     if (!row.cells.length) return null;
     for (const cell of row.cells) if (!delimiterShape.test(cell.raw)) return null;
@@ -200,13 +202,6 @@
     };
   }
 
-  // `refresh` revisits the line before an edit because that line's next sibling
-  // decides whether it is a header. Ordinary prose has no pipe and cannot be
-  // one, so the hot path stays a substring check.
-  function isHeaderCandidate(text) {
-    return text.includes('|') && header(text) !== null;
-  }
-
   function canonicalRow(cells) {
     return `| ${cells.join(' | ')} |`;
   }
@@ -272,17 +267,6 @@
     return copy;
   }
 
-  const moved = (list, from, to) => spliced(spliced(list, from, 1), to, 0, list[from]);
-
-  function insertRow(rows, index, cells = []) {
-    return spliced(
-      rows.map((row) => row.slice()),
-      index,
-      0,
-      cells.slice(),
-    );
-  }
-
   // A new column takes an even share; the others shrink in proportion.
   function insertColumn(rows, aligns, index, widths = null) {
     const share = widths && widths.reduce((sum, value) => sum + value, 0) / widths.length;
@@ -301,34 +285,20 @@
     };
   }
 
-  function moveColumn(rows, aligns, from, to) {
-    return {rows: rows.map((row) => moved(row, from, to)), aligns: moved(aligns, from, to)};
-  }
-
-  function moveRow(rows, from, to) {
-    return moved(
-      rows.map((row) => row.slice()),
-      from,
-      to,
-    );
-  }
-
-  function markdownTable(rows, aligns = [], body) {
-    return rows
-      ? canonicalTable(rows, aligns)
-      : canonicalTable([
-          [body || '', ''],
-          ['', ''],
-          ['', ''],
-        ]);
-  }
-
   function trimBlankLines(lines) {
     let first = 0;
     let last = lines.length;
     while (first < last && !lines[first].trim()) first++;
     while (last > first && !lines[last - 1].trim()) last--;
     return lines.slice(first, last);
+  }
+
+  // The cells of a row typed with a pipe on both sides, or null.
+  function typedRow(text) {
+    if (!/^ {0,3}\|(?!\|).*\|[ \t]*$/.test(text)) return null;
+    const row = splitRow(text);
+    const cells = row.cells.map((cell) => cell.raw);
+    return row.outerEnd && cells.length > 1 && cells.some(Boolean) ? cells : null;
   }
 
   function parseMarkdownTable(text) {
@@ -357,23 +327,15 @@
     return lines.map((line) => line.split('\t'));
   }
 
-  // HTML tables from other editors carry words, not Markdown. A `<br>` or a
-  // block boundary is a blank in the cell text; a pipe or backslash is escaped
-  // when the table is later serialised.
-  function parseHTMLTable(document, source) {
+  // The table that is all of a piece of HTML. `cellText` writes a cell's Markdown.
+  function parseHTMLTable(document, source, cellText) {
     if (!source) return null;
     const parsed = new document.defaultView.DOMParser().parseFromString(source, 'text/html');
     const table = parsed.querySelector('table');
     // Copied prose that merely contains a table pastes as text, not as the table alone.
     const outside = (parsed.body.textContent || '').replace(table?.textContent || '', '');
     if (!table || outside.trim()) return null;
-    const rows = [...table.rows].map((row) =>
-      [...row.cells].map((cell) => {
-        const copy = cell.cloneNode(true);
-        for (const br of copy.querySelectorAll('br')) br.replaceWith('\n');
-        return (copy.textContent || '').replace(/\s+/g, ' ').trim();
-      }),
-    );
+    const rows = [...table.rows].map((row) => [...row.cells].map(cellText));
     if (!rows.length) return null;
     // A column is aligned only when every cell that names an alignment agrees.
     const width = Math.max(...rows.map((row) => row.length));
@@ -389,32 +351,38 @@
     return {rows, aligns};
   }
 
+  const multiCell = (range) =>
+    Boolean(range && (range.anchorRow !== range.headRow || range.anchorCol !== range.headCol));
+
+  function rangeRect(range) {
+    return {
+      firstRow: Math.min(range.anchorRow, range.headRow),
+      lastRow: Math.max(range.anchorRow, range.headRow),
+      firstColumn: Math.min(range.anchorCol, range.headCol),
+      lastColumn: Math.max(range.anchorCol, range.headCol),
+    };
+  }
+
   root.VylkZenTableModel = Object.freeze({
-    ALIGNMENTS,
-    blockStarts,
     splitRow,
-    alignOf,
     marker,
     delimiter,
     header,
     state,
-    isHeaderCandidate,
     canonicalRow,
     canonicalTable,
-    columnWidths,
     widthsLine,
     escapeCell,
     plainCell,
     tsv,
     padAll,
-    insertRow,
     insertColumn,
     removeColumn,
-    moveColumn,
-    moveRow,
-    markdownTable,
+    typedRow,
     parseMarkdownTable,
     parseTSV,
     parseHTMLTable,
+    multiCell,
+    rangeRect,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

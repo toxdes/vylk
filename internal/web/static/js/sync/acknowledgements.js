@@ -77,12 +77,12 @@
         }
         const remote = await loadConflictRemoteNote(operation.note_id);
         if (await mergeConflictedNote(operation, remote)) {
-          showToast('Merged your non-overlapping changes.', 'success');
+          showToast('Changes merged.', 'success');
         } else {
           const resolverReady = await createConflictResolution(operation, remote);
           if (resolverReady === 'remote-deleted') await showConflictResolverFor(operation.note_id);
-          else if (resolverReady) showToast('Conflicting edits need your review.', 'warning');
-          else showToast('A conflict copy was created so your changes are safe.', 'warning');
+          else if (resolverReady) showToast('Review conflicting edits.', 'warning');
+          else showToast('Your changes were saved as a conflict copy.', 'warning');
         }
         return;
       }

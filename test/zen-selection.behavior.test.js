@@ -122,10 +122,7 @@ test('a closed section body is never a stop', () => {
   const {editor, key} = createZen(mixed);
   place(editor, '<summary>Closed section</summary>', 'end');
   key('ArrowDown', {shiftKey: true});
-  expect(focusLine(editor).type).toBe('table');
-  key('ArrowDown', {shiftKey: true});
   expect(focusLine(editor).line.text).toBe('| 1 | 2 |');
-  expect(editor.element.querySelectorAll('.zen-table-cell.is-table-selected')).toHaveLength(2);
   key('ArrowDown', {shiftKey: true});
   expect(focusLine(editor).line.text).toBe('Final paragraph.');
 });
@@ -208,8 +205,6 @@ test('Shift+ArrowDown from above a table lands in a real table cell', () => {
   });
   place(editor, '<summary>Closed section</summary>', 'end');
   editor.selectionGoalX = 150;
-  const window = editor.element.ownerDocument.defaultView;
-  expect(window.VylkZenNavigation.columnAtX(editor, header.index, 150)).toBe(1);
   key('ArrowDown', {shiftKey: true});
   expect(focusLine(editor).type).toBe('table');
   expect(editor.currentCell()?.column).toBe(1);

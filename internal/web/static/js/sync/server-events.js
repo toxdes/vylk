@@ -11,6 +11,7 @@
     onHeartbeat,
     onAIChanged = () => {},
     onTagSettingsChanged = () => {},
+    onAssetsChanged = () => {},
     scheduleSync,
     syncNow,
     window,
@@ -19,6 +20,8 @@
     let events = null;
     let heartbeatAt = 0;
     let watchdog = null;
+    let failures = 0;
+    let retryAt = 0;
     let changeTimer = null;
     let changePending = false;
     let pendingSequence = 0;
@@ -52,6 +55,10 @@
       }
       if (type === 'tag_settings') {
         onTagSettingsChanged();
+        return true;
+      }
+      if (type === 'assets') {
+        onAssetsChanged(Number(change.sequence));
         return true;
       }
       if (type === 'preferences') {
@@ -108,14 +115,22 @@
           scheduleChangeSync();
         }
       });
-      connection.addEventListener('heartbeat', heartbeat);
+      connection.addEventListener('heartbeat', () => {
+        failures = 0;
+        heartbeat();
+      });
       connection.onopen = heartbeat;
       connection.onerror = () => {
-        if (events === connection) heartbeatAt = 0;
+        if (events !== connection || !heartbeatAt) return;
+        heartbeatAt = 0;
+        // The first failure is most often a restart. Where events never get through, the
+        // wait doubles, up to five minutes.
+        retryAt = Date.now() + (failures ? Math.min(300_000, 5000 * 2 ** failures) : 0);
+        failures++;
       };
       if (!watchdog) {
         watchdog = window.setInterval(() => {
-          if (!events || Date.now() - heartbeatAt <= staleAfterMs) return;
+          if (!events || Date.now() - heartbeatAt <= staleAfterMs || Date.now() < retryAt) return;
           events.close();
           events = null;
           void syncNow({reconcile: true}).then((synced) => {

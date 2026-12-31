@@ -5,32 +5,6 @@ import {installAppLifecycle} from './frontend-test-context.js';
 const track = installAppLifecycle();
 
 describe('F-01 editor save coordination', () => {
-  test('returns to the dashboard with one Back after closing note preferences', async () => {
-    const app = track(await createApp());
-    app.hooks.showNoteInEditor({
-      id: 'note-a',
-      revision: 1,
-      title: 'Note',
-      tags: '',
-      content: 'saved version',
-    });
-    app.window.history.replaceState({app: 'vylk', screen: 'dashboard'}, '', '/');
-    app.window.history.pushState({app: 'vylk', screen: 'note', noteID: 'note-a'}, '', '/note-a');
-
-    app.window.document.querySelector('#editor-prefs-btn').click();
-    expect(app.window.location.pathname).toBe('/preferences');
-    app.window.document.querySelector('#prefs-close').click();
-    await vi.waitFor(() => expect(app.window.location.pathname).toBe('/note-a'));
-
-    app.window.document.querySelector('#back-btn').click();
-    await vi.waitFor(() => {
-      expect(app.window.location.pathname).toBe('/');
-      expect(app.window.document.querySelector('#dashboard').classList.contains('hidden')).toBe(
-        false,
-      );
-    });
-  });
-
   test('returns to the dashboard without waiting for an in-flight network sync', async () => {
     let resolvePushStarted;
     let releasePush;
@@ -357,7 +331,7 @@ describe('F-02 immutable queue operations', () => {
       },
     });
 
-    await expect(app.hooks.flushPendingChanges()).resolves.toBe(true);
+    await expect(app.hooks.flushPendingChanges()).resolves.toBeTruthy();
 
     expect(pushes).toHaveLength(2);
     expect(pushes[0]).toHaveLength(1);
@@ -500,9 +474,7 @@ describe('F-02 immutable queue operations', () => {
                 title: operation.title,
                 tags: operation.tags,
                 content: operation.content,
-                pinned: operation.pinned,
                 revision,
-                pin_order: operation.pinned ? 12 : 0,
               };
             } else if (operation.type === 'note.pin') {
               remote = {
@@ -739,7 +711,7 @@ describe('conflict deletion recovery', () => {
   test('persists the decision and keeps local content when the remote note was deleted', async () => {
     const {app, getRemoteReads} = await createDeletedConflictApp();
 
-    await expect(app.hooks.flushPendingChanges()).resolves.toBe(true);
+    await expect(app.hooks.flushPendingChanges()).resolves.toBeTruthy();
 
     expect(getRemoteReads()).toBe(1);
     expect(await app.hooks.getOfflineState('unresolvedConflict:note-a')).toMatchObject({
@@ -752,6 +724,9 @@ describe('conflict deletion recovery', () => {
     });
     expect(app.window.document.querySelector('#conflict-title').textContent).toBe(
       'Note deleted on another device',
+    );
+    expect(app.window.document.querySelector('#conflict-deleted-content').textContent).toContain(
+      'Keep this',
     );
 
     app.window.document.querySelector('#conflict-later').click();

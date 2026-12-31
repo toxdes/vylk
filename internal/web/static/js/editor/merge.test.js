@@ -2,7 +2,10 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const {mergeNoteVersions, mergeText} = require('./merge.js');
+const {mergeNoteVersions} = require('./merge.js');
+
+const mergeText = (base, local, remote) =>
+  mergeNoteVersions({content: base}, {content: local}, {content: remote})?.content ?? null;
 
 test('merges independent line edits', () => {
   const result = mergeNoteVersions(
@@ -85,4 +88,17 @@ test('preserves a final newline', () => {
     mergeText('One\nTwo\n', 'One local\nTwo\n', 'One\nTwo\nThree\n'),
     'One local\nTwo\nThree\n',
   );
+});
+
+test('merges distant edits in a note of thousands of lines', () => {
+  const lines = Array.from({length: 5000}, (_, index) => `Line ${index}`);
+  const edited = (index, text) => lines.with(index, text).join('\n');
+  assert.equal(
+    mergeText(lines.join('\n'), edited(100, 'Local'), edited(4900, 'Remote')),
+    lines.with(100, 'Local').with(4900, 'Remote').join('\n'),
+  );
+});
+
+test('merges a line added among equal lines', () => {
+  assert.equal(mergeText('a\na\nb\nc', 'a\na\na\nb\nc', 'a\na\nb\nC'), 'a\na\na\nb\nC');
 });

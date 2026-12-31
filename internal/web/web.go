@@ -46,6 +46,7 @@ var revisionFiles = []string{
 	"static/favicon.ico",
 	"static/icon-192.png",
 	"static/icon-512.png",
+	"static/icon-maskable-512.png",
 	"static/sw.js",
 }
 
@@ -60,8 +61,10 @@ type Assets struct {
 	static    *staticFiles
 }
 
-func New(name string) (*Assets, error) {
-	revision := Revision(name)
+// New configures the app. origins lists the other servers its pages may reach: an installed
+// app keeps the policy it was installed with, so a change needs a new revision.
+func New(name string, origins ...string) (*Assets, error) {
+	revision := Revision(name, origins...)
 	shell, err := renderAppShell(name, revision)
 	if err != nil {
 		return nil, err
@@ -75,7 +78,7 @@ func New(name string) (*Assets, error) {
 		revision:  revision,
 		shell:     shell,
 		shellGzip: gzipBytes(shell),
-		static:    &staticFiles{files: files, revision: revision},
+		static:    &staticFiles{files: files},
 	}, nil
 }
 
@@ -100,13 +103,16 @@ func ConfiguredName(raw string) (string, error) {
 	return name, nil
 }
 
-func Revision(name string) string {
-	return revisionOf(embedded, name)
+func Revision(name string, origins ...string) string {
+	return revisionOf(embedded, name, origins...)
 }
 
-func revisionOf(files fs.FS, name string) string {
+func revisionOf(files fs.FS, name string, origins ...string) string {
 	hash := sha256.New()
 	_, _ = hash.Write([]byte("app-name\x00" + name + "\x00"))
+	for _, origin := range origins {
+		_, _ = hash.Write([]byte("origin\x00" + origin + "\x00"))
+	}
 	for _, path := range revisionFiles {
 		// Release builds embed text assets only as gzip and Brotli copies.
 		data, err := fs.ReadFile(files, path)
@@ -193,6 +199,7 @@ func (a *Assets) Manifest(w http.ResponseWriter, _ *http.Request) {
 		Icons: []manifestIcon{
 			{Source: "/icon-192.png", Sizes: "192x192", Type: "image/png"},
 			{Source: "/icon-512.png", Sizes: "512x512", Type: "image/png"},
+			{Source: "/icon-maskable-512.png", Sizes: "512x512", Type: "image/png", Purpose: "maskable"},
 		},
 	}
 	w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
@@ -230,7 +237,8 @@ func CacheMiddleware(next http.Handler, isAppPath func(string) bool) http.Handle
 }
 
 type manifestIcon struct {
-	Source string `json:"src"`
-	Sizes  string `json:"sizes"`
-	Type   string `json:"type"`
+	Source  string `json:"src"`
+	Sizes   string `json:"sizes"`
+	Type    string `json:"type"`
+	Purpose string `json:"purpose,omitempty"`
 }

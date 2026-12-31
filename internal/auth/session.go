@@ -114,6 +114,8 @@ func (s *SessionStore) Cleanup() {
 	cutoff := now.Add(-90 * 24 * time.Hour).Format(time.RFC3339)
 	_, _ = s.db.Exec("DELETE FROM sessions WHERE revoked_at <> '' AND revoked_at < ?", cutoff)
 	_, _ = s.db.Exec("DELETE FROM session_events WHERE occurred_at < ?", cutoff)
+	attempts := now.Add(-LoginAttemptWindow).Format(time.RFC3339)
+	_, _ = s.db.Exec("DELETE FROM rate_limits WHERE updated_at < ?", attempts)
 }
 
 func (s *SessionStore) CleanupLoop() {

@@ -51,11 +51,6 @@ func Main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	assets, err := web.New(config.AppName)
-	if err != nil {
-		log.Fatalf("web assets: %v", err)
-	}
-	appRevision = assets.Revision()
 	notesDir, err := filepath.Abs(config.NotesDir)
 	if err != nil {
 		log.Fatalf("invalid notes directory: %v", err)
@@ -98,7 +93,22 @@ func Main() {
 		}
 	}
 
+	assetDir, err := filepath.Abs(valueOrDefault(config.AssetDir, filepath.Join(notesDir, defaultAssetDir)))
+	if err != nil {
+		log.Fatalf("invalid asset directory: %v", err)
+	}
+	assetBackend, err := newAssetBackend(assetDir, config.AssetMaxSize, config.AssetS3)
+	if err != nil {
+		log.Fatalf("asset storage: %v", err)
+	}
+	assets, err := web.New(config.AppName, assetBackend.origins()...)
+	if err != nil {
+		log.Fatalf("web assets: %v", err)
+	}
+	appRevision = assets.Revision()
+
 	app := &app{
+		assets:                 assetBackend,
 		aiConcurrency:          config.AIConcurrency,
 		db:                     db,
 		instanceID:             instanceID,
@@ -115,8 +125,12 @@ func Main() {
 	if err := app.recoverFileOperations(); err != nil {
 		log.Fatalf("recover pending file operations: %v", err)
 	}
+	if err := app.removeOrphanedStageFiles(); err != nil {
+		log.Fatalf("remove orphaned stage files: %v", err)
+	}
 	if err := app.resumeVaultCleanup(); err != nil {
-		log.Fatalf("resume encrypted vault cleanup: %v", err)
+		log.Printf("remove plaintext: %v", err)
+		go app.retryVaultCleanup()
 	}
 	if err := app.recoverVaultFileOperations(); err != nil {
 		log.Fatalf("recover encrypted file operations: %v", err)
@@ -124,9 +138,13 @@ func Main() {
 	if err := app.cleanupVaultArchives(time.Now().UTC()); err != nil {
 		log.Printf("clean expired vault archives: %v", err)
 	}
+	if err := app.sweepAssets(context.Background(), time.Now()); err != nil {
+		log.Printf("sweep files: %v", err)
+	}
 
 	go sessions.CleanupLoop()
 	go app.vaultArchiveCleanupLoop()
+	go app.assetSweepLoop()
 
 	if config.ArtificialDelay > 0 {
 		log.Printf("artificial request delay enabled: %s per request", config.ArtificialDelay)

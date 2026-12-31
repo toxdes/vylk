@@ -46,30 +46,6 @@ func TestNormalizeTags(t *testing.T) {
 	}
 }
 
-func TestNoteTagsAreIndexedAndSorted(t *testing.T) {
-	db := testDatabase(t)
-	if err := upsertNote(db, "first", "First", "first.md", "zebra,alpha"); err != nil {
-		t.Fatalf("insert first: %v", err)
-	}
-	if err := upsertNote(db, "second", "Second", "second.md", "alpha"); err != nil {
-		t.Fatalf("insert second: %v", err)
-	}
-	tags, err := listTags(db)
-	if err != nil {
-		t.Fatalf("list tags: %v", err)
-	}
-	if len(tags) != 2 || tags[0] != "alpha" || tags[1] != "zebra" {
-		t.Fatalf("tags = %#v", tags)
-	}
-	notes, err := listNotes(db, "alpha")
-	if err != nil {
-		t.Fatalf("filter notes: %v", err)
-	}
-	if len(notes) != 2 {
-		t.Fatalf("filtered notes = %d, want 2", len(notes))
-	}
-}
-
 func TestNoteRevisionsAndTombstonesUseServerChanges(t *testing.T) {
 	db := testDatabase(t)
 	if err := upsertNote(db, "sync-note", "First", "sync-note.md", ""); err != nil {

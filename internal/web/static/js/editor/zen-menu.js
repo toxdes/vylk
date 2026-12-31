@@ -6,9 +6,11 @@
   // The popover is created on first use, so notes that never open a menu pay nothing.
   function create({document, window}) {
     let menu = null;
+    let backdrop = null;
     let listeners = null;
     let signal = null;
     let state = null;
+    let release = null;
 
     function ensure() {
       if (menu) return;
@@ -16,7 +18,11 @@
       menu.className = 'popover zen-menu';
       menu.setAttribute('role', 'menu');
       menu.hidden = true;
-      document.body.append(menu);
+      // Dims the page behind a sheet, and keeps a tap beside it from reaching the page.
+      backdrop = document.createElement('div');
+      backdrop.className = 'zen-menu-backdrop';
+      backdrop.hidden = true;
+      document.body.append(backdrop, menu);
       listeners = new window.AbortController();
       signal = listeners.signal;
 
@@ -33,6 +39,12 @@
           } else if (event.key === 'Home' || event.key === 'End') {
             event.preventDefault();
             options[event.key === 'Home' ? 0 : options.length - 1].focus();
+          } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+            const {menuAction} = options[index]?.dataset || {};
+            const submenu = state.items.find((item) => item.action === menuAction)?.submenu;
+            if (event.key === 'ArrowRight' ? !submenu : !state.onBack) return;
+            event.preventDefault();
+            apply(event.key === 'ArrowRight' ? menuAction : 'back');
           } else if (event.key === 'Tab') {
             event.preventDefault();
             close({refocus: true});
@@ -41,6 +53,7 @@
         {signal},
       );
 
+      backdrop.addEventListener('click', () => close(), {signal});
       menu.addEventListener(
         'click',
         (event) => {
@@ -65,8 +78,8 @@
       document.addEventListener(
         'pointerdown',
         (event) => {
-          if (!state || menu.contains(event.target) || state.trigger?.contains(event.target))
-            return;
+          if (!state || state.sheet) return;
+          if (menu.contains(event.target) || state.trigger?.contains(event.target)) return;
           close();
         },
         {capture: true, signal},
@@ -77,7 +90,7 @@
       document.addEventListener(
         'scroll',
         (event) => {
-          if (!state || menu.contains(event.target)) return;
+          if (!state || state.sheet || menu.contains(event.target)) return;
           close();
         },
         {capture: true, passive: true, signal},
@@ -86,7 +99,9 @@
     }
 
     function place(anchor) {
+      menu.classList.toggle('is-sheet', Boolean(state?.sheet));
       if (!state) return;
+      if (state.sheet) return menu.removeAttribute('style');
       const rect = anchor?.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor;
       if (!rect) return;
       if (global.VylkZenToolbar?.placeNearSelection)
@@ -101,10 +116,16 @@
       if (selection) editor.setSelection(selection.start, selection.end, selection.direction);
     }
 
+    function conceal() {
+      if (menu) menu.hidden = backdrop.hidden = true;
+      release?.();
+      release = null;
+    }
+
     function close({refocus = false} = {}) {
       const current = state;
       state = null;
-      if (menu) menu.hidden = true;
+      conceal();
       if (!current) return;
       if (current.trigger?.isConnected) current.trigger.setAttribute('aria-expanded', 'false');
       if (!refocus) {
@@ -118,6 +139,22 @@
 
     function render() {
       menu.replaceChildren();
+      if (state.header) {
+        const header = document.createElement('div');
+        header.className = 'zen-menu-header';
+        if (state.header.nodeType) header.append(state.header);
+        else {
+          const title = document.createElement('strong');
+          title.textContent = state.header.title;
+          header.append(title);
+          for (const line of state.header.lines) {
+            const detail = document.createElement('small');
+            detail.textContent = line;
+            header.append(detail);
+          }
+        }
+        menu.append(header);
+      }
       for (const item of state.items) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -135,6 +172,7 @@
         menu.append(button);
       }
       (
+        menu.querySelector(`[data-menu-action="${state.current}"]`) ||
         menu.querySelector('[aria-checked="true"]') ||
         menu.querySelector('.zen-menu-item:not(:disabled)')
       )?.focus();
@@ -149,9 +187,11 @@
         return;
       }
       state = null;
-      menu.hidden = true;
+      conceal();
       current.trigger?.setAttribute('aria-expanded', 'false');
       current.onChoose(action);
+      // The action may have opened a submenu or a dialog, which has the focus.
+      if (state || document.activeElement?.closest('[aria-modal="true"]')) return;
       if (current.editor && document.activeElement !== current.editor.element) {
         const selection = current.editor.selection();
         current.editor.focus();
@@ -161,34 +201,45 @@
 
     // `items` is a flat list; `icon` leads an item, a boolean `checked` makes it
     // a radio item, `disabled` blocks it. `onBack` turns the popover into a submenu with a Back row.
+    // `current` is the action to focus first.
+    // An optional `header` ({title, lines} or an element) names what the menu acts on.
+    // A `sheet` rises from the bottom of a phone's screen instead of opening at an anchor.
     function open({
       anchor = null,
+      current = null,
       editor,
       focusOnClose = 'trigger',
+      header = null,
       items,
       label,
       onBack = null,
       onChoose,
       revision,
+      sheet = false,
       trigger,
     }) {
       ensure();
       const previous = state;
       state = null;
-      menu.hidden = true;
+      conceal();
       if (previous?.trigger?.isConnected) previous.trigger.setAttribute('aria-expanded', 'false');
       const entries = onBack ? [{label: 'Back', action: 'back'}, ...items] : items;
       state = {
         anchor: anchor || trigger || editor?.caretRect?.() || null,
+        current,
         editor,
         focusOnClose,
+        header,
         items: entries,
         onBack,
         onChoose,
         revision,
+        sheet,
         trigger,
       };
       menu.hidden = false;
+      backdrop.hidden = !sheet;
+      release = global.VylkBackButton.watch(window, menu);
       menu.setAttribute('aria-label', label);
       render();
       place(state.anchor);
@@ -200,6 +251,7 @@
         close();
         if (!menu) return;
         listeners.abort();
+        backdrop.remove();
         menu.remove();
         menu = null;
       },

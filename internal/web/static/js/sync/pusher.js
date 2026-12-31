@@ -17,6 +17,8 @@
     showToast,
     syncFetch,
   }) {
+    // Resolves to false when there was nothing to send. Otherwise `from` and `to` are the last
+    // change before and after; `complete` says this device already has every one between them.
     return async function flush() {
       let pushed = false;
       let maxOperations = initialBatchLimit;
@@ -39,7 +41,7 @@
         // Repeated acknowledgements/repairs without queue progress must stop.
         if (batch === previousBatch && repeatedBatch)
           throw new APIError(
-            'Sync paused because the same batch keeps repeating. Your local changes are kept. Reload or use Retry to try again.',
+            'Sync is paused: the same changes keep repeating. Your changes are saved on this device. Reload or select Retry.',
             {code: 'sync_no_progress', retryable: false},
           );
         repeatedBatch = batch === previousBatch;
@@ -53,7 +55,7 @@
           },
           body: {device_id: deviceID, operations: operations.map(serialize)},
         });
-        pushed = true;
+        pushed ||= {complete: true};
         if (result.response.status === 401) {
           requireAuthentication();
           throw apiErrorFromPayload(result.data, 401, 'Unauthorized');
@@ -82,15 +84,8 @@
                 result.response.status === 413 ? Math.max(1, Math.floor(maxOperations / 2)) : 1;
               continue;
             }
-            if (
-              await quarantine(
-                operations[0],
-                typeof result.data === 'string' ? result.data : result.data?.error,
-              )
-            ) {
-              showToast('A local change needs attention before it can sync.', 'warning');
-              continue;
-            }
+            const {error = result.data, code} = result.data || {};
+            if (await quarantine(operations[0], error, code)) continue;
           }
           throw apiErrorFromPayload(
             result.data,
@@ -105,6 +100,10 @@
           if (!acknowledgement) throw new Error('sync acknowledgement missing');
           await applyAcknowledgement(operation, acknowledgement);
         }
+        const {sync_from: from, sync_to: to} = result.data;
+        pushed.from ??= from;
+        pushed.complete &&= Number.isSafeInteger(to) && (pushed.to ?? from) === from;
+        pushed.to = to;
       }
     };
   }

@@ -1,7 +1,4 @@
 // Vault behaviour against the real server: setup, conversion and credential changes.
-import {entropyToMnemonic, mnemonicToEntropy} from '@scure/bip39';
-import {wordlist} from '@scure/bip39/wordlists/english.js';
-import sodium from 'libsodium-wrappers-sumo';
 import {afterEach, expect, test, vi} from 'vitest';
 import {
   PASSWORD,
@@ -14,68 +11,16 @@ import {
   syncSettled,
 } from './app-session.js';
 import {click, disabled, fill, press, until, visible} from './user.js';
+import {
+  bootstrap,
+  encryptVault,
+  enterWords,
+  installVaultPlatform,
+  openEncryptionPreferences,
+  words,
+} from './vault-platform.js';
 
 vi.setConfig({testTimeout: 30000});
-
-// jsdom lacks Web Crypto, workers and the vendor scripts the browser loads by URL.
-async function installVaultPlatform(window) {
-  Object.defineProperty(window.crypto, 'subtle', {
-    configurable: true,
-    value: globalThis.crypto.subtle,
-  });
-  // Sodium accepts only its own realm's typed arrays; the app builds them in jsdom's.
-  window.Uint8Array = Uint8Array;
-  await sodium.ready;
-  window.VylkSodium = sodium;
-  // jsdom cannot fetch the vendor scripts the app adds; serve them on insertion.
-  const vendor = {
-    '/vendor/bip39.min.js': () => {
-      window.VylkBIP39 ??= {entropyToMnemonic, mnemonicToEntropy, wordlist};
-    },
-  };
-  new window.MutationObserver((records) => {
-    for (const record of records) {
-      for (const node of record.addedNodes) {
-        const serve = Object.entries(vendor).find(([path]) => node.src?.endsWith(path))?.[1];
-        if (!serve) continue;
-        serve();
-        queueMicrotask(() => node.dispatchEvent(new window.Event('load')));
-      }
-    }
-  }).observe(window.document.head, {childList: true});
-  // Argon2id stays in the worker in production; here the derivation runs in-process.
-  window.Worker = class {
-    constructor() {
-      this.onmessage = null;
-      this.onerror = null;
-      this.terminated = false;
-    }
-    postMessage({id, passphrase, salt, memoryKiB, iterations}) {
-      let message;
-      try {
-        message = {
-          id,
-          key: sodium.crypto_pwhash(
-            32,
-            passphrase,
-            new Uint8Array(salt),
-            iterations,
-            memoryKiB * 1024,
-            sodium.crypto_pwhash_ALG_ARGON2ID13,
-          ),
-        };
-      } catch (error) {
-        message = {id, error: error.message};
-      }
-      queueMicrotask(() => {
-        if (!this.terminated) this.onmessage?.({data: message});
-      });
-    }
-    terminate() {
-      this.terminated = true;
-    }
-  };
-}
 
 const servers = [];
 const apps = [];
@@ -123,62 +68,23 @@ async function getRecord(factory, storeName, key) {
   }
 }
 
+async function putRecord(factory, storeName, record) {
+  const db = await new Promise((resolve) => {
+    const request = factory.open('vylk-offline');
+    request.onsuccess = () => resolve(request.result);
+  });
+  const transaction = db.transaction(storeName, 'readwrite');
+  transaction.objectStore(storeName).put(record);
+  await new Promise((resolve) => (transaction.oncomplete = resolve));
+  db.close();
+}
+
 const normalized = (text) => text.replace(/\s+/g, ' ').trim();
-const words = (document, selector) =>
-  [...document.querySelectorAll(`${selector} .vault-recovery-word`)].map(
-    (word) => word.textContent,
-  );
 const fieldError = (element) => {
   const error = element.closest('.label-input, label, .vault-check').nextElementSibling;
   expect(error.className).toBe('field-error');
   return error;
 };
-
-async function enterWords(document, inputSelector, key) {
-  for (const word of key.split(' ')) {
-    const input = () => document.querySelector(inputSelector);
-    fill(input(), word);
-    press(input(), 'Enter');
-  }
-}
-
-async function openEncryptionPreferences(document) {
-  await click(document.querySelector('#prefs-btn'));
-  await click(document.querySelector('#prefs-tab-encryption'));
-  await click(document.querySelector('#vault-open-setup'));
-  await until(() => expect(visible(document.querySelector('#vault-old-password'))).toBe(true));
-}
-
-async function bootstrap(session) {
-  return (await session.fetchImpl('/api/vault/bootstrap')).json();
-}
-
-// Drives the real setup dialog to the point where the recovery key is displayed.
-async function confirmSetup(document) {
-  await until(() => expect(words(document, '#vault-recovery-key')).toHaveLength(24));
-  const recovery = words(document, '#vault-recovery-key').join(' ');
-  await click(document.querySelector('#vault-recovery-begin'));
-  await until(() => expect(visible(document.querySelector('#vault-recovery-confirm'))).toBe(true));
-  await enterWords(document, '#vault-recovery-confirm', recovery);
-  await until(() => expect(disabled(document.querySelector('#vault-start'))).toBe(false));
-  await click(document.querySelector('#vault-start'));
-  return recovery;
-}
-
-async function encryptVault(session) {
-  const {document} = session;
-  await openEncryptionPreferences(document);
-  expect(document.querySelector('script[src="/vendor/bip39.min.js"]')).toBeNull();
-  fill(document.querySelector('#vault-old-password'), PASSWORD);
-  await click(document.querySelector('#vault-setup-continue'));
-  const recovery = await confirmSetup(document);
-  await until(async () => expect((await bootstrap(session)).mode).toBe('encrypted'));
-  // The setup dialog returns the page to a normal route before its reload.
-  await until(() =>
-    expect(session.app.window.location.pathname.startsWith('/preferences')).toBe(false),
-  );
-  return recovery;
-}
 
 test('setup is disposable at every step and verification never starts encryption', async () => {
   const writes = [];
@@ -429,6 +335,16 @@ test('an existing note converts and syncs ciphertext between independent devices
   await click(phoneDocument.querySelector('#login-form button[type="submit"]'));
   await until(() => expect(visible(phoneDocument.querySelector('#dashboard'))).toBe(true));
   await until(() => expect(note(phoneDocument).textContent).toContain(title));
+  // Tags keep the colours they had before encryption.
+  await click(phoneDocument.querySelector('.tag-more'));
+  await click(phoneDocument.querySelector('.tag-menu-manage'));
+  await click(() =>
+    phoneDocument.querySelector('.tag-row[data-tag="secret-project"] .tag-row-color'),
+  );
+  expect(phoneDocument.querySelector('.tag-swatch[aria-pressed="true"]').dataset.swatch).toBe(
+    'teal',
+  );
+  await click(phoneDocument.querySelector('#tags-done'));
   await click(phoneDocument.querySelector(`.note-item[data-id="${noteID}"]`));
   await until(() => expect(phoneDocument.querySelector('#note-content').value).toBe(body));
   fill(phoneDocument.querySelector('#note-content'), 'Updated on the second device');
@@ -536,6 +452,8 @@ test('an existing note converts and syncs ciphertext between independent devices
   const signedOutDocument = signedOut.document;
   await until(() => expect(visible(signedOutDocument.querySelector('#login-form'))).toBe(true));
   expect(visible(signedOutDocument.querySelector('#login-forgot-password'))).toBe(true);
+  // What turns the password into a key loads while it is typed.
+  expect(signedOut.app.window.Worker.started).toBe(1);
   expect(signedOutDocument.body.textContent).not.toContain('Start a new empty vault');
   expect(signedOutDocument.querySelector('#login-password').getAttribute('placeholder')).toBe(' ');
   await click(signedOutDocument.querySelector('#login-forgot-password'));
@@ -548,7 +466,7 @@ test('an existing note converts and syncs ciphertext between independent devices
   );
   expect(visible(signedOutDocument.querySelector('#login-recovery-entry-modal'))).toBe(false);
   expect(normalized(signedOutDocument.querySelector('#login-recovery-lost').textContent)).toContain(
-    'Restarting the server alone will not reset it.',
+    'Restarting the server does not reset it.',
   );
   await click(signedOutDocument.querySelector('#login-recovery-lost-back'));
   await click(signedOutDocument.querySelector('#login-have-recovery'));
@@ -609,6 +527,60 @@ async function startMigration(session, {master, recovery}) {
   });
   return response.status;
 }
+
+test('a key stored by an older version is cleared once, and signing in again replaces it', async () => {
+  const server = await startVaultServer();
+  let signInAgain = null;
+  const session = await openApp(server, {
+    setupWindow: async (window) => {
+      await installVaultPlatform(window);
+      window.MessageChannel = MessageChannel;
+      if (signInAgain) window.sessionStorage.setItem(...signInAgain);
+      const worker = Object.assign(new window.EventTarget(), {
+        register: async () => null,
+        controller: {
+          postMessage: ({type}, ports) => type === 'vylk-count-tabs' && ports[0].postMessage(1),
+        },
+      });
+      Object.defineProperty(window.navigator, 'serviceWorker', {value: worker});
+    },
+  });
+  await encryptVault(session);
+  let {document} = await session.reload({startupSync: false});
+  const signIn = async () => {
+    const syncs = () => session.requests.filter((path) => path.startsWith('/api/sync?')).length;
+    const before = syncs();
+    await fill(document.querySelector('#login-password'), PASSWORD);
+    await click(document.querySelector('#login-form button[type="submit"]'));
+    await until(() => expect(visible(document.querySelector('#login-screen'))).toBe(false));
+    await until(() => expect(syncs()).toBeGreaterThan(before));
+    await syncSettled(session.app);
+  };
+  await signIn();
+  const remembered = await getRecord(session.indexedDB, 'keys', 'root');
+  expect(remembered.file).toBeTruthy();
+
+  const {key} = await session.app.window.VylkRememberedKey.open(remembered);
+  await putRecord(session.indexedDB, 'keys', {...remembered, key, file: undefined});
+  const clears = () =>
+    session.requests.filter((path) => path === '/api/vault/clear-browser').length;
+  const before = clears();
+  await session.reload({startupSync: false});
+  await until(() => expect(session.app.reloads()).toBe(1));
+  expect(clears()).toBe(before + 1);
+  expect(await getRecord(session.indexedDB, 'keys', 'root')).toBeUndefined();
+
+  const {sessionStorage} = session.app.window;
+  signInAgain = [sessionStorage.key(0), sessionStorage.getItem(sessionStorage.key(0))];
+  ({document} = await session.reload({startupSync: false}));
+  await until(() =>
+    expect(document.body.textContent).toContain('Sign in again to finish the security update.'),
+  );
+  expect(session.app.window.sessionStorage.length).toBe(0);
+  await signIn();
+  expect((await getRecord(session.indexedDB, 'keys', 'root')).file).toBeTruthy();
+  expect(clears()).toBe(before + 1);
+});
 
 test('an interrupted vault conversion resumes after a page reload', async () => {
   const server = await startVaultServer();
@@ -942,7 +914,7 @@ test('the encryption password and recovery key can be rotated', async () => {
   await until(() =>
     expect(
       rotatedDocument.querySelector('#login-recovery-words').nextElementSibling.textContent,
-    ).toBe('That recovery key did not unlock your notes. Check the words and their order.'),
+    ).toBe('Incorrect recovery key. Check the words and their order.'),
   );
   await click(rotatedDocument.querySelector('#login-recovery-back'));
   await click(rotatedDocument.querySelector('#login-have-recovery'));

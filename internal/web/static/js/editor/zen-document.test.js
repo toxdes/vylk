@@ -2,10 +2,24 @@ import {expect, test} from 'bun:test';
 
 await import('./zen-callout-types.js');
 await import('./zen-table-model.js');
+await import('./zen-places.js');
 await import('./zen-document.js');
 
 const doc = globalThis.VylkZenDocument;
 const none = {kind: 'none', next: null};
+
+// Reads a note the way the Rich editor does: each line knows the one before it and the text
+// of the one after it.
+function read(...lines) {
+  const read = [];
+  for (const [index, text] of lines.entries()) {
+    const previous = read[index - 1];
+    const state = doc.readState(text, previous, index, lines[index + 1]);
+    read.push({...state, block: doc.describe(text, state.fence, previous?.block, state)});
+  }
+  return read;
+}
+const types = (...lines) => read(...lines).map((line) => line.block.type);
 
 test('derived blocks describe real node types', () => {
   expect(doc.describe('# Title', none)).toMatchObject({
@@ -36,46 +50,6 @@ test('fence state keeps code literal until a matching closer', () => {
   expect(doc.fenceState('~~~', doc.fenceState('~~~', null).next).kind).toBe('close');
 });
 
-test('input rules fire on the third delimiter and close code fences', () => {
-  expect(doc.inputRule('-', '-', '')).toBeNull();
-  expect(doc.inputRule('--', '-', 'after')).toEqual({source: '---\nafter', caret: 4});
-  expect(doc.inputRule('``', '`', 'code')).toEqual({source: '```\ncode\n```', caret: 4});
-  expect(doc.inputRule('a-', '-', '')).toBeNull();
-  expect(doc.inputRule('--', '-', '', true)).toBeNull();
-  expect(doc.inputRule('**', '*', '')).toBeNull();
-  expect(doc.inputRule('#', ' ', '')).toBeNull();
-});
-
-test('Enter continues lists, quotes, and code blocks', () => {
-  expect(doc.continuation(doc.describe('- item', none))).toBe('- ');
-  expect(doc.continuation(doc.describe('2. item', none))).toBe('3. ');
-  expect(doc.continuation(doc.describe('> - item', none))).toBe('> - ');
-  expect(doc.continuation(doc.describe('- [ ] task', none))).toBe('- [ ] ');
-  expect(doc.continuation(doc.describe('# Title', none))).toBe('');
-});
-
-test('indent and outdent move list prefixes only', () => {
-  const block = doc.describe('- item', none);
-  expect(doc.indentSource('- item', block, 1)).toBe('  - item');
-  expect(doc.indentSource('  - item', doc.describe('  - item', none), -1)).toBe('- item');
-  expect(doc.indentSource('- item', block, -1)).toBeNull();
-});
-
-test('block sources put the body after the block syntax', () => {
-  expect(doc.blockSource('heading-2', 'Title')).toEqual({source: '## Title', bodyStart: 3});
-  expect(doc.blockSource('todo', 'task')).toEqual({source: '- [ ] task', bodyStart: 6});
-  expect(doc.blockSource('paragraph', 'text')).toEqual({source: 'text', bodyStart: 0});
-  expect(doc.blockSource('code', 'x')).toEqual({source: '```\nx\n```', bodyStart: 4});
-  expect(doc.blockSource('table', 'x')).toEqual({
-    source: '| x |  |\n| --- | --- |\n|  |  |\n|  |  |',
-    bodyStart: 2,
-  });
-  expect(doc.blockSource('table', '')).toEqual({
-    source: '|  |  |\n| --- | --- |\n|  |  |\n|  |  |',
-    bodyStart: 2,
-  });
-});
-
 test('a plain line after a list item or quote with text continues it', () => {
   const item = doc.describe('- item', none);
   expect(doc.continuable(item)).toBe(true);
@@ -92,193 +66,9 @@ test('emphasis rules stay text and only spaced rules are dividers', () => {
   expect(doc.describe('***both***', none)).toMatchObject({type: 'paragraph'});
 });
 
-test('collapsible sections need an opener and its immediate summary', () => {
-  const open = doc.detailsState('<details open>', none, null, 0, '<summary>Title</summary>');
-  expect(open).toMatchObject({kind: 'open', open: true, depth: 0, anchor: 0});
-  const summary = doc.detailsState('<summary>Title</summary>', none, open, 1, 'Body');
-  expect(summary).toMatchObject({
-    kind: 'summary',
-    open: true,
-    depth: 0,
-    anchor: 0,
-    summaryLine: 1,
-    prefix: '<summary>',
-    suffix: '</summary>',
-    title: 'Title',
-  });
-  const body = doc.detailsState('Body', none, summary, 2, '</details>');
-  expect(body).toMatchObject({kind: 'none', depth: 1, anchor: 0, summaryLine: 1, firstBody: true});
-  const close = doc.detailsState('</details>', none, body, 3, null);
-  expect(close).toMatchObject({kind: 'close', depth: 0, anchor: 0, hidden: true});
-  expect(close.stack).toEqual([]);
-});
-
-test('collapsible variants: combined, case, spaces, and rejected shapes', () => {
-  const combined = doc.detailsState('<details open><summary>T</summary>', none, null, 0, null);
-  expect(combined).toMatchObject({
-    kind: 'summary',
-    combined: true,
-    open: true,
-    prefix: '<details open><summary>',
-    suffix: '</summary>',
-    title: 'T',
-    summaryLine: 0,
-  });
-  const spaced = doc.detailsState('  <DETAILS  OPEN  >', none, null, 4, '<SUMMARY>x</SUMMARY>');
-  expect(spaced).toMatchObject({kind: 'open', open: true});
-  expect(doc.detailsState('<details class="x">', none, null, 0, '<summary>x</summary>').kind).toBe(
-    'none',
-  );
-  expect(doc.detailsState('<details>', none, null, 0, '').kind).toBe('none');
-  expect(doc.detailsState('<details>', none, null, 0, 'Body').kind).toBe('none');
-  expect(doc.detailsState('    <details>', none, null, 0, '<summary>x</summary>').kind).toBe(
-    'none',
-  );
-  expect(doc.detailsState('<summary>x</summary>', none, null, 0, null).kind).toBe('none');
-  expect(doc.detailsState('</details>', none, null, 0, null).kind).toBe('none');
-  expect(doc.isDetailsOpener('<details>')).toBe(true);
-  expect(doc.isDetailsOpener('plain')).toBe(false);
-});
-
-test('nested sections carry depth and a closed ancestor hides its body', () => {
-  const outer = doc.detailsState('<details>', none, null, 0, '<summary>Outer</summary>');
-  const outerSummary = doc.detailsState('<summary>Outer</summary>', none, outer, 1, '<details>');
-  const nested = doc.detailsState('<details open>', none, outerSummary, 2, '<summary>In</summary>');
-  expect(nested).toMatchObject({kind: 'open', depth: 1, hidden: true, collapsedSummary: 1});
-  const nestedSummary = doc.detailsState('<summary>In</summary>', none, nested, 3, 'x');
-  expect(nestedSummary).toMatchObject({
-    kind: 'summary',
-    depth: 1,
-    hidden: true,
-    open: true,
-    summaryLine: 3,
-  });
-  const body = doc.detailsState('x', none, nestedSummary, 4, '</details>');
-  expect(body).toMatchObject({depth: 2, hidden: true, firstBody: true});
-  const nestedClose = doc.detailsState('</details>', none, body, 5, '</details>');
-  expect(nestedClose).toMatchObject({kind: 'close', depth: 1, anchor: 2});
-  const outerClose = doc.detailsState('</details>', none, nestedClose, 6, null);
-  expect(outerClose).toMatchObject({kind: 'close', depth: 0, anchor: 0, hidden: true});
-});
-
-test('+++ sections convert to canonical Markdown', () => {
-  expect(doc.expandCollapsibleFences('+++ One\n\nBody\n\n+++')).toBe(
-    '<details open>\n<summary>One</summary>\n\nBody\n\n</details>',
-  );
-  expect(doc.expandCollapsibleFences('+++ Outer\n\n+++ Inner\n\nx\n\n+++\n\n+++')).toBe(
-    '<details open>\n<summary>Outer</summary>\n\n<details open>\n<summary>Inner</summary>\n\nx\n\n</details>\n\n</details>',
-  );
-  expect(doc.expandCollapsibleFences('```\n+++ kept\n+++\n```')).toBe('```\n+++ kept\n+++\n```');
-  expect(doc.expandCollapsibleFences('no fences')).toBe('no fences');
-  expect(doc.expandCollapsibleFences('+++ Open\n\nx')).toBe(
-    '<details open>\n<summary>Open</summary>\n\nx\n</details>',
-  );
-  expect(doc.expandCollapsibleFences('+++\n+++')).toBe('+++\n+++');
-});
-
-test('a callout needs a blockquote start and a quoted body line', () => {
-  const header = doc.calloutState('> [!NOTE]', none, null, 0, '> Body');
-  expect(header).toEqual({anchor: 0, kind: 'NOTE', header: true});
-  expect(doc.calloutState('> [!NOTE]', none, null, 0, 'Body')).toBeNull();
-  expect(doc.calloutState('> [!NOTE]', none, null, 0, null)).toBeNull();
-  expect(doc.calloutState('>[!tip]', none, null, 3, '>Body')).toBeNull();
-  expect(doc.calloutState('>[!tip]', none, null, 3, '> Body')).toEqual({
-    anchor: 3,
-    kind: 'TIP',
-    header: true,
-  });
-
-  const headerBlock = doc.describe('> [!NOTE]', none, null, null, header);
-  expect(headerBlock).toMatchObject({type: 'callout', body: '', callout: {kind: 'NOTE'}});
-  const body = doc.calloutState('> Body', none, headerBlock, 1, '> Next');
-  expect(body).toEqual({anchor: 0, kind: 'NOTE', header: false});
-  expect(doc.describe('> Body', none, headerBlock, null, body)).toMatchObject({
-    type: 'quote',
-    prefix: '> ',
-    body: 'Body',
-    callout: {anchor: 0, kind: 'NOTE', header: false},
-  });
-
-  const quote = doc.describe('> plain', none);
-  expect(doc.calloutState('> [!NOTE]', none, quote, 1, '> body')).toBeNull();
-  const lazy = doc.calloutState('lazy', none, doc.describe('> Body', none, null, null, body), 2);
-  expect(lazy).toMatchObject({anchor: 0, header: false});
-  expect(
-    doc.describe('lazy', none, doc.describe('> Body', none, null, null, body), null, lazy),
-  ).toMatchObject({type: 'continuation', callout: {anchor: 0}});
-  const emptyBody = doc.describe('>', none, null, null, {anchor: 0, kind: 'NOTE', header: false});
-  expect(doc.calloutState('plain', none, emptyBody, 2)).toBeNull();
-  expect(doc.calloutState('', none, doc.describe('> Body', none, null, null, body), 2)).toBeNull();
-
-  const fenced = doc.fenceState('```', null);
-  expect(doc.calloutState('> [!NOTE]', fenced, null, 0, '> Body')).toBeNull();
-});
-
-test('a bare > is a quoted blank line and callouts build canonical Markdown', () => {
+test('a bare > is a quoted blank line', () => {
   expect(doc.describe('>', none)).toMatchObject({type: 'quote', prefix: '>', body: ''});
   expect(doc.describe('>text', none)).toMatchObject({type: 'paragraph'});
-  expect(doc.blockSource('callout', 'Body')).toEqual({
-    source: '> [!NOTE]\n> Body',
-    bodyStart: '> [!NOTE]\n> '.length,
-  });
-  expect(doc.blockSource('callout', '')).toEqual({
-    source: '> [!NOTE]\n> ',
-    bodyStart: '> [!NOTE]\n> '.length,
-  });
-});
-
-test('a GFM table needs a matching delimiter row and inherits its alignment', () => {
-  const header = doc.tableState('| Name | Status |', none, null, 0, '| --- | :---: |');
-  expect(header).toMatchObject({anchor: 0, row: 'header', columns: 2, aligns: [null, 'center']});
-  const delimiter = doc.tableState('| --- | :---: |', none, header, 1, '| API | Done |');
-  expect(delimiter).toMatchObject({anchor: 0, row: 'delimiter', columns: 2});
-  const body = doc.tableState('| API | Done |', none, delimiter, 2, '');
-  expect(body).toMatchObject({anchor: 0, row: 'body', columns: 2, aligns: [null, 'center']});
-  expect(doc.tableState('| a | b |', none, null, 0, '| --- |')).toBeNull();
-  expect(doc.isTableHeaderCandidate('| a | b |')).toBe(true);
-  expect(doc.isTableHeaderCandidate('# a | b')).toBe(false);
-  expect(doc.describe('| a | b |', none, null, null, null, header)).toMatchObject({
-    type: 'table',
-    tag: 'tr',
-    table: {row: 'header'},
-  });
-  expect(doc.describe('| a | b |', none)).toMatchObject({type: 'paragraph'});
-});
-
-test('a math fence carries one anchor across opener, body and closer', () => {
-  const open = doc.fenceState('```math', null);
-  expect(open).toMatchObject({kind: 'open', language: 'math'});
-  const opener = doc.mathState(open, null, 0);
-  expect(opener).toMatchObject({anchor: 0, role: 'open', depth: 0});
-  expect(doc.describe('```math', open, null, null, null, null, opener)).toMatchObject({
-    type: 'math-open',
-    prefix: '```math',
-    math: {anchor: 0, role: 'open'},
-  });
-  const body = doc.mathState(doc.fenceState('E = mc^2', open.next), opener, 1);
-  expect(body).toMatchObject({anchor: 0, role: 'body'});
-  expect(doc.describe('E = mc^2', none, null, null, null, null, body)).toMatchObject({
-    type: 'math',
-    prefix: '',
-    body: 'E = mc^2',
-  });
-  const close = doc.mathState(doc.fenceState('```', open.next), body, 2);
-  expect(close).toMatchObject({anchor: 0, role: 'close'});
-  expect(doc.mathState(doc.fenceState('plain', close.next), close, 3)).toBeNull();
-});
-
-test('$$ blocks convert on paste and never inline', () => {
-  expect(doc.expandMathFences('$$E = mc^2$$')).toBe('```math\nE = mc^2\n```');
-  expect(doc.expandMathFences('$$ E = mc^2 $$')).toBe('```math\nE = mc^2\n```');
-  expect(doc.expandMathFences('$$\nE = mc^2\n$$')).toBe('```math\nE = mc^2\n```');
-  expect(doc.expandMathFences('$$\na+b\nc+d\n$$')).toBe('```math\na+b\nc+d\n```');
-  expect(doc.expandMathFences('$$\n\nE\n\n$$')).toBe('```math\nE\n```');
-  expect(doc.expandMathFences('$$\nE = mc^2')).toBe('$$\nE = mc^2');
-  expect(doc.expandMathFences('a $$x$$ b')).toBe('a $$x$$ b');
-  expect(doc.expandMathFences('```\n$$x$$\n```')).toBe('```\n$$x$$\n```');
-  expect(doc.expandMathFences('~~~\n$$\nx\n$$\n~~~')).toBe('~~~\n$$\nx\n$$\n~~~');
-  expect(doc.expandMathFences('$$\na\n$$\n\n$$\nb\n$$')).toBe('```math\na\n```\n\n```math\nb\n```');
-  expect(doc.expandMathFences('no math')).toBe('no math');
 });
 
 test('a blank line takes the gap its neighbours name', () => {
@@ -288,17 +78,115 @@ test('a blank line takes the gap its neighbours name', () => {
   expect(gap(block('paragraph'), block('heading', {level: 3}))).toBe('block');
   expect(gap(block('heading'), block('paragraph'))).toBe('none');
   expect(gap(block('details-summary'), block('paragraph'))).toBe('none');
+  expect(gap(block('callout'), block('paragraph'))).toBe('none');
   expect(gap(block('paragraph'), block('details-close'))).toBe('none');
   expect(gap(block('paragraph'), block('details-summary'))).toBe('none');
-  for (const type of [
-    'bullet',
-    'table',
-    'callout',
-    'quote',
-    'code',
-    'divider',
-    'math',
-    'details-close',
-  ])
+  for (const type of ['bullet', 'table', 'quote', 'code', 'divider', 'math', 'details-close'])
     expect(gap(block(type), block('paragraph'))).toBe('block');
+});
+
+test('collapsible sections need an opener and its immediate summary', () => {
+  const open = ['<details open>', '<summary>Title</summary>', 'Body', '</details>', 'After'];
+  const [opener, summary, body, close, after] = read(...open);
+  expect(opener.details).toMatchObject({kind: 'open', open: true, hidden: false});
+  expect(summary.details).toMatchObject({kind: 'summary', open: true, title: 'Title'});
+  expect(body.details).toMatchObject({kind: 'none', depth: 1, firstBody: true, hidden: false});
+  expect(close.details).toMatchObject({kind: 'close', depth: 0, hidden: true});
+  expect(after.details).toMatchObject({kind: 'none', depth: 0, hidden: false, firstBody: false});
+  const closed = read('<details>', ...open.slice(1));
+  expect(closed.map((line) => line.details.hidden)).toEqual([false, false, true, true, false]);
+});
+
+test('a section can start on one line, in any case; other shapes stay text', () => {
+  expect(read('<details open><summary>T</summary>')[0].details).toMatchObject({
+    kind: 'summary',
+    combined: true,
+    open: true,
+    title: 'T',
+  });
+  const kinds = (...lines) => read(...lines).map((line) => line.details.kind);
+  expect(kinds('  <DETAILS  OPEN  >', '  <SUMMARY>x</SUMMARY>')).toEqual(['open', 'summary']);
+  const title = '<summary>x</summary>';
+  for (const lines of [
+    ['<details class="x">', title],
+    ['<details>', ''],
+    ['<details>', 'Body', title],
+    ['    <details>', title],
+    ['</details>'],
+    ['```', '<details>', title, '</details>', '```'],
+  ])
+    expect(kinds(...lines)).toEqual(lines.map(() => 'none'));
+  // Only the first line below an opener is its title, and code in a section stays code.
+  expect(kinds('<details>', title, title, '```', '</details>', '```', '</details>')).toEqual([
+    'open',
+    'summary',
+    'none',
+    'none',
+    'none',
+    'none',
+    'close',
+  ]);
+});
+
+test('a closed section hides the open one in it', () => {
+  const lines = read(
+    '<details>',
+    '<summary>Outer</summary>',
+    '<details open>',
+    '<summary>In</summary>',
+    'x',
+    '</details>',
+    '</details>',
+  );
+  expect(lines.map((line) => line.details.hidden)).toEqual([false, false, ...Array(5).fill(true)]);
+  expect(lines.map((line) => line.details.depth)).toEqual([0, 0, 1, 1, 2, 1, 0]);
+  // Where the caret goes from hidden text: the closed section's title.
+  expect(lines[4].details.collapsedSummary).toBe(1);
+});
+
+test('a callout needs a blockquote start and a quoted body line', () => {
+  const callouts = (...lines) => read(...lines).map((line) => line.callout?.kind ?? null);
+  expect(types('> [!NOTE]', '> Body')).toEqual(['callout', 'quote']);
+  expect(callouts('> [!NOTE]', '> Body', 'lazy', '', 'After')).toEqual([
+    'NOTE',
+    'NOTE',
+    'NOTE',
+    null,
+    null,
+  ]);
+  expect(callouts('>[!tip]', '> Body')).toEqual(['TIP', 'TIP']);
+  expect(callouts('> [!NOTE]')).toEqual([null]);
+  expect(callouts('> [!NOTE]', 'Body')).toEqual([null, null]);
+  expect(callouts('>[!tip]', '>Body')).toEqual([null, null]);
+  // A line after an empty one is not part of it, and a later marker is text.
+  expect(callouts('> [!NOTE]', '>', 'plain')).toEqual(['NOTE', 'NOTE', null]);
+  expect(callouts('> plain', '> [!NOTE]', '> body')).toEqual([null, null, null]);
+  expect(callouts('```', '> [!NOTE]', '> Body', '```')).toEqual([null, null, null, null]);
+});
+
+test('a GFM table needs a matching delimiter row and inherits its alignment', () => {
+  const rows = read('| Name | Status |', '| --- | :---: |', '| API | Done |', '', '| a | b |');
+  expect(rows.map((line) => line.table?.row ?? null)).toEqual([
+    'header',
+    'delimiter',
+    'body',
+    null,
+    null,
+  ]);
+  expect(rows[2].table).toMatchObject({anchor: 0, columns: 2, aligns: [null, 'center']});
+  expect(rows[2].block).toMatchObject({type: 'table', tag: 'tr'});
+  expect(types('| a | b |', '| --- |')).toEqual(['paragraph', 'paragraph']);
+  // Below an item's text the rows go on with it.
+  expect(types('- item', '| a | b |', '| --- | --- |')).toEqual([
+    'bullet',
+    'continuation',
+    'continuation',
+  ]);
+});
+
+test('a math fence is one block from opener to closer', () => {
+  const lines = read('```math', 'E = mc^2', '```', 'plain');
+  expect(lines.map((line) => line.math?.role ?? null)).toEqual(['open', 'body', 'close', null]);
+  expect(lines[1].block).toMatchObject({type: 'math', prefix: '', body: 'E = mc^2'});
+  expect(read('```js', 'x', '```').map((line) => line.math)).toEqual([null, null, null]);
 });

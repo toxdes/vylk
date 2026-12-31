@@ -17,16 +17,14 @@ import (
 )
 
 const syncOperationCompactionBatchSize = 100
-const compactedOperationPayload = `{"compacted":true}`
 
-var maxSyncOperationPayloadBytes int64 = 32 << 20
-var maxSyncOperationAcknowledgements int64 = 100000
+const maxSyncOperationAcknowledgements = 100000
 
 // A browser can finish pulling just before the operator replaces the database.
 // Fence its push before any sequence, acknowledgement, or note is changed.
 func (a *app) requireServerInstance(w http.ResponseWriter, r *http.Request) bool {
 	if expected := r.Header.Get("X-Vylk-Instance-ID"); expected != "" && expected != a.instanceID {
-		httpx.WriteAPIError(w, http.StatusConflict, "server_instance_changed", "The server database changed. Sync is paused to protect your unsynced edits. Restore the previous database and notes directory, then choose Retry.")
+		httpx.WriteAPIError(w, http.StatusConflict, "server_instance_changed", "The server database changed. Sync is paused. Restore the previous database and notes directory, then select Retry.")
 		return false
 	}
 	return true
@@ -42,10 +40,14 @@ func (a *app) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for index, operation := range request.Operations {
-		if err := notesync.Validate(operation); err != nil {
+		err, code := notesync.Validate(operation), "invalid_sync_operation"
+		if err == nil && operation.Type == "asset.create" && !a.assetSizeAllowed(operation.Asset, false) {
+			err, code = errAssetTooLarge, assetTooLarge
+		}
+		if err != nil {
 			httpx.WriteJSONStatus(w, http.StatusBadRequest, map[string]any{
 				"error":           err.Error(),
-				"code":            "invalid_sync_operation",
+				"code":            code,
 				"permanent":       true,
 				"operation_index": index,
 				"client_sequence": operation.ClientSequence,
@@ -84,12 +86,13 @@ func (a *app) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	uploader := a.assetUploader(r)
 	applyBatch(a, w, request.DeviceID, request.Operations, false,
 		func(op syncOperationRequest) operationIdentity {
 			return operationIdentity{op.ClientSequence, op.OpID, op.Type}
 		},
 		func(op syncOperationRequest) (syncOperationResult, error) {
-			return a.applySyncOperation(request.DeviceID, op)
+			return a.applySyncOperation(request.DeviceID, op, uploader)
 		})
 }
 
@@ -111,8 +114,18 @@ func applyBatch[T any](a *app, w http.ResponseWriter, deviceID string, operation
 		return
 	}
 	response := syncPushResponse{Acknowledged: make([]syncOperationResult, 0, len(operations)), ExpectedSequence: lastSequence + 1}
+	// The caller holds noteMu, so every change between the two is one of this batch.
+	if response.SyncFrom, err = store.SyncSequence(a.db); err != nil {
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "read_sync_state_failed", "could not read sync state")
+		return
+	}
 	var notesChanged, preferencesChanged bool
+	// References change with note saves and deletes, so compare sequences rather than op types.
+	assetsBefore, _ := store.AssetSequence(a.db)
 	defer func() {
+		if assetsAfter, _ := store.AssetSequence(a.db); assetsAfter != assetsBefore {
+			a.publishChange("assets")
+		}
 		if preferencesChanged && !encrypted {
 			a.refreshAIEnabled()
 			a.publishChange("preferences")
@@ -159,6 +172,10 @@ func applyBatch[T any](a *app, w http.ResponseWriter, deviceID string, operation
 		lastSequence = operation.ClientSequence
 		response.ExpectedSequence = lastSequence + 1
 	}
+	if response.SyncTo, err = store.SyncSequence(a.db); err != nil {
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "read_sync_state_failed", "could not read sync state")
+		return
+	}
 	httpx.WriteJSON(w, response)
 }
 
@@ -186,7 +203,7 @@ func storedSyncOperation(db *sql.DB, deviceID string, sequence int64, opID strin
 	return result, nil
 }
 
-func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest) (syncOperationResult, error) {
+func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest, uploader assetUploader) (syncOperationResult, error) {
 	tx, err := a.db.Begin()
 	if err != nil {
 		return syncOperationResult{}, err
@@ -194,7 +211,8 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 	defer tx.Rollback()
 
 	result := syncOperationResult{ClientSequence: operation.ClientSequence, OpID: operation.OpID, Status: "applied"}
-	now := time.Now().UTC().Format(time.RFC3339)
+	appliedAt := time.Now().UTC()
+	now := appliedAt.Format(time.RFC3339)
 	var stagedName string
 	committed := false
 	defer func() {
@@ -220,8 +238,13 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 		if err != nil {
 			return syncOperationResult{}, err
 		}
-		if result.Revision, err = store.UpsertNoteTx(tx, operation.NoteID, operation.Title, operation.NoteID+".md", notepkg.NormalizeTags(operation.Tags), now); err != nil {
+		tags := notepkg.NormalizeTags(operation.Tags)
+		if result.Revision, err = store.UpsertNoteTx(tx, operation.NoteID, operation.Title, operation.NoteID+".md", tags, now); err != nil {
 			return syncOperationResult{}, err
+		}
+		result.UpdatedAt = now
+		if tags != operation.Tags {
+			result.Tags = &tags
 		}
 		// Pin state is folded into creation so a note can be pinned before its
 		// first server revision exists. Existing notes use ordered note.pin
@@ -234,6 +257,9 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 			if _, err := tx.Exec("UPDATE notes SET pinned = 1, pin_order = ? WHERE id = ?", result.PinOrder, operation.NoteID); err != nil {
 				return syncOperationResult{}, err
 			}
+		}
+		if err := applyNoteAssetRefs(tx, operation.Type, operation.NoteID, operation.AssetIDs, false, appliedAt); err != nil {
+			return syncOperationResult{}, err
 		}
 		fileOperationID, err := randID()
 		if err != nil {
@@ -293,6 +319,9 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 		if err != nil {
 			return syncOperationResult{}, err
 		}
+		if err := applyNoteAssetRefs(tx, operation.Type, operation.NoteID, nil, operation.DeleteAssets, appliedAt); err != nil {
+			return syncOperationResult{}, err
+		}
 		if err := store.DeleteNoteTx(tx, operation.NoteID, now); err != nil {
 			return syncOperationResult{}, err
 		}
@@ -303,6 +332,14 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 		}
 		pendingFileOperation = &fileOperation{ID: fileOperationID, Action: fileOperationDelete, NoteID: n.ID}
 		if err := recordFileOperation(tx, *pendingFileOperation); err != nil {
+			return syncOperationResult{}, err
+		}
+	case "asset.create":
+		if err := applyAssetCreate(tx, operation.Asset, operation.OpID, 0, uploader, now, &result); err != nil {
+			return syncOperationResult{}, err
+		}
+	case "asset.rename":
+		if err := applyAssetRename(tx, operation.Asset, 0); err != nil {
 			return syncOperationResult{}, err
 		}
 	case "prefs.save":
@@ -316,20 +353,7 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 	if err != nil {
 		return syncOperationResult{}, err
 	}
-	encodedOperation, err := encodeSyncOperation(operation)
-	if err != nil {
-		return syncOperationResult{}, err
-	}
-	if _, err := tx.Exec("INSERT INTO sync_operations (device_id, client_sequence, op_id, op_type, result, operation, applied_at) VALUES (?, ?, ?, ?, ?, ?, ?)", deviceID, operation.ClientSequence, operation.OpID, operation.Type, string(encoded), encodedOperation, now); err != nil {
-		return syncOperationResult{}, err
-	}
-	if _, err := tx.Exec("UPDATE sync_operation_stats SET operation_count = operation_count + 1, payload_bytes = payload_bytes + ? WHERE id = 1", len(encodedOperation)); err != nil {
-		return syncOperationResult{}, err
-	}
-	if err := compactSyncOperationPayloads(tx); err != nil {
-		return syncOperationResult{}, err
-	}
-	if err := compactSyncOperationAcknowledgements(tx); err != nil {
+	if err := acknowledgeSyncOperation(tx, deviceID, operation.ClientSequence, operation.OpID, operation.Type, string(encoded), now); err != nil {
 		return syncOperationResult{}, err
 	}
 	if _, err := tx.Exec("UPDATE sync_device_state SET last_sequence = ? WHERE device_id = ?", operation.ClientSequence, deviceID); err != nil {
@@ -352,24 +376,28 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 	return result, nil
 }
 
-func compactSyncOperationAcknowledgements(tx *sql.Tx) error {
+// acknowledgeSyncOperation keeps the result of an operation, so a client that missed the
+// answer gets the same one when it sends the operation again.
+func acknowledgeSyncOperation(tx *sql.Tx, deviceID string, sequence int64, opID, opType, result, now string) error {
+	if _, err := tx.Exec(`INSERT INTO sync_operations (device_id, client_sequence, op_id, op_type, result, applied_at)
+		VALUES (?, ?, ?, ?, ?, ?)`, deviceID, sequence, opID, opType, result, now); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("UPDATE sync_operation_stats SET operation_count = operation_count + 1 WHERE id = 1"); err != nil {
+		return err
+	}
+	return compactSyncOperationAcknowledgements(tx, maxSyncOperationAcknowledgements)
+}
+
+func compactSyncOperationAcknowledgements(tx *sql.Tx, keep int64) error {
 	var count int64
 	if err := tx.QueryRow("SELECT operation_count FROM sync_operation_stats WHERE id = 1").Scan(&count); err != nil {
 		return err
 	}
-	if count <= maxSyncOperationAcknowledgements {
+	if count <= keep {
 		return nil
 	}
-	batchSize := min(count-maxSyncOperationAcknowledgements, int64(syncOperationCompactionBatchSize))
-	var removedBytes int64
-	if err := tx.QueryRow(`SELECT COALESCE(SUM(payload_size), 0) FROM (
-		SELECT length(operation) AS payload_size
-		FROM sync_operations
-		ORDER BY applied_at, device_id, client_sequence
-		LIMIT ?
-	)`, batchSize).Scan(&removedBytes); err != nil {
-		return err
-	}
+	batchSize := min(count-keep, int64(syncOperationCompactionBatchSize))
 	result, err := tx.Exec(`DELETE FROM sync_operations WHERE rowid IN (
 		SELECT rowid FROM sync_operations
 		ORDER BY applied_at, device_id, client_sequence
@@ -382,82 +410,8 @@ func compactSyncOperationAcknowledgements(tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(`UPDATE sync_operation_stats
-		SET operation_count = MAX(0, operation_count - ?),
-		    payload_bytes = MAX(0, payload_bytes - ?)
-		WHERE id = 1`, removed, removedBytes)
+	_, err = tx.Exec("UPDATE sync_operation_stats SET operation_count = MAX(0, operation_count - ?) WHERE id = 1", removed)
 	return err
-}
-
-func compactSyncOperationPayloads(tx *sql.Tx) error {
-	var total int64
-	if err := tx.QueryRow("SELECT payload_bytes FROM sync_operation_stats WHERE id = 1").Scan(&total); err != nil {
-		return err
-	}
-	if total <= maxSyncOperationPayloadBytes {
-		return nil
-	}
-	type storedPayload struct {
-		rowID int64
-		size  int64
-	}
-	for total > maxSyncOperationPayloadBytes {
-		rows, err := tx.Query(`SELECT rowid, length(operation) FROM sync_operations
-			WHERE operation != ?
-			ORDER BY applied_at, device_id, client_sequence
-			LIMIT ?`, compactedOperationPayload, syncOperationCompactionBatchSize)
-		if err != nil {
-			return err
-		}
-		payloads := make([]storedPayload, 0, syncOperationCompactionBatchSize)
-		for rows.Next() {
-			var payload storedPayload
-			if err := rows.Scan(&payload.rowID, &payload.size); err != nil {
-				rows.Close()
-				return err
-			}
-			payloads = append(payloads, payload)
-		}
-		if err := rows.Close(); err != nil {
-			return err
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		if len(payloads) == 0 {
-			break
-		}
-		var reduced int64
-		for _, payload := range payloads {
-			result, err := tx.Exec("UPDATE sync_operations SET operation = ? WHERE rowid = ? AND operation != ?", compactedOperationPayload, payload.rowID, compactedOperationPayload)
-			if err != nil {
-				return err
-			}
-			changed, err := result.RowsAffected()
-			if err != nil {
-				return err
-			}
-			if changed > 0 {
-				reduced += payload.size - int64(len(compactedOperationPayload))
-			}
-		}
-		if reduced <= 0 {
-			break
-		}
-		total -= reduced
-		if _, err := tx.Exec("UPDATE sync_operation_stats SET payload_bytes = ? WHERE id = 1", total); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func encodeSyncOperation(operation syncOperationRequest) (string, error) {
-	data, err := json.Marshal(operation)
-	if err != nil {
-		return "", err
-	}
-	return string(data), nil
 }
 
 func applyPreferences(tx *sql.Tx, update *preference.Preferences, base *int64, result *syncOperationResult) error {

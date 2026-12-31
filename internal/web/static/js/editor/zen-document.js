@@ -1,18 +1,33 @@
 (function (global) {
   'use strict';
 
+  const {
+    columns,
+    frameOf,
+    indentation,
+    isList,
+    itemsOf,
+    leadingColumns,
+    noItems,
+    noLevels,
+    openItems,
+    placeOf,
+    startBehind,
+    textColumn,
+  } = global.VylkZenPlaces;
+
   const heading = /^( {0,3})(#{1,6})[ \t]+/;
   // `>` alone is a quoted blank line; `>text` without a space stays text, as it
   // always has in this editor. Callout separator lines need the empty form.
   // One optional space belongs to the quote marker; further spaces are the
   // quoted content, so an indented list inside a callout keeps its indent.
-  const quote = /^ {0,3}>(?:[ \t]|$)/;
+  const quote = /^ {0,3}>(?:[ \t>]|$)/;
   const bullet = /^([ \t]*)([-+*])[ \t]+/;
   const ordered = /^([ \t]*)(\d{1,9})[.)][ \t]+/;
   const todo = /^([ \t]*)(?:[-+*][ \t]+)?\[([ xX]?)\](?:[ \t]+|$)/;
   const fence = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/;
   const fenceMarker = (line) => line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1] || null;
-  const rule = /^ {0,3}(?:-{3,}|\*{3,}|_{3,})[ \t]*$/;
+  const rule = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
   const detailsOpen = /^( {0,3})(<details([ \t]+open)?[ \t]*>)[ \t]*$/i;
   const detailsCombined =
     /^( {0,3})(<details([ \t]+open)?[ \t]*>)([ \t]*<summary[ \t]*>)(.*)(<\/summary[ \t]*>[ \t]*)$/i;
@@ -21,135 +36,63 @@
 
   // GitHub alert keywords carry the callout type. The list is exhaustive: vylk
   // has no custom icons or colours, so an unknown keyword stays quote text.
-  const {types: calloutTypes, type: calloutType} = global.VylkCalloutTypes;
-  const calloutMarker = /^( {0,3}>[ \t]?)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]([ \t]*)$/i;
+  const calloutLine = /^([ \t]*>[ \t]?)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]([ \t]*)$/i;
   const tableModel = global.VylkZenTableModel;
 
-  function calloutMarkerMatch(text) {
+  function calloutMarker(text) {
     if (!text.includes('[!')) return null;
-    const match = calloutMarker.exec(text);
+    const match = calloutLine.exec(text);
     return match ? {prefix: match[1], kind: match[2].toUpperCase(), suffix: match[3]} : null;
   }
 
-  // Created on first use: constructing a segmenter loads ICU data, which costs launch time.
-  let graphemes;
-  function changedRange(previous, next) {
-    let start = 0;
-    while (start < previous.length && start < next.length && previous[start] === next[start])
-      start++;
-    let end = previous.length;
-    let nextEnd = next.length;
-    while (end > start && nextEnd > start && previous[end - 1] === next[nextEnd - 1]) {
-      end--;
-      nextEnd--;
-    }
-    return {start, end, inserted: next.slice(start, nextEnd)};
+  // Whether a line shows text that the line below could go on.
+  function textLine(line) {
+    const own = line.block.type === 'quote' ? line.block.inner || line.block : line.block;
+    const text = ['paragraph', 'continuation', 'quote'].includes(own.type) || isList(own.type);
+    const shown = own.type === 'todo' || Boolean(own.body.trim());
+    return text && line.fence.kind === 'none' && shown;
   }
 
-  // Visible offsets are UTF-16 units. Grapheme clusters move as one character.
-  function graphemeBoundary(text, offset, backward) {
-    graphemes ??= global.Intl?.Segmenter
-      ? new global.Intl.Segmenter(undefined, {granularity: 'grapheme'})
-      : null;
-    if (!graphemes) return backward ? Math.max(0, offset - 1) : offset + 1;
-    const entries = [...graphemes.segment(text)];
-    let result = backward ? 0 : text.length;
-    for (const entry of entries) {
-      const end = entry.index + entry.segment.length;
-      if (backward ? end >= offset : end > offset) {
-        result = backward ? entry.index : end;
-        break;
+  // Fences stay open across lines until a matching closer in the same quotes and list
+  // item, which also end them. A fence in neither holds every line until its closer, even
+  // one that starts with a quote mark. `next` is the open fence handed to the following line.
+  function fenceState(text, previous, context = null) {
+    if (previous) {
+      const {marker, language, depth, column, contents} = previous;
+      const start = startBehind(text, contents);
+      if (start >= 0) {
+        const closing = text.slice(start).match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/)?.[1];
+        if (closing?.[0] === marker[0] && closing.length >= marker.length)
+          return {kind: 'close', next: null, language, depth, column};
+        return {kind: 'inside', next: previous, language, depth, column};
       }
     }
-    return result;
-  }
-
-  class FenwickTree {
-    constructor(values) {
-      this.values = values.slice();
-      this.tree = new Array(values.length + 1).fill(0);
-      for (let i = 1; i < this.tree.length; i++) {
-        this.tree[i] += values[i - 1];
-        const parent = i + (i & -i);
-        if (parent < this.tree.length) this.tree[parent] += this.tree[i];
-      }
+    if (!text.includes('```') && !text.includes('~~~')) return noFence;
+    const {levels, start, marks} = placeOf(text, context);
+    const contents = levels.map(textColumn);
+    let match = text.slice(start).match(fence);
+    // The marker of an item can stand on the same line. That line stays an item.
+    const marker = !match && text.slice(marks).match(itemMarker)?.[0];
+    if (marker) {
+      contents[contents.length - 1] = columns(marker);
+      match = text.slice(marks + marker.length).match(fence);
     }
-
-    add(index, delta) {
-      this.values[index] = (this.values[index] || 0) + delta;
-      for (let cursor = index + 1; cursor < this.tree.length; cursor += cursor & -cursor)
-        this.tree[cursor] += delta;
-    }
-
-    set(index, value) {
-      this.add(index, value - this.values[index]);
-    }
-
-    prefix(index) {
-      let total = 0;
-      for (let cursor = index; cursor > 0; cursor -= cursor & -cursor) total += this.tree[cursor];
-      return total;
-    }
-
-    locate(offset) {
-      let index = 0;
-      let total = 0;
-      let bit = 1;
-      while (bit * 2 < this.tree.length) bit *= 2;
-      for (; bit; bit >>= 1) {
-        const next = index + bit;
-        if (next < this.tree.length && total + this.tree[next] <= offset) {
-          index = next;
-          total += this.tree[next];
-        }
-      }
-      const line = Math.min(index, this.values.length - 1);
-      return {line, offset: offset - total};
-    }
-  }
-
-  function quoteDepth(text) {
-    return (text.match(/^(?: {0,3}>[ \t]?)+/)?.[0].match(/>/g) || []).length;
-  }
-
-  function stripQuotePrefixes(text, count = Infinity) {
-    let result = text;
-    for (let index = 0; index < count; index++) {
-      const match = /^ {0,3}>[ \t]?/.exec(result);
-      if (!match) break;
-      result = result.slice(match[0].length);
-    }
-    return result;
-  }
-
-  function quotePrefixAtDepth(text, depth) {
-    return text.slice(0, text.length - stripQuotePrefixes(text, depth).length);
-  }
-
-  // Fences stay open across lines until a matching closer at the same quote
-  // depth. A top-level fence contains every line until its closer, even one
-  // that starts with a quote marker; only a fence inside a quote ends when its
-  // quote does. `next` is the open-fence state handed to the following line.
-  function fenceState(text, previous) {
-    const depth = quoteDepth(text);
-    if (previous && (previous.depth === 0 || depth >= previous.depth)) {
-      const body = previous.depth ? stripQuotePrefixes(text, previous.depth) : text;
-      const closing = body.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/)?.[1];
-      if (
-        closing?.[0] === previous.marker[0] &&
-        closing.length >= previous.marker.length &&
-        depth === previous.depth
-      )
-        return {kind: 'close', next: null, language: previous.language, depth};
-      return {kind: 'inside', next: previous, language: previous.language, depth: previous.depth};
-    }
-    const body = stripQuotePrefixes(text);
-    const match = body.match(fence);
-    if (!match || (match[1][0] === '`' && match[2].includes('`')))
-      return {kind: 'none', next: null};
+    if (!match || (match[1][0] === '`' && match[2].includes('`'))) return noFence;
     const language = match[2].trim() || 'Plaintext';
-    return {kind: 'open', language, next: {marker: match[1], depth, language}};
+    const depth = contents.length - 1;
+    const next = {marker: match[1], depth, language, column: contents[depth], contents};
+    return {kind: 'open', language, next, item: Boolean(marker)};
   }
+
+  const noFence = Object.freeze({kind: 'none', next: null});
+  const itemMarker = /^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]{1,4}(?=[`~])/;
+
+  // What keeps a line of code in its quote or list item. It is hidden, like the marker.
+  const fencePrefix = (text, fence) =>
+    text.slice(0, Math.max(0, startBehind(text, fence.next?.contents || [0])));
+
+  // The same for a new line of that code.
+  const codePrefix = ({contents}) => frameOf(contents);
 
   // Most lines carry no section markup. Returning one shared state keeps the
   // hot refresh path free of regex work and allocations.
@@ -163,14 +106,21 @@
     summaryLine: -1,
     collapsedSummary: -1,
     firstBody: false,
+    column: 0,
   });
 
   // `<details>` sections are structural only when a `<summary>` line follows the
   // opener (or shares its line). The next line is passed in because an opener
   // without a summary is ordinary text, never a half-built section.
-  function detailsState(text, fence, previous, index = 0, nextText = null) {
+  function detailsState(text, fence, previous, index = 0, nextText = null, context = null) {
     const stack = previous?.stack || [];
     if (!stack.length && !text.includes('<')) return noDetails;
+    // In a list item the tags are set in to its text.
+    const place = placeOf(text, context);
+    const inset = place.marks ? '' : text.slice(0, place.start);
+    text = text.slice(inset.length);
+    if (inset && nextText)
+      nextText = nextText.slice(leadingColumns(nextText, columns(inset)).length);
     const section = stack.at(-1) || null;
     const trailing = stack.slice(0, -1);
     const hidden = (entries) => entries.some((entry) => !entry.open);
@@ -185,30 +135,27 @@
       summaryLine: section?.summary ?? -1,
       collapsedSummary: collapsed(entries),
       firstBody: kind === 'none' && section?.summary >= 0 && index === section.summary + 1,
+      column: section?.column || 0,
       ...values,
     });
     if (fence && fence.kind !== 'none') return plain('none', stack);
     if (detailsClose.test(text) && stack.length) {
-      const entry = stack.at(-1);
-      return {
-        ...plain('close', trailing, {hidden: true}),
-        open: entry.open,
-        anchor: entry.line,
-        summaryLine: entry.summary,
-      };
+      return plain('close', trailing, {hidden: true});
     }
     const combined = detailsCombined.exec(text);
     const opener = combined ? null : detailsOpen.exec(text);
-    if (opener && !(typeof nextText === 'string' && detailsSummary.test(nextText))) {
-      const rest = section?.expectSummary
-        ? [...stack.slice(0, -1), {...section, expectSummary: false}]
-        : stack;
-      return plain('none', rest);
-    }
+    if (opener && !(typeof nextText === 'string' && detailsSummary.test(nextText)))
+      return plain('none', stack);
     if (combined || opener) {
       const match = combined || opener;
       const open = Boolean(match[3]);
-      const entry = {open, line: index, summary: combined ? index : -1, expectSummary: !combined};
+      const entry = {
+        open,
+        line: index,
+        summary: combined ? index : -1,
+        expectSummary: !combined,
+        column: columns(inset),
+      };
       const next = [...stack, entry];
       return {
         stack: next,
@@ -220,14 +167,14 @@
         summaryLine: combined ? index : -1,
         collapsedSummary: collapsed(stack),
         combined: Boolean(combined),
-        prefix: combined ? match[1] + match[2] + match[4] : '',
+        prefix: combined ? inset + match[1] + match[2] + match[4] : '',
         suffix: combined ? match[6] : '',
         title: combined ? match[5] : '',
       };
     }
     const summary = detailsSummary.exec(text);
     if (summary && section?.expectSummary) {
-      const next = [...stack.slice(0, -1), {...section, summary: index, expectSummary: false}];
+      const next = [...trailing, {...section, summary: index, expectSummary: false}];
       return {
         ...plain('summary', next, {hidden: hidden(trailing)}),
         open: section.open,
@@ -235,16 +182,13 @@
         anchor: section.line,
         summaryLine: index,
         collapsedSummary: collapsed(trailing),
-        prefix: summary[1] + summary[2],
+        prefix: inset + summary[1] + summary[2],
         suffix: summary[4],
         title: summary[3],
         combined: false,
       };
     }
-    const next = section?.expectSummary
-      ? [...stack.slice(0, -1), {...section, expectSummary: false}]
-      : stack;
-    return plain('none', next);
+    return plain('none', stack);
   }
 
   // A callout is a quote block whose first line is an alert marker and whose next
@@ -252,24 +196,90 @@
   // visible and typed markers only become structural once a body line exists.
   function calloutState(text, fence, previous = null, index = 0, nextText = null) {
     const inherited = previous?.callout;
+    const {levels, outer} = placeOf(text, previous);
+    const together = levels[0] === (previous?.levels?.[0] || levels[0]);
     if (inherited) {
-      if (quote.test(text)) return {anchor: inherited.anchor, kind: inherited.kind, header: false};
-      if (text.trim() && continuable(previous))
+      if (together && levels.length > 1)
+        return {anchor: inherited.anchor, kind: inherited.kind, header: false};
+      const lazy = continuable(previous) && (!fence || fence.kind === 'none');
+      if (
+        lazy &&
+        ['paragraph', 'continuation'].includes(describeBase(text, noFence, previous).type)
+      )
         return {anchor: inherited.anchor, kind: inherited.kind, header: false};
       return null;
     }
     if (fence && fence.kind !== 'none') return null;
     // A marker later in the same quote block is body text, not a second callout.
-    if (previous?.type === 'quote' || previous?.type === 'callout') return null;
-    const marker = calloutMarkerMatch(text);
+    if (previous?.quotes && together) return null;
+    const marker = calloutMarker(text.slice(outer));
     if (!marker) return null;
-    if (!(typeof nextText === 'string' && quote.test(nextText))) return null;
+    const next = nextText ? startBehind(nextText, [textColumn(levels[0])]) : -1;
+    if (next < 0 || !quote.test(nextText.slice(next))) return null;
     return {anchor: index, kind: marker.kind, header: true};
   }
 
-  // `context` is the previous line's block; it decides lazy continuations.
+  // Where a list item's marker and text start. A box belongs to the text, and a
+  // `[ ]` without a dash counts as if it had one.
+  function itemColumns(source) {
+    const marker = source.match(/^([ \t]*)(?:([-+*]|\d{1,9}[.)])([ \t]*))?/);
+    const indent = columns(marker[1]);
+    if (!marker[2]) return {indent, content: indent + 2};
+    const after = indent + marker[2].length;
+    const content = columns(marker[3], after);
+    const empty = !source.slice(marker[0].length).trim();
+    return {indent, content: empty || content - after > 4 ? after + 1 : content};
+  }
+
+  function listItem(type, tag, source, prefix, context, extra = null) {
+    const own = itemColumns(source);
+    const outer = openItems(context?.levels[0] || noItems, own.indent);
+    return {
+      type,
+      tag,
+      ...extra,
+      indent: outer.length,
+      levels: [[...outer, own]],
+      prefix,
+      body: source.slice(prefix.length),
+    };
+  }
+
+  // Whether an item has nothing on its line. The box of a task is text in Markdown.
+  const bare = ({type, body, code}) => type !== 'todo' && !body && !code;
+
+  // The items open after a line that is not itself an item.
+  function levelsAfter(source, block, fence, context) {
+    const levels = context?.levels || noLevels;
+    if (block.type === 'continuation' || ['inside', 'close'].includes(fence.kind)) return levels;
+    // The next line of a paragraph stays in its item, however it is indented.
+    const text = context?.type === 'paragraph' && context.body.trim();
+    if (block.type === 'paragraph' && text) return levels;
+    const place = placeOf(source, context).levels;
+    // An item without text ends at a blank line.
+    return block.type === 'blank' && isList(context?.type) && bare(context)
+      ? [itemsOf(context).slice(0, -1)]
+      : place;
+  }
+
+  // Whether a list marker is part of the text above it. As in Markdown, that is a number
+  // other than 1 ("in" / "1986. A good year"), or any marker set in by four columns more.
+  function markerInText(source, context) {
+    if (!(context?.type === 'paragraph' && context.body.trim()) && !continuable(context))
+      return false;
+    // A list right below a quote is not in it.
+    const quoted = (context.owner || context).type === 'quote';
+    const items = quoted ? context.levels[0] : itemsOf(context);
+    const column = indentation(source);
+    if (openItems(items, column) !== items) return false;
+    const number = quoted ? null : source.match(ordered)?.[2];
+    return (number && Number(number) !== 1) || column - (items.at(-1)?.content || 0) > 3;
+  }
+
+  // `context` is the previous line's block; it decides lazy continuations and
+  // how deep a list item nests.
   function describeBase(source, fence, context = null) {
-    if (fence.kind === 'open')
+    if (fence.kind === 'open' && !fence.item)
       return {
         type: 'code',
         tag: 'pre',
@@ -279,9 +289,7 @@
         opener: true,
       };
     if (fence.kind === 'inside') {
-      // A fence inside a quote keeps its `> ` prefixes in the source but hides
-      // them, like every other quoted line, so the code reads as code.
-      const prefix = fence.depth ? quotePrefixAtDepth(source, fence.depth) : '';
+      const prefix = fencePrefix(source, fence);
       return {
         type: 'code',
         tag: 'pre',
@@ -299,60 +307,39 @@
         language: fence.language,
         closer: true,
       };
-    if (rule.test(source)) return {type: 'divider', tag: 'div', prefix: source, body: ''};
-    const hashes = source.match(heading);
+    const place = placeOf(source, context);
+    if (place.marks) return describeQuoted(source, context, place);
+    const inset = source.slice(0, place.start);
+    const own = source.slice(place.start);
+    if (rule.test(own)) return {type: 'divider', tag: 'div', prefix: source, body: ''};
+    const hashes = own.match(heading);
     if (hashes)
       return {
         type: 'heading',
         tag: `h${hashes[2].length}`,
         level: hashes[2].length,
-        prefix: hashes[0],
-        body: source.slice(hashes[0].length),
+        prefix: inset + hashes[0],
+        body: own.slice(hashes[0].length),
       };
     const check = source.match(todo);
-    if (check)
-      return {
-        type: 'todo',
-        tag: 'li',
-        checked: /[xX]/.test(check[2]),
-        indent: Math.floor(check[1].replace(/\t/g, '  ').length / 2),
-        prefix: check[0],
-        body: source.slice(check[0].length),
-      };
-    const dash = source.match(bullet);
-    if (dash)
-      return {
-        type: 'bullet',
-        tag: 'li',
-        indent: Math.floor(dash[1].replace(/\t/g, '  ').length / 2),
-        prefix: dash[0],
-        body: source.slice(dash[0].length),
-      };
-    const number = source.match(ordered);
-    if (number)
-      return {
-        type: 'ordered',
-        tag: 'li',
-        indent: Math.floor(number[1].replace(/\t/g, '  ').length / 2),
-        prefix: number[0],
-        body: source.slice(number[0].length),
-      };
-    const bar = source.match(quote);
-    if (bar) {
-      const body = source.slice(bar[0].length);
-      const nested = bullet.test(body) || ordered.test(body) || todo.test(body);
-      return {
-        type: 'quote',
-        tag: 'blockquote',
-        prefix: bar[0],
-        body,
-        inner: nested ? describe(body, {kind: 'none'}) : null,
-      };
+    const dash = check ? null : source.match(bullet);
+    const number = check || dash ? null : source.match(ordered);
+    const marker = check || dash || number;
+    if (marker && !markerInText(source, context)) {
+      const type = check ? 'todo' : dash ? 'bullet' : 'ordered';
+      const extra = check && {checked: /[xX]/.test(check[2])};
+      return listItem(type, 'li', source, marker[0], context, extra);
     }
-    if (!source.trim()) return {type: 'blank', tag: 'p', prefix: '', body: source};
+    // Only a line just started in an item leaves exactly the item's indentation; it is
+    // a line or a paragraph of the item, still empty.
+    const pending = source && indentation(source) === itemsOf(context).at(-1)?.content;
+    if (!source.trim() && !pending) return {type: 'blank', tag: 'p', prefix: '', body: source};
     // A plain line directly after a list item or quote is a lazy continuation,
     // as the preview renders it. Shift+Enter writes exactly this shape.
-    if (continuable(context)) {
+    if (
+      continuable(context) ||
+      (awaitsText(context) && indentation(source) >= textColumn(itemsOf(context)))
+    ) {
       const owner = context.type === 'continuation' ? context.owner : context;
       const indent = source.match(/^[ \t]*/)[0];
       return {
@@ -363,18 +350,59 @@
         owner,
       };
     }
-    return {type: 'paragraph', tag: 'p', prefix: '', body: source};
+    // After a blank line, text set in to an item is one more paragraph of that item.
+    const items = levelsAfter(source, {type: 'paragraph'}, fence, context).at(-1);
+    const before = leadingColumns(source, textColumn(items));
+    return {type: 'paragraph', tag: 'p', prefix: before, body: source.slice(before.length)};
   }
 
-  function describe(
-    source,
-    fence,
-    context = null,
-    details = null,
-    callout = null,
-    table = null,
-    math = null,
-  ) {
+  // A line in quotes. What it is in the innermost one is its `inner` block.
+  function describeQuoted(source, context, {levels, marks}) {
+    const depth = levels.length - 1;
+    const body = source.slice(marks);
+    // A quoted list nests and continues by the lines before it in the quote.
+    const above = context?.type === 'continuation' ? context.owner : context;
+    const same =
+      above?.quotes && levels.every((items, at) => at === depth || items === above.levels[at]);
+    const before = same ? above : null;
+    // What it is after a deeper quote goes on in the items around that quote.
+    const inside = (level) => {
+      if (!before?.levels[level]) return null;
+      const levels = [before.levels[level]];
+      if (before.quotes > level) return {type: 'blank', body: '', levels};
+      const type = before.textOpen ? 'paragraph' : 'blank';
+      return {type, body: before.body, ...before.inner, levels};
+    };
+    let level = depth;
+    let inner = describe(body, noFence, inside(level));
+    // Plain text right below the text of a deeper quote continues it.
+    const plain = ({type}) => type === 'paragraph' || type === 'continuation';
+    if (before?.quotes > depth && continuable(before) && plain(inner)) {
+      const lazy = describe(body, noFence, inside(before.quotes));
+      if (plain(lazy)) {
+        level = before.quotes;
+        inner = lazy;
+      }
+    }
+    const outer = (level > depth ? before.levels : levels).slice(0, level);
+    const held = {quotes: level, levels: [...outer, itemsOf(inner)]};
+    if (inner.type === 'divider') return {...inner, ...held, prefix: source};
+    const quoted = !['paragraph', 'blank'].includes(inner.type) || inner.prefix;
+    return {
+      type: 'quote',
+      tag: 'blockquote',
+      ...held,
+      prefix: source.slice(0, marks),
+      body,
+      inner: quoted ? inner : null,
+      textOpen: (plain(inner) || isList(inner.type)) && Boolean(inner.body.trim()),
+    };
+  }
+
+  // What a line is. `context` is the block of the line above it, and `state` what `readState`
+  // tells of the line.
+  function describe(source, fence, context = null, state = {}) {
+    const {details, callout, table, math} = state;
     let block;
     if (details?.kind === 'open')
       block = {type: 'details-open', tag: 'div', prefix: source, body: '', open: details.open};
@@ -396,7 +424,7 @@
     else if (math?.role === 'open')
       block = {type: 'math-open', tag: 'div', prefix: source, body: '', math};
     else if (math?.role === 'body') {
-      const prefix = math.depth ? quotePrefixAtDepth(source, math.depth) : '';
+      const prefix = fencePrefix(source, fence);
       block = {type: 'math', tag: 'div', prefix, body: source.slice(prefix.length), math};
     } else if (math?.role === 'close')
       block = {type: 'math-close', tag: 'div', prefix: source, body: '', math};
@@ -406,35 +434,85 @@
     if (details && (details.depth || details.hidden || details.anchor >= 0 || details.firstBody))
       block.details = details;
     if (callout && !callout.header) block.callout = callout;
+    // An item that starts with code has no text for a later line to continue.
+    if (fence.item) block.code = true;
+    block.levels ??= levelsAfter(source, block, fence, context);
+    // Code, formulas and tables in a quote are drawn in it.
+    const quotes = fence.depth ?? fence.next?.depth ?? (table && block.levels.length - 1);
+    if (quotes) block.quotes = quotes;
+    if (block.levels[0].length) block.items = block.levels[0];
     return block;
   }
 
-  // A line that may start a section; `refresh` has to revisit it when the line
-  // after it changes, because that line decides whether the summary exists.
-  function isDetailsOpener(text) {
-    return detailsOpen.test(text) || detailsCombined.test(text);
+  // The code, section, callout, table and formula a line is in, from the line above it and the
+  // text of the one below.
+  function readState(text, previous, index, next = null) {
+    const context = previous?.block;
+    const fence = fenceState(text, previous?.fence.next, context);
+    return {
+      fence,
+      details: detailsState(text, fence, previous?.details, index, next, context),
+      callout: calloutState(text, fence, context, index, next),
+      table: tableState(text, fence, previous?.table, index, next, context),
+      math: mathState(fence, previous?.math, index),
+    };
   }
 
-  // An alert marker becomes structural only when the line after it is quoted, so
-  // editing that line has to revisit the marker too.
-  function isCalloutOpener(text) {
-    return calloutMarkerMatch(text) !== null;
+  // The lines that a line's sections, callout, table and formula start at.
+  function placesKey({details, callout, table, math}) {
+    let key = `${callout?.anchor ?? ''}/${table?.anchor ?? ''}/${math?.anchor ?? ''}`;
+    if (!details || details === noDetails) return key;
+    key += `/${details.anchor}:${details.summaryLine}`;
+    for (const {line, summary, open} of details.stack) key += `/${line}:${summary}:${open}`;
+    return key;
+  }
+
+  // Moves the line numbers a line holds, for lines that moved by `by` from line
+  // `from` on. Lines of one group share their state, so each is moved once.
+  function lineShift(from, by) {
+    const done = new Set();
+    const shift = (state, keys) => {
+      if (!state || done.has(state)) return;
+      done.add(state);
+      for (const key of keys) if (state[key] >= from) state[key] += by;
+    };
+    return ({details, callout, table, math}) => {
+      shift(callout, ['anchor']);
+      shift(table, ['anchor']);
+      shift(math, ['anchor']);
+      shift(details, ['anchor', 'summaryLine', 'collapsedSummary']);
+      for (const entry of details?.stack || []) shift(entry, ['line', 'summary']);
+    };
   }
 
   // As in GFM, a table cannot interrupt the text of a list item or quote from
-  // outside it: such a row continues that text. Indented into the item, it can.
+  // outside it: such a row continues that text. In it, or in a quote of its own, it can.
   function tableState(text, fence, previous = null, index = 0, nextText = null, context = null) {
-    const state = tableModel.state(text, fence, previous, index, nextText);
-    if (!state || previous || !continuable(context)) return state;
-    const owner = context.type === 'continuation' ? context.owner : context;
-    if (owner.type === 'quote') return null;
-    const marker = owner.prefix.match(/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+/)?.[0].length ?? 0;
-    return text.match(/^ */)[0].length < marker ? null : state;
+    const {levels, start} = placeOf(text, context);
+    const contents = levels.map(textColumn);
+    const held = context ? context.levels.map(textColumn) : [0];
+    const together = contents.join() === held.join();
+    const own = previous && together ? previous : null;
+    const deeper = levels.length > held.length;
+    const open = continuable(context) || (context?.type === 'paragraph' && context.body.trim());
+    if (!own && !together && !deeper && open) return null;
+    const next = nextText == null ? -1 : startBehind(nextText, contents);
+    const state = tableModel.state(
+      text.slice(start),
+      fence,
+      own,
+      index,
+      next < 0 ? null : nextText.slice(next),
+    );
+    if (state) state.inset = start;
+    if (start)
+      for (const cell of state?.cells || [])
+        for (const edge of ['start', 'end', 'segmentStart', 'segmentEnd']) cell[edge] += start;
+    return state;
   }
 
   // A fence whose info string is `math` is a math block: the opener, every body
   // line and the closer carry the same anchor so grouping can rebuild one box.
-  // `depth` is the quote depth, whose prefix stays hidden in the Rich source.
   function isMathFence(language) {
     return /^math$/i.test(String(language ?? '').trim());
   }
@@ -450,23 +528,13 @@
     return null;
   }
 
-  // A header's validity depends on the line after it (the delimiter row), so
-  // `refresh` revisits it when that line changes.
-  function isTableHeaderCandidate(text) {
-    return tableModel.isHeaderCandidate(text);
-  }
-
-  function isList(type) {
-    return type === 'bullet' || type === 'ordered' || type === 'todo';
-  }
-
   // The height a blank source line takes in the Rich view, following Preview's
   // rhythm: one block gap between blocks and a wider one before a top-level
   // heading. A heading's own line box is its gap after. Every later blank in a
   // run is an empty line of its own.
   function blankGap(previous, next) {
     if (next?.type === 'heading') return next.level <= 2 ? 'heading' : 'block';
-    if (previous?.type === 'heading' || previous?.type === 'details-summary') return 'none';
+    if (['heading', 'details-summary', 'callout'].includes(previous?.type)) return 'none';
     if (next?.type === 'details-close' || next?.type === 'details-summary') return 'none';
     return 'block';
   }
@@ -475,364 +543,44 @@
   // separated from a list or quote by a blank line to stand on its own.
   function continuable(block) {
     const owner = block?.type === 'continuation' ? block.owner : block;
-    return Boolean(owner && (isList(owner.type) || owner.type === 'quote') && block.body.trim());
+    if (block?.type === 'quote') return block.textOpen;
+    const holds = owner && !block.code && (isList(owner.type) || owner.type === 'quote');
+    return Boolean(holds && block.body.trim());
   }
 
-  // Enter continues a list, quote, or code block by inserting the same prefix
-  // into the new source line. Headings, dividers, and plain lines end.
-  function continuation(block) {
-    if (block.type === 'continuation') return continuation(block.owner);
-    if (block.type === 'code') return '';
-    if (block.type === 'quote') return `> ${block.inner?.prefix || ''}`;
-    if (block.type === 'todo') return `${'  '.repeat(block.indent)}- [ ] `;
-    if (block.type === 'bullet') return `${'  '.repeat(block.indent)}${block.prefix.trim()} `;
-    if (block.type === 'ordered') {
-      const start = Number.parseInt(block.prefix, 10) || 1;
-      return `${'  '.repeat(block.indent)}${start + 1}. `;
-    }
-    return '';
+  // Whether `block` is an item, or a line of one, that is still empty. Text at
+  // the item's indentation below it is the item's text.
+  function awaitsText(block) {
+    const owner = block?.type === 'continuation' ? block.owner : block;
+    return Boolean(isList(owner?.type) && !block.body.trim());
   }
 
-  // Indents the list item after `prefixLength`, which is 0 for a plain item and
-  // the quote prefix length for an item inside a callout or quote.
-  function indentItem(source, prefixLength, item, direction) {
-    if (direction < 0 && item.indent === 0) return null;
-    const spaces = '  '.repeat(item.indent + direction);
-    const rest = source.slice(prefixLength + item.prefix.length);
-    const prefix = source.slice(0, prefixLength);
-    if (item.type === 'todo') return `${prefix}${spaces}- [${item.checked ? 'x' : ' '}] ${rest}`;
-    if (item.type === 'ordered')
-      return `${prefix}${spaces}${Number.parseInt(item.prefix, 10) || 1}. ${rest}`;
-    return `${prefix}${spaces}${item.prefix.trim()} ${rest}`;
+  // What a line is inside its quote.
+  function contentOf(line) {
+    const block = line?.block;
+    return block?.type === 'quote' ? block.inner || {type: 'paragraph', prefix: ''} : block;
   }
 
-  function indentSource(source, block, direction) {
-    if (isList(block.type)) return indentItem(source, 0, block, direction);
-    if (isList(block.inner?.type))
-      return indentItem(source, block.prefix.length, block.inner, direction);
-    return null;
+  // Source length of the syntax before a line's inline body.
+  function bodyStart(block) {
+    return block.prefix.length + (block.inner?.prefix.length || 0);
   }
-
-  // Prefix transforms are handled by the renderer. Only rules, fences and
-  // checklist canonicalization edit the source. `before` and `after` are the
-  // line's text around the caret; a fenced line stays literal.
-  function inputRule(before, inserted, after, fenced = false) {
-    if (fenced) return null;
-    const next = before + inserted;
-    if (
-      (inserted === '-' && /^ {0,3}-{3}[ \t]*$/.test(next)) ||
-      (inserted === '`' && next === '```')
-    ) {
-      const block = blockSource(inserted === '-' ? 'divider' : 'code', after);
-      return {source: block.source, caret: block.bodyStart};
-    }
-    if (inserted === '-' && /^ {0,3}\|--$/.test(next)) {
-      const table = tableInsertion('', after);
-      return {source: table.source, caret: table.caret, undo: next + after, table: true};
-    }
-    if (inserted === '$' && !after.trim()) {
-      const formatted = /^ {0,3}\$\$(.+)\$\$[ \t]*$/.exec(next);
-      if (formatted) {
-        const block = blockSource('math', formatted[1].trim());
-        return {source: block.source, caret: block.bodyStart, undo: next + after};
-      }
-    }
-    if (inserted === ']') {
-      const check = next.match(/^([ \t]*)(?:[-+*][ \t]+)?\[([ xX]?)\]$/);
-      if (check) {
-        const source = `${check[1]}- [${/[xX]/.test(check[2]) ? 'x' : ' '}] `;
-        return {source: source + after.replace(/^[ \t]+/, ''), caret: source.length};
-      }
-    }
-    return null;
-  }
-
-  // A table is a block, so text around the insertion becomes a paragraph on
-  // each side. The table always keeps one blank line after it; a leading blank
-  // line is the caller's business because it depends on the previous line.
-  function tableInsertion(before, after) {
-    const body = before.trimEnd();
-    const rest = after.trimStart();
-    const table = blockSource('table', '').source;
-    const prefix = body ? `${body}\n\n` : '';
-    const suffix = `\n${rest ? `\n${rest}` : ''}`;
-    return {source: prefix + table + suffix, caret: prefix.length + 2};
-  }
-
-  // The Markdown for converting a line's body into a block, and where the body
-  // starts in it. Code fences are always closed so following lines stay
-  // outside the block, and a divider keeps the body on the line below it.
-  function blockSource(kind, body) {
-    if (kind === 'code') return {source: `\`\`\`\n${body}\n\`\`\``, bodyStart: 4};
-    if (kind === 'divider') return {source: `---\n${body}`, bodyStart: 4};
-    if (kind === 'collapsible') {
-      const prefix = '<details open>\n<summary>';
-      return {
-        source: `${prefix}${body}</summary>\n\n</details>`,
-        bodyStart: prefix.length,
-      };
-    }
-    if (kind === 'callout') {
-      const prefix = '> [!NOTE]\n> ';
-      return {source: prefix + body, bodyStart: prefix.length};
-    }
-    if (kind === 'table') {
-      const source = tableModel.canonicalTable([
-        [body, ''],
-        ['', ''],
-        ['', ''],
-      ]);
-      return {source, bodyStart: 2};
-    }
-    if (kind === 'math') {
-      const prefix = '```math\n';
-      return {source: `${prefix}${body}\n\`\`\``, bodyStart: prefix.length};
-    }
-    const prefix = blockPrefixes[kind];
-    return prefix === undefined ? null : {source: prefix + body, bodyStart: prefix.length};
-  }
-
-  const blockPrefixes = {
-    paragraph: '',
-    'heading-1': '# ',
-    'heading-2': '## ',
-    'heading-3': '### ',
-    'heading-4': '#### ',
-    bullet: '- ',
-    ordered: '1. ',
-    todo: '- [ ] ',
-    quote: '> ',
-  };
-
-  // Some editors copy a section as `+++ Title` … `+++`. Converting before insertion
-  // keeps the pasted body editable. Fences inside the pasted text stay literal.
-  function expandCollapsibleFences(text) {
-    if (!text.includes('+++')) return text;
-    const output = [];
-    let fence = null;
-    let depth = 0;
-    for (const line of text.split('\n')) {
-      const marker = fenceMarker(line);
-      if (fence) {
-        if (marker?.[0] === fence[0] && marker.length >= fence.length) fence = null;
-        output.push(line);
-        continue;
-      }
-      if (marker) {
-        fence = marker;
-        output.push(line);
-        continue;
-      }
-      const opener = line.match(/^ {0,3}\+\+\+[ \t]+(.*?)[ \t]*$/);
-      if (opener) {
-        output.push('<details open>', `<summary>${opener[1]}</summary>`);
-        depth++;
-        continue;
-      }
-      if (depth && /^ {0,3}\+\+\+[ \t]*$/.test(line)) {
-        output.push('</details>');
-        depth--;
-        continue;
-      }
-      output.push(line);
-    }
-    while (depth--) output.push('</details>');
-    return output.join('\n');
-  }
-
-  // Pasted blocks Preview renders but Rich has no line form for take the form
-  // Rich shows: a setext heading becomes a `#` heading and indented code a
-  // fenced block. Only top-level blocks change, and only when the lexer's
-  // tokens rebuild the text exactly.
-  function normalizePastedBlocks(text) {
-    const lexer = global.marked?.lexer;
-    if (typeof lexer !== 'function' || !/\n(?:[=-]+[ \t]*(?:\n|$)| {4}|\t)|^(?: {4}|\t)/.test(text))
-      return text;
-    const tokens = lexer(text, {gfm: true});
-    if (tokens.map((token) => token.raw).join('') !== text) return text;
-    return tokens
-      .map((token) => {
-        const tail = token.raw.match(/\n*$/)[0];
-        if (token.type === 'heading' && !/^ {0,3}#/.test(token.raw))
-          return `${'#'.repeat(token.depth)} ${token.text.replace(/\s*\n\s*/g, ' ')}${tail}`;
-        if (token.type === 'code' && token.codeBlockStyle === 'indented') {
-          const fence = '`'.repeat(
-            Math.max(3, ...(token.text.match(/`+/g) || []).map((run) => run.length + 1)),
-          );
-          return `${fence}\n${token.text}\n${fence}${tail}`;
-        }
-        return token.raw;
-      })
-      .join('');
-  }
-
-  // `$$ … $$` is a second spelling for the same block, accepted only on paste
-  // and on typing. Only whole lines convert, so no inline math appears. Code
-  // fences are opaque and an unclosed `$$` stays literal text.
-  function expandMathFences(text) {
-    if (!text.includes('$$')) return text;
-    const lines = text.split('\n');
-    const output = [];
-    let fence = null;
-    for (let index = 0; index < lines.length; index++) {
-      const line = lines[index];
-      const marker = fenceMarker(line);
-      if (fence) {
-        if (marker?.[0] === fence[0] && marker.length >= fence.length) fence = null;
-        output.push(line);
-        continue;
-      }
-      if (marker) {
-        fence = marker;
-        output.push(line);
-        continue;
-      }
-      const single = /^ {0,3}\$\$(.+)\$\$[ \t]*$/.exec(line);
-      if (single) {
-        output.push('```math', single[1].trim(), '```');
-        continue;
-      }
-      if (!/^ {0,3}\$\$[ \t]*$/.test(line)) {
-        output.push(line);
-        continue;
-      }
-      let end = index + 1;
-      while (end < lines.length && !/^ {0,3}\$\$[ \t]*$/.test(lines[end])) {
-        if (/^ {0,3}(`{3,}|~{3,})/.test(lines[end])) break;
-        end++;
-      }
-      if (end >= lines.length || !/^ {0,3}\$\$[ \t]*$/.test(lines[end])) {
-        output.push(line);
-        continue;
-      }
-      const body = lines.slice(index + 1, end);
-      while (body.length && !body[0].trim()) body.shift();
-      while (body.length && !body.at(-1).trim()) body.pop();
-      output.push('```math', ...body, '```');
-      index = end;
-    }
-    return output.join('\n');
-  }
-
-  // Listed A to Z. Commands without a Zen DOM model stay visible but disabled,
-  // marked Soon; placeholder Markdown would falsely present them as working
-  // insertions. `hidden` rows appear only in search results.
-  const slashItemList = [
-    {
-      label: 'Heading 1',
-      match: 'heading h1',
-      icon: 'h1',
-      block: 'heading-1',
-    },
-    {
-      label: 'Heading 2',
-      match: 'heading h2',
-      icon: 'h2',
-      block: 'heading-2',
-    },
-    {
-      label: 'Heading 3',
-      match: 'heading h3',
-      icon: 'h3',
-      block: 'heading-3',
-    },
-    {
-      label: 'Heading 4',
-      match: 'heading h4',
-      icon: 'h4',
-      block: 'heading-4',
-      hidden: true,
-    },
-    {
-      label: 'Bulleted list',
-      match: 'bulleted list unordered',
-      icon: 'list',
-      block: 'bullet',
-    },
-    {
-      label: 'Numbered list',
-      match: 'numbered list ordered',
-      icon: 'list-ordered',
-      block: 'ordered',
-    },
-    {
-      label: 'Checklist',
-      match: 'todo check checklist task list',
-      icon: 'check-square',
-      block: 'todo',
-    },
-    {label: 'Insert media…', match: 'insert media image video', icon: 'image'},
-    {label: 'Attach files…', match: 'attach files upload', icon: 'cloud-upload'},
-    {
-      label: 'Blockquote',
-      match: 'quote blockquote',
-      icon: 'quote',
-      block: 'quote',
-    },
-    {
-      label: 'Callout',
-      match: 'callout note',
-      icon: 'info-circle',
-      block: 'callout',
-    },
-    {
-      label: 'Collapsible section',
-      match: 'collapsible section toggle collapse',
-      icon: 'chevron-right',
-      block: 'collapsible',
-    },
-    {
-      label: 'Code block',
-      match: 'code block pre',
-      icon: 'code-block',
-      block: 'code',
-    },
-    {label: 'Table', match: 'table grid', icon: 'table', block: 'table'},
-    {
-      label: 'Divider',
-      match: 'divider hr rule horizontal',
-      icon: 'minus',
-      block: 'divider',
-    },
-    {label: 'Date', match: 'date time', icon: 'tag'},
-    {label: 'Diagram', match: 'diagram media mermaid', icon: 'image'},
-    {
-      label: 'LaTeX math block',
-      match: 'latex math block quote formula equation',
-      icon: 'code',
-      block: 'math',
-    },
-    {label: 'Page', match: 'page table', icon: 'layout-grid', hidden: true},
-  ].sort((a, b) => a.label.localeCompare(b.label));
 
   global.VylkZenDocument = {
-    changedRange,
-    graphemeBoundary,
-    FenwickTree,
-    describe,
-    detailsState,
-    calloutState,
-    calloutMarker: calloutMarkerMatch,
-    calloutTypes,
-    calloutType,
-    isDetailsOpener,
-    isCalloutOpener,
-    tableState,
-    isTableHeaderCandidate,
-    tableInsertion,
-    mathState,
-    isMathFence,
-    fenceState,
-    isList,
+    awaitsText,
+    bare,
     blankGap,
+    bodyStart,
+    calloutMarker,
+    codePrefix,
+    contentOf,
     continuable,
-    continuation,
-    indentSource,
-    inputRule,
-    blockSource,
-    expandCollapsibleFences,
-    expandMathFences,
-    normalizePastedBlocks,
-    slashItems: () => slashItemList,
+    describe,
+    fenceMarker,
+    fenceState,
+    lineShift,
+    placesKey,
+    readState,
+    textLine,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

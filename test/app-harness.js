@@ -5,6 +5,7 @@ import {buildSync} from 'esbuild';
 import {JSDOM} from 'jsdom';
 import {indexedDB, IDBKeyRange} from 'fake-indexeddb';
 import {vi} from 'vitest';
+import {profileCaches} from './cache-storage.js';
 import {markOperationAttempted} from './offline-store-fixture.js';
 import {reflectContentEditable, shell, shellScripts} from './zen-scripts.js';
 
@@ -46,7 +47,6 @@ globalThis.__vylkTestHooks = {
   toggleNotePin,
   getNoteSummaries,
   pendingOperations,
-  pendingOperationsForNote,
   markOperationAttempted: id => window.__vylkTestFixtures.markOperationAttempted(offlineStore, id),
   removePendingOperationIfIdentityMatches,
   withSyncLeadership,
@@ -117,10 +117,10 @@ globalThis.__vylkTestHooks = {
     ghostTransform: previewDrag.active()?.ghost?.style.transform || '',
     outside: document.documentElement.classList.contains('preview-drag-outside'),
   }),
-  previewAutoScrollDelta: previewDragLayout.autoScrollDelta,
   highlightBlock: previewHighlighter.highlight,
-  calculatePreviewScrollAdjustment: previewNavigation.scrollAdjustment,
   closeDatabase: closeOfflineDatabaseConnection,
+  assets: assetService,
+  zenEditor: () => editorSource.zenEditor(),
   cancelScheduledSave: noteSaver.cancelScheduled,
   hasPendingSave: noteSaver.hasPendingSave,
   cancelScheduledSync: syncCoordinator.cancelScheduled,
@@ -147,6 +147,8 @@ async function defaultFetch(path, options = {}) {
   if (value.startsWith('/api/sync?'))
     return response(200, {changes: [], nextSequence: 0, hasMore: false});
   if (value === '/api/vault/bootstrap') return response(200, {mode: 'legacy'});
+  if (value.startsWith('/api/assets?'))
+    return response(200, {sequence: 0, assets: [], deleted: [], max_size: 100 << 20});
   if (value === '/api/sync/push') {
     const request = JSON.parse(options.body || '{}');
     const operations = Array.isArray(request.operations) ? request.operations : [];
@@ -164,12 +166,13 @@ async function defaultFetch(path, options = {}) {
 }
 
 export async function deleteOfflineDatabase() {
-  await new Promise((resolve, reject) => {
-    const request = indexedDB.deleteDatabase('vylk-offline');
-    request.onsuccess = resolve;
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('offline test database is blocked'));
-  });
+  for (const name of ['vylk-offline', 'vylk-assets'])
+    await new Promise((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(name);
+      request.onsuccess = resolve;
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error(`${name} test database is blocked`));
+    });
 }
 
 // jsdom has no EventSource. This one streams through the window's fetch, so server
@@ -270,6 +273,13 @@ export async function createApp({
     runScripts: 'outside-only',
   });
   const {window} = dom;
+  // jsdom cannot reload; it reports each try.
+  let reloads = 0;
+  dom.virtualConsole.on('jsdomError', (error) => {
+    if (error.message.includes('navigation')) reloads++;
+  });
+  window.Response ??= Response;
+  if (secureContext) window.caches = profileCaches(idbFactory);
   if (setupWindow) await setupWindow(window);
   // jsdom's selector engine walks the whole tree for '#id'; its getElementById is indexed.
   // Plain id lookups dominate app startup, so route them through the index.
@@ -286,6 +296,11 @@ export async function createApp({
   for (const [key, value] of Object.entries(storage)) window.localStorage.setItem(key, value);
   // JSDOM omits this browser property; its localhost test origin is trustworthy.
   Object.defineProperty(window, 'isSecureContext', {configurable: true, value: secureContext});
+  if (secureContext)
+    Object.defineProperty(window.crypto, 'subtle', {
+      configurable: true,
+      value: globalThis.crypto.subtle,
+    });
   const preferenceTasks = new Set();
   window.__vylkTestFixtures = {
     markOperationAttempted,
@@ -493,6 +508,7 @@ export async function createApp({
   return {
     window,
     hooks: window.__vylkTestHooks,
+    reloads: () => reloads,
     saveCalls,
     firstSaveStarted,
     releaseFirstSave,

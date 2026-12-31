@@ -11,6 +11,9 @@ html {
   accent-color: var(--accent);
   background: var(--bg);
   scrollbar-gutter: stable both-edges;
+
+  /* Controls show a press themselves. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* A shared, quiet scrollbar keeps every scrollable surface predictable. */

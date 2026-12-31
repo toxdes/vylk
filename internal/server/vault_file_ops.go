@@ -52,20 +52,15 @@ func (a *app) completeVaultFileOperation(operation vaultFileOperation) error {
 		if err != nil {
 			return err
 		}
-		matches, err := notepkg.MatchesHash(stage, operation.ExpectedHash)
-		if err == nil && !matches {
-			return errors.New("encrypted staging file hash mismatch")
-		}
-		if err == nil {
-			if err := os.Rename(stage, target); err != nil {
-				return err
-			}
-		} else if errors.Is(err, os.ErrNotExist) {
+		if err := os.Rename(stage, target); errors.Is(err, os.ErrNotExist) {
 			matches, err := notepkg.MatchesHash(target, operation.ExpectedHash)
-			if err != nil || !matches {
+			if err != nil {
 				return fmt.Errorf("encrypted replacement is unavailable: %w", err)
 			}
-		} else {
+			if !matches {
+				return errors.New("encrypted replacement is unavailable")
+			}
+		} else if err != nil {
 			return err
 		}
 	case fileOperationDelete:
@@ -80,6 +75,17 @@ func (a *app) completeVaultFileOperation(operation vaultFileOperation) error {
 	}
 	_, err = a.db.Exec("DELETE FROM vault_file_operations WHERE id = ?", operation.ID)
 	return err
+}
+
+// resumeVaultFileOperation finishes an operation an earlier run left, like
+// resumeFileOperation.
+func (a *app) resumeVaultFileOperation(operation vaultFileOperation) error {
+	if operation.Action == fileOperationReplace {
+		if err := a.checkStagedFile(operation.StageName, operation.ExpectedHash); err != nil {
+			return err
+		}
+	}
+	return a.completeVaultFileOperation(operation)
 }
 
 func (a *app) recoverVaultFileOperations() error {
@@ -104,7 +110,7 @@ func (a *app) recoverVaultFileOperations() error {
 	}
 	rows.Close()
 	for _, operation := range operations {
-		if err := a.completeVaultFileOperation(operation); err != nil {
+		if err := a.resumeVaultFileOperation(operation); err != nil {
 			return fmt.Errorf("recover encrypted file operation %s: %w", operation.ID, err)
 		}
 	}

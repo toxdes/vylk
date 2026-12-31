@@ -8,12 +8,19 @@
   const editorSourceWrap = $('.editor-source-wrap');
   const editorCurrentLine = $('.editor-current-line');
   let zenToolbar = null;
+  let linkCard = null;
   const editorSource = window.VylkEditorSource.create({
     document,
     onInput: handleEditorSourceInput,
     onLengthChange: (length) => {
       editorDocumentLength = length;
     },
+    window,
+  });
+  const editButtons = window.VylkEditButtons.create({
+    document,
+    editing: () => panelController?.view() !== 'preview',
+    source: editorSource,
     window,
   });
   const activateZenSourceEditor = editorSource.activateZen;
@@ -24,6 +31,7 @@
   const setEditorSourceValue = (...args) => {
     zenToolbar?.hide();
     editorSource.setValue(...args);
+    editButtons.schedule();
   };
   const zenSourceIsActive = editorSource.zenActive;
 
@@ -47,6 +55,8 @@
   let aiConfigurationGeneration = 0;
   let aiListRequest = null;
   let aiDefault = null;
+  // Whether the server has said which provider is the default, even if there is none.
+  let aiLoaded = false;
   let noteSaver = null;
   let navigationController = null;
   let deviceState = null;
@@ -81,10 +91,12 @@
   const syncTabID = `tab_${newLocalNoteID()}`;
   let syncCoordinationChannel = null;
   let syncCoordinator = null;
+  let assetService = null;
   let serverEventClient = null;
   let registeredServiceWorkerRevision = null;
   let serviceWorkerRegistrationPromise = null;
   let loginVersionTimer = null;
+  let starting = false;
   let dashboardHydrationState = 'ready';
 
   const healthySseFallbackSyncAgeMs = 5 * 60 * 1000;
@@ -117,6 +129,9 @@
     onFailure: reportOfflineStorageFailure,
     onSyncRequested: notifySyncRequested,
     beforeClear: () => {
+      void assetService?.clear();
+      assetsStarted = null;
+      forgetWorkerAssetKeys();
       try {
         syncCoordinationChannel?.postMessage({type: 'logout', sender: syncTabID});
       } catch (_) {}
@@ -128,6 +143,7 @@
     closeOfflineDatabaseConnection,
     getLocalNote,
     getNoteSummaries,
+    getNoteSummary,
     getOfflineState,
     searchNotes,
     getUnresolvedConflict,
@@ -135,6 +151,7 @@
     hasPendingOperations,
     latestLaterOperation,
     nextLocalPinOrder,
+    pendingChanges,
     pendingOperations,
     pendingOperationsForNote,
     putLocalNote,
@@ -198,9 +215,12 @@
   }
 
   function notifySyncCompleted(changed) {
+    // A pushed asset.create lets its bytes upload.
+    startAssets();
     if (!changed && !screens.dashboard.classList.contains('hidden')) dashboardView.refreshTimes();
     updateAIButton();
-    if (!aiDefault && prefs.aiEnabled && aiOnline()) void refreshAIUI();
+    if (changed) window.VylkNoteLinkView.refresh();
+    if (!aiLoaded && prefs.aiEnabled && aiOnline()) void refreshAIUI();
     try {
       syncCoordinationChannel?.postMessage({type: 'sync-complete', changed, sender: syncTabID});
     } catch (_) {}
@@ -216,6 +236,7 @@
     requestFrame: (callback) => requestAnimationFrame(callback),
     window,
   });
+  let pendingDialog = null;
   const beginSyncStatusPresentation = () => {
     if (!isDirty) feedback.beginStatusPresentation();
   };
@@ -223,13 +244,13 @@
   const clearSyncDiagnostic = feedback.clearDiagnostic;
   const finishSyncStatusPresentation = (state) => {
     feedback.finishStatusPresentation(isDirty && state !== 'offline' ? 'saving' : state);
-    void refreshUnsynced();
+    void pendingDialog?.refresh();
   };
   const hideSyncPaused = feedback.hideSyncPaused;
   const setSyncDiagnostic = feedback.setDiagnostic;
   const setSyncStatus = (state) => {
     feedback.setStatus(isDirty && !['offline', 'unsaved'].includes(state) ? 'saving' : state);
-    void refreshUnsynced();
+    void pendingDialog?.refresh();
   };
 
   // Manual sync is a per-device choice; devices that never chose fall back to the old
@@ -254,75 +275,6 @@
     void setIdleSyncStatus();
   }
 
-  // In manual sync, a header button counts the notes waiting to sync and lists them.
-  let unsyncedGeneration = 0;
-  async function unsyncedNotes() {
-    const ids = new Set(
-      (await pendingOperations())
-        .map((operation) => operation.note_id)
-        .filter((id) => id && id !== '__prefs__'),
-    );
-    if (!ids.size) return [];
-    const summaries = await getNoteSummaries({deleted: true});
-    return [...ids].map(
-      (id) => summaries.find((note) => note.id === id) || {id, title: '', deleted: true},
-    );
-  }
-
-  async function refreshUnsynced() {
-    const generation = ++unsyncedGeneration;
-    let notes = [];
-    try {
-      notes = manualSync() ? await unsyncedNotes() : [];
-    } catch (_) {
-      return;
-    }
-    if (generation !== unsyncedGeneration) return;
-    const label = `${notes.length} pending`;
-    for (const button of document.querySelectorAll('.unsynced-btn')) {
-      button.hidden = notes.length === 0;
-      button.querySelector('.sync-indicator-label').textContent = label;
-      button.title = `${notes.length} ${notes.length === 1 ? 'note' : 'notes'} waiting to sync`;
-    }
-    if (!$('#unsynced-modal').classList.contains('hidden')) renderUnsyncedList(notes);
-  }
-
-  function renderUnsyncedList(notes) {
-    const list = $('#unsynced-list');
-    list.replaceChildren(
-      ...notes.map((note) => {
-        const item = document.createElement('li');
-        const open = document.createElement('button');
-        open.type = 'button';
-        open.className = 'unsynced-note';
-        const title = document.createElement('span');
-        title.className = 'unsynced-note-title';
-        title.textContent = note.deleted ? 'Deleted note' : note.title || 'Untitled';
-        open.append(title);
-        // Untitled notes are told apart by their opening text.
-        if (note.snippet) {
-          const snippet = document.createElement('span');
-          snippet.className = 'unsynced-note-snippet';
-          snippet.textContent = note.snippet;
-          open.append(snippet);
-        }
-        open.disabled = Boolean(note.deleted);
-        open.addEventListener('click', () => {
-          closeModal($('#unsynced-modal'));
-          void openNote(note.id);
-        });
-        item.append(open);
-        return item;
-      }),
-    );
-    $('#unsynced-empty').hidden = notes.length > 0;
-    $('#unsynced-sync').disabled = notes.length === 0;
-  }
-
-  async function openUnsynced() {
-    renderUnsyncedList(await unsyncedNotes());
-    openModal($('#unsynced-modal'));
-  }
   const showSyncPaused = feedback.showSyncPaused;
   const showSyncComplete = feedback.showSyncComplete;
   const showToast = feedback.showToast;
@@ -358,7 +310,8 @@
       return;
     }
     if (loginVersionTimer) return;
-    void checkLoginVersion();
+    // Startup has just asked the same.
+    if (!starting) void checkLoginVersion();
     loginVersionTimer = window.setInterval(() => void checkLoginVersion(), 60_000);
   }
 
@@ -451,6 +404,7 @@
     $('#login-credentials').hidden = blocked;
     $('#login-secure-context-notice').hidden = !blocked;
     $('#login-password').disabled = blocked;
+    if (!blocked) vaultSession.prepareUnlock();
     show(screens.login);
     (blocked ? $('#login-secure-context-notice a') : $('#login-password')).focus();
   }
@@ -498,8 +452,7 @@
       return;
     }
     vaultSetup?.closeForRoute();
-    closeModal($('#shortcut-reset-modal'));
-    closeModal($('#prefs-modal'));
+    leaveDialogs();
     showLoginScreen();
     if (window.isSecureContext === false) {
       void vaultSession
@@ -525,8 +478,10 @@
     const operation = {revision, promise: null};
     sessionLock = operation;
     operation.promise = (async () => {
+      let saved = false;
       try {
         await persistBeforeSessionExit();
+        saved = true;
       } finally {
         if (revision === apiClient.authenticationRevision()) {
           vaultSession.lock();
@@ -534,15 +489,18 @@
           if (revision === apiClient.authenticationRevision()) {
             if (broadcast)
               syncCoordinationChannel?.postMessage({type: 'session-locked', sender: syncTabID});
-            closeModal($('#prefs-modal'));
+            leaveDialogs();
             showLoginScreen();
+            // Decrypted text stays in the editor, the lists and the dialogs until the page goes.
+            // Changes that could not be saved are only on this page, so then it stays.
+            if (saved && vaultSession.encrypted()) window.location.reload();
           }
         }
       }
     })()
       .catch((error) => {
         console.error('could not preserve local edits while locking', error);
-        showToast('Could not save local changes before locking. Keep this tab open.', 'warning');
+        showToast('Could not save changes before locking. Keep this tab open.', 'warning');
       })
       .finally(() => {
         if (sessionLock === operation) sessionLock = null;
@@ -562,7 +520,7 @@
     const result = await offlineStore.checkServerIdentity(instanceID);
     if (result.blocked) {
       const error = new APIError(
-        'The server database changed. Sync is paused to protect your unsynced edits. Restore the previous database and notes directory, then choose Retry.',
+        'The server database changed. Sync is paused. Restore the previous database and notes directory, then select Retry.',
         {status: 409, code: 'server_instance_changed', retryable: false},
       );
       showSyncPaused(error.message);
@@ -631,8 +589,13 @@
   const vaultSession = window.VylkVaultSession.create({
     apiClient,
     offlineStore,
+    fileDetails: (id) => assetService.details(id),
     onBootstrap: (config) => datasetSwitch.inspect(config),
     onLock: () => {
+      assetService?.reset();
+      window.VylkMediaPlayer.release();
+      assetsStarted = null;
+      forgetWorkerAssetKeys();
       invalidateAIList();
       aiConfigurationGeneration++;
       zenToolbar?.hide();
@@ -652,6 +615,243 @@
     return vaultSession.request(...args);
   };
   const cancelActiveSyncRequests = apiClient.cancelActiveSyncRequests;
+
+  const imagePipeline = window.VylkImageCompress.create({window});
+  const mediaFiles = window.VylkMediaFiles.create({window});
+  const prepareFile = (file, options) =>
+    mediaFiles.accepts(file) ? mediaFiles.prepare(file) : imagePipeline.prepare(file, options);
+  assetService = window.VylkAssets.create({
+    window,
+    queueOperation,
+    scheduleSync,
+    prepareFile,
+    makeThumb: imagePipeline.thumbnail,
+    makeVideoThumb: mediaFiles.thumbnail,
+    thumbnails: () => prefs.thumbnails,
+    request: (path, options) => api(path, options),
+    cipher: () => vaultSession.assetCipher(),
+    extraHeaders: () => (vaultSession.encrypted() ? {'X-Vylk-Vault-Protocol': '1'} : {}),
+    onUploadError: (message) => showToast(message, 'warning'),
+    channel: window.BroadcastChannel ? new window.BroadcastChannel('vylk-assets') : null,
+  });
+  window.VylkAssetView.connect(assetService, document);
+  // A reload would lose a file that is not saved on this device yet.
+  window.addEventListener('beforeunload', (event) => {
+    if (!assetService.adding()) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+  // A note this device does not have is gone only once it has downloaded the whole list.
+  window.VylkNoteLinkView.connect(
+    async (id) =>
+      (await getNoteSummary(id)) || ((await getOfflineState('syncSequence')) ? null : undefined),
+    document,
+  );
+  window.VylkLinkTargets.connect({
+    notes: getNoteSummaries,
+    files: () => assetService.list(),
+    note: getNoteSummary,
+    currentNoteID: () => currentNoteId,
+    when: (updated) => window.VylkDashboard.relativeTime(updated, new Date()),
+    createNote: createLinkedNote,
+  });
+  let assetsStarted = null;
+  function startAssets() {
+    if (assetsStarted) {
+      assetService.resume();
+      return;
+    }
+    void window.VylkStorageFiles.keepDeviceData({storage: navigator.storage, localStorage}).catch(
+      () => {},
+    );
+    assetsStarted = assetService.init().then(openRequestedAsset, (error) => {
+      assetsStarted = null;
+      console.warn('could not load files', error);
+    });
+  }
+
+  // The service worker opens encrypted files with keys only an unlocked tab holds.
+  navigator.serviceWorker?.addEventListener('message', (event) => {
+    if (event.data?.type !== 'vylk-asset-keys-request') return;
+    const keys = vaultSession.assetKeys();
+    if (keys) event.source?.postMessage({type: 'vylk-asset-keys', ...keys});
+  });
+  function forgetWorkerAssetKeys() {
+    navigator.serviceWorker?.controller?.postMessage({type: 'vylk-asset-keys-clear'});
+  }
+
+  // A file opened in a tab while signed out or locked got the app; once the app can open
+  // the file, it goes back to it. A file that came straight back stays here instead.
+  let requestedAsset = window.VylkAssetLinks.assetIDFromURL(window.location.href);
+  function openRequestedAsset() {
+    const id = requestedAsset;
+    requestedAsset = null;
+    if (!id) return;
+    const key = 'vylk-opened-asset';
+    const [lastID, at] = (window.sessionStorage.getItem(key) || '').split(' ');
+    if (lastID === id && Date.now() - Number(at) < 30_000) {
+      showToast('Could not open that file.', 'warning');
+      return;
+    }
+    window.sessionStorage.setItem(key, `${id} ${Date.now()}`);
+    window.location.replace(`/assets/${id}`);
+  }
+
+  // Files pasted, dropped or picked are stored and linked at the caret. Images open in the
+  // image editor first, so the caret is kept for when they are inserted. Until then the note
+  // can change, here or on another device, or another note can open. `asLink` links a file
+  // within the text, whatever it is.
+  async function insertFiles(files, {asLink = false} = {}) {
+    if (interactivePreviewSession.locked()) return;
+    const {withEmbed} = window.VylkAssetLinks;
+    const noteID = currentNoteId;
+    let at = editorSourceSelection();
+    let text = editorSource.editedText();
+    await imageEditor.add(files, {
+      compress: prefs.imageQuality !== 'original',
+      insert: (added) => {
+        const links = asLink
+          ? added.map((link) => (link[0] === '!' ? withEmbed(link, false, 'File') : link))
+          : added;
+        if (currentNoteId !== noteID) return void addLinksToNote(noteID, links);
+        const moved = window.VylkZenText.movedOffset(text, editorSource.editedText());
+        const place = {start: moved(at.start), end: moved(at.end)};
+        at = asLink ? insertInText(links.join(' '), place) : insertLinks(links, place);
+        text = editorSource.editedText();
+      },
+    });
+  }
+
+  // Links files at the end of a note that was left before they were stored.
+  async function addLinksToNote(noteID, links) {
+    const add = ({content}) => ({
+      content: `${content}${content && !content.endsWith('\n') ? '\n' : ''}${links.join('\n')}`,
+    });
+    const blocked = (await unresolvedConflictIDs()).has(noteID);
+    if (!blocked && (await changeStoredNote(noteID, add).catch(() => false))) scheduleSync();
+    else
+      showToast(
+        `Could not link the added ${links.length === 1 ? 'file' : 'files'} in the note.`,
+        'warning',
+      );
+  }
+
+  // Stores a new, empty note for a link to point at, and returns its ID at once.
+  function createLinkedNote(title) {
+    const id = newLocalNoteID();
+    const now = new Date().toISOString();
+    const note = {
+      id,
+      title,
+      tags: '',
+      content: '',
+      filename: `${id}.md`,
+      revision: 0,
+      base_revision: 0,
+      base_content: '',
+      base_title: '',
+      base_tags: '',
+      pending: true,
+      created_at: now,
+      updated_at: now,
+    };
+    saveLocalNoteAndQueue(note, {type: 'note.save', note_id: id, base_revision: 0, note}).then(
+      () => {
+        window.VylkNoteLinkView.refresh();
+        scheduleSync();
+      },
+      () => showToast('Could not create the note. Free browser storage and try again.', 'warning'),
+    );
+    return id;
+  }
+
+  // Inserts a link within the text at `at` and returns the caret after it.
+  function insertInText(link, at) {
+    const zenEditor = zenSourceIsActive() ? editorSource.zenEditor() : null;
+    if (zenEditor) {
+      zenEditor.setSelection(at.start, at.end);
+      const {line} = zenEditor.visibleLocation(zenEditor.selection().start);
+      const inCell = zenEditor.lines[line].block.type === 'table';
+      zenEditor.replaceSelection(inCell ? link.replace(/\|/g, '\\|') : link, 'insertFromPaste');
+      zenEditor.settle();
+      return zenEditor.selection();
+    }
+    changeSourceText((text) => text.slice(0, at.start) + link + text.slice(at.end));
+    return {start: at.start + link.length, end: at.start + link.length};
+  }
+
+  // Inserts links at `at` and returns the caret after them.
+  function insertLinks(inserted, at) {
+    const zenEditor = zenSourceIsActive() ? editorSource.zenEditor() : null;
+    if (zenEditor) {
+      zenEditor.setSelection(at.start, at.end);
+      let {start, end} = zenEditor.selection();
+      // A file dropped in a caption goes after its image.
+      const captioned = zenEditor.captionAt(start, end);
+      if (captioned) start = end = captioned.end;
+      const [before, after] = window.VylkAssetLinks.breaksAround(zenEditor.source, start, end);
+      const text = before + inserted.join('\n') + after;
+      if (captioned) zenEditor.replaceRange(start, end, text, {inputType: 'insertFromPaste'});
+      else zenEditor.replaceSelection(text, 'insertFromPaste');
+      zenEditor.settle();
+      // Text typed next goes below a file that has a line of its own.
+      const line = zenEditor.visibleLocation(zenEditor.selection().start).line;
+      if (zenEditor.lines[line].text === inserted.at(-1)) zenEditor.startParagraphBelow(line);
+      return zenEditor.selection();
+    }
+    const textarea = document.querySelector('#note-content');
+    const value = textarea.value;
+    const start = Math.min(at.start, value.length);
+    const end = Math.min(at.end, value.length);
+    const before = start > 0 && value[start - 1] !== '\n' ? '\n' : '';
+    const after = end < value.length && value[end] !== '\n' ? '\n' : '';
+    const text = before + inserted.join('\n') + after;
+    textarea.value = value.slice(0, start) + text + value.slice(end);
+    textarea.selectionStart = textarea.selectionEnd = start + text.length;
+    textarea.dispatchEvent(new Event('input'));
+    requestPreviewRender({announceBusy: true});
+    return {start: start + text.length, end: start + text.length};
+  }
+
+  // Attach files in the block menu picks files to insert at the caret, and New file in the
+  // list for links picks one to link there.
+  const filePicker = Object.assign(document.createElement('input'), {type: 'file', multiple: true});
+  filePicker.hidden = true;
+  document.body.append(filePicker);
+  filePicker.addEventListener('change', () => {
+    const files = [...filePicker.files];
+    filePicker.value = '';
+    if (files.length) void insertFiles(files, {asLink: !filePicker.multiple});
+  });
+  document.addEventListener('zen-slash-action', (event) => {
+    filePicker.multiple = event.detail.action !== 'link-file';
+    filePicker.click();
+  });
+
+  function pastedFiles(transfer, kind) {
+    const files = [...(transfer?.files || [])];
+    if (!files.length) return [];
+    // Rich text copied from an office app carries a picture of itself; the text wins.
+    if (kind === 'paste' && [...(transfer.types || [])].includes('text/plain')) return [];
+    return files;
+  }
+
+  for (const kind of ['paste', 'drop'])
+    document.addEventListener(
+      kind,
+      (event) => {
+        if (!event.target?.closest?.('#note-content, #zen-source-editor')) return;
+        const files = pastedFiles(
+          kind === 'paste' ? event.clipboardData : event.dataTransfer,
+          kind,
+        );
+        if (!files.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void insertFiles(files);
+      },
+      true,
+    );
   const syncFetch = async (...args) => {
     assertActiveDataset();
     return vaultSession.syncFetch(...args);
@@ -683,8 +883,16 @@
     }
   }
 
+  // The list shows the first notes of a long download at once, then follows it once a second.
+  let partialShownAt = -Infinity;
   const remoteNotes = window.VylkRemoteNotes.create({
     api,
+    onPartial: () => {
+      if (performance.now() - partialShownAt < 1000) return;
+      if (screens.dashboard.classList.contains('hidden')) return;
+      partialShownAt = performance.now();
+      void refreshDashboard().catch(() => {});
+    },
     getAllNoteSummaries: () => getNoteSummaries({deleted: true}),
     getCurrentNoteID: () => currentNoteId,
     getOfflineState,
@@ -702,17 +910,35 @@
         aiController.invalidate('The note was deleted on another device.');
     },
     requestValue,
+    setOfflineState: offlineStore.setOfflineState,
     updateOpenNote,
     withOfflineStore,
   });
   const pullRemoteChanges = remoteNotes.pull;
   const reconcileLocalNotes = remoteNotes.reconcile;
 
+  // `[[Title]]` links open as links to their notes. The note itself changes only when it is
+  // next edited, so the text it was opened with still reads as what is stored.
+  let noteTitles = [];
+  let adopted = null;
+  async function prepareNote({content}) {
+    if (content?.includes('[[')) noteTitles = await getNoteSummaries();
+  }
+  function shownContent(stored) {
+    const shown = window.VylkNoteLinks.adopt(stored, noteTitles);
+    adopted = shown === stored ? null : {stored, shown};
+    return shown;
+  }
+  function editorContent() {
+    const value = editorSourceValue();
+    return value === adopted?.shown ? adopted.stored : value;
+  }
+
   function updateOpenNote(note) {
     if (currentNoteId !== note.id || isDirty) return;
     const titleChanged = $('#note-title').value !== (note.title || '');
     const tagsChanged = $('#note-tags').value !== (note.tags || '');
-    const markdownChanged = editorSourceValue() !== (note.content || '');
+    const markdownChanged = editorContent() !== (note.content || '');
     // AI never shares the title or tags, so only body edits affect its review.
     if (!markdownChanged) aiController?.syncRevision(note.revision || 0);
     currentRevision = note.revision || 0;
@@ -724,9 +950,10 @@
     }
     if (tagsChanged) setNoteTags(savedSnapshot.tags);
     if (!markdownChanged) return;
-    setEditorSourceValue(savedSnapshot.content);
+    zenToolbar?.hide();
+    editorSource.updateValue(shownContent(savedSnapshot.content));
+    editButtons.schedule();
     aiController?.rebase();
-    previewRenderer?.invalidate();
     requestPreviewRender({announceBusy: true});
   }
 
@@ -757,21 +984,56 @@
   const modalController = window.VylkModal.create({
     document,
     window,
-    onEscape: (modal) => {
-      if (modal.id === 'conflict-modal') conflictResolver.close();
-      else if (modal.id === 'prefs-modal') closePreferences();
-      else if (modal.id === 'login-recovery-modal') $('#login-recovery-close').click();
-      else if (modal.id === 'login-recovery-entry-modal') $('#login-recovery-entry-close').click();
-      else if (modal.id === 'login-recovery-lost-modal') $('#login-recovery-lost-close').click();
-      else if (modal.id === 'delete-note-modal') $('#delete-note-cancel').click();
-      else if (modal.id === 'device-signout-modal') $('#device-signout-cancel').click();
-      else if (modal.id === 'dataset-switch-modal') datasetSwitch.keepChanges();
-      else if (modal.classList.contains('vault-credential-modal')) vaultSetup.closeDialog(modal);
-      else modalController.close(modal);
-    },
+    routed: (modal) => modal.id === 'prefs-modal',
+    onEscape: dismissModal,
   });
+  function dismissModal(modal) {
+    if (modal.id === 'conflict-modal') conflictResolver.close();
+    else if (modal.id === 'prefs-modal') closePreferences();
+    else if (modal.id === 'login-recovery-modal') $('#login-recovery-close').click();
+    else if (modal.id === 'login-recovery-entry-modal') $('#login-recovery-entry-close').click();
+    else if (modal.id === 'login-recovery-lost-modal') $('#login-recovery-lost-close').click();
+    else if (modal.id === 'delete-note-modal') $('#delete-note-cancel').click();
+    else if (modal.id === 'image-edit-modal') $('#image-edit-cancel').click();
+    else if (modal.id === 'device-signout-modal') $('#device-signout-cancel').click();
+    else if (modal.id === 'large-file-modal') $('#large-file-close').click();
+    else if (modal.id === 'dataset-switch-modal') datasetSwitch.keepChanges();
+    else if (modal.classList.contains('vault-credential-modal')) vaultSetup.closeDialog(modal);
+    else modalController.close(modal);
+  }
+  // Nothing of a session stays in front of the sign-in screen, whose own dialogs do.
+  function leaveDialogs() {
+    if (!screens.login.classList.contains('hidden')) return;
+    for (const modal of modalController.stack())
+      if (modal.id === 'prefs-modal') closeModal(modal);
+      else dismissModal(modal);
+  }
   const openModal = modalController.open;
   const closeModal = modalController.close;
+
+  let answerLarge = null;
+  const {formatBytes} = window.VylkAssets;
+  function confirmLargeAdd(files) {
+    const [{name, size}] = files;
+    const total = files.reduce((sum, file) => sum + file.size, 0);
+    const one = files.length === 1;
+    answerLarge?.(false);
+    $('#large-file-title').textContent = one
+      ? 'Add large file?'
+      : `Add ${files.length} large files?`;
+    $('#large-file-copy').textContent =
+      `${one ? `${name} is ${formatBytes(size)}` : `They are ${formatBytes(total)} in total`}. ${one ? 'It' : 'They'} will be uploaded to your server and count towards its storage.`;
+    openModal($('#large-file-modal'));
+    return new Promise((resolve) => (answerLarge = resolve));
+  }
+  function finishLargeFile(value) {
+    closeModal($('#large-file-modal'));
+    answerLarge?.(value);
+    answerLarge = null;
+  }
+  $('#large-file-confirm').addEventListener('click', () => finishLargeFile(true));
+  for (const id of ['#large-file-cancel', '#large-file-close'])
+    $(id).addEventListener('click', () => finishLargeFile(false));
   const errors = window.VylkErrors.create({document, openModal, closeModal});
   datasetSwitch = window.VylkDatasetSwitch.create({
     document,
@@ -787,7 +1049,7 @@
         credentials: 'same-origin',
         signal: AbortSignal.timeout(15000),
       });
-      if (!response.ok) throw new Error('Could not sign out. Your local data is kept; try again.');
+      if (!response.ok) throw new Error('Could not sign out. Try again.');
     },
     pause: () => {
       $('#app').classList.remove('booting');
@@ -799,7 +1061,7 @@
         showLoginScreen();
       for (const screen of Object.values(screens)) screen.setAttribute('inert', '');
       const message =
-        'This server has different notes. Sync is paused and your changes stay on this device.';
+        'This server has different notes. Sync is paused. Your changes are saved on this device.';
       // The banner keeps the paused state visible in the app; the toast also reaches the
       // sign-in screen, where the banner is not shown.
       showSyncPaused(message);
@@ -816,7 +1078,8 @@
       } catch (_) {}
     },
     switched: async () => {
-      for (const key of ['vylk-prefs', 'vylk-device-state', 'theme']) localStorage.removeItem(key);
+      for (const key of ['vylk-prefs', 'vylk-device-state', 'theme', LINK_PREVIEWS])
+        localStorage.removeItem(key);
       vaultSession.lock();
       setDashboardRoute({replace: true});
       // Keep the revisioned application cache; it contains no account/note data.
@@ -953,6 +1216,25 @@
   });
   const applySyncAcknowledgement = syncAcknowledgements.apply;
 
+  // Takes a change the server refuses out of the queue. A file stays with its upload, which
+  // says why.
+  async function setAsideRefused(operation, reason, code) {
+    if (operation.type !== 'asset.create') {
+      const taken = await quarantineQueueOperation(operation, reason);
+      if (taken) showToast('A local change needs attention before it can sync.', 'warning');
+      return taken;
+    }
+    const {id} = operation.asset;
+    const name = assetService.info(id)?.meta?.name || 'A file';
+    const why =
+      code === 'asset_too_large'
+        ? 'Larger than this server allows'
+        : 'The server did not accept this file';
+    await assetService.refuseUpload(id, why);
+    showToast(`${name} was not uploaded. ${why}.`, 'warning');
+    return quarantineQueueOperation(operation, reason);
+  }
+
   const flushPendingChanges = window.VylkSyncPusher.create({
     APIError,
     apiErrorFromPayload,
@@ -962,7 +1244,7 @@
     getDeviceID: syncDeviceID,
     getInstanceID: () => getOfflineState('serverInstanceID'),
     initialBatchLimit: syncPushBatchLimit,
-    quarantine: quarantineQueueOperation,
+    quarantine: setAsideRefused,
     repairSequenceGap: repairSyncSequenceGap,
     requireAuthentication,
     serialize: outgoingSyncOperation,
@@ -1055,6 +1337,7 @@
     isSyncInFlight: () => syncCoordinator.inFlight(),
     loadPreferences: loadPrefs,
     onTagSettingsChanged: () => void tagColors.refresh(),
+    onAssetsChanged: (sequence) => assetService.onServerChange(sequence),
     onAIChanged: () => {
       if (aiOnline()) void aiController?.refreshProviders();
       void refreshAIUI();
@@ -1109,10 +1392,17 @@
       if ((history.state.preferencesDepth || 1) > 1) history.back();
       else setPreferencesRoute({section: 'encryption', replace: true});
     },
+    filesNote: () => storageFiles.setupNote(),
     beforeMigration: async () => {
       if (isDirty && !(await saveCurrentNote(false))) {
-        throw new Error('Save the current note before starting vault encryption.');
+        throw new Error('Save the current note before setting up encryption.');
       }
+      // A file queued before encryption would otherwise upload unencrypted afterwards.
+      const queued = assetService.list().filter((row) => row.state === 'uploading').length;
+      if (queued)
+        throw new Error(
+          `Finish or cancel ${queued === 1 ? '1 upload' : `${queued} uploads`} first.`,
+        );
     },
     beforeCredentialChange: async () => {
       credentialChangePaused = true;
@@ -1375,12 +1665,37 @@
   }
   narrowScreen.addEventListener('change', placeNoteChrome);
 
+  // Saves a change to a note, open or not, as an ordinary queued save.
+  async function changeStoredNote(id, change) {
+    const note = await getLocalNote(id);
+    if (!note) return false;
+    const baseRevision = note.pending
+      ? (note.base_revision ?? note.revision ?? 0)
+      : (note.revision ?? 0);
+    const next = {
+      ...note,
+      ...change(note),
+      updated_at: new Date().toISOString(),
+      pending: true,
+      base_revision: baseRevision,
+      base_title: note.pending ? (note.base_title ?? note.title ?? '') : note.title || '',
+      base_tags: note.pending ? (note.base_tags ?? note.tags ?? '') : note.tags || '',
+      base_content: note.pending ? (note.base_content ?? '') : note.content || '',
+    };
+    await saveLocalNoteAndQueue(
+      next,
+      {type: 'note.save', note_id: note.id, base_revision: baseRevision, note: next},
+      note,
+    );
+    if (note.id === currentNoteId) updateOpenNote(next);
+    return true;
+  }
+
   // Renames `from` to `to` on every note, or removes it when `to` is null. Each change is
   // an ordinary queued save; notes with an unresolved conflict are left for the resolver.
   async function retagNotes(from, to) {
     if (isDirty || noteSaver.hasPendingSave()) await saveCurrentNote(false);
     const [summaries, conflicts] = await Promise.all([getNoteSummaries(), unresolvedConflictIDs()]);
-    const now = new Date().toISOString();
     let changed = 0;
     let skipped = 0;
     for (const summary of summaries) {
@@ -1390,28 +1705,8 @@
         continue;
       }
       // Saving needs the body; read each tagged note only when it changes.
-      const note = await getLocalNote(summary.id);
-      if (!note) continue;
-      const baseRevision = note.pending
-        ? (note.base_revision ?? note.revision ?? 0)
-        : (note.revision ?? 0);
-      const next = {
-        ...note,
-        tags: window.VylkTags.replace(note.tags, from, to),
-        updated_at: now,
-        pending: true,
-        base_revision: baseRevision,
-        base_title: note.pending ? (note.base_title ?? note.title ?? '') : note.title || '',
-        base_tags: note.pending ? (note.base_tags ?? note.tags ?? '') : note.tags || '',
-        base_content: note.pending ? (note.base_content ?? '') : note.content || '',
-      };
-      await saveLocalNoteAndQueue(
-        next,
-        {type: 'note.save', note_id: note.id, base_revision: baseRevision, note: next},
-        note,
-      );
-      if (note.id === currentNoteId) updateOpenNote(next);
-      changed++;
+      const retag = ({tags}) => ({tags: window.VylkTags.replace(tags, from, to)});
+      if (await changeStoredNote(summary.id, retag)) changed++;
     }
     if (changed) scheduleSync();
     return {changed, skipped};
@@ -1483,6 +1778,7 @@
   }
 
   function refreshLocalStateFromStorage() {
+    window.VylkNoteLinkView.refresh();
     return dashboardController.refreshFromStorage();
   }
 
@@ -1530,6 +1826,7 @@
     $('#note-title').value = title;
     updateEditorCrumb();
     setNoteTags('');
+    adopted = null;
     setEditorSourceValue('');
     setIdleSyncStatus();
     cachePreviewBlocks();
@@ -1553,7 +1850,7 @@
     $('#note-title').value = data.title || '';
     updateEditorCrumb();
     setNoteTags(data.tags);
-    setEditorSourceValue(data.content || '');
+    setEditorSourceValue(shownContent(data.content || ''));
     setIdleSyncStatus();
     applyEditorPrefs();
     show(screens.editor);
@@ -1614,6 +1911,10 @@
       pin_order: pinned ? await nextLocalPinOrder() : 0,
       pending: true,
       base_revision: baseRevision,
+      // An edit made before the pin is synced merges from the text it started with.
+      ...(local.pending
+        ? {}
+        : {base_content: local.content, base_title: local.title, base_tags: local.tags}),
     };
     await saveLocalNoteAndQueue(next, {
       type: 'note.pin',
@@ -1664,7 +1965,7 @@
     readEditor: () => ({
       title: $('#note-title').value.trim() || 'Untitled',
       tags: $('#note-tags').value.trim(),
-      content: editorSourceValue(),
+      content: editorContent(),
     }),
     setIdleStatus: setIdleSyncStatus,
     setNoteID: (noteID) => {
@@ -1706,6 +2007,7 @@
     loadDashboard,
     noteSaver,
     openPreferences,
+    prepareNote,
     hasPendingOperations,
     putLocalNote,
     routes,
@@ -1721,39 +2023,6 @@
     window,
   });
 
-  for (const button of document.querySelectorAll('.unsynced-btn'))
-    button.addEventListener('click', () => void openUnsynced());
-  const closeUnsynced = () => closeModal($('#unsynced-modal'));
-  $('#unsynced-close').addEventListener('click', closeUnsynced);
-  $('#unsynced-cancel').addEventListener('click', closeUnsynced);
-  $('#unsynced-modal .modal-backdrop').addEventListener('click', closeUnsynced);
-  $('#unsynced-sync').addEventListener('click', async function () {
-    const spinner = document.createElement('span');
-    spinner.className = 'spinner';
-    spinner.setAttribute('aria-hidden', 'true');
-    this.prepend(spinner);
-    this.disabled = true;
-    try {
-      if (isDirty) await saveCurrentNote(false);
-      let synced = await syncNow({upload: true});
-      // A background sync already running answers "not now" rather than failing; wait for
-      // it, then upload.
-      if (!synced && !syncCoordinator.failed()) {
-        await syncCoordinator.waitForIdle();
-        synced = await syncNow({upload: true});
-      }
-      if (synced) {
-        closeUnsynced();
-        showToast('Changes synced.', 'success');
-      } else if (!syncCoordinator.failed())
-        // Offline already has its own banner and toast; this covers the other failures.
-        showToast('Could not sync. Your changes are still on this device. Try again.', 'error');
-    } finally {
-      spinner.remove();
-      this.disabled = false;
-      await refreshUnsynced();
-    }
-  });
   $('#note-title').addEventListener('input', () => {
     markDirty();
     scheduleSave();
@@ -1800,6 +2069,7 @@
     getEditor: editorSource.zenEditor,
     isLocked: () => interactivePreviewSession.locked() || hasOpenModal(),
     onUnsupported: (message) => showToast(message, 'warning'),
+    onLink: (link, rect) => linkCard?.pin(link, rect),
   });
   const insertFmt = (type) => {
     // Zen owns its formatting vocabulary. A collapsed caret toggles a pending
@@ -1838,6 +2108,7 @@
       aiController?.close();
       updateAIButton();
       zenToolbar.hide();
+      editButtons.schedule();
       if (panelController.view() === 'rich') editorSource.resumeZenWriting();
       return syncInteractivePreviewMode();
     },
@@ -1854,6 +2125,7 @@
   function resetInteractivePreviewSession() {
     cancelPendingPreviewRender();
     interactivePreviewSession.reset();
+    window.VylkMediaPlayer.release();
     previewModel.reset();
     $('#preview').replaceChildren();
     previewRenderer.invalidate({metadata: true});
@@ -1961,6 +2233,7 @@
     noteOptionsTitle.value = $('#note-title').value;
     tagInput.setValue($('#note-tags').value);
     showNoteOptionsChanges();
+    storageFiles.showNoteFiles(currentNoteId, editorSourceValue());
     openModal(noteOptionsModal);
     if (focusTags) tagInput.focus();
     else {
@@ -2025,13 +2298,27 @@
   $('#delete-btn').addEventListener('click', () => {
     if (!currentNoteId) return;
     $('#delete-note-copy').textContent =
-      'This removes the note from this device and syncs the deletion to your other devices.' +
+      'The note is deleted from all your devices.' +
       (aiController?.hasWork()
-        ? ' It also discards the AI conversation and pending suggestions.'
+        ? ' The AI conversation and pending suggestions are discarded.'
         : '');
     noteToDelete = currentNoteId;
+    showFilesToDelete(currentNoteId);
     openModal(deleteNoteModal);
   });
+  // Offered only when the note has files no other note uses; the server checks again.
+  function showFilesToDelete(noteID) {
+    const {count, bytes, shared} = assetService.filesOnlyIn(noteID, editorSourceValue());
+    const plural = (n, one, many) => (n === 1 ? one : many);
+    $('#delete-note-files').hidden = count === 0;
+    $('#delete-note-files-check').checked = true;
+    $('#delete-note-files-label').textContent =
+      `Also delete ${count} ${plural(count, 'file', 'files')} used only by this note ` +
+      `(${window.VylkAssets.formatBytes(bytes)})`;
+    $('#delete-note-files-hint').hidden = shared === 0;
+    $('#delete-note-files-hint').textContent =
+      `${shared} ${plural(shared, 'file stays because another note uses it.', 'files stay because other notes use them.')}`;
+  }
   $('#delete-note-close').addEventListener('click', closeDeleteNoteModal);
   $('#delete-note-cancel').addEventListener('click', closeDeleteNoteModal);
   deleteNoteModal.querySelector('.modal-backdrop').addEventListener('click', closeDeleteNoteModal);
@@ -2041,6 +2328,7 @@
       return;
     }
     const noteID = currentNoteId;
+    const deleteAssets = !$('#delete-note-files').hidden && $('#delete-note-files-check').checked;
     closeDeleteNoteModal();
     closeNoteOptions();
     if (isDirty || noteSaver.hasPendingSave()) {
@@ -2058,6 +2346,7 @@
         type: 'note.delete',
         note_id: noteID,
         base_revision: local.base_revision ?? local.revision,
+        ...(deleteAssets ? {delete_assets: true} : {}),
       });
     }
     editorSessionGeneration++;
@@ -2081,6 +2370,7 @@
   });
   function handleEditorSourceInput({length}) {
     editorDocumentLength = length;
+    editButtons.schedule();
     cancelScheduledZenCaretCenter();
     if (!interactivePreviewSession.mutating()) interactivePreviewSession.clearHistory();
     if (previewDrag?.active()) cancelPreviewDrag({animateReturn: false});
@@ -2276,6 +2566,22 @@
     previewActionObserver.observe($('#preview-panel'));
   }
 
+  // A link to a note opens it here, and Back returns to the note that holds the link. Rich
+  // edits its links, so a click there does not follow them.
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest?.('a[data-note-id]:not(#zen-source-editor *)');
+    if (!link || event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void followNoteLink(link);
+  });
+
+  async function followNoteLink(link) {
+    const id = link.dataset.noteId;
+    if (await getNoteSummary(id)) await openNote(id);
+    else void linkCard.offer(link);
+  }
+
   $('#preview').addEventListener('click', (event) => {
     if (event.target.closest('.preview-drag-handle')) return;
     const editButton = event.target.closest('.preview-edit-button');
@@ -2373,11 +2679,12 @@
   function applyRichBlockMove(source, transaction) {
     const editor = editorSource.zenEditor();
     if (!editor?.active || source === editor.value) return false;
-    const change = window.VylkZenDocument.changedRange(editor.value, source);
+    const change = window.VylkZenText.changedRange(editor.value, source);
     editor.replaceRange(change.start, change.end, change.inserted, {
       inputType: 'insertReplacementText',
     });
     editor.setSelection(Math.max(0, Math.min(editor.length, transaction?.caret ?? change.start)));
+    editor.settle();
     editor.announce(`Moved ${transaction?.entry?.label || 'block'}`);
     return true;
   }
@@ -2396,21 +2703,28 @@
       document,
       dropAttribute: 'zenDrop',
       draggingClass: 'is-block-dragging',
+      // The gutter handle names its block; a whole-line image drags its own.
       entryFromHandle: (handle) => {
-        const start = Number(handle.dataset.unitStart);
+        const start = handle.matches('.zen-image')
+          ? editorSource.zenEditor()?.imageBlockStart(handle)
+          : Number(handle.dataset.unitStart);
         return richBlockEntries().find((entry) => entry.start === start) || null;
       },
       getEntries: richBlockEntries,
       getRevision: () => editorSource.zenEditor()?.documentRevision,
-      getSource: editorSourceValue,
+      getSource: editorSource.editedText,
       ghostHost: richEditorWrap,
       handleRoot: richEditorWrap,
       handleSelector: '.zen-block-drag',
+      mouseHandleSelector: '.zen-image',
       interactive: window.VylkInteractive,
       isActive: () => panelController.view() === 'rich',
       isCurrent: () => Boolean(editorSource.zenEditor()?.active),
       layout: previewDragLayout,
-      onTap: () => editorSource.zenEditor()?.chrome?.onTap(),
+      // A click on an image selects it instead.
+      onTap: (entry, event) => {
+        if (!event.target.closest?.('.zen-image')) editorSource.zenEditor()?.chrome?.onTap();
+      },
       placeholder: false,
       portalClass: 'zen-source-editor zen-drag-portal',
       preview: richEditorElement,
@@ -2420,18 +2734,12 @@
     });
   }
 
-  // The docked bar opens the caret block's actions on a touch screen, where
-  // there is no hover handle to find.
-  document.querySelector('[data-rich-block-menu]')?.addEventListener('click', () => {
-    const editor = editorSource.zenEditor();
-    if (!editor) return;
-    if (!editor.active) editor.focus();
-    editor.openBlockMenu();
-  });
-
-  // Escape leaves the Rich editor and puts focus on the view switch.
-  document.addEventListener('zenescape', () => {
-    document.querySelector('[data-view-switch] .view-control[aria-pressed="true"]')?.focus();
+  // Escape and then Tab leave the Rich editor for the view switch.
+  document.addEventListener('zenleave', () => {
+    const current = document.querySelector('[data-view-switch] .view-control[aria-pressed="true"]');
+    current?.focus();
+    // On a phone the views are in a menu.
+    if (document.activeElement !== current) document.querySelector('[data-view-menu]').focus();
   });
 
   function targetUsesNativeUndo(target) {
@@ -2582,6 +2890,7 @@
     dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
     $('#brand-version').hidden = !prefs.showAppVersion;
     encryptionStatus.render();
+    assetService.redraw();
     void refreshAIUI();
   }
 
@@ -2592,8 +2901,8 @@
   }
   applyPrefs();
 
-  function openPreferences({route = 'push', section, detail} = {}) {
-    preferencesDialog.open({route, section, detail});
+  function openPreferences(options) {
+    preferencesDialog.open(options);
   }
 
   let preferencesDialog = null;
@@ -2632,6 +2941,7 @@
       dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
       $('#brand-version').hidden = !prefs.showAppVersion;
       if (changed.has('showEncryptionStatus')) encryptionStatus.render();
+      if (changed.has('thumbnails')) assetService.redraw();
       if (changed.has('autoSave')) updateManualSavePreferenceControl();
       if (
         changed.has('shortcutPrefix') ||
@@ -2655,9 +2965,22 @@
     return preferencesStore.save(key, value);
   }
 
+  const LINK_PREVIEWS = 'vylk-link-previews';
+  // Previews tell the server which pages the notes link. With encryption on, only this device
+  // decides, so the server cannot turn them on.
+  const linkPreviews = {
+    enabled: () =>
+      vaultSession.encrypted() ? localStorage.getItem(LINK_PREVIEWS) === '1' : prefs.linkPreviews,
+    set(on) {
+      if (!vaultSession.encrypted()) return savePref('linkPreviews', on);
+      localStorage.setItem(LINK_PREVIEWS, on ? '1' : '0');
+    },
+  };
+
   function restoreDefaultPrefs() {
     const defaults = {...DEFAULT_PREFS};
     delete defaults.revision;
+    localStorage.removeItem(LINK_PREVIEWS);
     return preferencesStore.saveMany(defaults);
   }
 
@@ -2801,6 +3124,13 @@
     document,
     getPreferences: () => prefs,
     isManualSync: manualSync,
+    // Back to the list of sections, when the section was opened from it.
+    leaveSection: () => {
+      if ((history.state?.preferencesDepth || 1) < 2) return false;
+      history.back();
+      return true;
+    },
+    linkPreviews,
     setManualSync,
     openModal,
     openEncryptionDetail: vaultSetup.openDetail,
@@ -2808,6 +3138,237 @@
     restoreDefaults: restoreDefaultPrefs,
     save: savePref,
     setRoute: setPreferencesRoute,
+  });
+
+  // Sends everything this device holds, for a person who asked for it.
+  async function syncPending() {
+    if (isDirty) await saveCurrentNote(false);
+    let synced = await syncNow({upload: true});
+    // A background sync already running answers "not now" rather than failing; wait for
+    // it, then upload.
+    if (!synced && !syncCoordinator.failed()) {
+      await syncCoordinator.waitForIdle();
+      synced = await syncNow({upload: true});
+    }
+    if (synced) showToast('Changes synced.', 'success');
+    else if (!syncCoordinator.failed())
+      // Offline already has its own banner and toast; this covers the other failures.
+      showToast('Could not sync. Your changes are saved on this device. Try again.', 'error');
+    return synced;
+  }
+
+  pendingDialog = window.VylkPendingDialog.create({
+    document,
+    window,
+    assets: assetService,
+    manualSync,
+    pendingChanges,
+    noteSummaries: () => getNoteSummaries({deleted: true}),
+    openNote,
+    sync: syncPending,
+    showPending: feedback.showPending,
+    openModal,
+    closeModal,
+  });
+  const storageFiles = window.VylkStorageFiles.create({
+    document,
+    assets: assetService,
+    encrypted: () => vaultSession.encrypted(),
+    storage: navigator.storage,
+    permissions: navigator.permissions,
+    // Chromium decides alone; it is also the only engine with this event.
+    asksForStorage: !('onbeforeinstallprompt' in window),
+    openEncryption: () => openPreferences({section: 'encryption'}),
+    noteTitles: async (ids) =>
+      new Map((await Promise.all(ids.map(getNoteSummary))).map((note) => [note?.id, note?.title])),
+    openNote: (id) => {
+      for (const id of ['#file-notes-modal', '#rename-file-modal', '#files-modal'])
+        closeModal($(id));
+      if (!isAppPreferencesRoute()) {
+        closeModal($('#prefs-modal'));
+        void openNote(id);
+        return;
+      }
+      window.addEventListener('popstate', () => void openNote(id), {once: true});
+      closePreferences();
+    },
+    renameFile: (id) => renameFile.open(id, {listsNotes: false}),
+    openModal,
+    closeModal,
+    showToast,
+  });
+
+  const renameFile = window.VylkRenameFile.create({
+    document,
+    assets: assetService,
+    showNotes: storageFiles.showNotesOf,
+    openModal,
+    closeModal,
+    showToast,
+  });
+
+  // Changes the text being edited. Only the stretch that changed is replaced, as one edit
+  // that undo reverts.
+  function changeSourceText(change) {
+    const current = editorSource.editedText();
+    const next = change(current);
+    let start = 0;
+    while (start < current.length && current[start] === next[start]) start++;
+    let end = 0;
+    while (
+      end < current.length - start &&
+      end < next.length - start &&
+      current[current.length - 1 - end] === next[next.length - 1 - end]
+    )
+      end++;
+    const inserted = next.slice(start, next.length - end);
+    if (zenSourceIsActive()) {
+      editorSource
+        .zenEditor()
+        .replaceRange(start, current.length - end, inserted, {inputType: 'insertReplacementText'});
+      return;
+    }
+    const textarea = $('#note-content');
+    textarea.setRangeText(inserted, start, current.length - end, 'end');
+    textarea.dispatchEvent(new Event('input'));
+    requestPreviewRender();
+  }
+
+  const canEditNote = () =>
+    Boolean(currentNoteId) && !$('#note-title').readOnly && !interactivePreviewSession.locked();
+
+  // Rich removes the very image, as a selected image is removed; elsewhere every link goes.
+  function removeAsset({id, element}) {
+    const frame = element?.closest('#zen-source-editor .zen-image');
+    const zenEditor = frame && zenSourceIsActive() ? editorSource.zenEditor() : null;
+    if (zenEditor?.selectImage(frame)) {
+      zenEditor.deleteNodeSelection();
+      zenEditor.settle();
+    } else changeSourceText((text) => window.VylkAssetLinks.unlink(text, id));
+  }
+
+  function captionAsset({id, element, caption}) {
+    const frame = element.closest('#zen-source-editor .zen-image');
+    if (frame && zenSourceIsActive()) {
+      const zenEditor = editorSource.zenEditor();
+      zenEditor.captionImage(frame, caption);
+      zenEditor.focus();
+      return;
+    }
+    const {changeNth, withCaption} = window.VylkAssetLinks;
+    changeSourceText((text) =>
+      changeNth(text, {id, index: indexInPreview('img', element, id)}, (raw, inTable) =>
+        withCaption(raw, caption, inTable),
+      ),
+    );
+  }
+
+  // Which of the preview's images of a file, or links to it, `element` is or holds.
+  function indexInPreview(tag, element, id) {
+    const all = [...$('#preview').querySelectorAll(`${tag}[data-asset-id="${id}"]`)];
+    return all.findIndex((one) => element.contains(one));
+  }
+
+  // Shows a link's file in the note, or an image, video or audio file as a link.
+  function embedAsset({id, element, embed, name}) {
+    const {changeNth, withEmbed} = window.VylkAssetLinks;
+    const change = (raw, inTable) => withEmbed(raw, embed, name, inTable);
+    if (element.closest('#zen-source-editor') && zenSourceIsActive()) {
+      const zenEditor = editorSource.zenEditor();
+      zenEditor.rewriteObject(element.closest('.zen-image') || element, change);
+      zenEditor.settle();
+      zenEditor.focus();
+      zenEditor.announce(embed ? 'File shown in the note' : 'File shown as a link');
+      return;
+    }
+    const index = indexInPreview(embed ? 'a' : 'img', element, id);
+    changeSourceText((text) => changeNth(text, {id, index, link: embed}, change));
+  }
+
+  // Picks a file to take the place of one that is gone, wherever this note links it.
+  function replaceAsset(id) {
+    const noteID = currentNoteId;
+    const picker = Object.assign(document.createElement('input'), {type: 'file'});
+    picker.addEventListener('change', () => {
+      if (!picker.files.length || currentNoteId !== noteID) return;
+      void imageEditor.add([picker.files[0]], {
+        compress: prefs.imageQuality !== 'original',
+        insert: ([link]) =>
+          changeSourceText((text) => window.VylkAssetLinks.replaceWith(text, id, link)),
+      });
+    });
+    picker.click();
+  }
+
+  window.VylkFileMenu.create({
+    document,
+    window,
+    assets: assetService,
+    getEditor: () => (zenSourceIsActive() ? editorSource.zenEditor() : null),
+    canEdit: canEditNote,
+    canEditImage: (info) => imageEditor.edits(info),
+    editImage: (...image) => void imageEditor.open(...image),
+    captionAsset,
+    embedAsset,
+    renameAsset: (id) => renameFile.open(id),
+    replaceAsset,
+    removeAsset,
+    showToast,
+  });
+
+  // Links keep their place in the text, so the caret does too.
+  function relinkNote(from, to) {
+    const editor = zenSourceIsActive() ? editorSource.zenEditor() : null;
+    const {start, end, direction} = editor?.selection() || {};
+    const shift = (offset) =>
+      window.VylkNoteLinks.repoint(editor.value.slice(0, offset), from, to).length;
+    const [nextStart, nextEnd] = editor ? [shift(start), shift(end)] : [];
+    changeSourceText((text) => window.VylkNoteLinks.repoint(text, from, to));
+    editor?.setSelection(nextStart, nextEnd, direction);
+    editor?.settle();
+  }
+
+  linkCard = window.VylkLinkCard.create({
+    document,
+    window,
+    getEditor: () => (zenSourceIsActive() ? editorSource.zenEditor() : null),
+    canEdit: canEditNote,
+    notes: {
+      find: getNoteSummary,
+      create: createLinkedNote,
+      open: (id) => void openNote(id),
+      when: (updated) => window.VylkDashboard.relativeTime(updated, new Date()),
+    },
+    web: {
+      enabled: () => linkPreviews.enabled() && navigator.onLine,
+      read: window.VylkWebPreviews.create({request: api}).read,
+    },
+    relink: relinkNote,
+    embed: (link) =>
+      embedAsset({
+        id: link.dataset.assetId,
+        element: link,
+        embed: true,
+        name: window.VylkAssetView.nameOf(link),
+      }),
+    editLink: (at) => zenToolbar.editLink(at),
+    place: (card, rect) => window.VylkZenToolbar.placeNearSelection(window, card, rect, 0, 6, true),
+    showToast,
+  });
+
+  const imageEditor = window.VylkImageEditor.create({
+    document,
+    window,
+    assets: assetService,
+    pipeline: imagePipeline,
+    prepareFile: imagePipeline.prepare,
+    confirmLarge: confirmLargeAdd,
+    applyEdit: ({from, to, alt}) =>
+      changeSourceText((text) => window.VylkAssetLinks.repoint(text, from, to, alt)),
+    removeAsset,
+    openModal,
+    closeModal,
+    showToast,
   });
 
   window.VylkDefaultCommands.create({
@@ -2851,7 +3412,7 @@
     button.title = !online
       ? 'AI is unavailable offline'
       : aiDefault
-        ? `Open AI · ${aiDefault.name}`
+        ? `Open AI (${aiDefault.name})`
         : 'Choose a provider to use in Preferences → AI';
     scheduleAISelectionLaunch();
   }
@@ -2935,11 +3496,15 @@
     try {
       const configurations = await aiAPI('/api/ai/configurations');
       if (generation !== aiConfigurationGeneration || !prefs.aiEnabled) return;
+      aiLoaded = true;
       aiDefault =
         configurations.find((configuration) => configuration.is_default && configuration.checked) ||
         null;
     } catch (_) {
-      if (generation === aiConfigurationGeneration) aiDefault = null;
+      if (generation === aiConfigurationGeneration) {
+        aiDefault = null;
+        aiLoaded = false;
+      }
     }
     updateAIButton();
   }
@@ -3106,8 +3671,10 @@
   renderShortcutPreferences();
 
   // --- Init ---
+  const SIGN_IN_AGAIN = 'vylk-sign-in-again';
   async function init() {
     let localStartupReady = false;
+    starting = true;
     try {
       initializeHistoryRoute();
       const bootstrapped = (async () => {
@@ -3155,9 +3722,25 @@
         // every session, so the dataset check comes first.
         await bootstrapped;
         if (reloadIfStale()) return;
+        if (vaultSession.config().mode === 'encrypted') {
+          const cleared = await window.VylkFreshStorage.run({
+            offlineStore,
+            indexedDB: window.indexedDB,
+            localStorage,
+            serviceWorker: navigator.serviceWorker,
+            storage: navigator.storage,
+            request: (...args) => apiClient.request(...args),
+          });
+          if (cleared?.signIn) window.sessionStorage.setItem(SIGN_IN_AGAIN, '1');
+          if (cleared) return window.location.reload();
+        }
         resumed = await vaultSession.resumeRemembered();
         if (!resumed) {
           showLoginScreen();
+          if (window.sessionStorage.getItem(SIGN_IN_AGAIN)) {
+            window.sessionStorage.removeItem(SIGN_IN_AGAIN);
+            showToast('Sign in again to finish the security update.');
+          }
           $('#app').classList.remove('booting');
           return;
         }
@@ -3165,6 +3748,7 @@
       await restoreCachedStartup();
       const startupRoute = navigationController.routeGeneration();
       localStartupReady = true;
+      assetService.open().catch((error) => console.warn('could not load files', error));
       $('#app').classList.remove('booting');
 
       await bootstrapped;
@@ -3201,9 +3785,10 @@
         markServerOffline();
       } else {
         showLoginScreen();
-        errors.alert('Could not start the app. Please reload.', 'Could not start Vylk');
+        errors.alert('Could not start the app. Reload the page.', 'Could not start Vylk');
       }
     } finally {
+      starting = false;
       $('#app').classList.remove('booting');
     }
   }
@@ -3232,7 +3817,7 @@
       cancelActiveSyncRequests();
       disconnectServerEvents();
       vaultSession.lock();
-      closeModal($('#prefs-modal'));
+      leaveDialogs();
       showLoginScreen();
     } catch (error) {
       console.warn('could not check vault access', error);

@@ -65,6 +65,7 @@ export async function startServer(env = {}) {
   }
   return {
     url,
+    notesDir: path.join(data, 'notes'),
     async stop() {
       const exited = new Promise((resolve) => child.once('exit', resolve));
       if (child.exitCode === null) child.kill();

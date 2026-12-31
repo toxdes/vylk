@@ -48,3 +48,28 @@ input[type='checkbox']:disabled {
   cursor: not-allowed;
   opacity: var(--opacity-disabled);
 }
+
+/* A checkbox with its label and an optional muted hint below, aligned to the first line. */
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  cursor: pointer;
+}
+
+.check-row input[type='checkbox'] {
+  margin-top: calc((var(--text-sm) * var(--leading-normal) - var(--icon-size-sm)) / 2);
+}
+
+.check-row-hint {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.check-row[hidden],
+.check-row-hint[hidden] {
+  display: none;
+}

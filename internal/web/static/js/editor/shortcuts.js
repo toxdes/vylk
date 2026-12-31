@@ -151,10 +151,8 @@
   }
 
   window.VylkShortcuts = {
-    DEFAULT_PREFIX,
     normalizeBinding,
     sameBinding,
-    capturedStep,
     capturedSequenceStep,
     bindingFromEvent,
     isLeader,

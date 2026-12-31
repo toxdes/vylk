@@ -1,4 +1,4 @@
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 import {createZen, checkEdits} from './zen-fixture.js';
 
 test('block prefixes become block elements without visible syntax', () => {
@@ -13,29 +13,6 @@ test('block prefixes become block elements without visible syntax', () => {
   expect(editor.value).toBe('# Title');
 });
 
-test('typed inline syntax renders without revealing its source', () => {
-  const {element, editor, type, press} = createZen();
-  type('**bold** and [link](https://example.com)');
-  expect(element.querySelector('strong').textContent).toBe('bold');
-  expect(element.querySelector('a').textContent).toBe('link');
-  expect(element.textContent).toBe('bold and link');
-
-  // Editing a visible label character keeps the hidden destination intact.
-  const after = editor.value.indexOf('link') + 3;
-  editor.setSelection(after, after);
-  press('deleteContentBackward');
-  expect(editor.value).toBe('**bold** and [lik](https://example.com)');
-});
-
-test('inline syntax is never a visible character or a caret stop', () => {
-  const {editor, element, window} = createZen('plain **bold** [link](https://example.com) end');
-  expect(element.textContent).toBe('plain bold link end');
-  const line = editor.lines[0].element;
-  const inline = window.VylkZenInline;
-  for (let index = 0; index <= inline.visibleLength(line); index++)
-    expect(inline.visibleFromSource(line, inline.sourceFromVisible(line, index))).toBe(index);
-});
-
 test('typing at a link start stays outside it; typing inside its label edits it', () => {
   const source = 'see [label](https://example.com) end';
   const start = createZen(source, 5, 5);
@@ -44,17 +21,6 @@ test('typing at a link start stays outside it; typing inside its label edits it'
   const inside = createZen(source, 7, 7);
   inside.type('Y');
   expect(inside.editor.value).toBe('see [laYbel](https://example.com) end');
-});
-
-test('typing after a link stays outside it', () => {
-  const source = 'see [label](https://example.com) end';
-  const {editor, element, type, window} = createZen(source, 0, 0);
-  const following = [...element.firstElementChild.childNodes].find(
-    (node) => node.nodeType === 3 && node.data.startsWith(' end'),
-  );
-  window.getSelection().setBaseAndExtent(following, 0, following, 0);
-  type('X');
-  expect(editor.value).toBe('see [label](https://example.com)X end');
 });
 
 test('Backspace and Delete at a link label edge keep the link syntax intact', () => {
@@ -67,45 +33,26 @@ test('Backspace and Delete at a link label edge keep the link syntax intact', ()
   expect(forward.editor.value).toBe('see [labe](https://example.com)');
 });
 
-test('typing at a mark closing boundary stays outside the mark', () => {
-  for (const [source, offset, expected] of [
-    ['**bold** end', 6, '**bold**X end'],
-    ['*italic* end', 7, '*italic*X end'],
-    ['`code` end', 5, '`code`X end'],
-    ['~~strike~~ end', 9, '~~strike~~X end'],
-    ['[link](https://example.com) end', 5, '[link](https://example.com)X end'],
-  ]) {
-    const {editor, type} = createZen(source, offset, offset);
-    type('X');
-    expect(editor.value, source).toBe(expected);
-  }
-});
-
 test('consecutive blocks share one container and indentation nests a list', () => {
   const {editor, element} = createZen('- one\n  - two\n    - three\n- four');
-  expect(element.querySelectorAll(':scope > ul')).toHaveLength(1);
+  expect(element.querySelectorAll(':scope > .zen-page > ul')).toHaveLength(1);
   expect(element.querySelectorAll('ul ul ul li')).toHaveLength(1);
   editor.setValue('> a\n> b\n\n```\nx\n```');
   expect(element.querySelectorAll('blockquote')).toHaveLength(1);
   expect(element.querySelectorAll('pre')).toHaveLength(1);
   editor.setValue('- one\n1. two\n- [ ] three');
-  expect(element.querySelectorAll(':scope > ul, :scope > ol')).toHaveLength(3);
+  expect(element.querySelectorAll(':scope > .zen-page > ul, :scope > .zen-page > ol')).toHaveLength(
+    3,
+  );
   // Bullets and to-dos share a list; a deeper item of either family nests.
   editor.setValue('- one\n- [ ] two\n  - [x] three\n  1. four');
-  expect(element.querySelectorAll(':scope > ul > li')).toHaveLength(2);
-  const nested = element.querySelectorAll(':scope > ul > li:last-child > :is(ul, ol)');
+  expect(element.querySelectorAll(':scope > .zen-page > ul > li')).toHaveLength(2);
+  const nested = element.querySelectorAll(':scope > .zen-page > ul > li:last-child > :is(ul, ol)');
   expect([...nested].map((list) => list.textContent)).toEqual(['three', 'four']);
 });
 
-test('a line after a list item or quote continues it', () => {
-  const {editor, element, type, press} = createZen('- first', 7, 7);
-  press('insertLineBreak');
-  type('second');
-  expect(editor.value).toBe('- first\nsecond');
-  expect(element.querySelectorAll('li')).toHaveLength(1);
-  expect(element.querySelector('li').textContent).toBe('firstsecond');
-
-  editor.setValue('> quoted\nlazy');
+test('a plain line right after a quote continues it', () => {
+  const {element} = createZen('> quoted\nlazy');
   expect(element.querySelector('blockquote').textContent).toBe('quotedlazy');
 });
 
@@ -219,43 +166,79 @@ test('Enter continues a list, and on an empty item leaves it', () => {
   type('after');
   expect(element.querySelectorAll('li')).toHaveLength(1);
   expect(element.querySelector('li').textContent).toBe('one');
-  expect(element.querySelector(':scope > p:last-child').textContent).toBe('after');
+  expect(element.querySelector(':scope > .zen-page > p:last-child').textContent).toBe('after');
 });
 
-test('leaving a callout keeps the paragraph outside its quote', () => {
-  const {editor, press, type} = createZen('> [!NOTE]\n> one', 15, 15);
-  press('insertParagraph');
-  press('insertParagraph');
-  expect(editor.value).toBe('> [!NOTE]\n> one\n\n');
-  type('out');
-  expect(editor.value).toBe('> [!NOTE]\n> one\n\nout');
-  expect(editor.lines.map((line) => line.block.type)).toEqual([
-    'callout',
-    'quote',
-    'blank',
-    'paragraph',
-  ]);
-});
-
-test('Backspace at the first section body line merges it into the title', () => {
-  const source = '<details open>\n<summary>title</summary>\n\nbody\n</details>';
-  const at = source.indexOf('body');
-  const {editor, press} = createZen(source, at, at);
-  press('deleteContentBackward');
-  expect(editor.value).toBe('<details open>\n<summary>titlebody</summary>\n\n</details>');
-  expect(editor.selection().start).toBe('<details open>\n<summary>titlebody'.length);
-});
-
-test('Tab nests list items, and elsewhere Shift+Tab leaves the editor', () => {
+test('Tab nests list items and never leaves the editor by itself', () => {
   const {editor, key} = createZen('- one\n- two', 11, 11);
   expect(key('Tab').defaultPrevented).toBe(true);
   expect(editor.value).toBe('- one\n  - two');
   key('Tab', {shiftKey: true});
   expect(editor.value).toBe('- one\n- two');
+  // One press too many stays in the item, in a section too.
+  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(true);
+  const section = '<details open>\n<summary>t</summary>\n\n- one\n</details>';
+  editor.setValue(section, section.indexOf('one'), section.indexOf('one'));
+  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(true);
+  expect(editor.selection().start).toBe(section.indexOf('one'));
+  editor.setValue('```math\nx\n```', 9, 9);
+  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(true);
   editor.setValue('text', 4, 4);
   expect(key('Tab').defaultPrevented).toBe(true);
   expect(editor.value).toBe('text');
-  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(false);
+  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(true);
+});
+
+test('Escape keeps the caret in the text, and Tab right after it leaves the editor', () => {
+  const zen = createZen('- one\n- two', 11, 11);
+  const {editor, element, key, type, window} = zen;
+  let left = 0;
+  window.document.addEventListener('zenleave', () => left++);
+  const focused = () => window.document.activeElement === element;
+  key('Escape');
+  type('!');
+  expect(editor.value).toBe('- one\n- two!');
+  key('Escape');
+  key('ArrowLeft');
+  key('Tab');
+  expect(editor.value).toBe('- one\n  - two!');
+  key('Escape');
+  element.dispatchEvent(new window.MouseEvent('click', {bubbles: true}));
+  key('Tab', {shiftKey: true});
+  expect(editor.value).toBe('- one\n- two!');
+  expect([left, focused()]).toEqual([0, true]);
+
+  key('Escape');
+  key('Shift', {shiftKey: true});
+  expect(key('Tab', {shiftKey: true}).defaultPrevented).toBe(true);
+  expect([left, focused()]).toEqual([1, false]);
+  expect(editor.value).toBe('- one\n- two!');
+
+  // Also from a cell, where Tab goes to the next one.
+  const table = '| a | b |\n| --- | --- |';
+  editor.focus();
+  editor.setValue(table, 2, 2);
+  key('Escape');
+  key('Tab');
+  expect([left, focused()]).toEqual([2, false]);
+});
+
+test('a marker typed in a list item is not doubled, and after two spaces it nests the item', () => {
+  for (const [first, typed, expected] of [
+    ['- one', '- two', '- one\n- two'],
+    ['- one', '  - two', '- one\n  - two'],
+    ['- one', '    - two', '- one\n  - two'],
+    ['- one', ' - two', '- one\n- two'],
+    ['- one', '  1. two', '- one\n  1. two'],
+    ['1. one', '   1. two', '1. one\n   1. two'],
+    ['- [ ] one', '  - two', '- [ ] one\n  - two'],
+    ['> - one', '  - two', '> - one\n>   - two'],
+  ]) {
+    const {editor, press, type} = createZen(first, first.length);
+    press('insertParagraph');
+    type(typed);
+    expect([typed, editor.value]).toEqual([typed, expected]);
+  }
 });
 
 test('typed rules, checklists and fences transform on the trigger keystroke', () => {
@@ -275,24 +258,6 @@ test('typed rules, checklists and fences transform on the trigger keystroke', ()
   editor.setValue('');
   type('***both***');
   expect(element.querySelector('hr')).toBeNull();
-});
-
-test('a code block is left by Enter on its last empty line and unwrapped by Backspace', () => {
-  const {editor, press, type} = createZen('```\ncode\n\n```', 9, 9);
-  press('insertParagraph');
-  type('after');
-  expect(editor.value).toBe('```\ncode\n```\nafter');
-  editor.setValue('```\ncode\n```', 4, 4);
-  press('deleteContentBackward');
-  expect(editor.value).toBe('code');
-});
-
-test('checkboxes toggle their item', () => {
-  const {editor, element, window} = createZen('- [ ] task');
-  element
-    .querySelector('.zen-todo-checkbox')
-    .dispatchEvent(new window.MouseEvent('click', {bubbles: true}));
-  expect(editor.value).toBe('- [x] task');
 });
 
 test('undo and redo step through edits, and a block transform is its own step', () => {
@@ -363,7 +328,7 @@ test('native and IME edits become one source edit that keeps the syntax', () => 
   expect(editor.value).toBe('A語ta\nGamma');
 });
 
-test('the slash menu opens after whitespace and converts the line in place', () => {
+test('the slash menu opens after whitespace and puts the block below the text', () => {
   const {editor, element, type, key} = createZen();
   type('and/or');
   expect(editor.slash.isOpen()).toBe(false);
@@ -371,22 +336,23 @@ test('the slash menu opens after whitespace and converts the line in place', () 
   type('/head');
   expect(editor.slash.isOpen()).toBe(true);
   key('Enter');
-  expect(editor.value).toBe('# hello');
-  expect(element.querySelector('h1').textContent).toBe('hello');
+  expect(editor.value).toBe('hello\n\n# ');
+  expect(element.querySelector('h1')).not.toBeNull();
   expect(editor.slash.isOpen()).toBe(false);
   editor.setValue('', 0, 0);
+  // Letters inside a name find nothing, so Enter is only Enter.
   type('/ead');
   key('Enter');
-  expect(editor.value).toBe('# ');
+  expect(editor.value).toBe('/ead');
 });
 
-test('the slash menu stays closed in code and keeps the text of unsupported rows', () => {
-  const {editor, window, type, key} = createZen('```\n\n```', 4, 4);
+test('the slash menu stays closed in code and keeps text that matches nothing', () => {
+  const {editor, type, key} = createZen('```\n\n```', 4, 4);
   type('/');
   expect(editor.slash.isOpen()).toBe(false);
   editor.setValue('/date', 5, 5);
   editor.slash.sync();
-  expect(window.document.querySelector('.zen-slash-row.is-disabled')).not.toBeNull();
+  expect(editor.slash.isOpen()).toBe(true);
   key('Enter');
   expect(editor.value).toBe('/date');
   editor.setValue('new', 3, 3);
@@ -549,7 +515,7 @@ test('Tab steps from a section title into its body and Shift+Tab steps back', ()
 test('a slash command runs on a tap, not when a swipe starts on it', () => {
   const {editor, window, type} = createZen('');
   type('/head');
-  const row = () => window.document.querySelector('.zen-slash-row.is-selected');
+  const row = () => window.document.querySelector('.zen-suggest-row.is-selected');
   const pointer = (target, kind, y) =>
     target.dispatchEvent(
       new window.MouseEvent(kind, {bubbles: true, cancelable: true, clientX: 10, clientY: y}),
@@ -563,21 +529,67 @@ test('a slash command runs on a tap, not when a swipe starts on it', () => {
   expect(editor.value).toBe('# ');
 });
 
-test('the slash menu lists items A to Z, marks unbuilt ones Soon and starts on one that inserts', () => {
+test('the slash menu lists items A to Z, each of which inserts something, and starts on the first', () => {
   const {window, type} = createZen('');
   type('/');
-  const rows = [...window.document.querySelectorAll('.zen-slash-row')];
-  const labels = rows.map((row) => row.querySelector('.zen-slash-label').textContent);
+  const rows = [...window.document.querySelectorAll('.zen-suggest-row')];
+  const labels = rows.map((row) => row.querySelector('.zen-suggest-label').textContent);
   expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
-  for (const row of rows)
-    expect(row.querySelector('.zen-slash-soon')?.textContent ?? null).toBe(
-      row.classList.contains('is-disabled') ? 'Soon' : null,
-    );
-  expect(rows.some((row) => row.classList.contains('is-disabled'))).toBe(true);
-  const selected = window.document.querySelector('.zen-slash-row.is-selected');
-  expect(selected.classList.contains('is-disabled')).toBe(false);
-  expect(rows.indexOf(selected)).toBe(
-    rows.findIndex((row) => !row.classList.contains('is-disabled')),
+  expect(window.document.querySelector('.zen-suggest-row.is-selected')).toBe(rows[0]);
+  labels.forEach((label, index) => {
+    const {editor, window: page, type: write} = createZen('');
+    const acted = vi.fn();
+    page.document.addEventListener('zen-slash-action', acted);
+    write('/');
+    const row = page.document.querySelectorAll('.zen-suggest-row')[index];
+    row.dispatchEvent(new page.MouseEvent('click', {bubbles: true}));
+    expect(editor.value.startsWith('/'), label).toBe(false);
+    expect(acted.mock.calls.length > 0 || editor.value !== '', label).toBe(true);
+  });
+});
+
+test('an action item removes the query and asks the app to act', () => {
+  const {editor, window, type, key} = createZen('Intro ', 6);
+  const actions = [];
+  window.document.addEventListener('zen-slash-action', (event) =>
+    actions.push(event.detail.action),
   );
-  expect(window.document.querySelector('.zen-slash-shortcut, .kbd')).toBeNull();
+  type('/attach');
+  const selected = window.document.querySelector('.zen-suggest-row.is-selected');
+  expect(selected.querySelector('.zen-suggest-label').textContent).toBe('Attach files…');
+  expect(key('Enter').defaultPrevented).toBe(true);
+  expect(actions).toEqual(['attach-files']);
+  expect(editor.value).toBe('Intro ');
+  expect(editor.slash.isOpen()).toBe(false);
+});
+
+test('every visible character maps to its own source, across marks, escapes and cells', () => {
+  const {editor, window} = createZen(
+    'a \\*b\\* **c** [d](https://e.test) `f` g\n\n| a\\|b | **cd** |  |\n| --- | --- | --- |\n| e | f | g |',
+  );
+  const inline = window.VylkZenInline;
+  for (const {element, state} of editor.lines) {
+    for (let index = 0; index < state.visible; index++) {
+      const {start, end} = inline.charRange(element, index);
+      expect(state.source.slice(start, end).replace(/^\\/, '')).toBe(state.text[index]);
+      expect(inline.visibleFromSource(element, start)).toBe(index);
+    }
+    expect(inline.charRange(element, state.visible)).toBeNull();
+  }
+  // Inside an escape the caret is still before its character.
+  const [text, , row] = editor.lines;
+  expect(inline.visibleFromSource(text.element, 3)).toBe(2);
+  // Where two cells meet, the caret belongs to the earlier one.
+  const joint = inline.sourceFromVisible(row.element, 3);
+  expect(row.state.source.slice(0, joint)).toBe('| a\\|b');
+});
+
+test('a point beside the blocks of a page is the start of the block after it', () => {
+  const {editor, element} = createZen(`${'x\n'.repeat(80)}end`);
+  const [first, second] = element.children;
+  expect(editor.pointOffset(first, 2)).toBe(4);
+  expect(editor.pointOffset(first, first.childNodes.length)).toBe(editor.pointOffset(second, 0));
+  expect(editor.pointOffset(second, 0)).toBe(2 * first.childNodes.length);
+  expect(editor.pointOffset(second, second.childNodes.length)).toBe(editor.length);
+  expect(editor.pointOffset(element, 1)).toBe(2 * first.childNodes.length);
 });

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
@@ -57,6 +58,36 @@ func TestVaultSummaryAllowsWorstCaseLegacyMetadata(t *testing.T) {
 	oversized := append(append(json.RawMessage{}, envelope...), []byte(strings.Repeat(" ", 1024))...)
 	if validVaultSummary(oversized) {
 		t.Fatal("oversized summary accepted")
+	}
+}
+
+func TestVaultEnvelopeAcceptsOnlyCanonicalBase64URL(t *testing.T) {
+	envelope := func(nonce, ciphertext string) json.RawMessage {
+		return json.RawMessage(`{"v":1,"nonce":"` + nonce + `","ciphertext":"` + ciphertext + `"}`)
+	}
+	const nonce = "AAAAAAAAAAAAAAAA"
+	// Lengths around the 4,096-character pieces the check reads.
+	for _, size := range []int{16, 17, 18, 3071, 3072, 3073, 9000} {
+		data := bytes.Repeat([]byte{0xfb, 0xff, 0x01}, size)[:size]
+		if value := base64.RawURLEncoding.EncodeToString(data); !validVaultEnvelope(envelope(nonce, value)) {
+			t.Errorf("%d bytes rejected", size)
+		}
+	}
+	long := strings.Repeat("A", 4096)
+	for name, raw := range map[string]json.RawMessage{
+		"short nonce":        envelope("AAAAAAAAAAAAAAA", long),
+		"long nonce":         envelope(nonce+"AA", long),
+		"short ciphertext":   envelope(nonce, "AAAAAAAAAAAAAAAAAAAA"),
+		"dangling character": envelope(nonce, long+"A"),
+		"trailing bits":      envelope(nonce, long+"AB"),
+		"standard alphabet":  envelope(nonce, long+"++++"),
+		"padding":            envelope(nonce, long+"AA=="),
+		"line break":         envelope(nonce, long+`AA\nAA`),
+		"other version":      json.RawMessage(`{"v":2,"nonce":"` + nonce + `","ciphertext":"` + long + `"}`),
+	} {
+		if validVaultEnvelope(raw) {
+			t.Errorf("%s accepted", name)
+		}
 	}
 }
 
@@ -145,6 +176,10 @@ func TestVaultMigrationCutoverRemovesActivePlaintext(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(notesDir, "note-a.md"), []byte("Private body"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	draft, err := notepkg.StageFile(notesDir, []byte("Private draft"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	a := &app{db: db, notesDir: notesDir, password: "old-password", sessions: auth.NewSessionStore(db), noteCache: notepkg.NewCache()}
 	a.rl, err = auth.NewRateLimiter(db, false)
 	if err != nil {
@@ -185,6 +220,9 @@ func TestVaultMigrationCutoverRemovesActivePlaintext(t *testing.T) {
 	w := vaultTestRequest(t, http.MethodPost, "/api/vault/migration/start", start, a.handleVaultMigrationStart)
 	if w.Code != http.StatusOK {
 		t.Fatalf("start = %d: %s", w.Code, w.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(notesDir, draft)); !os.IsNotExist(err) {
+		t.Fatalf("staged plaintext kept: %v", err)
 	}
 	for _, mutation := range []struct {
 		name    string
@@ -277,13 +315,6 @@ func TestVaultMigrationCutoverRemovesActivePlaintext(t *testing.T) {
 	default:
 		t.Fatal("partial encrypted push did not publish its committed note")
 	}
-	var storedOperation string
-	if err := db.QueryRow("SELECT operation FROM sync_operations WHERE device_id = ? AND client_sequence = 1", "device_a").Scan(&storedOperation); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(storedOperation, "Private") || strings.Contains(storedOperation, "ciphertext") {
-		t.Fatalf("unexpected sync operation payload: %s", storedOperation)
-	}
 	operation.ClientSequence = 2
 	operation.OpID = "operation_2"
 	operation.Epoch = 2
@@ -352,6 +383,19 @@ func TestVaultMigrationCutoverRemovesActivePlaintext(t *testing.T) {
 	config, err = store.GetVaultConfig(db)
 	if err != nil || subtle.ConstantTimeCompare(config.RecoveryHash, vaultProofHash([]byte(strings.Repeat("r", 32)))) != 1 {
 		t.Fatalf("recovery proof was not replaced: %#v, %v", config, err)
+	}
+	keys := vaultTestRequest(t, http.MethodGet, "/api/vault/keys", nil, a.handleVaultKeys)
+	w = vaultTestRequest(t, http.MethodPost, "/api/login", map[string]string{"proof": newProof}, a.handleLogin)
+	var login struct {
+		VaultKeys json.RawMessage `json:"vault_keys"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &login); err != nil || w.Code != http.StatusOK ||
+		string(login.VaultKeys) != strings.TrimSpace(keys.Body.String()) {
+		t.Fatalf("sign-in did not return the wrapped keys: %d: %s", w.Code, w.Body.String())
+	}
+	w = vaultTestRequest(t, http.MethodPost, "/api/login", map[string]string{"proof": proof}, a.handleLogin)
+	if w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), "wrapped") {
+		t.Fatalf("sign-in with an old proof = %d: %s", w.Code, w.Body.String())
 	}
 }
 

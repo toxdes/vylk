@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"vylk/internal/httpx"
@@ -94,7 +94,8 @@ func (a *app) handleVaultReset(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_archive_cleanup_failed", "could not prepare the protected archive")
 		return
 	}
-	if _, err := a.archiveEncryptedVault(now); err != nil {
+	archive, err := a.archiveEncryptedVault(now)
+	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_archive_failed", "could not preserve the current encrypted vault")
 		return
 	}
@@ -124,7 +125,12 @@ func (a *app) handleVaultReset(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := tx.Exec("UPDATE sync_operation_stats SET operation_count = 0, payload_bytes = 0 WHERE id = 1"); err != nil {
+	if _, err := tx.Exec("UPDATE sync_operation_stats SET operation_count = 0 WHERE id = 1"); err != nil {
+		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_reset_failed", "could not create the new vault")
+		return
+	}
+	archivedFiles, err := store.ForgetAssetsTx(tx)
+	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_reset_failed", "could not create the new vault")
 		return
 	}
@@ -143,6 +149,10 @@ func (a *app) handleVaultReset(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.rl != nil {
 		_ = a.rl.RecordLoginAttempt(a.rl.RealIP(r), true)
+	}
+	// The old vault's files stay in the store, named by the archive, until it expires.
+	if err := writeArchivedFiles(archive, archivedFiles); err != nil {
+		log.Printf("record files of vault archive %s: %v", archive, err)
 	}
 	if a.noteCache != nil {
 		a.noteCache.Clear()
@@ -286,42 +296,18 @@ func (a *app) cleanupVaultArchives(now time.Time) error {
 }
 
 func (a *app) cleanupVaultArchivesLocked(now time.Time) error {
-	root := filepath.Join(a.notesDir, ".vylk-vault-archives")
-	info, err := os.Lstat(root)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
+	archives, err := a.vaultArchives()
 	if err != nil {
 		return err
 	}
-	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return errors.New("vault archive directory is invalid")
-	}
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "archive-") {
+	for _, archive := range archives {
+		if now.Sub(archive.created) < vaultArchiveRetention {
 			continue
 		}
-		parts := strings.SplitN(strings.TrimPrefix(entry.Name(), "archive-"), "-", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		created, err := strconv.ParseInt(parts[0], 10, 64)
-		if err != nil || now.Sub(time.Unix(created, 0)) < vaultArchiveRetention {
-			continue
-		}
-		path := filepath.Join(root, entry.Name())
-		info, err := os.Lstat(path)
-		if err != nil {
+		if err := a.deleteArchivedFiles(archive.path); err != nil {
 			return err
 		}
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			continue
-		}
-		if err := os.RemoveAll(path); err != nil {
+		if err := os.RemoveAll(archive.path); err != nil {
 			return err
 		}
 	}

@@ -6,6 +6,8 @@
 }
 
 .label-input__control {
+  /* Keeps the label and focus ring in view when a dialog scrolls to the field above an on-screen keyboard. */
+  scroll-margin-block: var(--space-6);
   display: block;
   width: 100%;
   min-height: var(--control-height);
@@ -137,6 +139,26 @@
 
 .label-input:has(.label-input__toggle, .label-input__action) .label-input__control {
   padding-right: var(--icon-button-size);
+}
+
+/* Fixed text after what is typed, such as a file's extension; `--suffix-length` counts its
+   characters. */
+.label-input__suffix {
+  position: absolute;
+  top: 50%;
+  right: var(--control-padding-inline);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.label-input:has(.label-input__suffix:not(:empty)) .label-input__control {
+  /* stylelint-disable vylk/design-tokens -- the suffix is as wide as its characters */
+  padding-right: calc(
+    var(--control-padding-inline) + var(--suffix-length, 0) * 1ch + var(--space-1)
+  );
+  /* stylelint-enable vylk/design-tokens */
 }
 
 #login-form .label-input {

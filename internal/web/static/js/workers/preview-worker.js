@@ -41,20 +41,18 @@ self.addEventListener('message', (event) => {
         return html;
       },
     );
-    const incrementalSafe = Boolean(blocks && safe);
-    const result = {id, blocks: blocks || [], incrementalSafe};
-    if (!incrementalSafe || source.length <= 250_000) {
-      // List renderers can mutate task tokens. Re-lex containers and extension blocks.
-      const reusable =
-        incrementalSafe &&
-        tokens.every(({type}) => ['space', 'paragraph', 'heading', 'hr'].includes(type));
-      const html = reusable ? marked.parser(tokens, options) : marked.parse(source, options);
-      if (htmlChunks.join('') !== html) {
-        result.incrementalSafe = false;
-        result.html = html;
-      } else if (!incrementalSafe) result.htmlChunks = htmlChunks;
+    if (!blocks) {
+      const html = marked.parse(source, options);
+      self.postMessage({id, blocks: [], incrementalSafe: false, html});
+      return;
     }
-    self.postMessage(result);
+    if (safe) {
+      self.postMessage({id, blocks, incrementalSafe: true});
+      return;
+    }
+    // The chunks hold the same HTML.
+    for (const block of blocks) delete block.html;
+    self.postMessage({id, blocks, incrementalSafe: false, htmlChunks});
   } catch (error) {
     self.postMessage({id, error: error?.message || 'preview rendering failed'});
   }

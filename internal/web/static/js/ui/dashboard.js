@@ -136,6 +136,7 @@
     menu.hidden = true;
     menu.innerHTML =
       '<input class="tag-menu-search" type="search" placeholder="Filter tags" aria-label="Filter tags" autocomplete="off" /><ul class="tag-menu-list"></ul><button type="button" class="tag-menu-manage"><svg class="icon" aria-hidden="true"><use href="#icon-settings-2"></use></svg>Manage tags</button>';
+    let releaseMenu = null;
     const menuSearch = menu.querySelector('.tag-menu-search');
     const menuList = menu.querySelector('.tag-menu-list');
     const manage = menu.querySelector('.tag-menu-manage');
@@ -155,7 +156,7 @@
 
     function tagChip(tag, className) {
       const color = colorOf(tag);
-      return `<span class="${className}" data-color="${color}"><span class="tag-dot" aria-hidden="true"></span>${escapeHTML(tag)}</span>`;
+      return `<span class="${className}" data-color="${attr(color)}"><span class="tag-dot" aria-hidden="true"></span>${escapeHTML(tag)}</span>`;
     }
 
     function inScope(note) {
@@ -352,12 +353,11 @@
     function emptyContent() {
       if (terms.length && scan) return {kind: 'busy', text: 'Searching…'};
       if (terms.length) return {kind: 'text', text: `No notes match "${search.value.trim()}"`};
-      if (scope === 'pinned' || activeTag) return {kind: 'text', text: 'No notes here yet'};
+      if (scope === 'pinned' || activeTag) return {kind: 'text', text: 'No notes'};
       const state = emptyState();
       if (state === 'loading') return {kind: 'busy', text: 'Loading notes…'};
-      if (state === 'offline-empty')
-        return {kind: 'text', text: 'No notes are available on this device yet.'};
-      return {kind: 'start', text: 'No notes yet'};
+      if (state === 'offline-empty') return {kind: 'text', text: 'No notes on this device.'};
+      return {kind: 'start', text: 'No notes'};
     }
 
     function spinner() {
@@ -449,7 +449,7 @@
         .filter(([tag]) => tag.toLocaleLowerCase().includes(query))
         .map(
           ([tag, tagCount]) =>
-            `<li class="tag-option" data-color="${colorOf(tag)}"><button type="button" class="tag-option-pick" data-tag="${attr(tag)}" aria-pressed="${tag === activeTag}"><span class="tag-dot" aria-hidden="true"></span><span class="tag-option-name">${escapeHTML(tag)}</span><span class="tag-option-count">${tagCount}</span></button></li>`,
+            `<li class="tag-option" data-color="${attr(colorOf(tag))}"><button type="button" class="tag-option-pick" data-tag="${attr(tag)}" aria-pressed="${tag === activeTag}"><span class="tag-dot" aria-hidden="true"></span><span class="tag-option-name">${escapeHTML(tag)}</span><span class="tag-option-count">${tagCount}</span></button></li>`,
         )
         .join('');
       if (!menuList.childElementCount)
@@ -466,7 +466,7 @@
       chips.innerHTML = shown
         .map((tag) => {
           const color = colorOf(tag);
-          return `<button type="button" class="tag-chip" data-tag="${attr(tag)}" data-color="${color}" aria-pressed="${tag === activeTag}"><span class="tag-dot" aria-hidden="true"></span>${escapeHTML(tag)}</button>`;
+          return `<button type="button" class="tag-chip" data-tag="${attr(tag)}" data-color="${attr(color)}" aria-pressed="${tag === activeTag}"><span class="tag-dot" aria-hidden="true"></span>${escapeHTML(tag)}</button>`;
         })
         .join('');
       const hidden = ranked.length - shown.length;
@@ -477,7 +477,7 @@
     function renderCount(notes) {
       const pinned = notes.filter((note) => note.pinned).length;
       const total = `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`;
-      count.textContent = pinned ? `${total} · ${pinned} pinned` : total;
+      count.textContent = pinned ? `${total}, ${pinned} pinned` : total;
     }
 
     function refresh() {
@@ -503,6 +503,8 @@
 
     function setMenuOpen(open) {
       menu.hidden = !open;
+      releaseMenu?.();
+      releaseMenu = open ? root.VylkBackButton.watch(document.defaultView, menu) : null;
       more.setAttribute('aria-expanded', String(open));
       if (!open) return;
       menuSearch.value = '';
@@ -647,6 +649,7 @@
     });
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || menu.hidden) return;
+      event.preventDefault();
       event.stopPropagation();
       setMenuOpen(false);
       more.focus();
@@ -715,5 +718,5 @@
     };
   }
 
-  root.VylkDashboard = {create, noteHasTag, relativeTime, snippet};
+  root.VylkDashboard = {create, relativeTime};
 })(typeof window !== 'undefined' ? window : globalThis);

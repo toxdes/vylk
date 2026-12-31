@@ -6,6 +6,7 @@ const sourceGlobals = {
   ...globals.worker,
   marked: 'readonly',
   module: 'readonly',
+  VylkAssetReader: 'readonly',
   VylkInteractive: 'readonly',
   VylkMerge: 'readonly',
 };
@@ -24,6 +25,7 @@ export default [
       globals: sourceGlobals,
     },
     rules: {
+      'no-undef': 'error',
       'no-unused-vars': [
         'error',
         {

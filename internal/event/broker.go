@@ -12,7 +12,7 @@ type Change struct {
 
 // One slot per hint kind. Preserve first-publication order within a burst.
 type Batch struct {
-	changes [4]Change
+	changes [5]Change
 	count   int
 }
 

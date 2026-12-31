@@ -15,6 +15,7 @@ function setup({value, position, caretTop = 200, characterTop = null, markerTop 
   const document = window.document;
   const textarea = document.querySelector('#note-content');
   const wrap = document.querySelector('.editor-source-wrap');
+  const line = document.querySelector('.editor-current-line');
   textarea.value = value;
   textarea.style.cssText = 'font:16px monospace;line-height:20px;padding:0;border:0';
   textarea.setSelectionRange(position, position);
@@ -84,13 +85,14 @@ function setup({value, position, caretTop = 200, characterTop = null, markerTop 
     document,
     getDocumentLength: () => value.length,
     isZen: () => false,
-    line: () => 1,
+    line,
     textarea,
     window,
     wrap,
   });
   return {
     controller,
+    line,
     textarea,
     wrap,
     flush() {
@@ -101,7 +103,7 @@ function setup({value, position, caretTop = 200, characterTop = null, markerTop 
   };
 }
 
-const cueTop = (wrap) => wrap.style.getPropertyValue('--editor-caret-top');
+const cueTop = ({line}) => line.style.top;
 
 test('source caret cue stays on the first character of a soft-wrapped row', () => {
   const context = setup({
@@ -113,7 +115,11 @@ test('source caret cue stays on the first character of a soft-wrapped row', () =
   context.controller.schedule();
   context.flush();
   expect(context.wrap.classList.contains('is-caret-visible')).toBe(true);
-  expect(cueTop(context.wrap)).toBe('20px');
+  expect(cueTop(context)).toBe('20px');
+  // A style on the wrapper would restyle every coloured line at each key.
+  expect(context.wrap.hasAttribute('style')).toBe(false);
+  // The stylesheet's unitless line height rounds as the text's own does; pixels drift.
+  expect(context.wrap.querySelector('.editor-caret-measure').style.lineHeight).toBe('');
 });
 
 test('source caret cue at the start of a line lands on that line', () => {
@@ -127,7 +133,7 @@ test('source caret cue at the start of a line lands on that line', () => {
   });
   context.controller.schedule();
   context.flush();
-  expect(cueTop(context.wrap)).toBe('60px');
+  expect(cueTop(context)).toBe('60px');
 });
 
 test('centring the caret keeps it away from the viewport edge', () => {

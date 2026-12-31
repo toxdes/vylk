@@ -89,8 +89,7 @@ describe('cross-tab session notifications', () => {
     );
     app.window.localStorage.setItem('vylk-local-signout', '1');
     await app.hooks.init();
-    expect(requests.length).toBeGreaterThan(0);
-    expect(requests.every((path) => path === '/api/vault/bootstrap')).toBe(true);
+    expect(requests).toEqual(['/api/vault/bootstrap']);
     expect(app.window.document.querySelector('#login-screen').classList.contains('hidden')).toBe(
       false,
     );
@@ -110,6 +109,25 @@ describe('cross-tab session notifications', () => {
     expect(app.window.document.querySelector('#login-screen').classList.contains('hidden')).toBe(
       false,
     );
+  });
+
+  test('a start without a session asks for the vault settings once', async () => {
+    const requests = [];
+    const app = track(
+      await createApp({
+        fetchImpl: async (path) => {
+          requests.push(path);
+          return path === '/api/check'
+            ? response(401, {error: 'unauthorized'})
+            : response(200, {mode: 'legacy', instance_id: 'current'});
+        },
+      }),
+    );
+    await app.hooks.init();
+    expect(app.window.document.querySelector('#login-screen').classList.contains('hidden')).toBe(
+      false,
+    );
+    expect(requests).toEqual(['/api/vault/bootstrap', '/api/check']);
   });
 
   test('a superseded pending lock cannot replace the new session with sign-in', async () => {

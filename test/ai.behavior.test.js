@@ -410,7 +410,7 @@ test('preferences test a configuration before Save', async () => {
     get(document.querySelector('.ai-config-form'), 'textbox', 'API Key'),
   );
   expect(key.value).toBe('');
-  expect(key.placeholder).toMatch(/Saved key/);
+  expect(key.placeholder).toMatch(/^Saved\./);
   expect(disabled(get(document.querySelector('.ai-config-form'), 'button', 'Save'))).toBe(true);
 
   await click(get(document, 'checkbox', /^Enable AI Assist/));
@@ -1472,7 +1472,7 @@ test('keeps the note read-only and starts a fresh query from a new selection', a
   expect(scope().value).toBe('none');
 
   press(source, 'x');
-  await until(() => expect(toasts(document)).toContain('Close AI to edit the note directly.'));
+  await until(() => expect(toasts(document)).toContain('Close AI to edit the note.'));
   expect(source.value).toBe('first\nsecond');
 
   select(scope(), 'selection');

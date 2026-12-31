@@ -35,7 +35,7 @@
     const numbered = key.split(' ').map((word, index) => `${index + 1}. ${word}`);
     return [
       'Vylk recovery key',
-      'Keep this file private. Anyone with these words can unlock your notes.',
+      'Keep this private. Anyone with these words can unlock your notes.',
       '',
       ...numbered,
       '',
@@ -64,22 +64,22 @@
 
   function setupErrorMessage(cause, resetMode) {
     if (cause?.vaultResetState === 'created')
-      return 'Your new vault was created, but this device could not finish setup. Reload Vylk and sign in with the new password.';
+      return 'The new vault was created, but this device could not finish setup. Reload and sign in with the new password.';
     if (cause?.vaultResetState === 'unknown')
-      return 'Vylk lost contact while starting the new vault, so it could not confirm the result. Reload before trying again. If sign-in appears, use the new password you just created.';
+      return 'Connection lost while creating the new vault. Reload before trying again. If sign-in appears, use the new password.';
     if (
       cause?.code === 'invalid_vault_reset' ||
       /invalid base64url value|invalidcharactererror/i.test(cause?.message || '')
     ) {
       if (!resetMode)
-        return 'Vylk could not read the encryption setup information. Reload and try again; your notes are still available.';
-      return 'Vylk could not prepare the new vault. Close this window and try again; your current vault has not been changed.';
+        return 'Could not read the encryption setup. Reload and try again. Your notes are not affected.';
+      return 'Could not prepare the new vault. Close this window and try again. Your current vault is unchanged.';
     }
     return (
       cause?.message ||
       (resetMode
-        ? 'Could not finish setting up the new vault. Please try again.'
-        : 'Conversion stopped. Your original notes remain available for retry.')
+        ? 'Could not finish setting up the new vault. Try again.'
+        : 'Encryption stopped. Your notes are unchanged. Try again.')
     );
   }
 
@@ -93,6 +93,8 @@
     onDismiss = () => {},
     onRefresh = () => {},
     beforeMigration = async () => {},
+    // What setup does not encrypt.
+    filesNote = () => '',
     onComplete,
     beforeCredentialChange = async () => {},
     afterCredentialChange = () => {},
@@ -107,6 +109,16 @@
     const recoveryDownload = document.querySelector('#vault-download-recovery');
     const recoveryBegin = document.querySelector('#vault-recovery-begin');
     const progress = document.querySelector('#vault-progress');
+    const progressBar = document.querySelector('#vault-progress-bar');
+    // A fraction shows as a percentage and fills the bar; a message alone hides the bar.
+    function showProgress(message = '', fraction) {
+      const known = Number.isFinite(fraction);
+      const percent = known ? Math.round(fraction * 100) : 0;
+      progress.textContent = known ? `${message}… ${percent}%` : message;
+      progressBar.hidden = !known;
+      progressBar.style.setProperty('--progress', String(known ? fraction : 0));
+      progressBar.setAttribute('aria-valuenow', String(percent));
+    }
     const setupModal = document.querySelector('#vault-setup-modal');
     const setupContinue = document.querySelector('#vault-setup-continue');
     const setupRecovery = document.querySelector('#vault-setup-recovery');
@@ -216,7 +228,9 @@
 
     function refresh() {
       const mode = vaultSession.config()?.mode || 'legacy';
-      const encrypted = mode === 'encrypted';
+      const encrypted = Boolean(vaultSession.encrypted());
+      // Encrypted, but the server still deletes the readable copies.
+      const cleaning = mode === 'cleaning';
       document.querySelector('#login-forgot-password').hidden = !encrypted;
       const loginLabel = document.querySelector('label[for="login-password"]');
       const loginSecret = document.querySelector('#login-password');
@@ -233,13 +247,15 @@
         : mode === 'preparing'
           ? 'Setup is paused'
           : 'End-to-end encryption is off';
-      document.querySelector('#vault-overview-copy').textContent = encrypted
-        ? 'Your notes are protected across devices.'
-        : mode === 'preparing'
-          ? 'Finish setup to protect your notes.'
-          : 'Protect your notes across devices.';
+      document.querySelector('#vault-overview-copy').textContent = cleaning
+        ? 'The server is still removing readable copies of your notes.'
+        : encrypted
+          ? 'Only your devices can read your notes.'
+          : mode === 'preparing'
+            ? 'Finish setup to encrypt your notes.'
+            : 'The server can read your notes.';
       document.querySelector('#vault-inactive').hidden = encrypted;
-      document.querySelector('#vault-active').hidden = !encrypted;
+      document.querySelector('#vault-active').hidden = !encrypted || cleaning;
       const insecure = root.isSecureContext === false;
       document.querySelector('#vault-open-setup').disabled = insecure;
       document.querySelector('.vault-secure-context-note').hidden = !insecure;
@@ -290,6 +306,9 @@
       document.querySelector('#vault-old-password-label').hidden = step !== 'password';
       oldPassword.disabled = !resetMode && step !== 'password';
       setupContinue.hidden = step !== 'password' || resetMode;
+      const note = document.querySelector('#vault-files-note');
+      note.textContent = resetMode ? '' : filesNote();
+      note.hidden = step !== 'password' || !note.textContent;
       setupRecovery.hidden = step === 'password';
       setupSubmit.hidden = step !== 'confirm' && !resetMode;
       const existingPassword = resumingSetup && step === 'confirm';
@@ -319,7 +338,7 @@
       resumingSetup = !resetMode && vaultSession.config()?.mode === 'preparing';
       setupSubmit.disabled = false;
       errors.clear(form);
-      progress.textContent = '';
+      showProgress();
       form.reset();
       verifiedSetupPassword = '';
       generatedRecoveryKey = '';
@@ -435,7 +454,7 @@
       document.querySelector('#vault-recovery-heading').textContent =
         'Write down your recovery key';
       errors.clear(form);
-      progress.textContent = '';
+      showProgress();
     }
 
     function assessNewMaster() {
@@ -787,12 +806,11 @@
       document.querySelector('#vault-start').disabled = true;
       try {
         if (resetMode) {
-          progress.textContent = 'Creating a new empty vault…';
+          showProgress('Creating a new empty vault…');
           await vaultSession.reset({
             password: oldPassword.value,
             master: chosen,
             recoveryKey,
-            remember: false,
           });
         } else {
           await beforeMigration();
@@ -800,10 +818,7 @@
             oldPassword: verifiedSetupPassword,
             master: chosen,
             recoveryKey,
-            remember: false,
-            onProgress: (message) => {
-              progress.textContent = message;
-            },
+            onProgress: showProgress,
           });
         }
         verifiedSetupPassword = '';
@@ -856,7 +871,7 @@
           return;
         }
         if (!strong && !weakConfirm.checked) {
-          errors.field(weakConfirm, 'Confirm that you understand this password is easy to guess.');
+          errors.field(weakConfirm, 'Confirm that this password is easy to guess.');
           weakConfirm.focus();
           return;
         }
@@ -870,7 +885,7 @@
         return;
       }
       if (resetMode && !resetAck.checked) {
-        errors.field(resetAck, 'Confirm that you understand the old notes cannot be recovered.');
+        errors.field(resetAck, 'Confirm that the old notes cannot be recovered.');
         return;
       }
       void runSetup();
@@ -943,10 +958,7 @@
           return;
         }
         if (!strong && !newWeakConfirm.checked) {
-          errors.field(
-            newWeakConfirm,
-            'Confirm that you understand this password is easy to guess.',
-          );
+          errors.field(newWeakConfirm, 'Confirm that this password is easy to guess.');
           newWeakConfirm.focus();
           return;
         }

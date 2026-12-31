@@ -13,7 +13,6 @@ export function create({
   const root = document.querySelector('#ai-settings');
   const toggle = document.querySelector('#pref-ai-enabled');
   const status = document.querySelector('#ai-settings-status');
-  const lifetime = new AbortController();
   let request = null;
   let generation = 0;
   let activeForm = null;
@@ -32,12 +31,7 @@ export function create({
     return node;
   }
   function icon(name, parent) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', 'icon');
-    svg.setAttribute('aria-hidden', 'true');
-    const use = document.createElementNS(svg.namespaceURI, 'use');
-    use.setAttribute('href', `#icon-${name}`);
-    svg.append(use);
+    const svg = window.VylkIcon.element(document, name);
     parent.append(svg);
     return svg;
   }
@@ -137,7 +131,7 @@ export function create({
     profile.type = 'checkbox';
     profile.checked = configuration?.output_profile === 'json_schema';
     profileLabel.append(profile, document.createTextNode('Use native JSON schema'));
-    profile.addEventListener('change', invalidate, {signal: lifetime.signal});
+    profile.addEventListener('change', invalidate);
     // Key and Test come before the limits: a passing test unlocks and prefills them.
     const keyRow = text('div', '', form);
     keyRow.className = 'ai-config-key-row';
@@ -146,7 +140,7 @@ export function create({
       'API Key',
       'password',
       16384,
-      configuration?.has_key ? 'Saved key — leave blank to keep' : 'e.g. sk-or-v1-...',
+      configuration?.has_key ? 'Saved. Leave blank to keep.' : 'e.g. sk-or-v1-...',
       keyRow,
     );
     const testing = text('div', '', keyRow);
@@ -167,20 +161,16 @@ export function create({
     }
     const limits = text('div', '', form);
     limits.className = 'ai-config-limits';
-    field('context_tokens', 'Context window (tokens)', 'number', 8, 'Filled in by Test', limits);
+    field('context_tokens', 'Context window (tokens)', 'number', 8, 'Set by Test', limits);
     field('concurrency', 'Parallel requests', 'number', 1, 'Server default', limits);
     Object.assign(inputs.context_tokens, {min: 2048, max: 16777216, step: 1});
     Object.assign(inputs.concurrency, {min: 1, max: 8, step: 1});
     let contextEdited = Boolean(configuration?.context_tokens);
-    inputs.context_tokens.addEventListener(
-      'input',
-      () => {
-        contextEdited = true;
-        update();
-      },
-      {signal: lifetime.signal},
-    );
-    inputs.concurrency.addEventListener('input', update, {signal: lifetime.signal});
+    inputs.context_tokens.addEventListener('input', () => {
+      contextEdited = true;
+      update();
+    });
+    inputs.concurrency.addEventListener('input', update);
     const actions = text('div', '', form);
     actions.className = 'ai-config-actions';
     const cancel = button('Cancel', actions, async () => {
@@ -400,7 +390,7 @@ export function create({
     // The current list stays until the new one is ready, so refreshing does not flash.
     let configurations;
     try {
-      configurations = await api('/api/ai/configurations', {signal: lifetime.signal});
+      configurations = await api('/api/ai/configurations');
     } catch (error) {
       // Enabled here but not yet on the server: the refresh after the sync renders.
       if (error.code === 'ai_disabled') return;
@@ -471,7 +461,7 @@ export function create({
                   {
                     label: 'Use this provider',
                     disabled: !configuration.checked,
-                    title: configuration.checked ? '' : 'Check this configuration first',
+                    title: configuration.checked ? '' : 'Test this configuration first',
                     run: () =>
                       action((signal) =>
                         api(`/api/ai/configurations/${configuration.id}/default`, {
@@ -504,20 +494,16 @@ export function create({
     const addButton = button('Add configuration', add, () => form(), 'btn-primary');
     addButton.prepend(icon('plus', addButton));
   }
-  toggle.addEventListener(
-    'change',
-    () => {
-      toggle.disabled = true;
-      request?.abort();
-      void setEnabled(toggle.checked)
-        .then(refresh)
-        .catch((error) => errors.alert(error.message))
-        .finally(() => {
-          toggle.disabled = false;
-        });
-    },
-    {signal: lifetime.signal},
-  );
+  toggle.addEventListener('change', () => {
+    toggle.disabled = true;
+    request?.abort();
+    void setEnabled(toggle.checked)
+      .then(refresh)
+      .catch((error) => errors.alert(error.message))
+      .finally(() => {
+        toggle.disabled = false;
+      });
+  });
   return {
     refresh,
     syncEnabled() {
@@ -525,13 +511,6 @@ export function create({
         toggle.checked = enabled();
         void refresh().catch((error) => errors.alert(error.message));
       }
-    },
-    dispose() {
-      generation++;
-      request?.abort();
-      lifetime.abort();
-      activeForm = null;
-      root.replaceChildren();
     },
   };
 }

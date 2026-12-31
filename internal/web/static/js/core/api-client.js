@@ -68,10 +68,14 @@
           trackSync: syncRequest,
           consume: async (response) => ({
             response,
-            body: response.status === 204 ? null : await http.readResponseBody(response),
+            body: [204, 304].includes(response.status)
+              ? null
+              : await http.readResponseBody(response),
           }),
         });
         if (response.status === 204) return true;
+        // Only a request that names its own copy with If-None-Match gets this.
+        if (response.status === 304) return null;
         assertCurrentAuthentication(response, revision);
         if (!response.ok) {
           const error = http.errorFromPayload(body, response.status, response.statusText);

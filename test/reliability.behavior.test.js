@@ -7,14 +7,14 @@ const track = installAppLifecycle();
 describe('F-04 service worker revisions', () => {
   test('does not register a provisional legacy revision before the server revision is known', async () => {
     const register = vi.fn(async () => {});
-    track(await createApp({serviceWorker: {register}}));
+    track(await createApp({serviceWorker: {register, addEventListener() {}}}));
 
     expect(register).not.toHaveBeenCalled();
   });
 
   test('registers the worker with the server-provided frontend revision', async () => {
     const register = vi.fn(async () => {});
-    const app = track(await createApp({serviceWorker: {register}}));
+    const app = track(await createApp({serviceWorker: {register, addEventListener() {}}}));
     register.mockClear();
 
     app.hooks.registerServiceWorker('frontend-hash-123');
@@ -167,7 +167,7 @@ describe('permanent queue rejection recovery', () => {
       note: {id: 'note-b', title: 'Later note', content: 'Continue syncing'},
     });
 
-    expect(await app.hooks.flushPendingChanges()).toBe(true);
+    expect(await app.hooks.flushPendingChanges()).toBeTruthy();
     expect(pushCount).toBe(4);
     expect(await app.hooks.pendingOperations()).toHaveLength(0);
     expect(await app.hooks.getOfflineState('rejectedSync:note-a')).toMatchObject({
@@ -543,7 +543,7 @@ describe('preference sync coordination', () => {
     await app.hooks.savePref('theme', 'default-dark');
     app.hooks.cancelScheduledSync();
 
-    await expect(app.hooks.flushPendingChanges()).resolves.toBe(true);
+    await expect(app.hooks.flushPendingChanges()).resolves.toBeTruthy();
 
     expect(await app.hooks.pendingOperations()).toHaveLength(0);
     expect(JSON.parse(app.window.localStorage.getItem('vylk-prefs'))).toMatchObject({

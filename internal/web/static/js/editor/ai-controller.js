@@ -59,7 +59,7 @@ export function create({
     const now = performance.now();
     if (now - editNoticeAt < 3200) return;
     editNoticeAt = now;
-    showToast('Close AI to edit the note directly.', 'warning');
+    showToast('Close AI to edit the note.', 'warning');
   }
   const editEvents = {signal: lifetime.signal};
   for (const [node, wasReadOnly] of readonly) {
@@ -95,12 +95,7 @@ export function create({
     return node;
   }
   function icon(name, parent) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', 'icon');
-    svg.setAttribute('aria-hidden', 'true');
-    const use = document.createElementNS(svg.namespaceURI, 'use');
-    use.setAttribute('href', `#icon-${name}`);
-    svg.append(use);
+    const svg = window.VylkIcon.element(document, name);
     parent.append(svg);
     return svg;
   }
@@ -212,7 +207,7 @@ export function create({
   body.tabIndex = 0;
   body.setAttribute('role', 'region');
   body.setAttribute('aria-label', 'AI conversation');
-  const offlineNotice = text('p', 'AI is unavailable offline. Your conversation is kept.', body);
+  const offlineNotice = text('p', 'AI is unavailable offline.', body);
   offlineNotice.className = 'ai-offline-notice';
   offlineNotice.setAttribute('role', 'status');
   const emptyState = text('div', '', body);
@@ -270,6 +265,8 @@ export function create({
   const inputRow = text('div', '', composer);
   inputRow.className = 'ai-composer-input';
   const prompt = document.createElement('textarea');
+  // Browsers keep typed text on disk to restore the page, unless told not to.
+  prompt.autocomplete = 'off';
   prompt.id = 'ai-prompt';
   prompt.rows = 1;
   prompt.setAttribute('aria-label', 'Message');
@@ -706,7 +703,7 @@ export function create({
         row.dataset.hunkId = hunk.id;
         const controls = text('div', '', row);
         controls.className = 'ai-actions';
-        const reference = text('span', `${hunk.ref} · Outdated`, controls);
+        const reference = text('span', `${hunk.ref}, outdated`, controls);
         reference.className = 'ai-hunk-ref';
         reference.id = `ai-hunk-ref-${hunk.id}`;
         const dismiss = button(
@@ -1015,7 +1012,7 @@ export function create({
       )
         return;
       if (historyBytes + prompt.value.length > 1 << 20) {
-        showToast('Conversation limit reached. Close AI and start again.', 'warning');
+        showToast('Conversation limit reached. Start a new conversation.', 'warning');
         return;
       }
       const query = prompt.value;

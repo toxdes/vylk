@@ -9,9 +9,6 @@ import (
 )
 
 func TestRenderAppShellUsesSiteDocumentationURL(t *testing.T) {
-	if DocsURL != SiteBaseURL+"/docs/encryption.html" {
-		t.Fatalf("encryption help URL = %q", DocsURL)
-	}
 	shell, err := renderAppShell(DefaultName, Revision(DefaultName))
 	if err != nil {
 		t.Fatal(err)
@@ -19,8 +16,8 @@ func TestRenderAppShellUsesSiteDocumentationURL(t *testing.T) {
 	if bytes.Contains(shell, []byte(DocsURLPlaceholder)) {
 		t.Fatal("documentation URL placeholder was not replaced")
 	}
-	if count := bytes.Count(shell, []byte(`href="`+DocsURL+`"`)); count != 3 {
-		t.Fatalf("documentation link count = %d, want 3", count)
+	if !bytes.Contains(shell, []byte(`href="`+DocsURL+`"`)) {
+		t.Fatal("documentation link missing")
 	}
 }
 

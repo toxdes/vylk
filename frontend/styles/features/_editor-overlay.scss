@@ -24,10 +24,8 @@
 .editor-current-line {
   position: absolute;
   z-index: 0;
-  top: var(--editor-caret-top, 1rem);
   right: var(--editor-content-gutter, var(--panel-padding));
   left: var(--editor-content-gutter, var(--panel-padding));
-  height: var(--editor-caret-height, 1.65rem);
   background: color-mix(in srgb, var(--fg) 4%, transparent);
   opacity: 0;
   pointer-events: none;
@@ -251,7 +249,7 @@ html.is-zen {
   background: transparent;
 }
 
-/* Markdown in Zen sits on the same page as Rich: the wrap holds the gutters and
+/* Markdown in Zen sits on the same page as Rich: here the wrap holds the gutters, and
    the scroller holds the top and bottom space, so text scrolls to the window edge. */
 #editor.zen-mode #note-content {
   padding: var(--zen-writing-top) 0 max(var(--zen-writing-bottom), 50dvh);
@@ -299,9 +297,14 @@ html.is-zen {
   white-space: pre-wrap;
 }
 
-/* In Zen the page wrap holds the gutters, and scrollbars are hidden. */
+/* In Zen the scroller holds the gutters too, so it cuts off nothing that reaches past the
+   text, such as the ring of an image. Scrollbars are hidden. */
+#editor.is-rich.zen-mode .editor-source-wrap {
+  padding: 0;
+}
+
 #editor.is-rich.zen-mode .zen-source-editor {
-  padding: var(--zen-writing-top) 0 max(var(--zen-writing-bottom), 50dvh);
+  padding: var(--zen-writing-top) var(--zen-writing-gutter) max(var(--zen-writing-bottom), 50dvh);
   scrollbar-gutter: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -332,12 +335,28 @@ html.is-zen {
   margin: 0;
 }
 
-// Off-screen blocks skip layout and paint, so an edit lays out only what is
-// near the viewport. A skipped block keeps its last rendered height.
-#editor.is-rich .zen-source-editor > * {
+// Off-screen pages of blocks skip layout and paint, so an edit lays out only what is
+// near the viewport. A skipped page keeps its last rendered height. Each block keeps
+// its margins to itself. A page cuts off what is outside its padding, so that holds the
+// long numbers that hang out of a list.
+#editor.is-rich .zen-page {
+  --zen-list-gutter: var(--doc-list-gutter);
+  --zen-section-gutter: var(--doc-space-4);
+
+  margin-inline: calc(-1 * var(--space-8));
+  padding-inline: var(--space-8);
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 1.65em;
-  margin-inline-start: calc(var(--zen-details-depth, 0) * var(--doc-space-4));
+  contain-intrinsic-block-size: auto 100em;
+}
+
+#editor.is-rich .zen-page > * {
+  contain: layout;
+
+  --zen-list-inset: calc(var(--zen-list-depth, 0) * var(--zen-list-gutter));
+  --zen-section-inset: calc(var(--zen-details-depth, 0) * var(--zen-section-gutter));
+  --zen-inset: calc(var(--zen-section-inset) + var(--zen-list-inset));
+
+  margin-inline-start: var(--zen-inset);
 }
 
 #editor.is-rich .zen-editor-line.zen-block-heading {
@@ -348,9 +367,12 @@ html.is-zen {
   margin: 0;
 }
 
-#editor.is-rich .zen-quote-group .zen-editor-line {
-  border-inline-start: 0;
-  padding-inline-start: 0;
+// A box in a quote is set in by the list items it is in there, not by those around the quote.
+#editor.is-rich .zen-quote-group > * {
+  --zen-list-depth: 0;
+  --zen-inset: calc(var(--zen-list-depth) * var(--zen-list-gutter));
+
+  margin-inline-start: var(--zen-inset);
 }
 
 /* Code reads like Preview's framed block; the language shows on hover. */
@@ -529,8 +551,56 @@ html.is-zen {
 }
 
 #editor.is-rich .zen-list-nested,
-#editor.is-rich .zen-list > li + li {
+#editor.is-rich .zen-list > li + li,
+#editor.is-rich .zen-quote-group + .zen-list,
+#editor.is-rich .zen-editor-line[style*='--zen-list-depth'] + .zen-list {
   margin-block-start: var(--doc-gap-item);
+}
+
+/* An item right below a block is as far from it as other text. */
+#editor.is-rich
+  :is(.zen-table-scroll, .zen-code-group, .zen-quote-group[data-callout])
+  + .zen-list {
+  margin-block-start: var(--doc-gap-block);
+}
+
+/* The marker of an item that starts with another block stands beside that block, on its
+   first line. The item has a line of its own while it holds the caret. */
+#editor.is-rich .zen-list > li[data-zen-lead]:not(.is-active) {
+  --lead-inset: 0px;
+  --lead-leading: var(--doc-leading);
+
+  min-height: 0;
+  padding-block-start: var(--lead-inset);
+  line-height: var(--lead-leading);
+
+  &:not([data-zen-lead='item']) {
+    margin-block-end: calc(-1em * var(--lead-leading) - var(--lead-inset));
+  }
+
+  &[data-zen-lead='item'] > .zen-list {
+    margin-block-start: calc(-1em * var(--doc-leading));
+  }
+
+  &[data-zen-lead='table'] {
+    --lead-inset: calc(var(--doc-space-2) + var(--hairline));
+  }
+
+  &[data-zen-lead='code'] {
+    --lead-inset: calc(var(--doc-space-4) + var(--hairline));
+  }
+
+  @each $level in (1, 2, 3, 4, 5) {
+    &[data-zen-lead='h#{$level}'] {
+      --lead-leading: var(--leading-tight);
+
+      font-size: var(--doc-text-h#{$level});
+    }
+  }
+}
+
+#editor.is-rich .zen-list > li[data-zen-lead]:not(.is-active)::marker {
+  font-size: var(--rich-font-size);
 }
 
 /* The table sits on the text column like Preview's. Its controls live in a
@@ -546,6 +616,7 @@ html.is-zen {
   position: relative;
   z-index: 1;
   margin: calc(-1 * var(--table-gutter));
+  margin-inline-start: calc(var(--zen-inset) - var(--table-gutter));
   padding: var(--table-gutter);
   overflow-x: auto;
 
@@ -677,6 +748,19 @@ html.is-zen {
   width: calc(var(--table-gutter) - 2 * var(--space-0-5));
 }
 
+/* In a quote the button fits between the bar and the table. */
+#editor.is-rich
+  .zen-quote-group:not([data-callout])
+  .zen-table-cell-menu[data-zen-table-menu='row'] {
+  left: calc(-1 * var(--doc-space-3));
+  justify-content: center;
+  width: var(--doc-space-3);
+
+  .icon {
+    transform: rotate(90deg);
+  }
+}
+
 #editor.is-rich .zen-table-cell-menu[data-zen-table-menu='column'] {
   top: calc(-1 * var(--table-gutter) + var(--space-0-5));
   right: var(--space-0-5);
@@ -744,17 +828,23 @@ html.is-zen {
   border-block-start: var(--hairline) solid var(--border);
 }
 
+/* In a callout they reach over its edge. */
 #editor.is-rich
+  .zen-quote-group[data-callout]
+  :is(.zen-table-actions, .zen-table-add-row, .zen-table-add-column) {
+  background: var(--card-bg);
+}
+
+#editor.is-rich
+  .zen-table-frame
   :is(.zen-table-actions, .zen-table-add-row, .zen-table-add-column):is(:hover, :focus-visible) {
   background: var(--surface-hover);
 }
 
 /* List, quote and code containers reset their margins, so the section indent
    is applied again after them with a more specific selector. */
-#editor.is-rich .zen-source-editor > .zen-list,
-#editor.is-rich .zen-source-editor > .zen-quote-group,
-#editor.is-rich .zen-source-editor > .zen-code-group {
-  margin-inline-start: calc(var(--zen-details-depth, 0) * var(--doc-space-4));
+#editor.is-rich .zen-page > :is(.zen-list, .zen-quote-group, .zen-code-group) {
+  margin-inline-start: var(--zen-inset);
 }
 
 /* The box hangs in the list gutter where a bullet's marker sits. */
@@ -817,47 +907,47 @@ html.is-zen {
 
 /* A blank source line is the gap between two blocks. It keeps its element so a
    click can type there, and expands to a full line while it holds the caret. */
-#editor.is-rich .zen-editor-line.zen-block-blank {
+#editor.is-rich .zen-editor-line[data-zen-gap] {
   --zen-blank-gap: var(--doc-gap-block);
 
   height: var(--zen-blank-gap);
   min-height: var(--zen-blank-gap);
-  margin: 0;
+  margin-block: 0;
   transition: height var(--motion-duration) var(--motion-ease);
 }
 
-#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-gap='heading'] {
+#editor.is-rich .zen-editor-line[data-zen-gap='heading'] {
   --zen-blank-gap: var(--doc-gap-heading);
 }
 
 /* A second blank in a row is an empty line the writer asked for. */
-#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-gap='line'] {
+#editor.is-rich .zen-editor-line[data-zen-gap='line'] {
   --zen-blank-gap: var(--doc-line);
 }
 
-#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-gap='none'],
-#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-gap='first'] {
+#editor.is-rich .zen-editor-line[data-zen-gap='none'],
+#editor.is-rich .zen-editor-line[data-zen-gap='first'] {
   --zen-blank-gap: 0;
 }
 
 /* Set beside a blank line holding the caret; see `syncCaretGaps`. */
-#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-caret-gap='block'] {
+#editor.is-rich .zen-editor-line[data-zen-caret-gap='block'] {
   --zen-blank-gap: var(--doc-gap-block);
 }
 
-#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-caret-gap='heading'] {
+#editor.is-rich .zen-editor-line[data-zen-caret-gap='heading'] {
   --zen-blank-gap: var(--doc-gap-heading);
 }
 
-#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-caret-gap='none'] {
+#editor.is-rich .zen-editor-line[data-zen-caret-gap='none'] {
   --zen-blank-gap: 0;
 }
 
-#editor.is-rich .zen-editor-line.zen-block-blank[data-zen-caret-gap='line'] {
+#editor.is-rich .zen-editor-line[data-zen-caret-gap='line'] {
   --zen-blank-gap: var(--doc-line);
 }
 
-#editor.is-rich .zen-editor-line.zen-block-blank.is-active {
+#editor.is-rich .zen-editor-line[data-zen-gap].is-active {
   height: var(--doc-line);
   min-height: var(--doc-line);
   position: relative;
@@ -868,9 +958,7 @@ html.is-zen {
 }
 
 /* Only a non-empty document shows the / hint; an empty one shows its own placeholder. */
-#editor.is-rich
-  .zen-source-editor:not(.is-empty)
-  .zen-editor-line.zen-block-blank.is-active::before {
+#editor.is-rich .zen-source-editor:not(.is-empty) .zen-editor-line[data-zen-gap].is-active::before {
   position: absolute;
   color: var(--muted);
   content: 'Type / for commands…';
@@ -894,6 +982,14 @@ html.is-zen {
   position: absolute;
   color: var(--muted);
   content: 'Add section content…';
+  pointer-events: none;
+}
+
+/* So does a callout without text. */
+#editor.is-rich .zen-block-callout + .zen-block-quote:last-child:has(> [data-zen-caret])::before {
+  position: absolute;
+  color: var(--muted);
+  content: 'Add callout content…';
   pointer-events: none;
 }
 
@@ -983,7 +1079,11 @@ html.is-zen {
 }
 
 #editor.is-rich .zen-quote-group[data-callout] > :not(.zen-block-callout) {
-  margin-inline-start: var(--callout-label-inset);
+  margin-inline-start: calc(var(--callout-label-inset) + var(--zen-inset));
+}
+
+#editor.is-rich .zen-quote-group[data-callout] > .zen-table-scroll {
+  margin-inline-start: calc(var(--callout-label-inset) + var(--zen-inset) - var(--table-gutter));
 }
 
 #editor.is-rich .zen-editor-line.zen-block-callout {
@@ -1005,6 +1105,7 @@ html.is-zen {
   font: inherit;
   font-weight: var(--weight-medium);
   cursor: pointer;
+  vertical-align: top;
 }
 
 #editor.is-rich .zen-editor-line.zen-block-callout .zen-callout-picker:hover,
@@ -1056,10 +1157,12 @@ html.is-zen {
   pointer-events: auto;
 }
 
-/* A larger pointer target without changing the gutter's geometry. */
+/* A larger pointer target without changing the gutter's geometry. It stops at the
+   text, so a press on a line's first letter still places the caret. */
 .zen-block-drag::after {
   position: absolute;
   inset: calc(-0.5 * (var(--icon-button-size) - var(--doc-space-3)));
+  inset-inline-end: calc(var(--icon-size-sm) - var(--doc-block-gutter));
   content: '';
 }
 

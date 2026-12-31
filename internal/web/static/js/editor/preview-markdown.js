@@ -16,7 +16,7 @@
   // A callout is the same GitHub alert shape the Rich editor writes: a quote
   // block whose first line is a keyword marker and whose next line is quoted.
   // The quote prefix follows the editor's rule: `>` or `>` plus whitespace.
-  const quoteLine = /^ {0,3}>(?:[ \t]+|$)/;
+  const quoteLine = /^ {0,3}>(?:[ \t]|$)/;
   const alertMarker = /^( {0,3})>[ \t]?\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$/i;
   // A one-line HTML comment directly above an alert belongs to the callout.
   const alertComment = /^ {0,3}<!--[^\n]*-->[ \t]*$/;
@@ -64,7 +64,7 @@
             tokens: [],
           };
           this.lexer.inlineTokens(summary, token.summaryTokens);
-          this.lexer.blockTokens(source.slice(index, cursor), token.tokens);
+          blockTokens(this.lexer, source.slice(index, cursor), token.tokens);
           return token;
         }
       }
@@ -72,6 +72,14 @@
       cursor = line.end + 1;
     }
     return null;
+  }
+
+  // Text in a block is paragraphs, also where the block is in a list item.
+  function blockTokens(lexer, source, tokens) {
+    const {top} = lexer.state;
+    lexer.state.top = true;
+    lexer.blockTokens(source, tokens);
+    lexer.state.top = top;
   }
 
   function renderer(token) {
@@ -106,7 +114,7 @@
       kind: marker[2].toUpperCase(),
       tokens: [],
     };
-    this.lexer.blockTokens(lines.join('\n'), token.tokens);
+    blockTokens(this.lexer, lines.join('\n'), token.tokens);
     return token;
   }
 
@@ -118,21 +126,45 @@
     return `<blockquote class="preview-callout preview-callout-${token.kind.toLowerCase()}"><p class="preview-callout-title"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-${icon}"></use></svg>${label}</p>\n${body}</blockquote>\n`;
   }
 
-  function start(source) {
-    const index = source.search(/^ {0,3}<details[ \t>]/im);
-    return index < 0 ? undefined : index;
+  // marked asks at every paragraph, past its first character, where the next such block
+  // starts. Only a later line of the paragraph matters, and searching the whole rest of the
+  // note each time is quadratic.
+  function startOf(pattern) {
+    return (source) => {
+      const line = source.indexOf('\n') + 1;
+      const end = source.search(/\n *\n/);
+      const index = line
+        ? source.slice(line, end < 0 ? source.length : end + 1).search(pattern)
+        : -1;
+      return index < 0 ? undefined : line + index;
+    };
   }
 
-  function calloutStart(source) {
-    const index = source.search(
-      /^ {0,3}(?:<!--[^\n]*-->[ \t]*\n {0,3})?>[ \t]?\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/im,
-    );
-    return index < 0 ? undefined : index;
+  const start = startOf(/^ {0,3}<details[ \t>]/im);
+  const calloutStart = startOf(
+    /^ {0,3}(?:<!--[^\n]*-->[ \t]*\n {0,3})?>[ \t]?\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/im,
+  );
+
+  // `$$` around a formula on lines of its own is another form of a `math` fence.
+  const mathStart = startOf(/^ {0,3}\$\$/m);
+
+  function mathTokenizer(source) {
+    const open = /^ {0,3}\$\$/.exec(source)?.[0].length;
+    const end = open ? source.indexOf('$$', open) : -1;
+    const close = end < 0 ? null : /^\$\$[ \t]*(?:\n|$)/.exec(source.slice(end));
+    const text = close ? source.slice(open, end) : '';
+    if (!text.trim()) return undefined;
+    const raw = source.slice(0, end + close[0].length);
+    return {
+      type: 'code',
+      raw,
+      lang: 'math',
+      text: text.replace(/^[ \t]*(?:\n|(?=\S))/, '').trimEnd(),
+    };
   }
 
-  // `<br>` is the only raw HTML vylk renders. It is the GFM spelling for a line
-  // break inside a table cell, and allowing just this tag keeps other HTML
-  // escaped.
+  // `<br>` is the GFM spelling for a line break inside a table cell. With the plain
+  // pairs below it is the only raw HTML vylk renders; other HTML stays escaped.
   function brTokenizer(source) {
     const match = /^<br\s*\/?>/i.exec(source);
     if (!match) return undefined;
@@ -141,6 +173,29 @@
 
   function brRenderer() {
     return '<br>';
+  }
+
+  // Text marks that Markdown has no sign for. Rich writes `<u>`; the others are
+  // common in notes from elsewhere. A tag with attributes stays text.
+  function pairTokenizer(source) {
+    const match = /^<(u|kbd|mark|sub|sup)>([^]{0,5000}?)<\/\1>/i.exec(source);
+    if (!match) return undefined;
+    return {
+      type: 'pair',
+      raw: match[0],
+      tag: match[1].toLowerCase(),
+      tokens: this.lexer.inlineTokens(match[2], []),
+    };
+  }
+
+  function pairRenderer(token) {
+    return `<${token.tag}>${this.parser.parseInline(token.tokens)}</${token.tag}>`;
+  }
+
+  // A comment is a note to whoever reads the source.
+  function commentTokenizer(source) {
+    const match = /^<!--[^]*?-->/.exec(source);
+    return match ? {type: 'comment', raw: match[0]} : undefined;
   }
 
   function escapeText(value) {
@@ -190,6 +245,15 @@
     return `<div class="preview-math">${result.html}</div>\n`;
   }
 
+  // A formula within text. Its source shows while the renderer loads or cannot read it.
+  function mathRenderer(token) {
+    const result = root.VylkMath.render(token.text, {inline: true});
+    if (result.html) return `<span class="preview-math-inline">${result.html}</span>`;
+    const state = result.pending ? 'pending' : 'error';
+    const title = result.error ? ` title="${escapeText(result.error)}"` : '';
+    return `<span class="preview-math-inline preview-math-${state}"${title}>${escapeText(token.raw)}</span>`;
+  }
+
   function tokenTag(token) {
     if (token.type === 'blockquote') return 'BLOCKQUOTE';
     if (token.type === 'callout') return 'BLOCKQUOTE';
@@ -208,6 +272,16 @@
   }
 
   const columnsComment = /^ {0,3}<!--[ \t]*vylk:columns(?:[ \t]+\d{1,3})+[ \t]*-->\s*$/;
+
+  function onlyComments(raw) {
+    let rest = raw.trimStart();
+    do {
+      const end = rest.startsWith('<!--') ? rest.indexOf('-->', 4) : -1;
+      if (end < 0) return false;
+      rest = rest.slice(end + 3).trimStart();
+    } while (rest);
+    return true;
+  }
 
   // Markdown folds a run of blank lines into one gap. As in Rich, each blank line past the
   // first is kept as an empty line and a run of three or more closes with the gap again,
@@ -251,6 +325,27 @@
     };
   }
 
+  let tokenizer = null;
+
+  // One dash below text is an item, a table or a smiley being typed, not a line under a
+  // heading or the header of a table.
+  function textTokenizer(marked) {
+    if (!tokenizer && typeof marked?.Tokenizer === 'function') {
+      tokenizer = new marked.Tokenizer();
+      const {lheading, table} = marked.Tokenizer.prototype;
+      tokenizer.lheading = function (source) {
+        const token = lheading.call(this, source);
+        return token && !/\n[ \t]*-[ \t]*\n*$/.test(token.raw) ? token : undefined;
+      };
+      tokenizer.table = function (source) {
+        const token = table.call(this, source);
+        const line = token?.raw.split('\n', 2)[1];
+        return token && !/^ *(?:(?:\| *)?:?-:?|:?-:? *\|)[ \t]*$/.test(line) ? token : undefined;
+      };
+    }
+    return tokenizer;
+  }
+
   let gappedExtensions = null;
 
   function optionsFor(marked, escapeHTML) {
@@ -262,10 +357,11 @@
       ),
     };
     const options = {breaks: true, gfm: true, extensions: gappedExtensions};
+    if (textTokenizer(marked)) options.tokenizer = tokenizer;
     if (typeof marked?.Renderer === 'function') {
       const renderer = new marked.Renderer();
       renderer.html = (token) =>
-        columnsComment.test(token.raw ?? '') ? '' : escapeHTML(token.text ?? token.raw ?? '');
+        onlyComments(token.raw ?? '') ? '' : escapeHTML(token.text ?? token.raw ?? '');
       for (const name of ['blockquote', 'heading', 'hr', 'list', 'paragraph'])
         renderer[name] = withEmptyLines(renderer[name]);
       options.renderer = renderer;
@@ -310,23 +406,27 @@
   let extensions = null;
 
   root.VylkPreviewMarkdown = {
+    tokenizer: () => textTokenizer(root.marked),
     describe,
     annotate,
     optionsFor,
-    tokenTag,
     // marked only reads extensions in the normalised shape `use()` builds.
     extensions() {
       extensions ??= Object.freeze({
-        block: [tokenize, calloutTokenizer],
-        inline: [brTokenizer],
+        block: [tokenize, calloutTokenizer, mathTokenizer],
+        inline: [brTokenizer, pairTokenizer, commentTokenizer, root.VylkMath.tokenizeInline],
         renderers: {
           details: renderer,
           callout: calloutRenderer,
           br: brRenderer,
+          pair: pairRenderer,
+          comment: () => '',
           code: codeRenderer,
           table: tableRenderer,
+          math: mathRenderer,
         },
-        startBlock: [start, calloutStart],
+        startBlock: [start, calloutStart, mathStart],
+        startInline: [root.VylkMath.startInline],
         childTokens: {},
       });
       return extensions;

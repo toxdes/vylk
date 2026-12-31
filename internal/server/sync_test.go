@@ -118,9 +118,8 @@ func TestSyncPushOrdersAndDeduplicatesOperations(t *testing.T) {
 	if len(response.Acknowledged) != 1 || response.Acknowledged[0].Status != "applied" || response.Acknowledged[0].Revision != 1 || response.ExpectedSequence != 2 {
 		t.Fatalf("first response = %#v", response)
 	}
-	var recordedOperation string
-	if err := db.QueryRow("SELECT operation FROM sync_operations WHERE device_id = ? AND client_sequence = 1", "device_a").Scan(&recordedOperation); err != nil || !strings.Contains(recordedOperation, "first body") || !strings.Contains(recordedOperation, "before edit") {
-		t.Fatalf("recorded operation = %q, %v", recordedOperation, err)
+	if stored := response.Acknowledged[0].UpdatedAt; stored == "" || response.Acknowledged[0].Tags != nil || response.SyncFrom != 0 || response.SyncTo != 1 {
+		t.Fatalf("first response does not say what was stored: %#v", response)
 	}
 
 	result = push(first)
@@ -157,22 +156,55 @@ func TestSyncPushOrdersAndDeduplicatesOperations(t *testing.T) {
 		t.Fatalf("conflict push status = %d: %s", result.Code, result.Body.String())
 	}
 	response = decode(result)
+	if response.SyncFrom != 1 || response.SyncTo != 1 || response.Acknowledged[0].UpdatedAt != "" {
+		t.Fatalf("a conflict stored nothing: %#v", response)
+	}
 	if len(response.Acknowledged) != 1 || response.Acknowledged[0].Status != "conflict" || response.Acknowledged[0].CurrentRevision != 1 || response.ExpectedSequence != 3 {
 		t.Fatalf("conflict response = %#v", response)
 	}
+
+	// Tags the server rewrites are not what the device sent, so the answer holds them.
+	retagged := syncPushRequest{DeviceID: "device_a", Operations: []syncOperationRequest{{
+		ClientSequence: 3, OpID: "operation_4", Type: "note.save", NoteID: "tagged-note", BaseRevision: &baseRevision, Tags: "one, one",
+	}}}
+	if response = decode(push(retagged)); response.Acknowledged[0].Status != "applied" || response.Acknowledged[0].Tags == nil || *response.Acknowledged[0].Tags != "one" {
+		t.Fatalf("rewritten tags response = %#v", response)
+	}
 }
 
-func TestChangeBurstKeepsLatestPerKind(t *testing.T) {
-	events := event.NewBroker()
-	sub := events.Subscribe()
-	defer events.Unsubscribe(sub)
-	events.Publish(event.Change{Type: "notes", Sequence: 1})
-	events.Publish(event.Change{Type: "preferences", Revision: 2})
-	events.Publish(event.Change{Type: "notes", Sequence: 3})
-	<-sub
-	batch := events.Take(sub)
-	if hints := batch.Changes(); len(hints) != 2 || hints[0].Sequence != 3 || hints[1].Revision != 2 || len(sub) != 0 {
-		t.Fatal(hints)
+func TestNoteListAnswersACurrentCopyWithoutTheList(t *testing.T) {
+	for _, vault := range []bool{false, true} {
+		db := testDatabase(t)
+		a := &app{db: db, notesDir: t.TempDir(), noteCache: notepkg.NewCache()}
+		table, list := "notes", a.handleListNotes
+		if vault {
+			table, list = "vault_notes", a.handleVaultListNotes
+		}
+		for _, id := range []string{"b", "a"} {
+			columns, values := "id, title, filename, tags, created_at, updated_at, revision", "?, '', ? || '.f', '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 2"
+			if vault {
+				columns, values = "id, summary, filename, created_at, updated_at, revision, epoch", "?, '{}', ? || '.f', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 2, 1"
+			}
+			if _, err := db.Exec("INSERT INTO "+table+" ("+columns+") VALUES ("+values+")", id, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		get := func(known string) *httptest.ResponseRecorder {
+			r := httptest.NewRequest(http.MethodGet, "/api/notes", nil)
+			r.Header.Set("If-None-Match", known)
+			result := httptest.NewRecorder()
+			list(result, r)
+			return result
+		}
+		digest := func(text string) string { return `"` + notepkg.ContentHash([]byte(text)) + `"` }
+		if result := get(digest("a:2\nb:2\n")); result.Code != http.StatusNotModified || result.Body.Len() != 0 {
+			t.Errorf("vault %v: a current copy got %d with %d bytes", vault, result.Code, result.Body.Len())
+		}
+		for _, known := range []string{"", digest("a:2\n"), digest("a:2\nb:1\n"), digest("b:2\na:2\n")} {
+			if result := get(known); result.Code != http.StatusOK || !strings.Contains(result.Body.String(), `"id":"b"`) {
+				t.Errorf("vault %v: %q got %d: %s", vault, known, result.Code, result.Body)
+			}
+		}
 	}
 }
 
@@ -452,119 +484,40 @@ func TestListSyncChangesRequestsResetAfterCompaction(t *testing.T) {
 	}
 }
 
-func TestCompactSyncOperationPayloadsPreservesAcknowledgements(t *testing.T) {
-	db := testDatabase(t)
-	previousLimit := maxSyncOperationPayloadBytes
-	maxSyncOperationPayloadBytes = 30
-	t.Cleanup(func() { maxSyncOperationPayloadBytes = previousLimit })
-	tx, err := db.Begin()
-	if err != nil {
-		t.Fatalf("begin transaction: %v", err)
-	}
-	defer tx.Rollback()
-	for sequence, payload := range []string{"first-payload-is-large", "second-payload-is-large"} {
-		if _, err := tx.Exec("INSERT INTO sync_operations (device_id, client_sequence, op_id, op_type, result, operation, applied_at) VALUES (?, ?, ?, ?, ?, ?, ?)", "device", sequence+1, "op"+strconv.Itoa(sequence+1), "noop", `{"status":"applied"}`, payload, "2026-01-01T00:00:00Z"); err != nil {
-			t.Fatalf("insert operation %d: %v", sequence, err)
-		}
-	}
-	if _, err := tx.Exec("UPDATE sync_operation_stats SET operation_count = 2, payload_bytes = (SELECT COALESCE(SUM(length(operation)), 0) FROM sync_operations) WHERE id = 1"); err != nil {
-		t.Fatalf("update sync operation stats: %v", err)
-	}
-	if err := compactSyncOperationPayloads(tx); err != nil {
-		t.Fatalf("compact payloads: %v", err)
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatalf("commit compacted operations: %v", err)
-	}
-	var compactedCount, resultCount int
-	if err := db.QueryRow("SELECT count(*) FROM sync_operations WHERE operation = ?", compactedOperationPayload).Scan(&compactedCount); err != nil {
-		t.Fatalf("count compacted payloads: %v", err)
-	}
-	if err := db.QueryRow("SELECT count(*) FROM sync_operations WHERE result = ?", `{"status":"applied"}`).Scan(&resultCount); err != nil {
-		t.Fatalf("count acknowledgements: %v", err)
-	}
-	if compactedCount == 0 || resultCount != 2 {
-		t.Fatalf("compacted = %d, acknowledgements = %d", compactedCount, resultCount)
-	}
-	var trackedBytes, actualBytes int64
-	if err := db.QueryRow("SELECT payload_bytes FROM sync_operation_stats WHERE id = 1").Scan(&trackedBytes); err != nil {
-		t.Fatalf("read tracked payload bytes: %v", err)
-	}
-	if err := db.QueryRow("SELECT COALESCE(SUM(length(operation)), 0) FROM sync_operations").Scan(&actualBytes); err != nil || trackedBytes != actualBytes {
-		t.Fatalf("tracked payload bytes = %d, actual = %d, %v", trackedBytes, actualBytes, err)
-	}
-}
-
-func TestCompactSyncOperationAcknowledgementsKeepsPayloadStatsExact(t *testing.T) {
-	db := testDatabase(t)
-	previousLimit := maxSyncOperationAcknowledgements
-	maxSyncOperationAcknowledgements = 1
-	t.Cleanup(func() { maxSyncOperationAcknowledgements = previousLimit })
-	for sequence, payload := range []string{"first-payload", "second-payload"} {
-		if _, err := db.Exec("INSERT INTO sync_operations (device_id, client_sequence, op_id, op_type, result, operation, applied_at) VALUES (?, ?, ?, ?, ?, ?, ?)", "device", sequence+1, "op"+strconv.Itoa(sequence+1), "noop", `{"status":"applied"}`, payload, fmt.Sprintf("2026-01-01T00:00:0%dZ", sequence)); err != nil {
-			t.Fatalf("insert operation %d: %v", sequence, err)
-		}
-	}
-	if _, err := db.Exec("UPDATE sync_operation_stats SET operation_count = 2, payload_bytes = (SELECT COALESCE(SUM(length(operation)), 0) FROM sync_operations) WHERE id = 1"); err != nil {
-		t.Fatalf("seed sync operation stats: %v", err)
-	}
-	tx, err := db.Begin()
-	if err != nil {
-		t.Fatalf("begin compaction: %v", err)
-	}
-	if err := compactSyncOperationAcknowledgements(tx); err != nil {
-		tx.Rollback()
-		t.Fatalf("compact acknowledgements: %v", err)
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatalf("commit compaction: %v", err)
-	}
-
-	var trackedBytes, actualBytes int64
-	if err := db.QueryRow("SELECT payload_bytes FROM sync_operation_stats WHERE id = 1").Scan(&trackedBytes); err != nil {
-		t.Fatalf("read tracked payload bytes: %v", err)
-	}
-	if err := db.QueryRow("SELECT COALESCE(SUM(length(operation)), 0) FROM sync_operations").Scan(&actualBytes); err != nil {
-		t.Fatalf("read actual payload bytes: %v", err)
-	}
-	if trackedBytes != actualBytes {
-		t.Fatalf("tracked payload bytes = %d, actual = %d", trackedBytes, actualBytes)
-	}
-}
-
 func TestCompactSyncOperationAcknowledgementsBoundsDeletionBatch(t *testing.T) {
 	db := testDatabase(t)
-	previousLimit := maxSyncOperationAcknowledgements
-	maxSyncOperationAcknowledgements = 1
-	t.Cleanup(func() { maxSyncOperationAcknowledgements = previousLimit })
 	total := syncOperationCompactionBatchSize + 2
 	for sequence := 1; sequence <= total; sequence++ {
-		if _, err := db.Exec("INSERT INTO sync_operations (device_id, client_sequence, op_id, op_type, result, operation, applied_at) VALUES (?, ?, ?, 'noop', '{}', '{}', ?)", "device", sequence, "op"+strconv.Itoa(sequence), fmt.Sprintf("2026-01-01T00:00:%02dZ", sequence)); err != nil {
+		if _, err := db.Exec("INSERT INTO sync_operations (device_id, client_sequence, op_id, op_type, result, applied_at) VALUES (?, ?, ?, 'noop', '{}', ?)", "device", sequence, "op"+strconv.Itoa(sequence), fmt.Sprintf("2026-01-01T00:00:%02dZ", sequence)); err != nil {
 			t.Fatalf("insert operation %d: %v", sequence, err)
 		}
 	}
-	if _, err := db.Exec("UPDATE sync_operation_stats SET operation_count = ?, payload_bytes = (SELECT COALESCE(SUM(length(operation)), 0) FROM sync_operations) WHERE id = 1", total); err != nil {
+	if _, err := db.Exec("UPDATE sync_operation_stats SET operation_count = ? WHERE id = 1", total); err != nil {
 		t.Fatalf("seed sync operation stats: %v", err)
 	}
 	tx, err := db.Begin()
 	if err != nil {
 		t.Fatalf("begin compaction: %v", err)
 	}
-	if err := compactSyncOperationAcknowledgements(tx); err != nil {
+	if err := compactSyncOperationAcknowledgements(tx, 1); err != nil {
 		tx.Rollback()
 		t.Fatalf("compact acknowledgements: %v", err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatalf("commit compaction: %v", err)
 	}
-	var remaining int
-	if err := db.QueryRow("SELECT COUNT(*) FROM sync_operations").Scan(&remaining); err != nil || remaining != 2 {
-		t.Fatalf("remaining operations = %d, %v; want 2", remaining, err)
+	var remaining, counted int
+	if err := db.QueryRow("SELECT (SELECT COUNT(*) FROM sync_operations), operation_count FROM sync_operation_stats").Scan(&remaining, &counted); err != nil || remaining != 2 || counted != 2 {
+		t.Fatalf("remaining operations = %d, counted %d, %v; want 2", remaining, counted, err)
 	}
 }
 
 func TestRepairSyncOperationStatsMigrationRecountsExistingRows(t *testing.T) {
 	db := testDatabase(t)
+	// Version 32 drops the payload columns this migration still counts.
+	if _, err := db.Exec("ALTER TABLE sync_operations ADD COLUMN operation TEXT NOT NULL DEFAULT '{}'; ALTER TABLE sync_operation_stats ADD COLUMN payload_bytes INTEGER NOT NULL DEFAULT 0"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec("INSERT INTO sync_operations (device_id, client_sequence, op_id, op_type, result, operation, applied_at) VALUES ('device', 1, 'op1', 'noop', '{}', 'existing-payload', '2026-01-01T00:00:00Z')"); err != nil {
 		t.Fatalf("insert existing operation: %v", err)
 	}

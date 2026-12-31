@@ -5,29 +5,27 @@
   max-width: calc(100vw - 2 * var(--space-2));
 }
 
-/* Glyphs with hit areas that meet; the padding leaves room for the outer half of each. */
-.zen-selection-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(var(--icon-button-size) - var(--icon-size-sm));
-  padding: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2 + var(--space-1));
+/* One row in the place of the view bar, which goes on past the edge of the screen. */
+.zen-selection-toolbar.is-docked {
+  --dock-inset: calc((var(--icon-button-size) - var(--icon-size-sm)) / 2);
+
+  flex-wrap: nowrap;
+  max-width: none;
+  padding: var(--dock-inset);
+  padding-block-end: calc(var(--dock-inset) + env(safe-area-inset-bottom));
+  border-width: var(--hairline) 0 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+  inset-inline: 0;
 }
 
-.zen-selection-toolbar button {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  color: var(--fg);
-}
-
-.zen-selection-toolbar button[aria-pressed='true'],
-.zen-selection-toolbar button[aria-pressed='mixed'] {
-  color: var(--accent);
-}
-
-.zen-selection-toolbar button:disabled {
-  opacity: var(--opacity-disabled);
-  cursor: default;
+/* Half a button at the edge shows that there are more. */
+@media (max-width: 40em) {
+  .zen-selection-toolbar.is-docked {
+    gap: calc(100vw / 7.5 - var(--icon-size-sm));
+  }
 }
 
 /* Two stacked fields; the URL field holds the apply action. The top padding
@@ -41,15 +39,26 @@
 .zen-link-popup {
   width: var(--overlay-width-sm);
   padding: var(--space-2-5);
-  overflow-y: auto;
 }
 
 .zen-link-popup .label-input__error {
   margin: 0;
 }
 
+/* What the link field matches, over whatever is below it. */
+.zen-link-targets {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + var(--space-1));
+  overflow: hidden auto;
+  inset-inline: 0;
+}
+
+.zen-link-targets[hidden] {
+  display: none;
+}
+
 @media (pointer: coarse) {
-  .zen-selection-toolbar,
   .zen-link-popup {
     --icon-button-size: var(--control-touch-size);
   }
@@ -59,16 +68,16 @@
   }
 }
 
-/* Slash menu: a fixed panel below the caret over a transparent full-viewport
-   backdrop. It appears instantly and follows the tag menu's look. */
-.zen-slash-backdrop {
+/* The list at the caret, for blocks and links: a fixed panel that appears instantly and
+   follows the tag menu's look. The slash menu puts a transparent backdrop behind it. */
+.zen-suggest-backdrop {
   position: fixed;
   z-index: var(--layer-popover);
   inset: 0;
   background: transparent;
 }
 
-.zen-slash-menu {
+.zen-suggest {
   position: fixed;
   z-index: calc(var(--layer-popover) + 1);
   top: 0;
@@ -78,31 +87,35 @@
   overflow: hidden auto;
 }
 
-.zen-slash-row.is-selected {
+.zen-suggest-row.is-selected {
   background: var(--surface-hover);
 }
 
-.zen-slash-row.is-disabled {
-  color: var(--muted);
-  cursor: default;
-}
-
-/* Not built yet. Outlined like a key cap, in small capitals; the label takes the
-   rest of the row. */
-.zen-slash-row > .zen-slash-soon {
+/* What tells two rows of one name apart, such as a note's date. */
+.zen-suggest-detail {
   flex: none;
-  padding: 0 var(--space-1);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-sm);
   color: var(--muted);
-  font-size: var(--text-3xs);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-caps);
-  line-height: var(--leading-normal);
-  text-transform: uppercase;
+  font-size: var(--text-xs);
 }
 
-.zen-slash-empty {
+/* Titles need more room than block names. On a phone the list spans the screen above the
+   keyboard, its best match at the bottom. */
+.zen-suggest.zen-mention {
+  width: var(--overlay-width-sm);
+}
+
+.zen-suggest.is-docked {
+  width: calc(100% - 2 * var(--space-2));
+
+  --control-compact-height: var(--control-touch-size);
+}
+
+.zen-suggest.is-docked > .zen-suggest-list {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.zen-suggest-empty {
   display: grid;
   min-height: var(--control-compact-height);
   padding: 0 var(--space-2);
@@ -123,4 +136,60 @@
   width: calc(14 * var(--font-size));
   max-height: calc(20 * var(--font-size));
   overflow-y: auto;
+}
+
+.zen-menu[hidden] {
+  display: none;
+}
+
+/* On a phone, a link's actions rise from the bottom, over the dimmed note. */
+.zen-menu-backdrop {
+  position: fixed;
+  z-index: var(--layer-popover);
+  inset: 0;
+  background: var(--overlay-backdrop);
+  animation: modal-backdrop-in var(--overlay-enter-duration) var(--overlay-enter-ease);
+}
+
+.zen-menu-backdrop[hidden] {
+  display: none;
+}
+
+.zen-menu.is-sheet {
+  --control-compact-height: var(--control-touch-size);
+
+  inset: auto 0 0;
+  width: auto;
+  max-height: 80dvh;
+  padding: var(--space-2) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  animation: overlay-content-in var(--overlay-enter-duration) var(--overlay-enter-ease);
+}
+
+// What the menu acts on, above its actions.
+.zen-menu-header {
+  display: grid;
+  gap: var(--space-0-5);
+  margin-bottom: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  border-bottom: var(--hairline) solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.zen-menu-header > strong {
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zen-menu-header > small {
+  color: var(--fg);
+  font-size: var(--text-xs);
+}
+
+.zen-menu-header > small + small {
+  color: var(--muted);
+  font-size: var(--text-2xs);
 }

@@ -1,14 +1,14 @@
 (function (global) {
   'use strict';
 
-  // One shared handle in the Rich editor's left gutter. A pointer follows the
-  // block under it; on a touch screen the handle follows the caret's block
+  // One shared handle in the Rich editor's left gutter. It follows the pointer to
+  // the block under it; on a touch screen the handle follows the caret's block
   // instead, so the caret always has a way to its block actions. A press and
   // drag moves the block; a tap opens the block menu.
   function create({document, editor, window}) {
     const stage = editor.element.closest('.editor-source-wrap') || editor.element.parentElement;
     if (!stage) return null;
-    const nav = global.VylkZenNavigation;
+    const units = global.VylkZenUnits;
     const layer = document.createElement('div');
     layer.className = 'zen-block-gutter';
     layer.innerHTML = `<button type="button" class="zen-block-drag" data-zen-block-drag tabindex="-1"
@@ -25,6 +25,8 @@
     let frame = null;
     let over = false;
     let pointer = null;
+    // Where the pointer last was, for the block that a scroll brings under it.
+    let resting = null;
     // A coarse pointer never hovers before it taps, so the caret, not the
     // pointer, decides which block the handle belongs to.
     const caretDriven = Boolean(window.matchMedia?.('(hover: none), (pointer: coarse)').matches);
@@ -32,18 +34,23 @@
     function chromeUnit(index) {
       const type = editor.lines[index]?.block.type;
       if (type === undefined || type === 'blank') return null;
-      return nav.listItemUnit(editor, index) || nav.blockUnitForLine(editor, index);
+      return units.listItemUnit(editor, index) || units.blockUnitForLine(editor, index);
     }
 
-    // The box nearest a gutter point. Boxes are in document order, so a binary
-    // search reads a handful of rects instead of one per block. A hidden box
-    // takes the rect of the next shown one, which keeps the order intact.
+    // A table's box holds its controls too, which reach over the blocks around it.
+    const visibleRect = (element) =>
+      (element.querySelector?.(':scope > .zen-table-frame') || element).getBoundingClientRect();
+
+    // The block nearest a point. Boxes are in document order, so a binary search reads
+    // a handful of rects instead of one per block. A hidden box or a spacing line takes
+    // the rect of the next block, which keeps the order intact.
     function unitAtPoint(y) {
-      const boxes = nav.units(editor);
-      const rectAt = (index) => {
-        for (let next = index; next < boxes.length; next++) {
-          const rect = boxes[next].element.getBoundingClientRect();
-          if (rect.height) return {rect, index: next};
+      const boxes = units.units(editor);
+      const shownFrom = (index, step) => {
+        for (let next = index; boxes[next]; next += step) {
+          if (editor.lines[boxes[next].first].block.type === 'blank') continue;
+          const rect = visibleRect(boxes[next].element);
+          if (rect.height) return {rect, box: boxes[next]};
         }
         return null;
       };
@@ -51,16 +58,15 @@
       let high = boxes.length;
       while (low < high) {
         const middle = (low + high) >> 1;
-        if ((rectAt(middle)?.rect.bottom ?? Infinity) < y) low = middle + 1;
+        if ((shownFrom(middle, 1)?.rect.bottom ?? Infinity) < y) low = middle + 1;
         else high = middle;
       }
-      const below = rectAt(low);
-      let previous = low - 1;
-      while (previous >= 0 && !boxes[previous].element.getBoundingClientRect().height) previous--;
-      const above = previous >= 0 ? boxes[previous].element.getBoundingClientRect() : null;
-      const pick =
-        above && (!below || y - above.bottom < below.rect.top - y) ? previous : below?.index;
-      return pick === undefined ? null : chromeUnit(lineInBox(boxes[pick], y));
+      const near = [shownFrom(low, 1), shownFrom(low - 1, -1)]
+        .filter(Boolean)
+        .map(({rect, box}) => ({box, gap: Math.max(rect.top - y, y - rect.bottom, 0)}))
+        .sort((left, right) => left.gap - right.gap)[0];
+      // Empty space further away, such as below the note, belongs to no block.
+      return near && near.gap <= lineHeight() ? chromeUnit(lineInBox(near.box, y)) : null;
     }
 
     // A list's items each have a handle, so the point picks the line beside it.
@@ -79,24 +85,19 @@
       return line;
     }
 
-    function unitAtEvent(event) {
-      const line = editor.lineAt(event.target);
-      return line ? chromeUnit(line.index) : unitAtPoint(event.clientY);
+    // The spacing between blocks belongs to the nearest one, so the handle does not
+    // blink on the way from block to block.
+    function unitAtEvent({target, clientY}) {
+      const line = target && editor.lineAt(target);
+      return (line && chromeUnit(line.index)) || unitAtPoint(clientY);
     }
 
-    // The handle shows only while the pointer is in the gutter, where a press
-    // grabs the block; over the text the pointer belongs to editing.
-    function inGutter(event) {
-      if (event.target.closest?.('.zen-block-gutter')) return true;
-      const view = editor.element.getBoundingClientRect();
-      const inset = Number.parseFloat(window.getComputedStyle(editor.element).paddingLeft) || 0;
-      return event.clientX < view.left + inset;
-    }
+    const lineHeight = (element = editor.element) =>
+      Number.parseFloat(window.getComputedStyle(element).lineHeight) || 0;
 
     function position() {
       if (pointer) {
-        if (caretDriven || inGutter(pointer)) show(unitAtEvent(pointer));
-        else hide();
+        show(unitAtEvent(pointer));
         pointer = null;
         if (!current) {
           layer.classList.remove('is-visible');
@@ -104,26 +105,25 @@
         }
       }
       frame = null;
-      const rect = current?.element?.getBoundingClientRect?.();
+      const rect = current?.element && visibleRect(current.element);
       const view = editor.element.getBoundingClientRect();
       if (!rect?.height || rect.bottom < view.top || rect.top > view.bottom)
         return layer.classList.remove('is-visible');
       const stageRect = stage.getBoundingClientRect();
-      const line =
-        Number.parseFloat(window.getComputedStyle(editor.element).lineHeight) || rect.height;
+      const own = current.label === 'heading' ? current.element : editor.element;
+      const line = lineHeight(own) || rect.height;
       const glyph = handle.offsetHeight || rect.height;
-      const top = rect.top - stageRect.top + Math.max(0, (Math.min(rect.height, line) - glyph) / 2);
+      const top = rect.top - stageRect.top + (Math.min(rect.height, line) - glyph) / 2;
       layer.style.setProperty('--zen-chrome-top', `${top}px`);
       // A list item's marker or to-do box hangs in its list's gutter; the handle sits outside it.
       // On a touch screen it keeps to the page margin, clear of a nested to-do's wide hit area.
-      let left = current.item
+      // A section's title reaches past the text column, where the handle would be cut off.
+      const column =
+        view.left + (Number.parseFloat(window.getComputedStyle(editor.element).paddingLeft) || 0);
+      const start = current.item
         ? current.element.parentElement.getBoundingClientRect().left
         : rect.left;
-      if (caretDriven)
-        left = Math.min(
-          left,
-          view.left + (Number.parseFloat(window.getComputedStyle(editor.element).paddingLeft) || 0),
-        );
+      const left = caretDriven ? column : Math.max(start, column);
       layer.style.setProperty('--zen-chrome-left', `${left - stageRect.left}px`);
       layer.classList.add('is-visible');
     }
@@ -135,7 +135,7 @@
     function show(unit) {
       current = unit;
       if (unit) {
-        handle.dataset.unitStart = String(nav.sourceRange(editor, unit.first, unit.last).start);
+        handle.dataset.unitStart = String(units.sourceRange(editor, unit.first, unit.last).start);
         handle.dataset.unitFirst = String(unit.first);
         handle.dataset.unitLabel = unit.label || 'block';
       }
@@ -148,12 +148,9 @@
       layer.classList.remove('is-visible');
     }
 
-    // The caret's block. A table keeps its own row and column handles in the
-    // gutter; the docked bar is its path to block actions.
     function caretUnit() {
       const entry = editor.activeLine && editor.lineAt(editor.activeLine);
-      const unit = entry && chromeUnit(entry.index);
-      return unit?.element?.closest?.('.zen-table-scroll') ? null : unit;
+      return entry && chromeUnit(entry.index);
     }
 
     function syncCaret() {
@@ -171,22 +168,41 @@
 
     const leave = () => {
       over = false;
-      pointer = null;
+      pointer = resting = null;
       hide();
+    };
+    const onScroll = () => {
+      if (resting && !resting.typed) pointer = {clientY: resting.clientY};
+      schedule();
     };
     layer.addEventListener('pointerenter', () => (over = true), {signal});
     layer.addEventListener('pointerleave', leave, {signal});
     stage.addEventListener(
       'pointermove',
       (event) => {
+        // A press selects text, and a layout change can repeat the last position.
+        const moved = event.clientX !== resting?.clientX || event.clientY !== resting?.clientY;
+        if (event.buttons || !moved) return;
         over = true;
-        pointer = event;
+        pointer = resting = event;
         schedule();
       },
       {signal},
     );
     stage.addEventListener('pointerleave', leave, {signal});
-    editor.element.addEventListener('scroll', schedule, {passive: true, signal});
+    editor.element.addEventListener('scroll', onScroll, {passive: true, signal});
+    // Out of the way while typing, until the pointer moves again.
+    if (!caretDriven)
+      editor.element.addEventListener(
+        'beforeinput',
+        () => {
+          over = false;
+          pointer = null;
+          resting &&= {clientX: resting.clientX, clientY: resting.clientY, typed: true};
+          hide();
+        },
+        {signal},
+      );
     window.addEventListener('resize', schedule, {signal});
     // A touch moves the caret without a pointermove over the block, so the
     // handle follows the selection rather than the pointer.

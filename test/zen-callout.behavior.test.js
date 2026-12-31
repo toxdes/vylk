@@ -91,6 +91,20 @@ test('Enter continues the body and leaves from an empty trailing line', () => {
   expect(exit.editor.selection().start).toBe('> [!NOTE]\n> Body\n\n'.length);
 });
 
+test('Enter on the last empty line leaves the callout for one empty paragraph', () => {
+  for (const [below, after] of [
+    ['', ''],
+    ['\n\nNext', '\n\nNext'],
+    ['\n# Next', '\n\n# Next'],
+  ]) {
+    const source = `> [!NOTE]\n> Body\n> ${below}`;
+    const {editor, press, type} = createZen(source, source.length - below.length);
+    press('insertParagraph');
+    type('x');
+    expect(editor.value).toBe(`> [!NOTE]\n> Body\n\nx${after}`);
+  }
+});
+
 test('Enter on an empty callout removes it', () => {
   const empty = createZen('> [!NOTE]\n> ', bodyStart);
   empty.press('insertParagraph');
@@ -101,11 +115,11 @@ test('Enter on an empty callout removes it', () => {
 test('Shift+Enter is a soft break inside the callout body', () => {
   const {editor, press, type} = createZen('> [!NOTE]\n> Body', bodyStart + 4);
   press('insertLineBreak');
-  type('lazy');
-  expect(editor.value).toBe('> [!NOTE]\n> Body\nlazy');
+  type('next');
+  expect(editor.value).toBe('> [!NOTE]\n> Body\n> next');
   const {element} = createZen(editor.value);
   expect(calloutGroup(element)).not.toBeNull();
-  expect(calloutGroup(element).textContent).toContain('Bodylazy');
+  expect(calloutGroup(element).textContent).toContain('Bodynext');
 });
 
 test('Backspace at the first body line unwraps the callout', () => {
@@ -120,7 +134,9 @@ test('Backspace at the first body line unwraps the callout', () => {
 
   const list = createZen('> [!NOTE]\n> - item\n> - two', bodyStart);
   list.press('deleteContentBackward');
-  expect(list.editor.value).toBe('- item\n- two');
+  expect(list.editor.value).toBe('> [!NOTE]\n> item\n>\n> - two');
+  list.press('deleteContentBackward');
+  expect(list.editor.value).toBe('item\n\n- two');
 });
 
 test('typing an alert marker becomes a callout once a body line exists', () => {
@@ -146,7 +162,7 @@ test('a code fence inside a callout stays in one callout box', () => {
   expect(pre).not.toBeNull();
   expect(pre.textContent).toContain('code');
   expect(pre.textContent).not.toContain('>');
-  expect(element.querySelectorAll(':scope > pre')).toHaveLength(0);
+  expect(element.querySelectorAll(':scope > .zen-page > pre')).toHaveLength(0);
   expect(groups[0].textContent).toContain('After');
 });
 

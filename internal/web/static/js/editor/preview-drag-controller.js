@@ -21,6 +21,8 @@
     ghostHost = null,
     handleRoot = null,
     handleSelector = '.preview-drag-handle',
+    // Handles only a mouse or pen drags, so a touch there still scrolls, taps and long-presses.
+    mouseHandleSelector = null,
     interactive,
     isActive,
     isCurrent,
@@ -231,7 +233,11 @@
       'pointerdown',
       (event) => {
         if (!isActive() || !isCurrent() || event.button !== 0 || event.isPrimary === false) return;
-        const handle = event.target.closest?.(handleSelector);
+        const handle =
+          event.target.closest?.(handleSelector) ||
+          (event.pointerType !== 'touch' &&
+            mouseHandleSelector &&
+            event.target.closest?.(mouseHandleSelector));
         if (!handle) return;
         let entry = null;
         if (entryFromHandle) {
@@ -298,7 +304,11 @@
       root.addEventListener(
         type,
         (event) => {
-          if (event.target.closest?.(handleSelector)) event.preventDefault();
+          const mouseHandle =
+            type !== 'contextmenu' &&
+            mouseHandleSelector &&
+            event.target.closest?.(mouseHandleSelector);
+          if (event.target.closest?.(handleSelector) || mouseHandle) event.preventDefault();
         },
         {signal},
       );
@@ -314,12 +324,6 @@
         const moved = Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 6;
         if (moved) drag.hasMoved = true;
         if (!drag.armed) {
-          // A touch drag starts with a still hold; a finger that travels first is swiping.
-          if (drag.pointerType === 'touch') {
-            if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 10)
-              cancel({animateReturn: false});
-            return;
-          }
           if (!moved) return;
           event.preventDefault();
           if (!arm(drag)) return;

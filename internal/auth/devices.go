@@ -84,3 +84,9 @@ func (s *SessionStore) RevokeCredentials(tx *sql.Tx, token string, all bool) err
 func (s *SessionStore) RevokeAllTx(tx *sql.Tx, reason string) error {
 	return revokeSessions(tx, "1 = 1", nil, reason)
 }
+
+// SessionDevice returns the ID and name of the device a session belongs to.
+func (s *SessionStore) SessionDevice(token string) (id, name string, err error) {
+	err = s.db.QueryRow("SELECT device_id, device_name FROM sessions WHERE token_hash = ?", SessionTokenHash(token)).Scan(&id, &name)
+	return id, name, err
+}

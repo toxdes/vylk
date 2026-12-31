@@ -90,7 +90,7 @@
           return;
         }
         if (words.length + next.length > 24) {
-          onError('A recovery key has 24 words. Remove extra words and try again.');
+          onError('A recovery key has 24 words. Remove the extra words.');
           return;
         }
         oldKey = '';
@@ -240,15 +240,20 @@
     });
 
     input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        add(input.value);
-      }
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      add(input.value);
+    });
+    // Read from the text: on-screen keyboards do not say that Space was pressed.
+    input.addEventListener('input', () => {
+      if (!/\s$/.test(input.value)) return;
+      input.value = input.value.trim();
+      add(input.value);
     });
     input.addEventListener('paste', (event) => {
       if (confirming) {
         event.preventDefault();
-        onError('Enter each recovery word yourself to confirm your saved copy.');
+        onError('Type each word to confirm your saved copy.');
         return;
       }
       const value = event.clipboardData?.getData('text') || '';

@@ -2,6 +2,9 @@ import {expect, test} from 'bun:test';
 import {JSDOM} from 'jsdom';
 import {createMenu} from './menu.js';
 
+await import('./icon.js');
+await import('../core/back-button.js');
+
 function setup() {
   const dom = new JSDOM('<div id="dialog"></div><button id="outside">Outside</button>');
   const {document} = dom.window;

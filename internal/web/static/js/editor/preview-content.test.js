@@ -164,7 +164,7 @@ describe('preview content policy', () => {
     const table = template.content.querySelector('table');
     expect(table).not.toBeNull();
     expect(table.hasAttribute('onclick')).toBe(false);
-    expect(table.hasAttribute('style')).toBe(false);
+    expect(table.getAttribute('style')).not.toContain('width');
     expect(template.content.querySelector('caption')).toBeNull();
     expect(table.querySelector('th').getAttribute('align')).toBe('center');
     expect(table.querySelector('th').getAttribute('colspan')).toBe('2');
@@ -208,6 +208,8 @@ describe('preview content policy', () => {
         <use href="#icon-check"></use>
       </svg>
       <div class="preview-math"><span class="zen-md-strong">fake</span></div>
+      <span class="preview-math-inline preview-math-error" title="Why">$x$</span>
+      <span class="preview-math-inline dialog">fake</span>
     `;
 
     policy.sanitize(template.content);
@@ -218,14 +220,23 @@ describe('preview content policy', () => {
     expect(template.content.querySelector('p').hasAttribute('viewbox')).toBe(false);
     expect(template.content.querySelector('svg')).toBeNull();
     expect(template.content.querySelector('.preview-math')).not.toBeNull();
+    expect(template.content.querySelector('span.preview-math-error').title).toBe('Why');
+    expect(template.content.querySelector('span.dialog')).toBeNull();
   });
 
   test('allows only web URLs and optional mail links', () => {
-    const {policy} = setup();
-    expect(policy.safeURL('/image.png')).toBe(true);
-    expect(policy.safeURL('data:text/html,unsafe')).toBe(false);
-    expect(policy.safeURL('mailto:person@example.com')).toBe(false);
-    expect(policy.safeURL('mailto:person@example.com', true)).toBe(true);
+    const {document, policy} = setup();
+    const kept = (html) => {
+      const template = document.createElement('template');
+      template.innerHTML = html;
+      policy.sanitize(template.content);
+      return Boolean(template.content.querySelector('[href], [src]'));
+    };
+    expect(kept('<img src="/image.png">')).toBe(true);
+    expect(kept('<img src="data:text/html,unsafe">')).toBe(false);
+    expect(kept('<img src="mailto:person@example.com">')).toBe(false);
+    expect(kept('<a href="mailto:person@example.com">a</a>')).toBe(true);
+    expect(kept('<a href="javascript:alert(1)">a</a>')).toBe(false);
   });
 });
 

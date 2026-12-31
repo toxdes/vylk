@@ -9,18 +9,16 @@
 
     function items(unit) {
       const editor = getEditor();
-      const navigation = global.VylkZenNavigation;
-      const list = navigation?.blockUnits(editor) || [];
-      const moving = list.find((entry) => entry.first === unit.first) || unit;
-      const {before, after} = unit.item
-        ? editor.listItemNeighbours(unit)
-        : {
-            before: list.some((entry) => entry.last < moving.first),
-            after: list.some((entry) => entry.first > moving.last),
-          };
+      const {before, after} = editor.neighbours(unit);
+      const steps = unit.item ? editor.indentSteps(unit) : null;
+      const indent = steps && [
+        {label: 'Indent', action: 'indent', icon: 'indent', disabled: !steps.indent},
+        {label: 'Outdent', action: 'outdent', icon: 'outdent', disabled: !steps.outdent},
+      ];
       return [
         {label: 'Move up', action: 'move-up', icon: 'arrow-up', disabled: !before},
         {label: 'Move down', action: 'move-down', icon: 'arrow-down', disabled: !after},
+        ...(indent || []),
         {label: 'Duplicate', action: 'duplicate', icon: 'copy'},
         {label: 'Delete', action: 'delete', icon: 'trash', danger: true},
       ];

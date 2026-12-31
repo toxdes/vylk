@@ -20,8 +20,9 @@ and radii. All values are relative to the selected interface font size (16px by 
 - Control heights and radii round to the root-font pixel increment to reduce fractional edge blur.
 - Strokes: `--hairline` borders and separators, `--stroke-indicator` selection marks, `--ring-width` focus rings.
 - Opacity: `--opacity-disabled`, `--opacity-dimmed` (busy or secondary), `--opacity-drag` (drag ghosts).
-- Stacking: `--layer-*`, from `--layer-sticky` up to `--layer-alert`. Values below 10 only order siblings
-  inside one component.
+- Stacking: `--layer-*`, from `--layer-sticky` up to `--layer-drag`. Values below 10 only order siblings
+  inside one component. Modals and alerts stack in opening order from `--layer-modal`, each dimming
+  what lies below it.
 - Note text follows its own tokens; see [Documents](#documents).
 
 Every scale value comes from `settings/_tokens.scss`; `bun run lint` rejects raw sizes, weights,
@@ -29,12 +30,20 @@ durations, layers, and opacities elsewhere (`vylk/design-tokens`, plus inline st
 Use the nearest token. If the scale lacks a value that recurs or names a real role, add a token. A true
 one-off needs `/* stylelint-disable-next-line vylk/design-tokens -- reason */`.
 
-Interface chrome also keeps three rules, outside note and preview text:
+Interface chrome also keeps these rules, outside note and preview text:
 
 - No left-edge border on its own (`vylk/no-edge-border`); quote bars belong to document text.
 - Icon-only buttons stay bare glyphs in every state, with no fill, frame or padding; only their
-  colour changes (`vylk/bare-icon-buttons`).
+  colour changes (`vylk/bare-icon-buttons`). The exception is a control that lies on a picture or video:
+  `--surface-on-media` backs it, so it reads on any image.
 - Single-line controls take a `--control-*` height token, so neighbours line up (`vylk/control-height`).
+- Font size, weight, line height, tracking and focus offsets come from the type scale
+  (`vylk/type-tokens`), and colours from colour tokens (`vylk/color-tokens`).
+- Icon size and stroke are set only in `_icons.scss`, and button type only in `_controls.scss`
+  (`vylk/one-owner`).
+- Every modal stacks by `--modal-depth` and dims what it covers (`vylk/modal-stack`).
+- Dialog actions sit in `.modal-actions`, on the right with the primary one last; an action set apart,
+  such as a removal, takes `.modal-action-start`.
 
 Opposite padding edges match unless content on one side needs room, such as a leading icon,
 an inset search icon, or tighter spacing below a section. Reserve scrollbar
@@ -43,7 +52,9 @@ Headers and content share a scrolling owner; do not mirror scrollbar gutters on 
 
 Align component bounds through normal flow and shared insets. Center canonical SVG artwork
 inside controls; do not crop view boxes or align individual glyphs to a container edge.
-The editor has one toolbar above both panes, so their content starts on the same row. Do not add
+The editor has one toolbar above both panes, so their content starts on the same row. On a phone it
+is at the bottom: what acts on the note and its current block is on the left, how the note is shown
+on the right. A block's own buttons follow the block menu, so no button changes place. Do not add
 negative margins or positioning offsets to compensate for inconsistent component spacing.
 Positioned overlays, caret geometry, floating labels, safe-area insets, and document
 rhythm retain their own functional constraints. Markdown typography uses em units
@@ -69,6 +80,14 @@ not interface density.
   rule in `components/_document-elements.scss`, listing the Preview and Rich selectors together.
   Each view keeps only its own layout and rhythm. The dashboard and editor previews share the
   `.preview` rules; the editor's interactive cards add controls without changing the rhythm.
+
+## Panels about a target
+
+- `VylkHoverCard` (`ui/hover-card.js`) is the panel for something the pointer rests on: it waits, stays
+  while the pointer crosses into it, and closes on a press, a key or a scroll. It may hold links and
+  buttons, so it is not for plain labels; those use `title`.
+- Touch has no hover. What a card offers must also open by a tap, such as a sheet
+  (`VylkZenMenu` with `sheet`), which rises from the bottom over the dimmed page.
 
 ## Feedback
 

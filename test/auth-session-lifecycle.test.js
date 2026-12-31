@@ -20,6 +20,7 @@ function bindAuth(mode) {
   };
   const config = {mode, salt: 'old salt'};
   const vaultSession = {
+    deriveEarly: () => null,
     config: () => config,
     bootstrap: vi.fn(async () => {
       config.salt = 'new salt';

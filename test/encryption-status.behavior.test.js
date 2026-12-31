@@ -32,3 +32,21 @@ test('hiding the encryption status hides the "encryption is off" warning, and it
   await session.app.hooks.savePref('showEncryptionStatus', true);
   expect(shown(session)).toHaveLength(shields(session).length);
 });
+
+test('Preferences says that encryption is on while the server removes readable copies', async () => {
+  const cleaning = {mode: 'cleaning', vault_id: 'AAAAAAAAAAAAAAAAAAAAAA', epoch: 1};
+  const {document} = await open(server, {
+    startupSync: false,
+    intercept: async (path, options, send) => {
+      if (path !== '/api/vault/bootstrap') return send();
+      return Response.json({...(await (await send()).json()), ...cleaning});
+    },
+  });
+  const text = (id) => document.querySelector(id).textContent;
+  await until(() => expect(text('#vault-status-copy')).toBe('End-to-end encryption is on'));
+  expect(text('#vault-overview-copy')).toBe(
+    'The server is still removing readable copies of your notes.',
+  );
+  for (const actions of ['#vault-inactive', '#vault-active'])
+    expect(document.querySelector(actions).hidden).toBe(true);
+});
