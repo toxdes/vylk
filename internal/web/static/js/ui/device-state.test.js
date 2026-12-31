@@ -104,3 +104,82 @@ test('rapid edits, such as dragging a divider, send one request', async () => {
   expect(server.puts).toBe(1);
   expect(server.saved).toEqual({panelRatio: 0.4});
 });
+
+// Two tabs share the local copy. `hold` keeps the next request that matches until it is let go.
+function twoTabs(saved) {
+  const server = fakeServer(saved);
+  const storage = memoryStorage();
+  let held = null;
+  const hold = (method, when) =>
+    new Promise((reached) => {
+      held = {method, when, reached};
+    });
+  const api = async (path, options = {}) => {
+    const {method = 'GET'} = options;
+    if (held?.method !== method) return server.api(path, options);
+    const {when, reached} = held;
+    held = null;
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    // Before the server sees it, or on the way back.
+    if (when === 'before') {
+      reached(release);
+      await gate;
+      return server.api(path, options);
+    }
+    const answer = await server.api(path, options);
+    reached(release);
+    await gate;
+    return answer;
+  };
+  return {server, storage, hold, tabs: [create({api, storage}), create({api, storage})]};
+}
+
+test('an answer from before a choice in another tab does not undo it', async () => {
+  const {server, hold, tabs} = twoTabs({syncMode: 'automatic'});
+  const reached = hold('GET', 'after');
+  const loading = tabs[1].load();
+  const release = await reached;
+  tabs[0].set('syncMode', 'manual');
+  await tabs[0].save();
+  release();
+  await loading;
+  expect(tabs.map((tab) => tab.get('syncMode'))).toEqual(['manual', 'manual']);
+  expect(server.saved).toEqual({syncMode: 'manual'});
+});
+
+test('a choice made and taken back meanwhile stays taken back', async () => {
+  const {server, hold, tabs} = twoTabs({});
+  await tabs[0].load();
+  tabs[0].set('syncMode', 'automatic');
+  await tabs[0].save();
+  tabs[0].set('syncMode', 'manual');
+  await tabs[0].save();
+  const reached = hold('GET', 'after');
+  const loading = tabs[1].load();
+  const release = await reached;
+  tabs[0].set('syncMode', 'automatic');
+  await tabs[0].save();
+  tabs[0].set('syncMode', 'manual');
+  await tabs[0].save();
+  server.saved = {syncMode: 'manual'};
+  release();
+  await loading;
+  expect(tabs[1].get('syncMode')).toBe('manual');
+});
+
+test('an older save that reaches the server last is followed by the newest one', async () => {
+  const {server, hold, tabs} = twoTabs({});
+  const reached = hold('PUT', 'before');
+  tabs[1].set('noteSort', 'title');
+  const saving = tabs[1].save();
+  const release = await reached;
+  tabs[0].set('syncMode', 'manual');
+  await tabs[0].save();
+  release();
+  await saving;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(server.saved).toEqual({noteSort: 'title', syncMode: 'manual'});
+  await tabs[0].load();
+  expect(tabs[0].get('syncMode')).toBe('manual');
+});

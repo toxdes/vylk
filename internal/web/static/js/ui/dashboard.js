@@ -48,6 +48,7 @@
     onOpenPreferences,
     onPin,
     renderNote,
+    onRead,
     deviceState,
     tagColors,
     loadNote = null,
@@ -119,7 +120,8 @@
           rowLimit += PAGE;
           reconcileRows(shownNotes);
         },
-        {rootMargin: '0px 0px 600px 0px'},
+        // The second is for the split layout, where the list itself scrolls.
+        {rootMargin: '0px 0px 600px 0px', scrollMargin: '0px 0px 600px 0px'},
       );
 
     const chips = document.createElement('div');
@@ -342,6 +344,7 @@
       const body = reader.querySelector('.note-reader-body');
       if (reader.dataset.noteId !== note.id) body.scrollTop = 0;
       reader.dataset.noteId = note.id;
+      onRead?.(note.id);
       reader.querySelector('.note-reader-title').textContent = note.title || 'Untitled';
       reader.querySelector('.note-reader-tags').innerHTML = noteTags(note.tags)
         .map((tag) => tagChip(tag, 'tag'))

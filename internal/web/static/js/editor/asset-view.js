@@ -303,6 +303,7 @@
     element.rel = 'noopener noreferrer';
     element.dataset.label ??= label ?? element.textContent;
     if (label === undefined) layOut(element);
+    else element.toggleAttribute('data-in-rich', true);
     applyFile(element, id);
   }
 
@@ -332,11 +333,12 @@
     link.classList.toggle('is-row', alone);
   }
 
-  // A link to a file shows the name the file has now when it is alone on its line or its text
-  // is a file name. Other words stay as written.
+  // A link to a file shows as the file when it is alone on its line or its text is a file name.
   function showsName(href, label, alone) {
-    if (!root.VylkAssetLinks.assetIDFromURL(href)) return false;
-    return alone || root.VylkAssetLinks.isFileName(label);
+    const {assetIDFromURL, isFileName, isNameOf} = root.VylkAssetLinks;
+    const id = assetIDFromURL(href);
+    if (!id) return false;
+    return alone || isFileName(label) || isNameOf(label, service?.info(id)?.meta);
   }
 
   // What brings a link's file back into the note, or '' for one that only links.
@@ -354,8 +356,13 @@
   // Words that link to a file are an ordinary link, unless the file was deleted.
   const hasMenu = (link) => link.matches('.asset-file:not(.is-words)');
 
+  // The name the file has now, or the link's own words within text.
   function applyName(link) {
-    const name = nameOf(link);
+    const {assetId, label} = link.dataset;
+    const own =
+      !link.classList.contains('is-row') &&
+      !root.VylkAssetLinks.isNameOf(label, service?.info(assetId)?.meta);
+    const name = own ? label : nameOf(link);
     const held = link.querySelector('.asset-file-name');
     if (held) {
       // The Rich editor maps every text node in a line to editable text.
@@ -371,6 +378,8 @@
     const text = status(info);
     const named =
       !link.querySelector('img') &&
+      // Text that the Rich editor holds as text stays so until it draws the line again.
+      (!link.hasAttribute('data-in-rich') || Boolean(link.querySelector('.asset-file-name'))) &&
       showsName(link.href, link.dataset.label, link.classList.contains('is-row'));
     if (named) applyName(link);
     link.classList.toggle('is-words', !named && info?.state !== 'gone' && !info?.deleteAfter);

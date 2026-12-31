@@ -73,9 +73,10 @@
     return isList(own?.type) ? own : null;
   }
 
-  // As in Markdown, bullets and to-dos share a list and numbered items start
-  // their own; a deeper item of either family nests in the item before it.
-  const family = (type) => (type === 'ordered' ? 'ordered' : 'unordered');
+  // As in Markdown, bullets and to-dos share a list and numbered items start their own, one for
+  // `1.` and one for `1)`; a deeper item of any family nests in the item before it.
+  const family = ({type, prefix}) =>
+    type === 'ordered' ? /\d([.)])/.exec(prefix)?.[1] : 'unordered';
 
   // Groups line elements into containers. Each method takes the line a run starts at and
   // returns the container with the line after the run (`cursor`).
@@ -148,13 +149,14 @@
       const {type, indent = 0} = itemOf(first, quoted);
       const root = listContainer(type, itemOf(first, quoted), false, first.element, used);
       children.set(root, []);
-      const stack = [{indent, list: root, family: family(type), owner: null}];
+      const own = itemOf(first, quoted);
+      const stack = [{indent, list: root, family: family(own), owner: null}];
       const nest = (block, element, owner) => {
         const nested = listContainer(block.type, block, true, element, used, owner);
         clearDetails(nested);
         children.set(nested, []);
         this.tail(owner).push(nested);
-        stack.push({indent: block.indent || 0, list: nested, family: family(block.type), owner});
+        stack.push({indent: block.indent || 0, list: nested, family: family(block), owner});
       };
       let previousItem = null;
       let cursor = index;
@@ -169,7 +171,7 @@
         while (stack.length > 1 && stack.at(-1).indent > depth) stack.pop();
         const top = stack.at(-1);
         if (depth > top.indent && previousItem) nest(block, item.element, previousItem);
-        else if (top.family !== family(block.type)) {
+        else if (top.family !== family(block)) {
           if (!top.owner) break;
           stack.pop();
           nest(block, item.element, top.owner);

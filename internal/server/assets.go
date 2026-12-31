@@ -9,7 +9,9 @@ import (
 	"log"
 	"maps"
 	"net/http"
+	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -40,7 +42,7 @@ type assetBackend struct {
 	staging *asset.Staging
 	// bucket is the store when files are in S3, else nil.
 	bucket  *asset.S3Store
-	maxSize int64 // plaintext bytes per file, 0 for no limit
+	maxSize int64 // plaintext bytes per file, 0 when not set: see storedLimit
 	uploads sync.Map
 }
 
@@ -171,7 +173,7 @@ func applyNoteAssetRefs(tx *sql.Tx, opType, noteID string, ids *[]string, delete
 	switch opType {
 	case "note.save":
 		if ids == nil {
-			return nil
+			return store.NoteFilesUnknownTx(tx, noteID)
 		}
 		return store.SetNoteAssetRefsTx(tx, noteID, *ids, stamp)
 	case "note.delete":
@@ -409,6 +411,10 @@ func (a *app) commitAsset(ctx context.Context, row store.Asset) error {
 	if err := a.assets.store.Put(ctx, row.BlobKey, a.assets.staging.Path(row.ID)); err != nil {
 		return err
 	}
+	// The staged bytes go last: the client may have dropped its copy when they all arrived.
+	if err := a.finishUpload(ctx, row); err != nil {
+		return err
+	}
 	if err := a.assets.staging.Remove(row.ID); err != nil {
 		log.Printf("remove staged upload %s: %v", row.ID, err)
 	}
@@ -416,7 +422,7 @@ func (a *app) commitAsset(ctx context.Context, row store.Asset) error {
 	if err := a.abortBucketUpload(ctx, row); err != nil {
 		log.Printf("abort upload %s: %v", row.ID, err)
 	}
-	return a.finishUpload(ctx, row)
+	return nil
 }
 
 // finishUpload announces a file whose blob is stored.
@@ -632,16 +638,25 @@ func (a *app) finishAssetDelete(ctx context.Context, row store.Asset) error {
 	return nil
 }
 
-// sweepAssets abandons stalled uploads, finishes interrupted and due deletions, drops encrypted
-// copies nobody finishes, deletes replaced thumbnails, applies the unused-files preference, retries failed commits and clears
-// stale partial uploads, here and in an S3 bucket.
+// sweepAssets retries failed commits, abandons stalled uploads, finishes interrupted and due
+// deletions, drops encrypted copies nobody finishes, deletes replaced thumbnails, applies the
+// unused-files preference and clears stale partial uploads, here and in an S3 bucket.
 func (a *app) sweepAssets(ctx context.Context, now time.Time) error {
 	stamp := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+	unfinished, err := store.UnfinishedAssets(a.db)
+	if err != nil {
+		return err
+	}
+	for id := range unfinished {
+		if err := a.retryCommit(ctx, id, stamp(now)); err != nil {
+			log.Printf("commit asset %s: %v", id, err)
+		}
+	}
 	abandoned, err := store.AbandonStaleUploads(a.db, stamp(now.Add(-assetAbandonAfter)))
 	if err != nil {
 		return err
 	}
-	if abandoned > 0 {
+	if len(abandoned) > 0 {
 		a.publishChange("assets")
 	}
 	if err := a.deleteBlobs(ctx); err != nil {
@@ -667,9 +682,17 @@ func (a *app) sweepAssets(ctx context.Context, now time.Time) error {
 		}
 		due = append(due, unused...)
 	}
+	linksKnown := true
+	if slices.ContainsFunc(due, func(row store.Asset) bool { return row.State != store.AssetDeleting }) {
+		if err := a.addMissedAssetRefs(stamp(now)); err != nil {
+			log.Printf("keep unused files: %v", err)
+			linksKnown = false
+		}
+	}
 	swept := map[string]bool{}
 	for _, row := range due {
-		if swept[row.ID] {
+		// No note links an unfinished copy.
+		if swept[row.ID] || !linksKnown && row.State != store.AssetDeleting && row.Replaces == "" {
 			continue
 		}
 		swept[row.ID] = true
@@ -677,16 +700,7 @@ func (a *app) sweepAssets(ctx context.Context, now time.Time) error {
 			return err
 		}
 	}
-	pending, err := store.PendingAssetIDs(a.db)
-	if err != nil {
-		return err
-	}
-	for id := range pending {
-		if err := a.retryCommit(ctx, id); err != nil {
-			log.Printf("commit asset %s: %v", id, err)
-		}
-	}
-	if err := a.assets.staging.Sweep(now.Add(-assetStagingTTL), func(id string) bool { return pending[id] }); err != nil {
+	if err := a.assets.staging.Sweep(now.Add(-assetStagingTTL), func(id string) bool { return unfinished[id] }); err != nil {
 		return err
 	}
 	// A week, so even the largest file finishes moving to the bucket first.
@@ -698,21 +712,121 @@ func (a *app) sweepAssets(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// abandonDeviceUploads ends a signed-out device's pending uploads, which it can no longer finish.
+// addMissedAssetRefs reads which files the readable notes link before any unused file goes, as
+// a note saved by an older version, or changed on disk, can link one that its references lack.
+// The server cannot read an encrypted note, so it fails while the references of one are unknown.
+func (a *app) addMissedAssetRefs(now string) error {
+	config, err := store.GetVaultConfig(a.db)
+	if err != nil {
+		return err
+	}
+	if config != nil && config.Mode != store.VaultPreparing {
+		unknown, err := store.CountNotesWithUnknownFiles(a.db)
+		if err == nil && unknown > 0 {
+			err = fmt.Errorf("it is not known which files %d encrypted notes link until they are saved again", unknown)
+		}
+		return err
+	}
+	return a.eachNote(func(id string) error {
+		// Held to the end, so that no save comes between the text and its references.
+		a.noteMu.Lock()
+		defer a.noteMu.Unlock()
+		return a.addMissedNoteRefsLocked(id, now)
+	})
+}
+
+// addMissedAssetRefsLocked does so while the notes are held, if there are any files.
+func (a *app) addMissedAssetRefsLocked(now string) error {
+	if any, err := store.HasAssets(a.db); err != nil || !any {
+		return err
+	}
+	return a.eachNote(func(id string) error { return a.addMissedNoteRefsLocked(id, now) })
+}
+
+func (a *app) eachNote(do func(id string) error) error {
+	notes, err := store.ListNotes(a.db)
+	if err != nil {
+		return err
+	}
+	for _, note := range notes {
+		if err := do(note.ID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *app) addMissedNoteRefsLocked(id, now string) error {
+	row, err := store.GetNote(a.db, id)
+	if err != nil {
+		return err
+	}
+	saved, err := a.readNoteContent(row)
+	if err != nil {
+		return err
+	}
+	linked := asset.LinkedIDs(saved.Content)
+	tx, err := a.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	known, err := store.NoteAssetIDsTx(tx, id)
+	if err != nil {
+		return err
+	}
+	if err := store.SetNoteAssetRefsTx(tx, id, append(known, linked...), now); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// abandonDeviceUploads ends a signed-out device's pending uploads, which it can no longer
+// finish. One that fully arrived is committed. The check comes after the change, so a last
+// piece that arrives in between is seen.
 func (a *app) abandonDeviceUploads(device string) {
+	// The next sweep looks again, so a slow bucket does not hold up the sign-out.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	abandoned, err := store.AbandonDeviceUploads(a.db, device)
 	if err != nil {
 		log.Printf("abandon uploads from device %s: %v", device, err)
 		return
 	}
-	if abandoned > 0 {
+	for _, id := range abandoned {
+		row, err := store.GetAsset(a.db, id)
+		if err == nil && (a.fullyStaged(row) || a.fullyStored(ctx, row)) {
+			err = store.ResumeAbandonedUpload(a.db, id)
+		}
+		if err != nil {
+			log.Printf("keep upload %s: %v", id, err)
+		}
+	}
+	if len(abandoned) > 0 {
 		a.publishChange("assets")
 	}
 }
 
+// fullyStaged says whether every byte of an upload waits here for its commit. An empty file
+// has a staged file too.
+func (a *app) fullyStaged(row store.Asset) bool {
+	info, err := os.Stat(a.assets.staging.Path(row.ID))
+	return err == nil && info.Size() >= row.Size
+}
+
+// fullyStored says whether the server stopped after it stored the file, before it recorded that.
+func (a *app) fullyStored(ctx context.Context, row store.Asset) bool {
+	body, size, err := a.assets.store.Get(ctx, row.BlobKey)
+	if err != nil {
+		return false
+	}
+	body.Close()
+	return size == row.Size
+}
+
 // retryCommit commits an upload whose bytes all arrived but whose commit failed. The client
-// has seen it complete and may have dropped its copy.
-func (a *app) retryCommit(ctx context.Context, id string) error {
+// has seen it complete and may have dropped its copy, so it does not stay abandoned.
+func (a *app) retryCommit(ctx context.Context, id, now string) error {
 	release, ok := a.assets.claim(id)
 	if !ok {
 		return nil
@@ -722,8 +836,16 @@ func (a *app) retryCommit(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	// A row that changed state since the listing has no complete staged file.
-	if staged, err := a.assets.staging.Offset(id); err != nil || staged < row.Size {
+	if row.State != store.AssetPending && row.State != store.AssetAbandoned {
+		return nil
+	}
+	if a.fullyStored(ctx, row) {
+		return a.finishUpload(ctx, row)
+	}
+	if !a.fullyStaged(row) {
+		return nil
+	}
+	if err := store.TouchAssetProgress(a.db, id, now); err != nil {
 		return err
 	}
 	return a.commitAsset(ctx, row)

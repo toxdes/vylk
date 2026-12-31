@@ -117,7 +117,8 @@ func (a *app) recoverVaultFileOperations() error {
 	return nil
 }
 
-func (a *app) saveVaultNote(id string, summary, body []byte, epoch int64, expectedRevision int64) (store.VaultNote, error) {
+func (a *app) saveVaultNote(request vaultSaveRequest) (store.VaultNote, error) {
+	id, body, epoch := request.ID, request.Body, request.Epoch
 	if _, err := a.ensureVaultGeneration(epoch); err != nil {
 		return store.VaultNote{}, err
 	}
@@ -139,10 +140,14 @@ func (a *app) saveVaultNote(id string, summary, body []byte, epoch int64, expect
 		return store.VaultNote{}, err
 	}
 	defer tx.Rollback()
-	if _, err := store.CheckVaultRevisionTx(tx, id, expectedRevision); err != nil {
+	if _, err := store.CheckVaultRevisionTx(tx, id, *request.BaseRevision); err != nil {
 		return store.VaultNote{}, err
 	}
-	if _, err := store.UpsertVaultNoteTx(tx, id, string(summary), filename, epoch, time.Now().UTC().Format(time.RFC3339)); err != nil {
+	now := time.Now().UTC()
+	if _, err := store.UpsertVaultNoteTx(tx, id, string(request.Summary), filename, epoch, now.Format(time.RFC3339)); err != nil {
+		return store.VaultNote{}, err
+	}
+	if err := applyNoteAssetRefs(tx, "note.save", id, request.AssetIDs, false, now); err != nil {
 		return store.VaultNote{}, err
 	}
 	operationID, err := randID()

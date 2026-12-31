@@ -62,12 +62,13 @@
   }
 
   /**
+   * holdNew: whether tags that get a colour by themselves wait for flush({held: true}).
    * remote: {list(), put(id, {name, color, bar}, revision), remove(id, revision)}; revision 0
    *   creates. Errors carry `responseStatus` (409 = changed elsewhere).
    * cache: {read(), write(state)} for the offline copy; both may be async.
    * onChange: called after a load or refresh changes what is shown.
    */
-  function create({remote = null, cache = null, onChange = () => {}} = {}) {
+  function create({holdNew = () => false, remote = null, cache = null, onChange = () => {}} = {}) {
     // Confirmed rows by id: {id, name, color, bar, revision}. `bar` is the tag's place in the
     // tag bar: undefined until the bar is arranged, 0 when hidden, ascending from 1 when shown.
     let rows = new Map();
@@ -75,6 +76,10 @@
     let pending = new Map();
     let flushing = null;
     let flushAgain = false;
+    // The held edits that a manual sync asked to send.
+    const released = new Set();
+    // Colours of tags in a draft, which nothing keeps until the draft is saved.
+    const picked = new Map();
     // With a server, nothing is assigned until the saved rows are known; a colour given
     // earlier would duplicate the tag's row and could replace its saved settings.
     let ready = !remote;
@@ -120,7 +125,7 @@
     }
 
     function get(tag) {
-      return byName(tag)?.color || null;
+      return byName(tag)?.color || picked.get(tag) || null;
     }
 
     function names() {
@@ -159,20 +164,31 @@
       }
     }
 
-    // Gives each uncoloured tag a random hue among the least used, so neighbours differ.
-    function assign(tags) {
-      if (!ready) return false;
-      const missing = [...new Set(tags)].filter((tag) => tag && !byName(tag));
-      if (!missing.length) return false;
-      for (const tag of missing) {
+    // Picks a random hue among the least used for each uncoloured tag, so neighbours differ.
+    function pick(tags) {
+      if (!ready) return;
+      for (const tag of tags) {
+        if (!tag || get(tag)) continue;
         const uses = new Map(AUTO.map((id) => [id, 0]));
-        for (const row of view().values())
-          if (uses.has(row.color)) uses.set(row.color, uses.get(row.color) + 1);
+        for (const color of [...[...view().values()].map((row) => row.color), ...picked.values()])
+          if (uses.has(color)) uses.set(color, uses.get(color) + 1);
         const least = Math.min(...uses.values());
         const pool = AUTO.filter((id) => uses.get(id) === least);
-        set(tag, pool[Math.floor(Math.random() * pool.length)]);
+        picked.set(tag, pool[Math.floor(Math.random() * pool.length)]);
       }
-      return true;
+    }
+
+    // Gives each uncoloured tag of a saved note a colour, and keeps it.
+    function assign(tags, {hold = holdNew()} = {}) {
+      if (!ready) return false;
+      const missing = [...new Set(tags)].filter((tag) => tag && !byName(tag));
+      pick(missing);
+      for (const name of missing) {
+        const edit = {type: 'put', name, color: picked.get(name), bar: undefined};
+        queue(newID(), hold ? {...edit, held: true} : edit);
+        picked.delete(name);
+      }
+      return missing.length > 0;
     }
 
     // A rename moves the colour; a merge keeps the colour of the tag it merges into.
@@ -276,8 +292,10 @@
     }
 
     // Sends queued edits in order; network errors leave them queued for the next attempt.
-    function flush() {
+    function flush({held = false} = {}) {
       if (!remote) return Promise.resolve();
+      // Only what waits now: a tag added while these are sent is for the next request.
+      if (held) for (const edit of pending.values()) released.add(edit);
       if (flushing) {
         flushAgain = true;
         return flushing;
@@ -286,19 +304,21 @@
         // Yield first: with nothing to send, this body would otherwise finish (and clear
         // `flushing`) before the assignment below stores it, leaving `flushing` set forever.
         await null;
+        const waiting = () => [...pending].filter(([, edit]) => !edit.held || released.has(edit));
         try {
           do {
             flushAgain = false;
-            for (const [id, edit] of [...pending]) {
+            for (const [id, edit] of waiting()) {
               await send(id, edit);
               if (pending.get(id) === edit) pending.delete(id);
               save();
             }
-          } while (flushAgain || pending.size);
+          } while (flushAgain || waiting().length);
         } catch {
           // Offline, locked, or rejected: keep the queue and try again later.
         } finally {
           flushing = null;
+          released.clear();
         }
       })();
       return flushing;
@@ -309,7 +329,7 @@
       for (const [tag, color] of Object.entries(parse(legacy))) if (!byName(tag)) set(tag, color);
     }
 
-    return {adopt, arrange, assign, bar, flush, get, load, names, refresh, rename, set};
+    return {adopt, arrange, assign, bar, flush, get, load, names, pick, refresh, rename, set};
   }
 
   root.VylkTagColors = {PALETTE, create};

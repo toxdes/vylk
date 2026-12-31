@@ -22,11 +22,12 @@
   const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
   // A file still uploading from this device is linked by the note it was added to.
-  function describe(rows) {
-    return rows.map((row) => ({
-      ...row,
-      unused: row.state !== 'uploading' && !row.notes.length,
-    }));
+  // `unsynced` holds, by file, the notes whose changes the server has not seen.
+  function describe(rows, unsynced) {
+    return rows.map((row) => {
+      const notes = [...new Set([...row.notes, ...(unsynced.get(row.id) || [])])];
+      return {...row, notes, unused: row.state !== 'uploading' && !notes.length};
+    });
   }
 
   // One collator: localeCompare with options builds its own on every comparison.
@@ -45,6 +46,7 @@
     document,
     assets,
     encrypted,
+    canEncrypt,
     storage,
     permissions,
     // Whether this browser asks the reader about persistent storage.
@@ -53,6 +55,7 @@
     noteTitles,
     openNote,
     renameFile,
+    unsyncedNotes,
     openModal,
     closeModal,
     showToast,
@@ -67,6 +70,15 @@
     let asked = [];
     // The files as last listed, which filtering and searching reuse.
     let listed = [];
+    let unsynced = new Map();
+
+    async function readUnsynced() {
+      const uses = new Map();
+      for (const {id, content} of await unsyncedNotes())
+        for (const file of root.VylkAssetLinks.assetIDsIn(content))
+          uses.set(file, [...(uses.get(file) || []), id]);
+      unsynced = uses;
+    }
 
     function renderUsage(files) {
       const bytes = {images: 0, files: 0, unused: 0};
@@ -248,7 +260,7 @@
           ? `The server can read ${plural(plain, 'file')} added before encryption was turned on.`
           : 'The server cannot read file names or contents.';
       $('#files-encryption-plain').hidden = !on || !plain;
-      $('#files-encryption-setup').hidden = on;
+      $('#files-encryption-setup').hidden = on || !canEncrypt();
     }
 
     // Whether the browser may clear this device's unsynced changes and waiting uploads. Only
@@ -335,8 +347,25 @@
       filter = next;
     }
 
+    // Notes change without telling this list, so it reads them again each time it is drawn.
     function render() {
-      listed = describe(assets.list());
+      draw();
+      void refreshUnsynced();
+    }
+
+    async function refreshUnsynced() {
+      const before = JSON.stringify([...unsynced]);
+      try {
+        await readUnsynced();
+      } catch (_) {
+        // Deleting reads them again, and deletes nothing it cannot check.
+        return;
+      }
+      if (JSON.stringify([...unsynced]) !== before) draw();
+    }
+
+    function draw() {
+      listed = describe(assets.list(), unsynced);
       renderUsage(listed);
       renderEncryption();
       if (!filesModal.classList.contains('hidden')) renderFiles();
@@ -394,15 +423,21 @@
     }
 
     function showNotesOf(id) {
-      const file = describe(assets.list()).find((listed) => listed.id === id);
+      const file = describe(assets.list(), unsynced).find((listed) => listed.id === id);
       return file && showNotes(file, {renames: false});
     }
 
     async function removeFiles(files) {
       $('#files-delete').disabled = true;
       const deleted = [];
+      const checked = await readUnsynced().then(
+        () => true,
+        () => false,
+      );
       for (const file of files) {
         try {
+          if (!checked) throw new Error('The notes on this device could not be read.');
+          if (unsynced.has(file.id)) throw Object.assign(new Error(), {code: 'asset_in_use'});
           await assets.remove(file.id);
           deleted.push(file);
         } catch (error) {
@@ -436,11 +471,12 @@
       }
     }
 
-    function openFiles(shown = 'all') {
+    async function openFiles(shown = 'all') {
+      await refreshUnsynced();
       filter = shown;
       $('#files-search').value = '';
       table.reset();
-      listed = describe(assets.list());
+      listed = describe(assets.list(), unsynced);
       renderFiles();
       openModal(filesModal);
       showChosenTab();
@@ -448,8 +484,8 @@
 
     // Edit note lists the files this note links, in the order they appear.
     function showNoteFiles(noteID, content) {
-      const byID = new Map(describe(assets.list()).map((file) => [file.id, file]));
-      const at = (id) => content.indexOf(`/assets/${id}`);
+      const byID = new Map(describe(assets.list(), unsynced).map((file) => [file.id, file]));
+      const at = (id) => content.indexOf(`assets/${id}`);
       const files = root.VylkAssetLinks.assetIDsIn(content)
         .map((id) => byID.get(id))
         .filter(Boolean)
@@ -489,8 +525,8 @@
       );
     }
 
-    $('#storage-manage-files').addEventListener('click', () => openFiles());
-    $('#files-encryption-plain').addEventListener('click', () => openFiles('plain'));
+    $('#storage-manage-files').addEventListener('click', () => void openFiles());
+    $('#files-encryption-plain').addEventListener('click', () => void openFiles('plain'));
     $('#prefs-tab-files').addEventListener('click', () => {
       render();
       void renderPersistence();

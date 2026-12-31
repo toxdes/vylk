@@ -1,0 +1,63 @@
+/* Under a note's tags: how many images from other sites are hidden, and how to load them. */
+.remote-images {
+  --icon-size: var(--icon-size-sm);
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.remote-images[hidden],
+#editor.zen-mode .remote-images,
+#editor.ai-mobile-active .remote-images {
+  display: none;
+}
+
+.remote-images > .icon {
+  flex: none;
+}
+
+.remote-images > [role='status'] {
+  flex: 1;
+  min-width: calc(12 * var(--font-size));
+}
+
+@media (width <= 40em) {
+  #editor .remote-images {
+    padding: var(--space-1-5) var(--page-gutter);
+  }
+}
+
+.image-sites-allowed[hidden],
+.image-sites-allowed > [hidden] {
+  display: none;
+}
+
+.image-sites-allowed > h4 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.image-sites-allowed > .scroll-list {
+  margin-bottom: var(--space-4);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.image-sites-allowed > form {
+  margin-bottom: var(--space-4);
+}
+
+.image-sites-add {
+  display: flex;
+  gap: var(--space-2);
+}
+
+#image-sites-modal .segmented {
+  margin-bottom: var(--space-3);
+}

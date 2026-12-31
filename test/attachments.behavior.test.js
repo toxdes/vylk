@@ -719,7 +719,7 @@ test('an image is cropped, turned and compressed into a new file only this note 
   });
 });
 
-test('a photo kept at original quality keeps its details and loses the bytes after it', async () => {
+test('a photo kept at original quality is stored byte for byte, details and all', async () => {
   const writer = await openApp({preferences: imagePrefs}, server, fakeImages);
   const source = await newNote(writer.document, '');
   const text = (value) => [...new TextEncoder().encode(value)];
@@ -759,12 +759,8 @@ test('a photo kept at original quality keeps its details and loses the bytes aft
     const {assets} = await json(writer.fetchImpl, '/api/assets');
     expect(assets.find((row) => row.id === id)?.state).toBe('ready');
   });
-  const stored = new TextDecoder('latin1').decode(
-    await (await writer.fetchImpl(`/api/assets/${id}`)).arrayBuffer(),
-  );
-  expect(stored).toContain('GPS 51.5074N');
-  expect(stored).toContain('Exif\0\0II');
-  expect(stored.endsWith('\xff\xd9')).toBe(true);
+  const stored = await (await writer.fetchImpl(`/api/assets/${id}`)).arrayBuffer();
+  expect([...new Uint8Array(stored)]).toEqual([...photo]);
 });
 
 test('GIFs can be removed but not edited, which would lose their animation', async () => {

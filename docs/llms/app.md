@@ -15,6 +15,8 @@ The tags appear above the notes list. Select a tag to show only the notes that h
 
 To change the order of a note's tags, drag a tag in **Edit note**. With the keyboard, press Backspace in the tags field to select a tag, then press `Alt+Left` or `Alt+Right`. Select **Save** to keep the new order.
 
+To rename, merge, color or delete tags, open **Manage tags** in the tag bar. The change applies to every note that has the tag. Notes that this device still has to download change when they arrive.
+
 To show a note's tags above it, turn on **Preferences** > **Editor** > **Show tags**. Select **+** at the end of that line to edit them.
 
 ### Link to a note, a file or a web page
@@ -23,7 +25,7 @@ In **Rich** view:
 
 1. Type `@` at the start of a line or after a space. To link in the middle of a word, type `[[` instead.
 2. Type part of the name of a note or a file. With nothing typed, the list shows the notes you edited last.
-3. Press Enter to use the highlighted name, or select another one. To make a new note, select **New note**. If nothing matches a name of one word, **New note** is highlighted. For a longer name, select it. To add a file from your device as a link, select **New file…**. Press Escape to keep the text as you typed it.
+3. Press Enter to use the highlighted name, or select another one. To make a new note, select **New note**. If nothing matches a name of one word, **New note** is highlighted. For a longer name, select it. The text becomes a link once the new note is stored on this device. To add a file from your device as a link, select **New file…**. Press Escape to keep the text as you typed it.
 
 To give a link a text of your own, or to link to a web page:
 
@@ -38,7 +40,7 @@ To see the title and picture of a web page when you point to a link to it, turn 
 
 A link to a note that no longer exists has a dashed underline. To make a new note for it, point to the link, or tap it, and select **Create**. The new note's title is the text of the link.
 
-In **Markdown** view, type `[[` and `]]` around the title of a note, such as `[[Shopping list]]`. When you next open the note, vylk shows it as a link to that note, and stores it that way when you edit the note. If several notes have that title, the text stays as it is. If no note has it, select it in the preview to make the note.
+In **Markdown** view, type `[[` and `]]` around the title of a note, such as `[[Shopping list]]`. When you next open the note, vylk shows it as a link to that note, and stores it that way when you edit the note. If several notes have that title, the text stays as it is. If no note has it, select it in the preview to make the note. While this device still downloads your notes, these titles stay as text, and a link to a note that is not here yet has no **Create**.
 
 ### Attach files and images
 
@@ -47,7 +49,7 @@ In **Markdown** view, type `[[` and `]]` around the title of a note, such as `[[
 3. If you added images, the image editor opens. For each image, you can crop it (drag a corner or an edge of the crop area), turn it, choose its **Quality**, and enter a **Caption**, which shows below the image. To leave an image out, select **Remove image**.
 4. Select **Insert** or press Enter. vylk adds a link to each file at the cursor.
 
-Other files need no dialog: GIFs, videos and audio show in the note. Files picked together are added in that order. Any other file shows as a row with its name, size and type when it is alone on its line, and as a link within text. If such a file is larger than 5 MB, vylk asks before it adds and uploads it; **Cancel** adds none of the files you picked with it. **Compressed** stores an image as WebP; **Original** keeps it as it is. **Preferences** > **Files** > **Image quality** sets which one the editor starts with.
+Other files need no dialog: GIFs, videos and audio show in the note. Files picked together are added in that order. Any other file shows as a row with its name, size and type when it is alone on its line, and as a link within text. If such a file is larger than 5 MB, vylk asks before it adds and uploads it; **Cancel** adds none of the files you picked with it. **Compressed** stores an image as WebP; **Original** stores the file exactly as it is, including a motion photo's video. If you crop or turn an image, vylk makes a new file from the picture. **Preferences** > **Files** > **Image quality** sets which one the editor starts with.
 
 When you add several images, select one in the row below the picture to edit it. **Quality for all images** applies to every image whose **Quality** is **Same as all**.
 
@@ -60,7 +62,7 @@ Every file has a menu (⋯) with its size, type and date. To open it, point to a
 - **Edit image…**, and then select **Save**. An image that was compressed cannot go back to its original quality, and a GIF cannot be edited.
 - **Show as link** to show an image, video or audio file as a link in the text. To go back, open the link's menu and select **Show image**, **Show video** or **Show player**.
 - **Add caption** or **Edit caption** for an image. In **Rich** view, you can also click a caption and type in it.
-- **Rename** the file. Every note that uses it shows the new name. The extension stays.
+- **Rename** the file. Every note that uses it shows the new name. The extension stays. Within text, a link follows the new name only if its text is a name the file has or had; other words stay as you wrote them.
 - **Copy link**.
 - **Remove from note**.
 
@@ -70,17 +72,23 @@ In **Rich** view, you can also remove an image: select it and press Backspace or
 
 ### Load images from other sites
 
-An image with an address on another site, such as `![Map](https://example.com/map.png)`, does not load on its own, because loading it tells that site your IP address and when you open the note. A button shows in its place. Select **Load from example.com** to load every image from that site, now and later, on this device. The choice stays in this browser until you clear its data for vylk. Images load only over HTTPS.
+An image with an address on another site, such as `![Map](https://example.com/map.png)`, does not load on its own, because loading it tells that site your IP address and when you open the note. Its place shows **Image from example.com**, and a line above the note counts the hidden images. Your own files always load, also from S3-compatible storage.
+
+- Select **Load images**, or a hidden image, to load them all until you leave the note. An image that you then add from another site stays hidden.
+- To load a site's images from now on, select the arrow next to **Load images**, and then **Always allow example.com**. With several sites, select one of them or all of them under **Always allow**.
+- To change the list, select **Manage allowed sites…** in that menu, or **Manage** in **Preferences** > **Editor** > **Images from other sites**. To allow a site and its subdomains, add `*.example.com`. **Always load** loads images from every site.
+
+These choices stay in this browser until you clear its data for vylk. Images load only over HTTPS.
 
 ### View images, video, and audio
 
 To keep notes quick to open, vylk does not download their images on its own, except those you added on this page. Such an image shows a blurred preview, or its thumbnail with **Thumbnails** on. Select it to download and show it in full.
 
-To play a video or audio file, select **Play**. Drag the position (for audio, the waveform), or use the arrow keys to move 5 seconds. Its name shows below it. Each file keeps its own volume until you close or reload vylk. The file loads only when you play it; until then, a video shows its length and size and, with **Thumbnails** on, one of its frames. Which formats play depends on the browser: one that the browser adding the file cannot play becomes a link, and audio longer than 20 minutes shows no waveform.
+To play a video or audio file, select **Play**. Drag the position (for audio, the waveform), or use the arrow keys to move 5 seconds. Its name shows below it. Each file keeps its own volume until you close or reload vylk. Playback pauses when you leave the note or switch to a view that does not show the player. The file loads only when you play it; until then, a video shows its length and size and, with **Thumbnails** on, one of its frames. Which formats play depends on the browser: one that the browser adding the file cannot play becomes a link, and audio longer than 20 minutes shows no waveform.
 
 ### Follow uploads
 
-While files upload, the status shows how far they are, such as **Uploading 43%**. Select it to open **Pending changes**, where you can pause, resume or cancel each upload. An upload that failed says why; vylk tries it again on its own, or at once when you select **Try again**. A file larger than the server allows stays on your device until you cancel it. When you cancel an upload, the note keeps its link, which shows as deleted: select it, and then choose **Replace with a file…** or **Remove from note**.
+While files upload, the status shows how far they are, such as **Uploading 43%**. Select it to open **Pending changes**, where you can pause, resume or cancel each upload. An upload that failed says why; vylk tries it again on its own, or at once when you select **Try again**. vylk refuses a file larger than the server allows when you add it, and keeps no copy of it. If the server refuses a file only later, for example because you added it while offline, vylk's copy stays on your device until you cancel the upload. When you cancel an upload, the note keeps its link, which shows as deleted: select it, and then choose **Replace with a file…** or **Remove from note**.
 
 You can work in other notes while files upload. If you reload or close vylk, uploads continue from where they stopped when you open it again in the same browser. An upload that makes no progress for 7 days, even a paused one, cannot be completed. Right after you add a large file, vylk needs a moment to save it on your device; if you leave during that time, the browser asks you first, because the file would not be added.
 
@@ -88,7 +96,7 @@ If a file never finished uploading from another device, open its menu and choose
 
 ### Restore or replace a deleted file
 
-If a note links a deleted file that can still be restored, the note says so and until when. Select **Restore**, or save the note: a saved link brings the file back. Once the file is gone, the note shows its name and **(deleted)**. Select it, and then choose **Replace with a file…** or **Remove from note**.
+If a note links a deleted file that can still be restored, the note says so and until when. Select **Restore**, or save the note: a saved link brings the file back. Once the file is gone, the note shows its name and **(deleted)**. Select it, and then choose **Replace with a file…** or **Remove from note**. Other links to the same file in the note stay as they are.
 
 ### Manage files
 
@@ -105,7 +113,7 @@ Open **Preferences**, and then select **Files**. There you can:
 In the list of files that **Manage** opens:
 
 - Click a column name to sort by it; click it again to reverse the order.
-- Click a row to select it. You can select only unused files: a file that a note uses, or that is still uploading, cannot be deleted. To stop an upload, cancel it. Ctrl-click (Cmd-click on a Mac) adds or removes one row, Shift-click selects the rows from the last one you picked, and the box in the header selects every unused file. With a row focused, the arrow keys move the selection, Shift with an arrow extends it, Space adds or removes the row, and Ctrl+A selects every unused file.
+- Click a row to select it. You can select only unused files: a file that a note uses, or that is still uploading, cannot be deleted. Notes with changes that are still only on this device count too. To stop an upload, cancel it. Ctrl-click (Cmd-click on a Mac) adds or removes one row, Shift-click selects the rows from the last one you picked, and the box in the header selects every unused file. With a row focused, the arrow keys move the selection, Shift with an arrow extends it, Space adds or removes the row, and Ctrl+A selects every unused file.
 - **Not encrypted** lists the files [added before encryption was turned on](encryption.md#encrypt-files-added-before-encryption), when there are any. Each has an amber shield.
 - A deleted file leaves the list at once and its space frees up in 24 hours. Until then, **Undo** in the message, or a note that links the file, brings it back.
 
@@ -175,7 +183,7 @@ Undo restores earlier Markdown, including the syntax used to create formatting. 
 ### Select and move blocks in the Rich view
 
 - The arrow keys move through the text you can see and skip the spacing between blocks. Where a table, callout, divider, or section starts or ends the note, Arrow Up above it or Arrow Down below it opens an empty line. You can also click the empty space there. vylk keeps the line only if you type in it.
-- Hold Shift with the arrow keys to extend the selection. A selection that reaches into a table from outside takes the whole table. Copy or cut puts both Markdown and formatted text on the clipboard. Text pasted from web pages and documents keeps its headings, lists, links, and emphasis. Text pasted into a quote, a callout or code stays in it. To paste plain text, press `Ctrl+Shift+V`.
+- Hold Shift with the arrow keys to extend the selection. A selection that reaches into a table from outside takes the whole table. Copy or cut puts both Markdown and formatted text on the clipboard. Text pasted from web pages and documents keeps its headings, lists, links, and emphasis. Text whose spaces and line breaks carry its layout, such as code, keeps them: it pastes as plain text, or as a code block among other text. Other formatted text keeps the spaces that the page shows. Markdown counts on from the first number of a list, so a list whose numbers jump becomes several lists. A pasted table cell that covers several rows or columns fills the first of them and leaves the others empty. Text pasted into a quote, a callout or code stays in it. Inline code and formulas take the text without its formatting. To paste plain text, press `Ctrl+Shift+V`.
 - `Ctrl+Home` and `Ctrl+End` go to the start and end of the note. `Ctrl+Shift+Up` and `Ctrl+Shift+Down` extend the selection by a block, and `Ctrl+Shift+Home` and `Ctrl+Shift+End` extend it to the start or end of the note.
 - Backspace after a table, callout, code block, formula, divider, image, or section selects that block, and Delete before one does the same. Press the key again to remove the block, or type to start a paragraph below it.
 - Point at a block to show its handle in the left gutter. It hides while you type. Drag the handle to move the block, or click it for **Move up**, **Move down**, **Duplicate** and **Delete**, and in a list **Indent** and **Outdent**. A list item moves with everything in it. On a phone the handle follows the block with the caret. The **⋯** button in the bottom bar opens the same menu; in a table, that button is **Table actions**. In a list on a phone, **Outdent** and **Indent** are next to it. Press `Alt+Shift+Up` or `Alt+Shift+Down` to move the current block or all selected blocks, or `Alt+F10` for the menu.
@@ -231,6 +239,8 @@ Manual sync keeps your changes on this device until you sync them. The device st
 2. In **Sync**, select **Manual**.
 3. Select **Turn off sync**. vylk asks for this confirmation once on each device.
 
+The setting applies to every tab of this browser at once. Changes that you made before are still sent. The names of new tags in your notes wait for the sync, too. Changes that you make under **Manage tags** to colors and the tag bar sync at once.
+
 The header shows how many notes and files have pending changes, for example **3 pending**. To see them, select that button. To sync them, select **Sync now** in **Pending changes** or press `Ctrl+S`. Files upload only after you sync, and the header then shows their progress.
 
 To return to automatic sync, select **Automatic** in **Sync**. vylk sends the pending changes immediately.
@@ -268,11 +278,11 @@ To change a shortcut or the prefix, open **Preferences** and select **Shortcuts*
 
 You can attach files to a note. Paste or drop a file into the note, and vylk adds a link to it at the cursor. Images open in the image editor first, where you can crop them and choose their quality. Images, videos and audio show in the note. Any other file shows as a row, or as a link within text.
 
-The file is saved on the device first and uploads in the background. If the upload stops, it continues from where it stopped. Other devices show the file once the upload finishes. A file opens only on a signed-in device. Its address, such as `/assets/ID`, does not work for anyone else.
+The file is saved on the device first and uploads in the background. If the upload stops, it continues from where it stopped. Other devices show the file once the upload finishes. A file opens only on a signed-in device. Its address, such as `/assets/ID`, does not work for anyone else. With [S3 storage](server.md#send-files-straight-to-the-bucket), a signed-in device can get a temporary address in the bucket. That address works for up to 1 hour for anyone who has it, also after you sign out. The bucket then sends an encrypted file still encrypted.
 
-vylk keeps each file as you added it, and changes it only to encrypt it when you ask. Editing an image saves a new file. A file that no note links is unused. Unused files stay until you delete them, or until 30 days after the last note stopped using them if you choose that in **Preferences** > **Files**.
+vylk keeps each file as you added it, and changes it only to encrypt it when you ask. Editing an image saves a new file. A file that no note links is unused. Unused files stay until you delete them, or until 30 days after the last note stopped using them if you choose that in **Preferences** > **Files**. With encryption on, the server cannot read which files a note links. If a note was last saved by a version that did not tell the server, vylk deletes no unused file by itself until you edit that note.
 
-By default, the image editor compresses images to WebP, much as a messaging app does. Browsers that cannot write WebP use JPEG, or keep an image with transparency as it is. At original quality, vylk keeps the image with its details, such as the camera and location. It removes only the extra data that some cameras add after the picture, unless the image needs that data for HDR.
+By default, the image editor compresses images to WebP, much as a messaging app does. Browsers that cannot write WebP use JPEG, or keep an image with transparency as it is. At original quality, vylk stores the file exactly as it is, with details such as the camera and location. If you crop or turn an image, vylk makes a new file from the picture, without those details.
 
 Opening a note downloads no files. An image shows a blurred preview, or its thumbnail, until you select it. Images that you added on the open page show in full. A video or audio file loads only when you play it, in parts, so it starts before the whole file arrives. Devices keep no copies of files for offline use, except files that still wait to upload.
 
@@ -314,7 +324,7 @@ The browser can store the app only when you open vylk over HTTPS or on `localhos
 
 Two devices can change the same note before either one syncs. For example, you edit a note on your phone while it is offline and also edit it on your laptop. When the phone reconnects, vylk compares both versions with the version that they started from.
 
-If the devices changed different lines, vylk combines the changes. It also combines a title or tag change made on only one device. If both devices changed the same part of the note, vylk shows **Resolve conflicting edits**. To find out what to do there, read [Resolve conflicting edits](#resolve-conflicting-edits).
+If the devices changed different lines, vylk combines the changes. It also combines a title or tag change made on only one device. If both devices changed the same part of the note, vylk shows **Resolve conflicting edits**. To find out what to do there, read [Resolve conflicting edits](#resolve-conflicting-edits). The same happens when you edit a note in two tabs of one browser. The versions are then called **This tab** and **Other tab**.
 
 ## When the database changes
 
@@ -369,6 +379,8 @@ You can add vylk to the home screen of a phone or to the app list of a computer.
 - In Safari on iPhone or iPad, select **Share**, and then select **Add to Home Screen**.
 
 ### Use vylk offline
+
+The first visit downloads the app, with a progress bar under the logo. Later visits open the copy on the device.
 
 1. Open vylk over HTTPS, or on `localhost`, on the device.
 2. Sign in while the device can reach vylk.

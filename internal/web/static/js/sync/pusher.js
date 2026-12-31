@@ -19,14 +19,20 @@
   }) {
     // Resolves to false when there was nothing to send. Otherwise `from` and `to` are the last
     // change before and after; `complete` says this device already has every one between them.
-    return async function flush() {
+    // `uploads` says what may go, 'all', 'sealed' or nothing. It is asked before each batch:
+    // manual sync can be turned on meanwhile.
+    return async function flush(uploads = () => 'all') {
       let pushed = false;
       let maxOperations = initialBatchLimit;
       let previousBatch = null;
       let repeatedBatch = false;
       for (;;) {
         const deviceID = await getDeviceID();
-        const operations = await claimBatch(deviceID, maxOperations, byteLimit);
+        const allowed = uploads();
+        if (!allowed) return pushed;
+        const operations = await claimBatch(deviceID, maxOperations, byteLimit, {
+          sealed: allowed === 'sealed',
+        });
         if (!operations.length) return pushed;
         const batch = JSON.stringify([
           deviceID,

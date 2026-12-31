@@ -196,9 +196,7 @@
 
   // What Preview reads in a note or in a part of it, whose links are defined by `links`.
   function lexer(links) {
-    const {tokenizer, extensions} = global.VylkPreviewMarkdown;
-    const options = {gfm: true, breaks: true, extensions: extensions(), tokenizer: tokenizer()};
-    const made = new global.marked.Lexer(options);
+    const made = global.VylkPreviewMarkdown.lexer();
     Object.assign(made.tokens.links, links);
     return made;
   }
@@ -211,6 +209,15 @@
     if (named) return [value];
     return Object.values(value).flatMap(references);
   }
+
+  // The definition a link or image names, by its tag, as `marked` writes it.
+  const tagOf = ({raw}) =>
+    raw
+      .match(/^!?\[([^]*?)\](?:\[([^\]]*)\])?$/)
+      .slice(1)
+      .findLast(Boolean)
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
 
   // A line with the address of each link in it, and what that changed: `from` characters
   // at an offset became `to`.
@@ -287,11 +294,17 @@
       const form = metadata || type === 'def' ? null : convert(block.join('\n'), links);
       parts.push({type, first, end: first + block.length, form, token});
     }
-    // A definition goes when every link that used one has its address.
+    // A definition goes when every link that used one has its address. One that no link used
+    // stays, and so does a second one with the same name and another address.
     const used = parts.filter(({token}) => references(token).length);
-    const all = used.length > 0 && used.every(({form}) => form);
+    const all = used.every(({form}) => form);
+    const tags = new Set(used.flatMap(({token}) => references(token)).map(tagOf));
     const gone = ({type, token}) =>
-      all && type === 'def' && links[token.tag] && token.tag[0] !== '^';
+      all &&
+      type === 'def' &&
+      tags.has(token.tag) &&
+      token.href === links[token.tag].href &&
+      token.title === links[token.tag].title;
     if (!parts.some(({form}) => form)) return null;
     for (const part of parts) {
       const {type, first, end, form} = part;

@@ -44,6 +44,7 @@ Interface chrome also keeps these rules, outside note and preview text:
 - Every modal stacks by `--modal-depth` and dims what it covers (`vylk/modal-stack`).
 - Dialog actions sit in `.modal-actions`, on the right with the primary one last; an action set apart,
   such as a removal, takes `.modal-action-start`.
+- An action with variants is a `.split-button`: the usual one, and an arrow that opens a menu of the rest.
 
 Opposite padding edges match unless content on one side needs room, such as a leading icon,
 an inset search icon, or tighter spacing below a section. Reserve scrollbar

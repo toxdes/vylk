@@ -51,6 +51,7 @@
     let release = null;
     let items = [];
     let index = -1;
+    let creating = false;
 
     // A label is plain text in the field; brackets and backslashes would end
     // the label early, so they keep their Markdown escape.
@@ -205,30 +206,37 @@
 
     // Where the field leads: the highlighted row, what the link already pointed at, or null.
     function chosen() {
-      if (items[index]) return targets.use(items[index]);
+      if (items[index]) return items[index];
       if (saved.link && input.value.trim() === saved.name)
         return {href: saved.link.href, label: saved.name};
       const href = targets.address(input.value);
       return href ? {href, label: input.value.trim()} : null;
     }
 
-    function apply() {
+    // Whether the note is still as it was when the box opened.
+    const current = ({editor, value, revision}) =>
+      getEditor() === editor && editor.source === value && editor.documentRevision === revision;
+
+    async function apply() {
       const state = saved;
-      if (
-        !state ||
-        getEditor() !== state.editor ||
-        state.editor.source !== state.value ||
-        state.editor.documentRevision !== state.revision
-      )
-        return hide();
+      if (creating) return;
+      if (!state || !current(state)) return hide();
       const unlink = !input.value.trim() && !items[index];
       if (unlink && !state.link) return close();
       const typed = textInput.value.replace(/\s*\n\s*/g, ' ');
       const inserts = !state.link && state.selection.start === state.selection.end;
       if (!unlink && !typed.trim() && !inserts) return setError('Enter link text.', textInput);
-      const target = unlink ? null : chosen();
+      let target = unlink ? null : chosen();
       if (!unlink && !target)
         return setError('No match. Enter a web address or a note title.', input);
+      if (target?.kind === 'create') {
+        creating = true;
+        target = await targets.create(target);
+        creating = false;
+        // The box stays open for another try when the note was not stored.
+        if (!target || saved !== state) return;
+        if (!current(state)) return hide();
+      }
       const same = target?.href === state.link?.href;
       if (state.link && same && typed === state.text) return close();
       write(state, target, typed.trim() ? typed : target?.label || '', inserts);
@@ -285,7 +293,7 @@
 
     popup.addEventListener('submit', (event) => {
       event.preventDefault();
-      apply();
+      void apply();
     });
     input.addEventListener('input', () => {
       if (input.hasAttribute('aria-invalid')) setError('');
@@ -300,7 +308,7 @@
       const row = event.target.closest('.zen-suggest-row');
       if (!row) return;
       index = Number(row.dataset.index);
-      apply();
+      void apply();
     });
     popup.addEventListener('focusin', (event) => showList(event.target === input));
     popup.addEventListener('focusout', (event) => {

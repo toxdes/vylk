@@ -35,26 +35,22 @@ type runtimeConfig struct {
 	AssetS3 *asset.S3Config
 }
 
-// validateRuntimeCredentials refuses settings that would leave nobody able to sign in. holdsNotes
-// keeps a server that already runs with a weak VYLK_PASSWORD running, with a warning.
-func validateRuntimeCredentials(config runtimeConfig, current store.SignIn, holdsNotes bool) (warning string, err error) {
+// validateRuntimeCredentials refuses settings that would leave nobody able to sign in, and a weak
+// VYLK_PASSWORD when VYLK_REQUIRE_STRONG_PASSWORDS asks for a strong one.
+func validateRuntimeCredentials(config runtimeConfig, current store.SignIn) error {
 	if config.DisableVaultChanges && current.Vault != nil && current.Vault.Mode == store.VaultPreparing {
-		return "", errors.New("VYLK_DISABLE_VAULT_CHANGES cannot be enabled while a vault migration is in progress")
+		return errors.New("VYLK_DISABLE_VAULT_CHANGES cannot be enabled while a vault migration is in progress")
 	}
 	if current.Chosen != nil {
-		return "", nil
+		return nil
 	}
 	if config.Password == "" {
-		return "", errors.New("VYLK_PASSWORD environment variable is required until you choose your own password")
+		return errors.New("VYLK_PASSWORD environment variable is required until you choose your own password")
 	}
 	if problem := password.Problem(config.Password); config.RequireStrongPasswords && problem != "" {
-		problem = "VYLK_PASSWORD is too weak: " + problem
-		if !holdsNotes {
-			return "", errors.New(problem)
-		}
-		return problem, nil
+		return errors.New("VYLK_PASSWORD is too weak: " + problem)
 	}
-	return "", nil
+	return nil
 }
 
 func loadRuntimeConfig(args []string, getenv func(string) string, secret func(string) (string, error)) (runtimeConfig, error) {
@@ -84,10 +80,13 @@ func loadRuntimeConfig(args []string, getenv func(string) string, secret func(st
 	if err != nil || aiConcurrency < 1 || aiConcurrency > 8 {
 		return runtimeConfig{}, fmt.Errorf("VYLK_AI_CONCURRENCY must be an integer from 1 to 8")
 	}
-	assetMaxSize := int64(0) // no limit
+	assetMaxSize := int64(0) // not set: the largest object S3 stores
 	if value := getenv("VYLK_ASSET_MAX_SIZE"); value != "" {
 		if assetMaxSize, err = asset.ParseSize(value); err != nil {
 			return runtimeConfig{}, fmt.Errorf("VYLK_ASSET_MAX_SIZE: %w", err)
+		}
+		if assetMaxSize > asset.MaxS3ObjectSize {
+			return runtimeConfig{}, fmt.Errorf("VYLK_ASSET_MAX_SIZE must be at most 5T")
 		}
 	}
 	var assetS3 *asset.S3Config

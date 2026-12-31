@@ -123,7 +123,7 @@
       const result = add(tags, raw, [...counts.keys()]);
       if (result.tags.length !== tags.length) {
         const added = result.tags.slice(tags.length);
-        tagColors?.assign(added);
+        tagColors?.pick(added);
         commit(result.tags);
         announce(`Added ${added.join(', ')}.`);
       }

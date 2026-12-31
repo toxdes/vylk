@@ -16,6 +16,9 @@
     let activeID = null;
     let selection = 'local';
     let kind = 'edit';
+    const DEVICES = {local: 'This device', remote: 'Other device'};
+    const TABS = {local: 'This tab', remote: 'Other tab'};
+    let names = DEVICES;
 
     function renderDiff(target, base, version, changedClass) {
       const baseLines = String(base || '').split('\n');
@@ -64,9 +67,9 @@
       select('#conflict-use-remote').setAttribute('aria-pressed', String(remoteSelected));
       select('#conflict-selection-status').textContent =
         next === 'local'
-          ? 'Selected: this device. Edit the result below.'
+          ? `Selected: ${names.local.toLowerCase()}. Edit the result below.`
           : next === 'remote'
-            ? 'Selected: other device. Edit the result below.'
+            ? `Selected: ${names.remote.toLowerCase()}. Edit the result below.`
             : 'Custom result. Edit it below.';
     }
 
@@ -79,10 +82,14 @@
 
     function showEdit(conflict) {
       kind = 'edit';
+      const elsewhere = conflict.kind === 'tab';
+      names = elsewhere ? TABS : DEVICES;
       activeID = conflict.note_id;
       select('#conflict-title').textContent = 'Resolve conflicting edits';
       select('.conflict-intro').textContent =
-        'This note was also edited on another device. Choose a version or edit the result.';
+        `This note was also edited ${elsewhere ? 'in another tab' : 'on another device'}. Choose a version or edit the result.`;
+      selectAll('.conflict-local-name').forEach((name) => (name.textContent = names.local));
+      selectAll('.conflict-remote-name').forEach((name) => (name.textContent = names.remote));
       select('#conflict-deleted-details').classList.add('hidden');
       selectAll(
         '.conflict-fields, .conflict-metadata-compare, .conflict-compare, #conflict-selection-status, .conflict-result, .conflict-base:not(#conflict-deleted-details)',

@@ -6,10 +6,14 @@ import (
 	"encoding/base32"
 	"errors"
 	"fmt"
+	"html"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"vylk/internal/note"
@@ -37,6 +41,79 @@ type Store interface {
 var idPattern = regexp.MustCompile(`^[a-z2-7]{26}$`)
 
 func ValidID(id string) bool { return idPattern.MatchString(id) }
+
+var (
+	entityPattern  = regexp.MustCompile(`(?i)&(?:#(\d{1,7}|x[0-9a-f]{1,6})|sol|bsol|period|percnt|tab|newline);`)
+	escapePattern  = regexp.MustCompile("\\\\([!-/:-@[-`{-~])")
+	percentPattern = regexp.MustCompile(`(?i)%([2-7][0-9a-f])`)
+	dotsPattern    = regexp.MustCompile(`(?i)^(?:\.|%2e){1,2}$`)
+	linkedPattern  = regexp.MustCompile(`^[a-z2-7]+`)
+	lineBreaks     = strings.NewReplacer("\t", "", "\n", "", "\r", "")
+)
+
+// addressForms undoes, one after another, the ways Markdown, HTML and URLs have to write a
+// character of an address differently, such as `\/`, `&#47;` and `%2F` for a slash.
+func addressForms(text string) []string {
+	forms := []string{text}
+	if !strings.ContainsAny(text, `&\%`) {
+		return forms
+	}
+	for _, undo := range []func(string) string{
+		func(text string) string { return entityPattern.ReplaceAllStringFunc(text, html.UnescapeString) },
+		func(text string) string { return escapePattern.ReplaceAllString(text, "$1") },
+		func(text string) string {
+			return percentPattern.ReplaceAllStringFunc(text, func(code string) string {
+				char, _ := strconv.ParseUint(code[1:], 16, 8)
+				return string(rune(char))
+			})
+		},
+	} {
+		if plain := undo(text); plain != text {
+			text = plain
+			forms = append(forms, text)
+		}
+	}
+	return forms
+}
+
+// LinkedIDs returns the files a note's text links to. Like assetIDsIn in the browser, it counts
+// every address, in code too: one too many only keeps a file longer.
+func LinkedIDs(text string) []string {
+	ids := map[string]bool{}
+	for _, form := range addressForms(text) {
+		if strings.ContainsAny(form, `/\`) {
+			addLinkedIDs(form, ids)
+		}
+	}
+	return slices.Sorted(maps.Keys(ids))
+}
+
+// addLinkedIDs follows the folders of every address in one pass, as a browser does: it drops
+// "." and "folder/..", reads a backslash as a slash, and skips line breaks, which HTML allows.
+func addLinkedIDs(text string, ids map[string]bool) {
+	// For each open folder, whether its name ends in "assets".
+	folders := []bool{}
+	for more := true; more; {
+		part := text
+		end := strings.IndexAny(text, `/\`)
+		if more = end >= 0; more {
+			part, text = text[:end], text[end+1:]
+		}
+		joined := lineBreaks.Replace(part)
+		if len(folders) > 0 && folders[len(folders)-1] {
+			for _, name := range []string{part, joined} {
+				if id := linkedPattern.FindString(name); ValidID(id) {
+					ids[id] = true
+				}
+			}
+		}
+		if len(joined) > len("%2e%2e") || !dotsPattern.MatchString(joined) {
+			folders = append(folders, strings.HasSuffix(joined, "assets"))
+		} else if len(strings.ReplaceAll(strings.ToLower(joined), "%2e", ".")) == 2 && len(folders) > 0 {
+			folders = folders[:len(folders)-1]
+		}
+	}
+}
 
 // LocalStore keeps blobs under one directory, sharded by the key's first two characters.
 type LocalStore struct{ dir string }

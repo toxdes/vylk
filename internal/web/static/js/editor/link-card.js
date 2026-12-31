@@ -8,11 +8,14 @@
     window,
     getEditor,
     canEdit,
-    // {find(id), create(title) → id, open(id), when(date)}
+    // {find(id) → note, null when it is gone or undefined when it may still download,
+    //  create(title) → id or null, open(id), when(date)}
     notes,
     // {enabled(), read(address) → {title, image} or null}
     web,
-    // Points this note's links to one note at another.
+    // The note that is open.
+    currentNote,
+    // Points a note's links to one note at another: relink(from, to, noteID).
     relink,
     // Shows the image, video or audio file a link leads to in the note.
     embed,
@@ -29,10 +32,18 @@
     // The reader also shows other notes, which nothing here may change.
     const editable = (link) => canEdit() && Boolean(link.closest('#preview, #zen-source-editor'));
 
-    function createNote(link) {
+    // The note that `link` leads to from now on: a new one, or the one that came meanwhile. Null
+    // when it was not stored; the link then stays as it is.
+    async function createNote(link) {
+      const {noteId} = link.dataset;
+      const source = currentNote();
       const title = link.textContent.replace(/\u200b/g, '').trim() || 'Untitled';
-      const id = notes.create(title);
-      relink(link.dataset.noteId, id);
+      const known = await notes.find(noteId);
+      if (known === undefined) showToast('This note is not downloaded yet.');
+      if (known !== null) return known;
+      const id = await notes.create(title);
+      if (!id) return null;
+      await relink(noteId, id, source);
       return {id, title, updated_at: new Date().toISOString()};
     }
 
@@ -119,10 +130,14 @@
       if (!editable(link)) return content;
       const button = element('button', 'btn-secondary', 'Create');
       button.type = 'button';
-      button.addEventListener('click', () => {
+      button.addEventListener('click', async () => {
         const focused = document.activeElement === button;
+        button.disabled = true;
+        const made = await createNote(link);
+        button.disabled = false;
+        if (!made) return;
         content.classList.remove('has-action');
-        content.replaceChildren(...noteCard(createNote(link)));
+        content.replaceChildren(...noteCard(made));
         card.reposition();
         if (focused) content.querySelector('a').focus();
       });
@@ -191,11 +206,14 @@
       const locked = !canEdit();
       const show = showLabel(link);
       const named = /^\[/.test(editor.source.slice(start, labelStart));
+      const waiting = Boolean(id) && note === undefined;
       const title = missing
         ? 'Note not found'
-        : note
-          ? note.title || 'Untitled'
-          : titleOf(link, href);
+        : waiting
+          ? 'Not downloaded yet'
+          : note
+            ? note.title || 'Untitled'
+            : titleOf(link, href);
       menu.open({
         editor: null,
         header:
@@ -203,7 +221,7 @@
             ? webCard(link.href)
             : {title, lines: note ? [updated(note)] : []},
         items: [
-          !missing && {label: 'Open', action: 'open', icon: 'external-link'},
+          !missing && !waiting && {label: 'Open', action: 'open', icon: 'external-link'},
           missing && !locked && {label: 'Create', action: 'create', icon: 'plus'},
           !locked && show && {label: show, action: 'embed', icon: 'eye'},
           !locked && {label: 'Edit link', action: 'edit', icon: 'edit'},
@@ -216,7 +234,7 @@
           if (action === 'open') return open(href, id);
           if (action === 'copy') return void copy(href);
           if (getEditor() !== editor || editor.documentRevision !== revision) return;
-          if (action === 'create') createNote(link);
+          if (action === 'create') void createNote(link);
           else if (action === 'embed') embed(link);
           else if (action === 'remove') unlink(editor, at);
           else {

@@ -14,9 +14,9 @@
     return left.length === right.length && left.every((value, index) => value === right[index]);
   }
 
-  function diffHunks(base, changed) {
-    const baseLines = String(base).split('\n');
-    const changedLines = String(changed).split('\n');
+  // The runs of lines that differ: `start` to `end` in the base is `from` to `to` in the changed
+  // lines. Null when comparing them would take too long.
+  function lineHunks(baseLines, changedLines) {
     let rows = baseLines.length;
     let columns = changedLines.length;
     // Most edits touch one place, so only the lines between the equal ends are compared.
@@ -51,21 +51,34 @@
         continue;
       }
       const start = row;
-      const replacement = [];
+      const from = column;
       while (row < rows || column < columns) {
         if (row < rows && column < columns && baseLines[row] === changedLines[column]) break;
         if (
           column < columns &&
           (row === rows || table[at(row, column + 1)] > table[at(row + 1, column)])
-        ) {
-          replacement.push(changedLines[column++]);
-        } else {
-          row++;
-        }
+        )
+          column++;
+        else row++;
       }
-      hunks.push({start, end: row, replacement});
+      hunks.push({start, end: row, from, to: column});
     }
-    return {baseLines, hunks};
+    return hunks;
+  }
+
+  function diffHunks(base, changed) {
+    const baseLines = String(base).split('\n');
+    const changedLines = String(changed).split('\n');
+    const hunks = lineHunks(baseLines, changedLines);
+    if (!hunks) return null;
+    return {
+      baseLines,
+      hunks: hunks.map(({start, end, from, to}) => ({
+        start,
+        end,
+        replacement: changedLines.slice(from, to),
+      })),
+    };
   }
 
   function equalHunks(left, right) {
@@ -112,14 +125,15 @@
       ...remoteDiff.hunks.filter((_, index) => !duplicateRemoteHunks.has(index)),
     ].sort((left, right) => left.start - right.start || left.end - right.end);
 
-    const result = [];
+    // Not spread into `push`: a long note has more lines than a call may have arguments.
+    const parts = [];
     let cursor = 0;
     for (const change of changes) {
-      result.push(...localDiff.baseLines.slice(cursor, change.start), ...change.replacement);
+      parts.push(localDiff.baseLines.slice(cursor, change.start), change.replacement);
       cursor = change.end;
     }
-    result.push(...localDiff.baseLines.slice(cursor));
-    return result.join('\n');
+    parts.push(localDiff.baseLines.slice(cursor));
+    return parts.flat().join('\n');
   }
 
   function mergeValue(base, local, remote) {
@@ -137,5 +151,5 @@
     return {title, tags, content};
   }
 
-  return {mergeNoteVersions};
+  return {lineHunks, mergeNoteVersions};
 });

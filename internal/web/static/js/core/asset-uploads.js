@@ -48,6 +48,10 @@
     onError,
     // Tells the server of a file again.
     announce,
+    // Starts an upload again that the server gave up on. False when its file was deleted.
+    restart,
+    // Takes back a file the server has not heard of yet. False when it may have.
+    withdraw,
     channel,
     XMLHttpRequest,
   }) {
@@ -138,7 +142,8 @@
         const record = (await sealed(found).catch(() => null)) || found;
         const {id} = record;
         if (record.cancelled) {
-          if (Date.now() - Date.parse(record.created_at) > CANCELLED_TTL_MS) await erase(id);
+          const age = Date.now() - Date.parse(record.created_at);
+          if (!record.stored && age > CANCELLED_TTL_MS) await erase(id);
           else if (!cancelled.has(id)) {
             cancelled.add(id);
             changed.add(id);
@@ -175,6 +180,7 @@
     channel?.addEventListener('message', ({data}) => {
       if (data?.type === 'changed') void load().then(() => run());
       else if (data?.type === 'retry') tryAgain(data.id);
+      else if (data?.type === 'announced') runAnnounced();
       else if (data?.type === 'progress') {
         const entry = entries.get(data.id);
         if (!entry || entry.active) return;
@@ -212,7 +218,6 @@
       dropCancelled();
       if (session) {
         // Takes in a file added or resumed while others are on their way.
-        if (stop !== 'retry') stop = '';
         fill();
         return;
       }
@@ -227,6 +232,12 @@
         .finally(() => (session = null));
     }
 
+    // A sync has told the server of new files, here or in another tab.
+    function runAnnounced() {
+      for (const entry of entries.values()) entry.unannounced = false;
+      run();
+    }
+
     function next() {
       const now = Date.now();
       // One file is encrypted at a time, which bounds the memory it takes.
@@ -236,6 +247,7 @@
           !entry.active &&
           !entry.paused &&
           !entry.refused &&
+          !entry.unannounced &&
           !(entry.retryAt > now) &&
           !(encrypting && entry.encrypts)
         )
@@ -253,7 +265,7 @@
           if (!stop) retry = 0;
           const waits = [...entries.values()].map(({retryAt}) => retryAt - Date.now());
           const soonest = Math.min(...waits.filter((wait) => wait > 0));
-          if (stop === 'retry') scheduleRetry();
+          if (stop) scheduleRetry();
           else if (Number.isFinite(soonest)) scheduleRetry(soonest);
           resolve();
         };
@@ -278,8 +290,10 @@
             entry.active = false;
             entry.controller = null;
             if (entries.has(entry.id)) report(entry);
-            // 'wait': the server has not seen asset.create yet; the next sync resumes.
-            if (outcome !== 'done' && stop !== 'retry') stop = outcome;
+            // 'wait': the server has not seen asset.create yet. The next sync resumes this file,
+            // and the others go on.
+            if (outcome === 'wait') entry.unannounced = true;
+            else if (outcome === 'retry') stop = outcome;
             fill();
           });
       }
@@ -312,6 +326,8 @@
       // The server holds none of a file added on this page until its first upload starts.
       let offset = entry.fresh && !entry.encrypts && known(id) ? 0 : undefined;
       entry.fresh = false;
+      // The server takes a file in with its last piece, so an empty file sends one as well.
+      let sends = !entry.size;
       for (;;) {
         if (offset === undefined) {
           const head = await sendTo(entry, 'HEAD');
@@ -320,8 +336,8 @@
           if (head.status !== 200) return 'retry';
           offset = Number(head.offset);
         }
-        if (offset >= entry.size) return finish(entry, record);
-        if (!offset && (await bucket.takesUploads())) {
+        if (offset >= entry.size && !sends) return finish(entry, record);
+        if (entry.size && !offset && (await bucket.takesUploads())) {
           const outcome = await sendParts(entry, record);
           if (outcome !== 'server') return outcome;
         }
@@ -337,10 +353,16 @@
           (result.status === 409 && result.code === 'upload_offset_mismatch')
         ) {
           offset = Number(result.offset);
+          sends = false;
           continue;
         }
         if (result.status === 404) return missing(entry);
-        if (result.status === 410 || result.status === 413) return giveUp(entry);
+        if (result.status === 410) return giveUp(entry);
+        // The server expects another file, so this device keeps the only copy of this one.
+        if (result.status === 413) {
+          await refuse(id, 'This upload cannot be completed');
+          return 'done';
+        }
         if (result.status !== 507) return 'retry';
         // Room may come back, and other files may fit or have another way.
         bucket.checkAgain();
@@ -401,8 +423,11 @@
       tell({type: 'changed'});
     }
 
+    // The server gave up on the upload, while this device was signed out or away for a week.
+    // The file goes only when it was deleted.
     async function giveUp(entry) {
       if (entry.encrypts) return 'retry';
+      if (await restart(entry.id, await read(entry.id))) return 'wait';
       await forget(entry.id);
       onError('This upload cannot be completed.');
       return 'done';
@@ -586,17 +611,31 @@
     // The note keeps its link. The bytes go at once, and the server's row when it answers. A
     // file whose encryption is cancelled stays as it was.
     async function cancel(id) {
-      const entry = entries.get(id);
-      if (!entry) return;
-      entry.controller?.abort(STOPPED);
-      entries.delete(id);
-      cancelled.add(id);
-      await records('readwrite', (store) =>
-        requestValue(store.put({id, cancelled: true, created_at: new Date().toISOString()})),
-      );
-      notify([id]);
-      tell({type: 'changed'});
+      if (!entries.has(id)) return;
+      await discard([id]);
       dropCancelled();
+    }
+
+    // Deletes files with the note that used them: this device's copies now, and what the server
+    // has with the next sync. It keeps a file that a note still uses.
+    async function discard(ids) {
+      const marked = ids.filter((id) => entries.has(id) || known(id));
+      const created_at = new Date().toISOString();
+      for (const id of marked) {
+        entries.get(id)?.controller?.abort(STOPPED);
+        // The row can outlive the bytes here, so a finished file stays marked until it is gone.
+        const stored = !entries.has(id);
+        entries.delete(id);
+        cancelled.add(id);
+        await records('readwrite', (store) =>
+          requestValue(store.put({id, cancelled: true, stored, created_at})),
+        );
+        if (stored || encryptsFile(id) || known(id) || !(await withdraw(id))) continue;
+        onCancelled(id);
+        await dropped(id);
+      }
+      notify(marked);
+      tell({type: 'changed'});
     }
 
     // A file added offline has no row to delete until the server announces it.
@@ -668,6 +707,7 @@
       cancel,
       cancelled: (id) => cancelled.has(id),
       dropCancelled,
+      discard,
       dropped,
       encrypt,
       encrypting: (file) => entries.has(ENCRYPTS + file),
@@ -685,6 +725,10 @@
       reset,
       resume: (id) => setPaused(id, false),
       run,
+      runAnnounced() {
+        tell({type: 'announced'});
+        runAnnounced();
+      },
       tryAgain(id) {
         const entry = entries.get(id);
         if (entry?.refused) return sendAgain(entry);

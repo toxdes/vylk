@@ -55,16 +55,6 @@
       return `${base}.${extension}`;
     }
 
-    // Returns the bytes to store and the metadata for asset.create. compress is the Files
-    // default: one high-quality draw to 1600 px, WebP at 0.75, kept only when smaller. A
-    // browser that cannot write WebP (Safari) writes JPEG, or keeps a transparent original.
-    // GIFs keep their animation.
-    // An original keeps its pixels and metadata, without the bytes after the image.
-    async function trimmed(file, type) {
-      const kept = root.VylkImageTrim.trim(new Uint8Array(await file.arrayBuffer()), type);
-      return kept ? new window.File([kept], file.name || 'image', {type}) : file;
-    }
-
     async function compressed(surface, opaque) {
       const webp = await encode(surface, 'image/webp', QUALITY);
       if (webp?.type === 'image/webp') return webp;
@@ -73,6 +63,10 @@
       return jpeg?.type === 'image/jpeg' ? jpeg : null;
     }
 
+    // Returns the bytes to store and the metadata for asset.create. compress is the Files
+    // default: one high-quality draw to 1600 px, WebP at 0.75, kept only when smaller. A
+    // browser that cannot write WebP (Safari) writes JPEG, or keeps a transparent original.
+    // GIFs keep their animation. An original is the file itself, byte for byte.
     async function prepare(file, {compress = true} = {}) {
       const type = String(file.type || '').toLowerCase();
       const base = {
@@ -92,7 +86,6 @@
         const {hash, opaque} = thumbHash(bitmap);
         const result = {
           ...base,
-          blob: await trimmed(file, type),
           image: true,
           width: bitmap.width,
           height: bitmap.height,

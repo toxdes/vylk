@@ -63,12 +63,13 @@ function installLocks(window) {
 }
 
 // jsdom lacks Web Crypto, Web Locks, workers and the vendor scripts the browser loads by URL.
-export async function installVaultPlatform(window) {
+// Without `locks` it stays the browser that has none, or that refuses them.
+export async function installVaultPlatform(window, {locks = true} = {}) {
   Object.defineProperty(window.crypto, 'subtle', {
     configurable: true,
     value: globalThis.crypto.subtle,
   });
-  installLocks(window);
+  if (locks) installLocks(window);
   // Sodium accepts only its own realm's typed arrays; the app builds them in jsdom's.
   window.Uint8Array = Uint8Array;
   await sodium.ready;
@@ -122,8 +123,8 @@ export async function enterWords(document, inputSelector, key) {
   }
 }
 
-export async function openEncryptionPreferences(document) {
-  await click(document.querySelector('#prefs-btn'));
+export async function openEncryptionPreferences(document, button = '#prefs-btn') {
+  await click(document.querySelector(button));
   await click(document.querySelector('#prefs-tab-encryption'));
   await click(document.querySelector('#vault-open-setup'));
   await until(() =>

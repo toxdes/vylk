@@ -31,7 +31,10 @@ The vault key is a random 256-bit key that the browser generates during setup. I
 
 The recovery key is 24 words generated from 32 random bytes. Either credential unlocks the vault. To sign in, the browser derives a proof from the credential and sends the proof, not the credential. The server stores a hash of each proof.
 
-The password that signs you in also unlocks your notes. There is no separate password for encryption. The server process knows `VYLK_PASSWORD`, so setup starts only after you choose your own password. vylk also refuses `VYLK_PASSWORD` as that choice. The browser turns a password that you choose into a proof, so the server never sees it, with or without encryption.
+The password that signs you in also unlocks your notes. There is no separate password for encryption. The browser turns a password that you choose in vylk into a proof, so the server never sees it, with or without encryption. Two passwords are different, because the server process handles them:
+
+- `VYLK_PASSWORD`. Setup starts only after you choose another password, and vylk refuses the value that `VYLK_PASSWORD` has at that time. It cannot recognize an earlier value.
+- A password set with `vylk reset-password`. vylk advises you to change it in the app before setup, but does not check that you did. If you encrypt your notes with it, whoever controlled the server when you set it can derive the vault key.
 
 Passwords use Argon2id with 64 MiB of memory and 3 passes. Earlier versions used 19 MiB and 2 passes. When you sign in with such a password, the browser makes a new password wrapper at today's cost. You stay signed in on every device, and copies of the older wrapper stay easier to guess against.
 
@@ -90,7 +93,7 @@ A device that kept notes before encryption, or a key that an older version store
 - No change, file, or conflict waits on the device.
 - No other vylk tab is open.
 
-Settings of the device stay. If the key came from an older version, the device asks for your password once. The clearing uses `Clear-Site-Data`, which browsers follow as well as they can, so still encrypt the disk of a device that others can take.
+Settings of the device stay. If the key came from an older version, the device asks for your password once. The clearing uses `Clear-Site-Data`, which browsers follow as well as they can. If the browser reports that it kept a database, vylk tries again a day later. So still encrypt the disk of a device that others can take.
 
 Signing out another device revokes its sessions on the server. An offline device learns this when it reconnects. Revocation cannot delete the notes or keys that the device already holds.
 
@@ -105,7 +108,7 @@ vylk cannot reset an encrypted vault. [Start again with an empty notes list](#if
 Encryption protects your notes from a server that stores them but does not change the app. It does not protect against these threats:
 
 - A server that runs modified code can send the browser a modified app. That app can capture your password or recovery key when you unlock, or use a remembered key on your next visit.
-- If you turned encryption on in an earlier version and never changed your password, an operator who knows `VYLK_PASSWORD` can derive the vault key. vylk then shows **Choose your own password** above your notes.
+- If you turned encryption on in an earlier version and never changed your password, an operator who knows `VYLK_PASSWORD` can derive the vault key. vylk then shows **Choose your own password** above your notes. The same is true for a password set with `vylk reset-password` that you kept when you turned encryption on; vylk shows no notice for it.
 - `VYLK_AI_DEBUG=1` writes the text you share with AI Assist to the server log.
 - The server can replace a note with an older valid ciphertext of the same note. vylk does not detect this rollback. It does refuse the title and tags of one version with the text of another, except for notes last saved by an earlier vylk, which kept no checksum of the text.
 - The server can present a file that was added before encryption as still not encrypted, even after you encrypted it. vylk then marks the file as not encrypted.
@@ -219,7 +222,8 @@ The old recovery key stops working. Your other devices are signed out.
 Nobody can decrypt your notes, and a backup does not help, because the backup is encrypted too. To use vylk again, start with an empty notes list:
 
 1. Stop vylk.
-2. Move the notes folder and the `vylk.db` file to another folder. Do not delete them if you might find your password or recovery key later.
-3. Start vylk.
+2. Move the notes folder and every file whose name starts with `vylk.db` to another folder. Do not delete them if you might find your password or recovery key later.
+3. Set `VYLK_PASSWORD`, or the file that `VYLK_PASSWORD_FILE` names, to a new starting password. A database without a chosen password does not start without one.
+4. Start vylk, and choose your own password.
 
 vylk starts with no notes and no encryption. Each device shows **Notes database changed**. Select **Switch** on each device.

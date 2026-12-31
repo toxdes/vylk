@@ -127,16 +127,27 @@ textarea:focus-visible {
   animation: spinner-spin var(--spinner-duration) linear infinite;
 }
 
-.boot-spinner {
-  --spinner-size: var(--icon-size-lg);
+.boot-splash {
+  display: grid;
+  gap: var(--space-5);
+  width: var(--boot-splash-width);
+  justify-items: center;
 
-  /* A launch is usually over sooner, and a spinner that only flashes looks like a fault. */
-  animation:
-    spinner-spin var(--spinner-duration) linear infinite,
-    boot-spinner-in var(--motion-duration) var(--boot-spinner-delay) backwards;
+  /* A launch is usually over sooner, and a logo that only flashes looks like a fault. */
+  animation: boot-splash-in var(--motion-duration) var(--boot-splash-delay) backwards;
 }
 
-@keyframes boot-spinner-in {
+/* Only a first visit has something to download. */
+.boot-splash > .progress {
+  visibility: hidden;
+  width: 100%;
+}
+
+.boot-splash > .progress[data-loading] {
+  visibility: visible;
+}
+
+@keyframes boot-splash-in {
   from {
     opacity: 0;
   }
@@ -211,7 +222,7 @@ textarea:focus-visible {
   animation: app-content-out var(--motion-duration) var(--motion-ease) both;
 }
 
-#app > #editor.screen-leaving.hidden {
+#app > :is(#dashboard, #editor).screen-leaving.hidden {
   display: flex !important;
 }
 

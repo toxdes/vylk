@@ -11,6 +11,8 @@
     let restoredScroll = false;
     // Set for a note that Rich shows in other forms than it is written in.
     let forms = null;
+    // Places in the note that something is still to be done to.
+    const followed = new Set();
 
     // Whether Rich still holds the note as it was put there in those forms. Until its first
     // edit, and again when that is undone, the note is saved as it was written.
@@ -33,6 +35,7 @@
           // Synchronizing the inactive editor on a view change is not a new
           // user edit; its textarea change has already been saved/queued.
           if (!zenEditor.active) return;
+          catchUp(event.detail?.end);
           onInput({
             inputType: event.detail?.inputType || '',
             data: event.detail?.data ?? null,
@@ -66,7 +69,52 @@
       };
     }
 
+    // `caret` is where the edit ended, for one made here.
+    function catchUp(caret = null) {
+      for (const place of followed) place.moveTo(editedText(), caret);
+    }
+    textarea?.addEventListener('input', () => catchUp(textarea.selectionEnd));
+
+    const countOf = (text, part) => text.split(part).length;
+
+    // Keeps up with where the text from `start` to `end` is while the note changes. When that
+    // text itself changes, `changed` is set and the place is where it began. With `sure`, so it
+    // is when a copy of that text came or went and nothing tells which one it was.
+    function follow({start, end}, {text = editedText(), sure = false} = {}) {
+      const place = {
+        start,
+        end,
+        changed: false,
+        moveTo(next, caret = null) {
+          if (next === text) return place;
+          const moves = window.VylkZenText.moves(text, next, caret);
+          const own = text.slice(place.start, place.end);
+          const known = !sure || !own || moves.exact || countOf(text, own) === countOf(next, own);
+          const range = known && moves.range(place);
+          if (!range) place.changed = true;
+          const at = moves.caret(place.start);
+          Object.assign(place, range || {start: at, end: at});
+          text = next;
+          return place;
+        },
+        stop: () => followed.delete(place),
+      };
+      followed.add(place);
+      return place;
+    }
+
+    // A selection whose text another device changed is dropped, so that the next key cannot
+    // replace what was never selected.
+    function movedSelection({start, end}, before, after) {
+      const moves = window.VylkZenText.moves(before, after);
+      const caret = moves.caret(end);
+      return (start !== end && moves.range({start, end})) || {start: caret, end: caret};
+    }
+
     function setValue(nextValue, selectionStart = 0, selectionEnd = selectionStart) {
+      // Another note: what is followed stays as it was in the one that closes.
+      catchUp();
+      followed.clear();
       writingPosition = null;
       restoredScroll = false;
       const source = String(nextValue ?? '');
@@ -107,9 +155,11 @@
       const before = editedText();
       if (!zenActive()) {
         const {scrollTop} = textarea;
+        const places = [...followed];
         setValue(nextValue);
-        const moved = window.VylkZenText.movedOffset(before, editedText());
-        textarea.setSelectionRange(moved(start), moved(end), direction);
+        const moved = movedSelection({start, end}, before, editedText());
+        textarea.setSelectionRange(moved.start, moved.end, direction);
+        for (const place of places) followed.add(place.moveTo(editedText()));
         const stay = () => (textarea.scrollTop = scrollTop);
         stay();
         // Firefox scrolls a textarea to its caret a moment later.
@@ -126,10 +176,11 @@
       zenEditor.active = false;
       forms = window.VylkZenForms?.toRich(source) || null;
       const text = forms?.text ?? source;
-      const moved = window.VylkZenText.movedOffset(before, text);
-      zenEditor.applyValue(text, moved(start), moved(end), direction);
+      const moved = movedSelection({start, end}, before, text);
+      zenEditor.applyValue(text, moved.start, moved.end, direction);
       zenEditor.cancelTypingAnchor();
       zenEditor.active = true;
+      catchUp();
       onLengthChange(source.length);
       const kept = lines.find(({element}) => element.isConnected);
       if (kept) zenElement.scrollTop += kept.element.getBoundingClientRect().top - kept.top;
@@ -168,6 +219,7 @@
       );
       editor.cancelTypingAnchor();
       editor.active = true;
+      catchUp();
     }
 
     function suspendZenWriting() {
@@ -204,6 +256,7 @@
       textarea.value = noteInZen();
       textarea.setSelectionRange(inNote(start), inNote(end), direction);
       zenEditor.active = false;
+      catchUp();
     }
 
     function focus() {
@@ -218,6 +271,7 @@
       activateZen,
       deactivateZen,
       editedText,
+      follow,
       resumeZenWriting,
       resetZenSession,
       focus,

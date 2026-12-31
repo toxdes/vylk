@@ -112,20 +112,30 @@
     async function complete(editor, {start, caret, query}) {
       const typed = editor.textBetween(start, caret);
       if (loaded !== start) await targets.load();
-      const notes = targets.find(query).items.filter(({kind}) => kind === 'note');
-      const same = (note) =>
-        global.VylkNoteLinks.normalizeTitle(note.label) ===
-        global.VylkNoteLinks.normalizeTitle(query);
-      const found = notes.filter(same);
-      if (found.length !== 1 || getEditor() !== editor || !editor.active) return;
+      const note = targets.named(query);
+      if (!note || getEditor() !== editor || !editor.active) return;
       if (editor.textBetween(start, caret) !== typed) return;
-      const before = editor.selection();
-      const length = editor.length;
-      write(editor, start, caret, {href: found[0].href, label: query.trim()});
-      if (before.start > caret) {
-        const moved = editor.length - length;
-        editor.setSelection(before.start + moved, before.end + moved, before.direction);
-      }
+      writeBeside(editor, start, caret, {href: note.href, label: query.trim()});
+    }
+
+    // Writes a link while the caret may have gone on.
+    function writeBeside(editor, start, end, target) {
+      const {start: from, end: to, direction} = editor.selection();
+      const {length} = editor;
+      write(editor, start, end, target);
+      if (from === end && to === end) return;
+      const moved = (at) => (at < end ? Math.min(at, start) : at + editor.length - length);
+      editor.setSelection(moved(from), moved(to), direction);
+    }
+
+    // The typed name becomes a link once its note is stored, and stays text when that fails.
+    async function writeNew(editor, {start, caret}, item) {
+      dismissed = start;
+      const typed = editor.source;
+      const target = await targets.create(item);
+      if (!target || getEditor() !== editor || !editor.active) return;
+      const place = global.VylkZenText.moves(typed, editor.source).range({start, end: caret});
+      if (place) writeBeside(editor, place.start, place.end, target);
     }
 
     function write(editor, start, caret, {href, label}) {
@@ -143,7 +153,8 @@
       const editor = getEditor();
       close();
       if (!editor) return;
-      if (item.kind !== 'new-file') return write(editor, start, caret, targets.use(item));
+      if (item.kind === 'create') return void writeNew(editor, {start, caret}, item);
+      if (item.kind !== 'new-file') return write(editor, start, caret, item);
       editor.replaceRange(start, caret, '', {inputType: 'deleteContentBackward'});
       editor.settle();
       const detail = {action: 'link-file'};

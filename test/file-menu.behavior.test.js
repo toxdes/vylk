@@ -266,7 +266,9 @@ test('a file alone on its line is a row with its size and type; within text it i
     new window.MouseEvent('click', {bubbles: true, cancelable: true}),
   );
   await chooseItem(document, 'Remove from note');
-  expect(source.value).not.toContain('/assets/');
+  // Only the one it was opened on.
+  expect(source.value).toMatch(/^See photos\.zip\n/);
+  expect(source.value.split(link)).toHaveLength(expected.length);
 });
 
 test('a caption is added, changed and removed from the menu, in Preview and in Rich', async () => {

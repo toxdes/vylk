@@ -16,7 +16,7 @@
     pipeline,
     prepareFile,
     applyEdit,
-    removeAsset,
+    removeImage,
     confirmLarge,
     openModal,
     closeModal,
@@ -229,7 +229,8 @@
       if (focused) strip.querySelector('[aria-current]')?.focus();
     }
 
-    async function open(id, alt, element = null) {
+    // `target` changes the image where it stands in its note.
+    async function open(id, alt, target) {
       const info = assets.info(id);
       let item;
       try {
@@ -240,13 +241,15 @@
         item = await load(blob, info.meta.name, alt);
       } catch (_) {
         showToast('Could not open this image to edit.', 'warning');
+        target.stop();
         return;
       }
       session = {
-        from: {id, alt, element, meta: info.meta},
+        from: {id, alt, target, meta: info.meta},
         quality: info.meta.compressed ? 'compressed' : 'original',
         items: [item],
         index: 0,
+        done: target.stop,
       };
       show();
       openModal(modal);
@@ -258,8 +261,7 @@
       try {
         for (const {file, compress, alt, prepared} of entries) {
           const [link] = await assets.addFiles([file], {compress, prepared: await prepared});
-          const [id] = links.assetIDsIn(link);
-          added.push(alt ? links.repoint(link, id, id, alt) : link);
+          added.push(alt ? links.withCaption(link, alt) : link);
         }
         return {added};
       } catch (error) {
@@ -275,12 +277,14 @@
       if (!(error instanceof root.VylkAssets.AssetError)) console.error(error);
     }
 
-    // Asks once about the large files among those added without the image editor. One over
-    // the server's limit is not worth asking about.
+    // Asks once about the large files among those added without the image editor. Adding stops
+    // at the first file over the server's limit, so only those before it count.
     async function allowed(entries) {
       const limit = assets.limit();
-      if (limit && entries.some(({file}) => file.size > limit)) return true;
-      const large = entries.filter(({file}) => file.size > root.VylkAssets.LARGE_ADD_BYTES);
+      const over = limit ? entries.findIndex(({file}) => file.size > limit) : -1;
+      const large = entries
+        .slice(0, over < 0 ? undefined : over)
+        .filter(({file}) => file.size > root.VylkAssets.LARGE_ADD_BYTES);
       return (
         !large.length ||
         confirmLarge(large.map(({file}) => ({name: file.name || 'file', size: file.size})))
@@ -289,8 +293,8 @@
 
     // Adds files to the note, in the order given: images open here to be edited first, and
     // other files, GIFs and images the browser cannot draw are added as they are. `insert`
-    // gets the links.
-    async function add(files, {compress, insert}) {
+    // gets the links, and `done` is called once no more will come.
+    async function add(files, {compress, insert, done = () => {}}) {
       const queue = [];
       for (const file of files) {
         try {
@@ -302,8 +306,11 @@
       }
       const items = queue.flatMap(({item}) => item || []);
       // Refusing adds nothing, the files that are not large included.
-      if (!(await allowed(queue.filter(({file}) => file)))) return items.forEach(release);
-      if (!items.length) return addPlain(queue, insert);
+      if (!(await allowed(queue.filter(({file}) => file)))) {
+        items.forEach(release);
+        return done();
+      }
+      if (!items.length) return addPlain(queue, insert, done);
       session = {
         from: null,
         quality: compress ? 'compressed' : 'original',
@@ -311,26 +318,29 @@
         queue,
         index: 0,
         insert,
+        done,
       };
       show();
       openModal(modal);
       saveButton.focus();
     }
 
-    async function addPlain(entries, insert) {
+    async function addPlain(entries, insert, done) {
       const {added, error} = await store(entries);
       if (added.length) insert(added);
+      done();
       if (error) failed(error);
     }
 
     // Closing without the images still adds the files picked with them.
     function close() {
-      const {items = [], queue = [], insert} = session || {};
+      const {items = [], queue = [], insert, done} = session || {};
       items.forEach(release);
       session = null;
       closeModal(modal);
       const rest = queue.filter(({file}) => file);
-      if (rest.length) void addPlain(rest, insert);
+      if (rest.length) void addPlain(rest, insert, done);
+      else done?.();
     }
 
     async function save() {
@@ -349,7 +359,7 @@
           });
           to = links.assetIDsIn(markdown)[0];
         }
-        applyEdit({from: from.id, to, alt});
+        await applyEdit({from: from.id, target: from.target, to, alt});
         close();
       } catch (error) {
         session.saving = false;
@@ -398,7 +408,7 @@
     function removeCurrent() {
       const {from} = session;
       if (from) {
-        removeAsset({id: from.id, element: from.element});
+        removeImage(from.target);
         return close();
       }
       const [removed] = session.items.splice(session.index, 1);

@@ -57,3 +57,20 @@ func TestContextMetadataIsOptionalAndCredentialScoped(t *testing.T) {
 		t.Fatal("unknown results not cached, or credentials shared metadata", calls)
 	}
 }
+
+func TestAdvertisedContextOnlyUsesTheSelectedModel(t *testing.T) {
+	for _, tc := range []struct {
+		data string
+		want int
+	}{
+		{`{"data":{"id":"author/model","context_length":1000000}}`, 1000000},
+		{`{"data":[{"id":"other","context_length":1000000},{"id":"author/model","max_model_len":8192}]}`, 8192},
+		{`{"data":[{"id":"other","context_length":1000000}]}`, 0},
+		{`{"data":{"id":"author/model","context_length":-1}}`, 0},
+		{`{"data":{"id":"author/model","context_length":2147483647}}`, 0},
+	} {
+		if got := advertisedCapacity([]byte(tc.data), "author/model").Tokens; got != tc.want {
+			t.Fatal(got, tc.want)
+		}
+	}
+}

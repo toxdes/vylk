@@ -124,6 +124,7 @@ test('says which files are not encrypted, and encrypts the chosen ones', async (
   // On a phone the tabs scroll sideways, and this one is the last.
   tab.scrollIntoView = vi.fn();
   await click(document.querySelector('#files-encryption-plain'));
+  await until(() => expect(visible(dialog)).toBe(true));
   expect(tab.getAttribute('aria-pressed')).toBe('true');
   expect(tab.scrollIntoView).toHaveBeenCalledTimes(1);
   expect(visible(document.querySelector('#files-delete'))).toBe(false);

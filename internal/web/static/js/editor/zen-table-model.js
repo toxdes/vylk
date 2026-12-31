@@ -319,12 +319,74 @@
     return {rows: padded.rows, aligns: padded.aligns};
   }
 
-  function parseTSV(text) {
+  // `inTable` is for text that goes into a table, where an indented line starts with an empty cell.
+  function parseTSV(text, {inTable = false} = {}) {
     const source = String(text).replace(/\r\n?/g, '\n');
     if (!source.includes('\t')) return null;
     const lines = trimBlankLines(source.split('\n'));
     if (!lines.length) return null;
+    // Indented lines are code. A table that starts with an empty cell has a tab in every row,
+    // and one of them after text.
+    if (
+      !inTable &&
+      lines.some((line) => line.startsWith('\t')) &&
+      !(lines.every((line) => line.includes('\t')) && lines.some((line) => /\S\t/.test(line)))
+    )
+      return null;
     return lines.map((line) => line.split('\t'));
+  }
+
+  const MAX_SPAN = 1000;
+
+  // The cells of an HTML table in the row and column where they show. One that spans several is
+  // in the first of them, and the others are empty.
+  function gridOf(table, cellText) {
+    const rows = [];
+    const aligns = [];
+    let section = null;
+    // For each column, how many more rows of this section a cell from above covers.
+    let covered = [];
+    for (const row of table.rows) {
+      if (row.parentElement !== section) covered = [];
+      section = row.parentElement;
+      const cells = [];
+      const take = () => {
+        while (covered[cells.length] > 0) {
+          covered[cells.length]--;
+          cells.push('');
+        }
+      };
+      for (const cell of row.cells) {
+        take();
+        const span = (name) => {
+          const value = cell.getAttribute(name);
+          return Math.min(MAX_SPAN, value?.trim() === '0' ? MAX_SPAN : parseInt(value, 10) || 1);
+        };
+        const across =
+          cell.getAttribute('colspan')?.trim() === '0' ? 1 : Math.max(1, span('colspan'));
+        const down = Math.max(1, span('rowspan'));
+        const align = (cell.getAttribute('align') || cell.style?.textAlign || '')
+          .trim()
+          .toLowerCase();
+        if (ALIGNMENTS.includes(align)) (aligns[cells.length] ||= []).push(align);
+        for (let index = 0; index < across; index++) {
+          covered[cells.length] = down - 1;
+          cells.push(index ? '' : cellText(cell));
+        }
+      }
+      take();
+      rows.push(cells);
+    }
+    const width = Math.max(0, ...rows.map((row) => row.length));
+    for (const row of rows) while (row.length < width) row.push('');
+    return {
+      rows,
+      // A column is aligned only when every cell that names an alignment agrees.
+      aligns: Array.from({length: width}, (_, column) => {
+        const [first = null, ...rest] = aligns[column] || [];
+        return rest.every((value) => value === first) ? first : null;
+      }),
+    };
   }
 
   // The table that is all of a piece of HTML. `cellText` writes a cell's Markdown.
@@ -335,20 +397,8 @@
     // Copied prose that merely contains a table pastes as text, not as the table alone.
     const outside = (parsed.body.textContent || '').replace(table?.textContent || '', '');
     if (!table || outside.trim()) return null;
-    const rows = [...table.rows].map((row) => [...row.cells].map(cellText));
-    if (!rows.length) return null;
-    // A column is aligned only when every cell that names an alignment agrees.
-    const width = Math.max(...rows.map((row) => row.length));
-    const aligns = Array.from({length: width}, (_, column) => {
-      const values = [...table.rows]
-        .map((row) => row.cells[column])
-        .map((cell) =>
-          (cell?.getAttribute('align') || cell?.style?.textAlign || '').trim().toLowerCase(),
-        )
-        .filter((value) => ALIGNMENTS.includes(value));
-      return values.length && values.every((value) => value === values[0]) ? values[0] : null;
-    });
-    return {rows, aligns};
+    const grid = gridOf(table, cellText);
+    return grid.rows.length ? grid : null;
   }
 
   const multiCell = (range) =>
@@ -381,6 +431,7 @@
     typedRow,
     parseMarkdownTable,
     parseTSV,
+    gridOf,
     parseHTMLTable,
     multiCell,
     rangeRect,

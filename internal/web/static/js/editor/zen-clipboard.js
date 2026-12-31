@@ -34,6 +34,7 @@
     underline: ['<u>', '</u>'],
   };
   const nesting = ['href', 'strong', 'em', 'strike', 'underline', 'code'];
+  const keptSpace = {pre: 'all', 'pre-wrap': 'all', 'break-spaces': 'all', 'pre-line': 'lines'};
 
   const isBlock = (node) => blockTags.has(node.tagName);
   const holdsBlock = (node) =>
@@ -78,13 +79,27 @@
     if (line.includes('underline')) next.underline = true;
     // Links show an underline without being underlined text.
     if (next.href) next.underline = false;
+    // Not a mark: whether line breaks and spaces in the text show as they are.
+    const {whiteSpace} = node.style || {};
+    if (whiteSpace) next.keeps = keptSpace[whiteSpace.trim().toLowerCase()] || null;
     return next;
   }
 
   // The text under a node as runs of one formatting each.
   function runsOf(node, marks, runs = []) {
     if (node.nodeType === 3) {
-      runs.push({text: node.data.replace(/[\s\u00a0]+/g, ' ').replaceAll('\u200b', ''), marks});
+      for (const [index, line] of (marks.keeps
+        ? node.data.split(/\r\n?|\n/)
+        : [node.data]
+      ).entries()) {
+        if (index) runs.push({text: '\n', marks: {}});
+        // Spaces that show are no-break ones until the text is written. Others join up.
+        const text =
+          marks.keeps === 'all'
+            ? line.replace(/[^\S\t]/g, '\u00a0')
+            : line.replace(/[^\S\u00a0]+/g, ' ');
+        runs.push({text: text.replaceAll('\u200b', ''), marks});
+      }
       return runs;
     }
     if (node.nodeType !== 1 || ignored.has(node.tagName.toUpperCase())) return runs;
@@ -97,7 +112,10 @@
         runs.push({raw: `![${alt}](${links.destination(src)})`, marks});
     } else {
       const inner = marksOf(node, marks);
+      // The paragraphs of a cell stay apart.
+      if (isBlock(node)) runs.push({text: '\n', marks: {}});
       for (const child of node.childNodes) runsOf(child, inner, runs);
+      if (isBlock(node)) runs.push({text: '\n', marks: {}});
     }
     return runs;
   }
@@ -140,29 +158,72 @@
     const runs = [];
     for (const run of nodes.flatMap((node) => runsOf(node, marks))) {
       const last = runs.at(-1);
-      const spaced = !last || /\s$/.test(last.raw ?? last.text);
+      const spaced = !last || /[ \n]$/.test(last.raw ?? last.text);
       if (run.text !== undefined && spaced) run.text = run.text.replace(/^ +/, '');
       if (run.text === '\n' && last?.text) last.text = last.text.replace(/ +$/, '');
       if (run.raw || run.text) runs.push(run);
     }
-    return writeRuns(runs).trim();
+    return writeRuns(runs).replaceAll('\u00a0', ' ').trim();
   }
 
   const indent = (text, by) => text.replace(/\n(?=[^\n])/g, `\n${by}`);
   const quote = (text) => text.replace(/^/gm, '> ').replace(/^> $/gm, '>');
 
-  function codeBlock(node) {
+  // The text of a node with its line breaks.
+  function linesOf(node) {
+    if (node.nodeType !== 1) return node.textContent;
+    if (node.tagName === 'BR') return '\n';
     const copy = node.cloneNode(true);
     for (const br of copy.querySelectorAll('br')) br.replaceWith('\n');
-    const text = copy.textContent.replace(/\u00a0/g, ' ').replace(/\n+$/, '');
+    return copy.textContent;
+  }
+
+  function codeBlock(node) {
     const named = [node, ...node.querySelectorAll('code'), node.parentElement]
       .map((element) => element?.getAttribute('class') || '')
       .join(' ');
     const language = /(?:language-|lang-|highlight-source-)([\w+#-]+)/.exec(named)?.[1] || '';
+    return fenced(linesOf(node), language);
+  }
+
+  function fenced(content, language = '') {
+    const text = content.replace(/\u00a0/g, ' ').replace(/^\n|\n+$/g, '');
     const longest = Math.max(2, ...(text.match(/`+/g) || []).map((run) => run.length));
     const fence = '`'.repeat(longest + 1);
     return `${fence}${language}\n${text}\n${fence}`;
   }
+
+  // Text whose spaces do not show, apart from the no-break ones that indent it.
+  function unlaid(text) {
+    const indent = /^\s*/.exec(text)[0].replace(/[^\S\u00a0]+/g, ' ');
+    const shows = indent.length > 1 && indent.includes('\u00a0') && text.trim();
+    return shows ? `${indent}x` : '\0';
+  }
+
+  // The text of nodes where their line breaks and spaces show as they are. A `<br>` is a form
+  // feed, which text does not have.
+  function laidOut(nodes, marks) {
+    return nodes
+      .map((node) => {
+        if (node.nodeType === 3) return marks.keeps === 'all' ? node.data : unlaid(node.data);
+        if (node.nodeType !== 1 || ignored.has(node.tagName.toUpperCase())) return '';
+        if (node.tagName === 'BR') return '\f';
+        return node.childNodes.length ? laidOut([...node.childNodes], marksOf(node, marks)) : '\0';
+      })
+      .join('')
+      .replace(/\r\n?/g, '\n')
+      .replace(/\u00a0/g, ' ');
+  }
+
+  // Columns. Some people put two spaces after a sentence, which are none.
+  const inColumns = (text) =>
+    /[^\s\0](?: {3,}|(?<!\p{L}[.!?]["'”’)]?) {2}|\t+ *)[^\s\0]/u.test(text);
+
+  // Lines that are indented or in columns, such as code. A paragraph would lose that. Prose
+  // breaks its lines with `<br>` too, where one space more is no indentation.
+  const hasLayout = (text) =>
+    /[\n\f]/.test(text) &&
+    (/(?:\n[ \t]|(?:^|\f)\0*(?: {2}|\t))[ \t]*[^\s\0]/.test(text) || inColumns(text));
 
   const cellMarkdown = (cell) =>
     writeInline([cell], {})
@@ -170,16 +231,14 @@
       .replace(/\|/g, '\\|');
 
   function table(node) {
-    const rows = [...node.rows].map((row) => [...row.cells].map(cellMarkdown));
+    const {rows} = model.gridOf(node, cellMarkdown);
     if (!rows.length) return '';
     // A table of one unnamed column holds a page's layout.
-    if (rows.every((row) => row.length < 2) && !node.querySelector('th'))
+    if (rows[0].length < 2 && !node.querySelector('th'))
       return [...node.rows]
         .flatMap((row) => [...row.cells])
         .flatMap((cell) => blocks([...cell.childNodes]))
         .join('\n\n');
-    const width = Math.max(...rows.map((row) => row.length));
-    for (const row of rows) while (row.length < width) row.push('');
     return model.canonicalTable(rows, []);
   }
 
@@ -191,31 +250,49 @@
     return done ? '[x] ' : '[ ] ';
   }
 
+  // Markdown numbers items from 0 to 999999999.
+  function numberIn(node, name) {
+    const value = /^\s*(\d{1,9})\s*$/.exec(node.getAttribute(name) || '');
+    return value && Number(value[1]);
+  }
+
   function list(node, marks) {
     const ordered = node.tagName === 'OL';
-    let number = Number(node.getAttribute('start')) || 1;
+    const step = node.hasAttribute('reversed') ? -1 : 1;
+    const count = [...node.children].filter(({tagName}) => tagName === 'LI').length;
+    let number = numberIn(node, 'start') ?? (step < 0 ? count : 1);
+    // Markdown counts on from a list's first number, so a jump starts a list of its own, which
+    // the other sign after the number does. The last one has the usual sign, to type on from.
+    let run = 0;
     const items = [];
     for (const child of node.children) {
       // Some programs put a nested list beside its item, not in it.
       if (/^[OU]L$/.test(child.tagName)) {
         const nested = list(child, marks);
         if (items.length) items.at(-1).rest.push(nested);
-        else items.push({marker: ordered ? `${number}. ` : '- ', lead: '', rest: [nested]});
+        else items.push({number, run, lead: '', rest: [nested]});
         continue;
       }
       if (ignored.has(child.tagName)) continue;
       const parts = blocks([...child.childNodes], marksOf(child, marks));
+      const next = numberIn(child, 'value') ?? number;
+      if (items.length && (next !== number || step < 0)) run++;
+      number = next;
       const text = /^(?:[-+*]|\d+[.)]) |^```/.test(parts[0] || '') ? '' : parts.shift() || '';
       items.push({
-        marker: ordered ? `${number++}. ` : '- ',
+        number,
+        run,
         lead: checkboxOf(child) + text,
         rest: parts,
       });
+      number += step;
     }
     return items
-      .map(({marker, lead, rest}) =>
-        indent(`${marker}${[lead, ...rest].filter(Boolean).join('\n')}`, ' '.repeat(marker.length)),
-      )
+      .map(({number: at, run: own, lead, rest}) => {
+        const marker = ordered ? `${at}${(run - own) % 2 ? ')' : '.'} ` : '- ';
+        const text = [lead, ...rest].filter(Boolean).join('\n');
+        return indent(marker + text, ' '.repeat(marker.length));
+      })
       .join('\n');
   }
 
@@ -269,6 +346,12 @@
     let inline = [];
     let word = [];
     const flush = () => {
+      const kept = laidOut(inline, marks);
+      if (hasLayout(kept)) {
+        result.push(fenced(inline.map(linesOf).join('')));
+        inline = [];
+        return;
+      }
       const text = writeInline(inline, marks);
       inline = [];
       // Two line breaks in a row are how some pages part their paragraphs.
@@ -301,20 +384,44 @@
     return result;
   }
 
+  const unwritable = (node) =>
+    /^\s*-\s*0*[1-9]|^\s*\d{10}/.test(
+      node.getAttribute(node.tagName === 'OL' ? 'start' : 'value') || '',
+    );
+
+  // Whether text that is marked up line by line, or as one piece, has a layout.
+  function indented(body, first) {
+    if (hasLayout(laidOut([...body.childNodes], {}))) return true;
+    if (keptSpace[first?.style?.whiteSpace] !== 'all') return false;
+    const lines = [...first.querySelectorAll('div, p')].map((line) =>
+      line.textContent.replaceAll('\u00a0', ' '),
+    );
+    return lines.some((line) => /^(?: {2,}|\t)\s*\S/.test(line) || inColumns(line));
+  }
+
   // Markdown for formatted text, or null when it says no more than its plain text:
-  // the copy is Vylk's own, comes from a code editor, or has no formatting.
+  // the copy is Vylk's own, comes from a code editor, or has no formatting. Also null when the
+  // plain text says more: it has the layout or the numbers that Markdown has no form for.
   // `always` is for a clipboard without plain text.
   function toMarkdown(document, html, always = false) {
     if (!html || html.includes(ownCopy)) return null;
     const {body} = new document.defaultView.DOMParser().parseFromString(html, 'text/html');
     const first = body.querySelector(':not(meta, style)');
     if (!always && (first?.style?.whiteSpace === 'pre' || first?.tagName === 'PRE')) return null;
-    const result = blocks([...body.childNodes]);
+    const structured = body.querySelector(
+      'h1, h2, h3, h4, h5, h6, li, blockquote, pre, table, hr, img[src]',
+    );
+    const nodes = [...body.childNodes];
+    if (!always && !structured && indented(body, first)) return null;
+    if (!always && [...body.querySelectorAll('ol[start], ol > li[value]')].some(unwritable))
+      return null;
+    const result = blocks(nodes);
     const formatted =
-      body.querySelector('h1, h2, h3, h4, h5, h6, li, blockquote, pre, table, hr, img[src]') ||
-      [...body.querySelectorAll('*')].some((node) =>
-        Object.values(marksOf(node, {})).some(Boolean),
-      ) ||
+      structured ||
+      [...body.querySelectorAll('*')].some((node) => {
+        const marks = marksOf(node, {});
+        return nesting.some((key) => marks[key]);
+      }) ||
       result.some((block, index) => index && block);
     const text = result.join('\n\n');
     return (always || formatted) && text ? text : null;

@@ -89,6 +89,12 @@ func (a *app) handleVaultMigrationStart(w http.ResponseWriter, r *http.Request) 
 			httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_status_failed", "could not remove thumbnails")
 			return
 		}
+		// The server cannot read later which files the notes link.
+		if err := a.addMissedAssetRefsLocked(time.Now().UTC().Format(time.RFC3339)); err != nil {
+			log.Printf("read the file links of notes: %v", err)
+			httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_setup_failed", "could not read which files the notes use")
+			return
+		}
 		backupPath, err := os.MkdirTemp(filepath.Dir(a.notesDir), ".vylk-migration-backup-")
 		if err != nil {
 			httpx.WriteAPIError(w, http.StatusInsufficientStorage, "migration_backup_failed", "could not reserve backup directory")
@@ -366,8 +372,9 @@ func (a *app) handleVaultMigrationCommit(w http.ResponseWriter, r *http.Request)
 	}
 	defer tx.Rollback()
 	statements := []string{
-		`INSERT INTO vault_notes (id, summary, filename, pinned, pin_order, created_at, updated_at, revision, epoch)
-		 SELECT n.id, s.summary, s.filename, n.pinned, n.pin_order, n.created_at, n.updated_at, n.revision, s.epoch
+		// The start read which files each note links.
+		`INSERT INTO vault_notes (id, summary, filename, pinned, pin_order, created_at, updated_at, revision, epoch, files_known)
+		 SELECT n.id, s.summary, s.filename, n.pinned, n.pin_order, n.created_at, n.updated_at, n.revision, s.epoch, 1
 		 FROM notes n JOIN vault_staged_notes s ON s.id = n.id`,
 		// Plaintext tag settings are dropped; the converting client re-uploads them sealed.
 		"DELETE FROM tag_settings",

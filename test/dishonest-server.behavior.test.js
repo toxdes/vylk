@@ -126,13 +126,18 @@ test('readable text from the server never shows as a note', async () => {
 test('only the device turns link previews on in an encrypted vault', async () => {
   let {session} = await vaultWithNote();
   const setting = () => session.document.querySelector('#pref-link-previews');
-  lie = (path, answer) =>
-    path === '/api/preferences' ? {...answer, linkPreviews: true} : undefined;
+  let lies = 0;
+  lie = (path, answer) => {
+    if (path !== '/api/prefs') return undefined;
+    lies++;
+    return {...answer, linkPreviews: true};
+  };
   session = await session.reload();
   await until(() => expect(visible(session.document.querySelector('#dashboard'))).toBe(true));
   await syncSettled(session.app);
   await click(session.document.querySelector('#prefs-btn'));
   await click(session.document.querySelector('#prefs-tab-editor'));
+  expect(lies).toBeGreaterThan(0);
   expect(setting().checked).toBe(false);
   bodies.length = 0;
   await click(setting());

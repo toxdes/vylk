@@ -419,6 +419,9 @@ func TestResetPasswordSetsANewOneAndSignsOutEveryDevice(t *testing.T) {
 	if err != nil || !strings.Contains(out, "Database: "+path) || !strings.Contains(out, "Notes: 1\n") {
 		t.Fatalf("reset = %v: %s", err, out)
 	}
+	if !strings.Contains(out, "before you turn on encryption, change it once more in Vylk") {
+		t.Fatalf("no advice for encryption: %s", out)
+	}
 	if strings.Contains(out, chosen) {
 		t.Fatalf("the password was shown: %s", out)
 	}

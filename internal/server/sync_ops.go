@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"vylk/internal/asset"
 	"vylk/internal/httpx"
 	notepkg "vylk/internal/note"
 	"vylk/internal/notesync"
@@ -258,7 +259,7 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 				return syncOperationResult{}, err
 			}
 		}
-		if err := applyNoteAssetRefs(tx, operation.Type, operation.NoteID, operation.AssetIDs, false, appliedAt); err != nil {
+		if err := store.SetNoteAssetRefsTx(tx, operation.NoteID, asset.LinkedIDs(operation.Content), now); err != nil {
 			return syncOperationResult{}, err
 		}
 		fileOperationID, err := randID()

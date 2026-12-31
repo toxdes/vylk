@@ -29,7 +29,8 @@ func TestInitDBAdoptsPreMergeVaultSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Before the branch was rebased, v18 owned the vault schema, not instance metadata.
-	if _, err := db.Exec(`DROP TABLE instance_metadata; DELETE FROM schema_migrations WHERE version = 19`); err != nil {
+	if _, err := db.Exec(`DROP TABLE instance_metadata; ALTER TABLE vault_notes DROP COLUMN files_known;
+		DELETE FROM schema_migrations WHERE version IN (19, 39)`); err != nil {
 		t.Fatal(err)
 	}
 	if err := InitDB(db); err != nil {
@@ -64,7 +65,8 @@ func TestInitDBRejectsIncompletePreMergeVaultSchema(t *testing.T) {
 	if err := InitDB(db); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`DROP TABLE vault_staged_notes; DELETE FROM schema_migrations WHERE version = 19`); err != nil {
+	if _, err := db.Exec(`DROP TABLE vault_staged_notes; ALTER TABLE vault_notes DROP COLUMN files_known;
+		DELETE FROM schema_migrations WHERE version IN (19, 39)`); err != nil {
 		t.Fatal(err)
 	}
 	if err := InitDB(db); err == nil || !strings.Contains(err.Error(), "incomplete vault schema") {
@@ -205,6 +207,45 @@ func TestMigrationRenamesNoteView(t *testing.T) {
 	for id, want := range map[string]string{"a": `{"noteSort":"title","noteLayout":"grid"}`, "b": `{"noteSort":"title"}`} {
 		if got, err := DeviceUIState(db, id); err != nil || got != want {
 			t.Fatalf("%s = %s, %v; want %s", id, got, err, want)
+		}
+	}
+}
+
+func TestMigrationDoesNotKnowTheFilesOfEncryptedNotes(t *testing.T) {
+	for _, files := range []bool{false, true} {
+		db, err := OpenDB(filepath.Join(t.TempDir(), "vylk.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if err := InitDB(db); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`ALTER TABLE vault_notes DROP COLUMN files_known;
+			INSERT INTO vault_notes (id, summary, filename, created_at, updated_at, revision, epoch)
+				VALUES ('a', '{}', 'a.json', '2026-01-01', '2026-01-01', 1, 1);
+			DELETE FROM schema_migrations WHERE version = 39`); err != nil {
+			t.Fatal(err)
+		}
+		want := 0
+		if files {
+			want = 1
+			tx, err := db.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := CreateAssetTx(tx, Asset{ID: "ab3dkq7mzx2vlp5r6yfh4wncte", BlobKey: "key", Size: 1, Meta: []byte("{}")}, "op", "2026-01-01"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := InitDB(db); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := CountNotesWithUnknownFiles(db); err != nil || got != want {
+			t.Fatalf("with files %v: %d notes with unknown files, %v; want %d", files, got, err, want)
 		}
 	}
 }

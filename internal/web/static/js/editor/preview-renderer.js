@@ -19,6 +19,7 @@
     const preview = document.querySelector('#preview');
     let domHandle = null;
     let renderedSource = null;
+    let drawnSource = null;
     let renderedMetadata = null;
 
     function cancelDOMRender() {
@@ -80,7 +81,7 @@
           return;
         }
         preview.removeAttribute('aria-busy');
-        renderedSource = source;
+        renderedSource = drawnSource = source;
         renderedMetadata = chunks ? {...metadata, htmlChunks: null} : metadata;
         setHighlightPending(false);
         cacheBlocks(renderedMetadata, elements, {defer: true});
@@ -174,7 +175,7 @@
         contentPolicy.linkifyWikiLinks(fragment);
         preview.replaceChildren(fragment);
       }
-      renderedSource = source;
+      renderedSource = drawnSource = source;
       cacheBlocks(metadata, patchedBlocks, {defer: Boolean(metadata)});
       renderedMetadata = metadata?.source === source ? metadata : null;
       setHighlightPending(false);
@@ -195,10 +196,12 @@
         renderedMetadata = metadata;
       },
       setState: (source, metadata) => {
-        renderedSource = source;
+        renderedSource = drawnSource = source;
         renderedMetadata = metadata;
       },
       source: () => renderedSource,
+      // The text that what is on screen shows, also once the note has changed since.
+      drawnSource: () => drawnSource,
     };
   }
 

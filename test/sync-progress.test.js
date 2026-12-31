@@ -384,6 +384,39 @@ test.each([
   expect((await flush()).complete).toBe(complete);
 });
 
+test('an automatic upload stops before its next batch once manual sync is on; Sync now does not', async () => {
+  const upload = async (options, turnsOff = true) => {
+    const batches = [1, 2, 3].map((id) => [{op_id: `op-${id}`, client_sequence: id, type: 'noop'}]);
+    let automatic = true;
+    let sent = 0;
+    const flush = globalThis.VylkSyncPusher.create({
+      APIError: globalThis.VylkHTTP.APIError,
+      claimBatch: async () => batches.shift() || [],
+      getDeviceID: async () => 'device-a',
+      serialize: (item) => item,
+      applyAcknowledgement: async () => {},
+      syncFetch: async (_path, {body}) => {
+        sent++;
+        if (turnsOff) automatic = false;
+        const acknowledged = [{op_id: body.operations[0].op_id, status: 'applied'}];
+        return {response: {status: 200, ok: true}, data: {acknowledged}};
+      },
+    });
+    const {coordinator} = createCoordinator({
+      canUpload: () => automatic,
+      flush,
+      getPendingOperations: async () => batches.flat(),
+      hasPendingOperations: async () => batches.length > 0,
+      serverWorkRemains: () => false,
+    });
+    await expect(coordinator.now(options)).resolves.toBe(true);
+    return sent;
+  };
+  expect(await upload({})).toBe(1);
+  expect(await upload({}, false)).toBe(3);
+  expect(await upload({upload: true})).toBe(3);
+});
+
 test('does not repair sequences or discard edits when a push reaches a replacement database', async () => {
   const repairSequenceGap = vi.fn();
   const quarantine = vi.fn();
@@ -464,6 +497,35 @@ test('manual sync downloads in the background and uploads only when asked', asyn
   expect(dependencies.finishStatus).toHaveBeenLastCalledWith('online');
 });
 
+test('an upload someone asked for is not tried again later with newer edits', async () => {
+  const timers = [];
+  let failPull;
+  const pull = vi.fn(() => new Promise((_, reject) => (failPull = reject)));
+  const flush = vi.fn(async () => false);
+  const {coordinator} = createCoordinator({
+    canUpload: () => false,
+    pull,
+    flush,
+    serverWorkRemains: () => false,
+    getCursor: async () => 0,
+    hasPendingOperations: async () => true,
+    window: {setTimeout: (run) => timers.push(run), clearTimeout: () => {}},
+  });
+  const background = coordinator.now();
+  await vi.waitFor(() => expect(pull).toHaveBeenCalledTimes(1));
+  // Someone selects Sync now meanwhile, and the server cannot be reached.
+  await coordinator.now({upload: true});
+  failPull(new Error('offline'));
+  await background;
+  pull.mockRejectedValueOnce(new Error('offline'));
+  await timers.shift()();
+  // The retry only downloads.
+  pull.mockResolvedValue(undefined);
+  await timers.shift()();
+  expect(pull).toHaveBeenCalledTimes(3);
+  expect(flush).not.toHaveBeenCalled();
+});
+
 test('a page of changes is stored a batch at a time, and an interrupted one is read again', async () => {
   const changes = Array.from({length: 60}, (_, index) => ({
     note_id: `n${index}`,
@@ -494,6 +556,7 @@ test('a page of changes is stored a batch at a time, and an interrupted one is r
     getOfflineState: async (key) => state.get(key)?.value,
     handleServerIdentity: async () => false,
     isDirty: () => false,
+    setOfflineState: async (key, value) => state.set(key, {key, value}),
     requestValue: async (value) => value,
     withOfflineStore: async (_names, _mode, work) =>
       work({
@@ -505,11 +568,14 @@ test('a page of changes is stored a batch at a time, and an interrupted one is r
   });
   await expect(remote.pull()).rejects.toThrow('offline');
   expect(state.has('syncSequence')).toBe(false);
+  // Until the rest is here, a note that is missing may still come.
+  expect(state.get('notesComing').value).toBe(true);
   broken = false;
   await expect(remote.pull()).resolves.toEqual({changed: true});
   // The first try stored 25, which the second does not ask for again.
   expect(storedAt).toEqual([1, 26, 26, 51]);
   expect([notes.size, notes.has('n59')]).toEqual([59, false]);
   expect(state.get('syncSequence').value).toBe(60);
+  expect(state.get('notesComing')?.value).toBeFalsy();
   vi.unstubAllGlobals();
 });

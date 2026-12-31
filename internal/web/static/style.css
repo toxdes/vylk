@@ -95,6 +95,7 @@
   --layer-toast: 130;
   --layer-drag: 140;
   /* Component dimensions. */
+  --boot-splash-width: 5rem;
   --prefs-width: 64rem;
   --prefs-height: 46rem;
   --modal-form-max-height: 52rem;
@@ -103,7 +104,7 @@
   /* Smallest font size a mobile browser will not zoom into on focus. */
   --input-min-font-size: 1rem;
   --spinner-duration: 0.7s;
-  --boot-spinner-delay: 400ms;
+  --boot-splash-delay: 400ms;
   --attention-duration: 0.32s;
   --toast-enter-duration: 260ms;
   --toast-enter-ease: cubic-bezier(0.2, 0.9, 0.3, 1.15);
@@ -465,15 +466,26 @@ textarea:focus-visible {
   animation: spinner-spin var(--spinner-duration) linear infinite;
 }
 
-.boot-spinner {
-  --spinner-size: var(--icon-size-lg);
-  /* A launch is usually over sooner, and a spinner that only flashes looks like a fault. */
-  animation:
-    spinner-spin var(--spinner-duration) linear infinite,
-    boot-spinner-in var(--motion-duration) var(--boot-spinner-delay) backwards;
+.boot-splash {
+  display: grid;
+  gap: var(--space-5);
+  width: var(--boot-splash-width);
+  justify-items: center;
+  /* A launch is usually over sooner, and a logo that only flashes looks like a fault. */
+  animation: boot-splash-in var(--motion-duration) var(--boot-splash-delay) backwards;
 }
 
-@keyframes boot-spinner-in {
+/* Only a first visit has something to download. */
+.boot-splash > .progress {
+  visibility: hidden;
+  width: 100%;
+}
+
+.boot-splash > .progress[data-loading] {
+  visibility: visible;
+}
+
+@keyframes boot-splash-in {
   from {
     opacity: 0;
   }
@@ -540,7 +552,7 @@ textarea:focus-visible {
   animation: app-content-out var(--motion-duration) var(--motion-ease) both;
 }
 
-#app > #editor.screen-leaving.hidden {
+#app > :is(#dashboard, #editor).screen-leaving.hidden {
   display: flex !important;
 }
 
@@ -2239,6 +2251,33 @@ button.tag:hover {
   --pill-color: var(--danger);
 }
 
+/* An action and, behind its arrow, a menu of its variants. */
+.split-button {
+  display: inline-flex;
+  flex: none;
+}
+
+.split-button > .btn-secondary {
+  --icon-size: var(--icon-size-sm);
+  min-height: var(--control-compact-height);
+}
+
+.split-button > :first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.split-button > :last-child {
+  margin-inline-start: calc(-1 * var(--hairline));
+  padding-inline: var(--space-1-5);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.split-button > :focus-visible {
+  z-index: 1;
+}
+
 /* A panel about what the pointer rests on. It may hold links and buttons. */
 .hover-card {
   position: fixed;
@@ -2600,6 +2639,11 @@ button.tag:hover {
 header {
   flex: none;
   padding-block: var(--space-3) var(--space-1);
+}
+
+#dashboard {
+  display: flex;
+  flex-direction: column;
 }
 
 /* The list scrolls beneath the bar on a band of page colour. */
@@ -3358,12 +3402,42 @@ header .prefs-btn {
   margin: 0;
 }
 
-/* Split: a narrow list beside a preview of the selected note. */
+/* Split: a narrow list beside a preview of the selected note. The two fill the window and
+   scroll on their own; the page scrolls only when the window is too short for them. */
+#dashboard:has(.note-reader:not([hidden])) {
+  height: 100dvh;
+}
+#dashboard:has(.note-reader:not([hidden])) .dashboard-body {
+  flex: 1;
+  min-height: 0;
+}
+#dashboard:has(.note-reader:not([hidden])) .dashboard-rail {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+#dashboard:has(.note-reader:not([hidden])) .note-browser {
+  flex: 1;
+  min-height: calc(8 * var(--control-height));
+}
+#dashboard:has(.note-reader:not([hidden])) #note-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#dashboard:has(.note-reader:not([hidden])) #note-list > * {
+  flex: none;
+}
+
 .note-browser[data-layout='split'] {
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
   align-items: start;
   gap: var(--space-4);
+}
+
+.note-browser[data-layout='split'] > * {
+  max-height: 100%;
 }
 
 /* With nothing to preview, the list (and its empty state) takes the full width. */
@@ -3398,13 +3472,9 @@ header .prefs-btn {
   background: var(--accent-soft);
 }
 
-/* The preview stays in view below the bar while the list scrolls. */
 .note-reader:not([hidden]) {
   display: flex;
-  position: sticky;
-  top: calc(3.25 * var(--font-size) + var(--space-6));
   flex-direction: column;
-  max-height: calc(100dvh - 3.25 * var(--font-size) - var(--space-10));
   overflow: hidden;
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
@@ -4040,6 +4110,68 @@ header .prefs-btn {
 .tag-suggestion-count {
   color: var(--muted);
   font-size: var(--text-xs);
+}
+
+/* Under a note's tags: how many images from other sites are hidden, and how to load them. */
+.remote-images {
+  --icon-size: var(--icon-size-sm);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.remote-images[hidden],
+#editor.zen-mode .remote-images,
+#editor.ai-mobile-active .remote-images {
+  display: none;
+}
+
+.remote-images > .icon {
+  flex: none;
+}
+
+.remote-images > [role='status'] {
+  flex: 1;
+  min-width: calc(12 * var(--font-size));
+}
+
+@media (width <= 40em) {
+  #editor .remote-images {
+    padding: var(--space-1-5) var(--page-gutter);
+  }
+}
+.image-sites-allowed[hidden],
+.image-sites-allowed > [hidden] {
+  display: none;
+}
+
+.image-sites-allowed > h4 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.image-sites-allowed > .scroll-list {
+  margin-bottom: var(--space-4);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.image-sites-allowed > form {
+  margin-bottom: var(--space-4);
+}
+
+.image-sites-add {
+  display: flex;
+  gap: var(--space-2);
+}
+
+#image-sites-modal .segmented {
+  margin-bottom: var(--space-3);
 }
 
 /* Writing and rendered Markdown share one type scale; each follows its own font preference. */
@@ -8959,6 +9091,23 @@ html.is-zen {
   border-end-start-radius: 0;
   border-end-end-radius: 0;
   animation: overlay-content-in var(--overlay-enter-duration) var(--overlay-enter-ease);
+}
+
+.zen-menu.is-fitted {
+  width: fit-content;
+  min-width: calc(14 * var(--font-size));
+}
+
+.zen-menu-heading {
+  padding: var(--space-1) var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.zen-menu-separator {
+  margin: var(--space-1) 0;
+  border: 0;
+  border-top: var(--hairline) solid var(--border);
 }
 
 .zen-menu-header {

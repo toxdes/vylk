@@ -185,7 +185,7 @@ With encryption off, run this on the server, with the same `VYLK_DB` as vylk:
 vylk reset-password
 ```
 
-With Docker, use `docker exec -it vylk /vylk reset-password`.
+With Docker, use `docker exec -it vylk /vylk reset-password`. The server handles this password, so change it once more in vylk before you turn on encryption.
 
 With encryption on, [sign in with your recovery key](#sign-in-with-your-recovery-key).
 
@@ -195,7 +195,7 @@ On the sign-in page, select **Forgot password?**, and then **Use recovery key**.
 
 ### If you lose your password and recovery key
 
-Nobody can recover your notes. To start again with none, stop vylk, move the notes folder and `vylk.db` away, and start vylk.
+Nobody can recover your notes. To start again with none, stop vylk, move the notes folder and every file whose name starts with `vylk.db` away, set `VYLK_PASSWORD` to a new starting password, and start vylk.
 
 ## Keep your notes safe
 

@@ -163,14 +163,18 @@ There are two ways to send the bytes:
   missing parts with `POST /api/assets/{id}/parts`, sign each with
   `POST /api/assets/{id}/parts/sign`, and send them. Repeat until no parts are left.
 
-Both ways continue after a restart. An upload without progress for 7 days is abandoned.
+Both ways continue after a restart. An upload without progress for 7 days is abandoned, as is
+one whose device signs out. A client that still has the bytes starts it again with a new
+`asset.create` for the same ID and size, from offset 0.
 Ask `GET /api/assets/room` before you add a large file. When a file is larger than the
 server allows, the push fails with 400 `asset_too_large`, and `operation_index` names its
 `asset.create`. Send a `noop` in its place, so that the sequence has no gap.
 
 Keep the file index current with `GET /api/assets?since=`, on `assets` change hints and after
 each reconnect. Files are not in the note change feed. The server derives which notes
-use a file from the plaintext, or from the IDs that an encrypted save declares.
+use a file from the plaintext of each save, or from the `asset_ids` that an encrypted save
+declares. Name every linked file there: a file that no note uses can be deleted. While the
+last save of any encrypted note has no `asset_ids`, the server deletes no unused file by itself.
 
 To encrypt a file marked `plain`, call `POST /api/assets/{id}/copy`, upload the sealed bytes
 to the ID of the copy, and commit it. A 202 from the commit means that the original

@@ -55,6 +55,9 @@ test('a note stays as written where Rich edits it so, or no other form reads the
   expect(rich('a\nb\n===\n\nc\n===')).toBe('a\nb\n===\n\n# c');
   expect(rich('a\n===\n\n[i]: /u')).toBe('# a\n\n[i]: /u');
   expect(rich('[a][i] b[^1]\n\n[i]: /u\n[^1]: c')).toBe('[a](/u) b[^1]\n\n[^1]: c');
+  // One that no link used, or that another of its name comes before, stays too.
+  expect(rich('[a][I  j]\n\n[i j]: /u\n[k]: /v')).toBe('[a](/u)\n\n[k]: /v');
+  expect(rich('[a][i]\n\n[i]: /u\n[i]: /v\n[i]: /u')).toBe('[a](/u)\n\n[i]: /v');
   expect(rich('[a][i]\n\n[b\nc][i]\n\n[i]: /u')).toBe('[a](/u)\n\n[b\nc][i]\n\n[i]: /u');
 });
 

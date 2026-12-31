@@ -8,6 +8,8 @@
   const DATABASES = ['vylk-offline', 'vylk-assets'];
   const STORES = ['keys', 'state', 'queue'];
   const TAB_COUNT_MS = 1_000;
+  const DELETE_MS = 10_000;
+  const RETRY_MS = 24 * 60 * 60 * 1_000;
   const PERSIST_ASKED = 'vylk-persist-asked';
 
   // What must outlive the clearing, or null when there is no need for it or it must wait.
@@ -17,13 +19,21 @@
       const records = await requestValue(stores.keys.getAll());
       const remembered = records.find(({id}) => id === 'root');
       const fromBefore = Boolean(remembered && !remembered.file);
-      if (records.some(({id}) => id === offlineStore.CLEAN_STORAGE) && !fromBefore) return null;
+      // Clean, or the browser kept a database and the next try is not due.
+      const clean = records.find(({id}) => id === offlineStore.CLEAN_STORAGE);
+      if (clean && (clean.retryAt ? Date.now() < clean.retryAt : !fromBefore)) return null;
       if (await requestValue(stores.queue.count())) return null;
-      if ((await requestValue(stores.state.getAllKeys())).some(offlineStore.onlyOnThisDevice))
+      const held = await requestValue(stores.state.getAllKeys());
+      if (held.some(offlineStore.onlyOnThisDevice)) return null;
+      // Turning on encryption empties the server's tag settings; this device sends them again.
+      if (held.includes('tagSettings') && !held.includes(offlineStore.TAG_SETTINGS_SENT))
         return null;
+      if (held.includes(offlineStore.TAG_RENAMES)) return null;
       const marker = await requestValue(stores.state.get('vault-local-format'));
       return {
-        records: records.filter((record) => record !== remembered || !fromBefore),
+        records: records.filter(
+          (record) => record !== clean && (record !== remembered || !fromBefore),
+        ),
         marker: marker?.value === 1 && remembered && !fromBefore ? marker : null,
         forgotten: fromBefore,
       };
@@ -61,10 +71,13 @@
     });
   }
 
+  // Whether the database is gone. A blocked deletion goes on once its connections close.
   function deleteDatabase(indexedDB, name) {
     return new Promise((resolve) => {
       const request = indexedDB.deleteDatabase(name);
-      request.onsuccess = request.onerror = request.onblocked = () => resolve();
+      request.onsuccess = () => resolve(true);
+      request.onerror = () => resolve(false);
+      request.onblocked = () => root.setTimeout(resolve, DELETE_MS, false);
     });
   }
 
@@ -92,14 +105,21 @@
       return null;
     }
     // A browser that ignores the server's answer still has them.
-    for (const name of DATABASES) await deleteDatabase(indexedDB, name);
+    let deleted = true;
+    for (const name of DATABASES) deleted = (await deleteDatabase(indexedDB, name)) && deleted;
+    if (!deleted) console.warn('the browser kept old data on this device');
     for (const [key, value] of settings)
       if (key !== PERSIST_ASKED || !persisted) localStorage.setItem(key, value);
     if (sealed) await root.VylkRememberedKey.write(remembered.file, sealed);
     await withTransaction(offlineStore.openOfflineDB, ['keys', 'state'], 'readwrite', (stores) =>
       Promise.all([
-        // Written even if the browser kept the database: trying again would not help.
-        requestValue(stores.keys.put({id: offlineStore.CLEAN_STORAGE})),
+        // Not at once again, as the page reloads after this.
+        requestValue(
+          stores.keys.put({
+            id: offlineStore.CLEAN_STORAGE,
+            ...(!deleted && {retryAt: Date.now() + RETRY_MS}),
+          }),
+        ),
         ...kept.records.map((record) => requestValue(stores.keys.put(record))),
         kept.marker && requestValue(stores.state.put(kept.marker)),
       ]),

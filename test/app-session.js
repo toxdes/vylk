@@ -1,10 +1,10 @@
 // A signed-in app against the real server, for tests that navigate and sync.
-import {expect} from 'vitest';
-import {IDBFactory} from 'fake-indexeddb';
+import {expect, onTestFinished} from 'vitest';
+import {IDBFactory, IDBObjectStore} from 'fake-indexeddb';
 import {createApp} from './app-harness.js';
 import {installAppLifecycle} from './frontend-test-context.js';
 import {PASSWORD, device, startServer} from './server-harness.js';
-import {click, fill, until, visible} from './user.js';
+import {click, fill, get, select, until, visible} from './user.js';
 
 export {PASSWORD, startServer};
 
@@ -40,6 +40,7 @@ export async function open(
     media,
     realMarked,
     realMerge,
+    broadcastChannel,
     secureContext,
     signIn = true,
     startupSync = true,
@@ -81,6 +82,7 @@ export async function open(
     }
     session.app = track(
       await createApp({
+        broadcastChannel,
         events: true,
         fetchImpl,
         idbFactory: session.indexedDB,
@@ -197,4 +199,91 @@ export async function saveRemote(fetchImpl, noteID, content) {
 export function setOffline(app, offline) {
   Object.defineProperty(app.window.navigator, 'onLine', {configurable: true, value: !offline});
   app.window.dispatchEvent(new app.window.Event(offline ? 'offline' : 'online'));
+}
+
+// Another signed-in device of the same person.
+export async function otherDevice(server) {
+  const fetchImpl = device(server);
+  await json(fetchImpl, '/api/login', {method: 'POST', body: {password: PASSWORD}});
+  return fetchImpl;
+}
+
+// Another tab of the session's browser: the same database, settings and tab channel. Both tabs
+// need `broadcastChannel`; `requests` collects what the new tab sends.
+export async function openTab(session, {requests = [], ...options} = {}) {
+  const {localStorage, location} = session.app.window;
+  const app = track(
+    await createApp({
+      events: true,
+      preferences: JSON.parse(localStorage.getItem('vylk-prefs')),
+      idbFactory: session.indexedDB,
+      fetchImpl: (path, init) => {
+        requests.push(String(path));
+        return session.fetchImpl(path, init);
+      },
+      url: location.href,
+      setupWindow: (window) =>
+        Object.defineProperty(window, 'localStorage', {value: localStorage, configurable: true}),
+      ...options,
+    }),
+  );
+  await app.hooks.init();
+  await syncSettled(app);
+  return app;
+}
+
+// A tab channel whose instances the test closes with `closeAll()`.
+export function tabChannel() {
+  const open = new Set();
+  return class extends BroadcastChannel {
+    constructor(name) {
+      super(name);
+      this.unref?.();
+      open.add(this);
+    }
+    static closeAll() {
+      for (const channel of open) channel.close();
+      open.clear();
+    }
+  };
+}
+
+// Fails every write of a note that matches, as a full disk does, until `freeSpace()`.
+export function failNoteWrites(matches) {
+  const {put} = IDBObjectStore.prototype;
+  let failures = 0;
+  const freeSpace = () => {
+    IDBObjectStore.prototype.put = put;
+  };
+  IDBObjectStore.prototype.put = function (value, ...rest) {
+    if (this.name !== 'notes' || !matches(value)) return put.call(this, value, ...rest);
+    failures++;
+    throw new DOMException('No space left', 'QuotaExceededError');
+  };
+  onTestFinished(freeSpace);
+  return {freeSpace, failures: () => failures};
+}
+
+export async function backToNotes(document) {
+  await click(document.querySelector('#back-btn'));
+  await until(() => expect(visible(document.querySelector('#dashboard'))).toBe(true));
+}
+
+export async function openFromList(session, id) {
+  await click(() => session.document.querySelector(`.note-item[data-id="${id}"]`));
+  await until(() => expect(openNoteID(session)).toBe(id));
+}
+
+export async function stopAutomaticSync({document, app}) {
+  const inEditor = document.querySelector('#editor-prefs-btn');
+  await click(visible(inEditor) ? inEditor : document.querySelector('#prefs-btn'));
+  await click(document.querySelector('#prefs-tab-editor'));
+  const mode = document.querySelector('#pref-sync-mode');
+  select(mode, 'manual');
+  const warning = await until(() => get(document, 'dialog', 'Turn off automatic sync?'));
+  await click(get(warning, 'button', 'Turn off sync'));
+  await until(() => expect(mode.value).toBe('manual'));
+  await click(document.querySelector('#prefs-close'));
+  await until(() => expect(visible(document.querySelector('#prefs-modal'))).toBe(false));
+  await syncSettled(app);
 }

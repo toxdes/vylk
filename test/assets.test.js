@@ -214,7 +214,7 @@ describe('asset service', () => {
     const changed = [];
     assets.subscribe((ids) => changed.push(...ids));
     await assets.rename(id, 'Annual.pdf');
-    expect(assets.info(id).meta).toEqual({...meta, name: 'Annual.pdf'});
+    expect(assets.info(id).meta).toEqual({...meta, name: 'Annual.pdf', former: ['q4.pdf']});
     expect(changed).toEqual([id]);
     expect(queued).toEqual([
       {type: 'asset.rename', note_id: '__assets__', asset: {id, meta: {name: 'Annual.pdf'}}},
@@ -404,6 +404,17 @@ describe('asset service', () => {
     assets.resume();
     await settle();
     expect(new TextDecoder().decode(server.assets.get(id).bytes)).toBe('abcdef');
+    expect(assets.info(id)).toBeNull();
+  });
+
+  test('sends an empty file too, which the server takes in with its last piece', async () => {
+    const assets = service();
+    const [markdown] = await assets.addFiles([new File([], 'empty.txt')]);
+    const id = markdown.slice(-27, -1);
+    server.announce(id, 0);
+    assets.resume();
+    await settle();
+    expect(server.requests).toEqual(['HEAD', 'PATCH 0']);
     expect(assets.info(id)).toBeNull();
   });
 

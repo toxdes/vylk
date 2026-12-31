@@ -83,17 +83,22 @@
       );
     }
 
-    // Changes the Markdown of a picture or a file, by its frame, or of a link.
-    rewriteObject(element, change) {
+    // Where the Markdown of a picture or a file is, by its frame, or of a link.
+    objectPlace(element) {
       const line = this.lineAt(element);
       const place =
         line &&
         (element.matches('.zen-image')
           ? lineImages(this, line.index).find((entry) => entry.frame === element)
           : this.linkPlace(line, element));
+      if (!place) return null;
+      return {start: place.start, end: place.end, inTable: line.block.type === 'table'};
+    }
+
+    rewriteObject(element, change) {
+      const place = this.objectPlace(element);
       if (!place) return;
-      const raw = this.textBetween(place.start, place.end);
-      const next = change(raw, line.block.type === 'table');
+      const next = change(this.textBetween(place.start, place.end), place.inTable);
       this.replaceRange(place.start, place.end, next, {inputType: 'insertReplacementText'});
       this.setSelection(place.start);
     }

@@ -1,5 +1,12 @@
 import {describe, expect, test} from 'vitest';
+import * as marked from '../internal/web/static/vendor/marked.min.js';
+import '../internal/web/static/js/editor/zen-callout-types.js';
+import '../internal/web/static/js/editor/math-render.js';
+import '../internal/web/static/js/editor/preview-markdown.js';
 import '../internal/web/static/js/core/asset-links.js';
+
+globalThis.marked = marked;
+globalThis.location = new URL('https://vylk.test/note');
 
 const {
   assetIDFromURL,
@@ -7,12 +14,14 @@ const {
   breaksAround,
   changeNth,
   isFileName,
+  isNameOf,
   markdownFor,
-  repoint,
+  renamed,
   splitName,
-  unlink,
   withCaption,
   withEmbed,
+  withFile,
+  withoutFile,
 } = globalThis.VylkAssetLinks;
 const a = 'ab3dkq7mzx2vlp5r6yfh4wncte';
 const b = 'cd3dkq7mzx2vlp5r6yfh4wncte';
@@ -74,32 +83,127 @@ describe('asset links', () => {
     expect(markdownFor({id: a, name: '  ', embed: false})).toBe(`[file](/assets/${a})`);
   });
 
-  test('an edited image replaces every link to the old file, with the new text', () => {
-    const c = 'ef3dkq7mzx2vlp5r6yfh4wncte';
-    const markdown = [
-      `![old \\] text](/assets/${a}) and ![other](/assets/${b})`,
-      `[download](/assets/${a}) /assets/${a}x`,
-      `![again](/assets/${a})`,
-    ].join('\n');
-    expect(repoint(markdown, a, c, 'Sunset $& [pier]')).toBe(
-      [
-        `![Sunset $& \\[pier\\]](/assets/${c}) and ![other](/assets/${b})`,
-        `[download](/assets/${c}) /assets/${a}x`,
-        `![Sunset $& \\[pier\\]](/assets/${c})`,
-      ].join('\n'),
-    );
-    expect(repoint(markdown, a, 'nope', 'x')).toBe(markdown);
+  test('takes an address without its leading slash for a link to the file', () => {
+    expect(assetIDsIn(`![a](assets/${a}) [b](./assets/${b})`)).toEqual([a, b]);
+    expect(changeNth(`[a](assets/${a}) b`, {id: a, index: 0, link: true}, withoutFile)).toBe('a b');
   });
 
-  test('removing a file drops its images and keeps the text of its links', () => {
-    const markdown = [
-      `Before ![cat \\] pic](/assets/${a}) after ![other](/assets/${b})`,
-      `[the $1 report](/assets/${a}) /assets/${a}x`,
-    ].join('\n');
-    expect(unlink(markdown, a)).toBe(
-      [`Before  after ![other](/assets/${b})`, `the $1 report /assets/${a}x`].join('\n'),
+  test('removes one image, or one link but not its text', () => {
+    const image = `![cat \\] pic](/assets/${a})`;
+    const link = `[the $1 report](/assets/${a})`;
+    const text = `${image} ${link} ${image} ${link}`;
+    const remove = (markdown, index, isLink) =>
+      changeNth(markdown, {id: a, index, link: isLink}, withoutFile);
+    expect(remove(text, 1, false)).toBe(`${image} ${link}  ${link}`);
+    expect(remove(text, 1, true)).toBe(`${image} ${link} ${image} the $1 report`);
+    // An image within a link is an image.
+    expect(remove(`[${image}](https://example.com)`, 0, false)).toBe('[](https://example.com)');
+  });
+
+  // The server reads the same addresses (TestLinkedIDsReadsEveryFormOfAnAddress).
+  test.each([
+    `\\/assets\\/${a}`,
+    `/assets&#47;${a}`,
+    `/assets&#x2F;${a}`,
+    `/assets&sol;${a}`,
+    `/assets/&#97;${a.slice(1)}`,
+    `/%61ssets/%61${a.slice(1)}`,
+    `/assets/./${a}`,
+    `/assets/x/../${a}`,
+    `/assets/%2e/${a}`,
+    `/assets/x/&period;./${a}`,
+  ])('counts a file whose address is written as %s', (address) => {
+    expect(assetIDsIn(`![a](${address})`)).toEqual([a]);
+  });
+
+  // One file too many only keeps it longer; one missed could delete it.
+  test('counts every address that a browser reads as the file', () => {
+    let seed = 7;
+    const random = (limit) => (seed = (seed * 48271) % 2147483647) % limit;
+    const parts = ['.', '..', '%2e', '.%2E', 'x', 'y z', '', 'assets'];
+    let [files, others] = [0, 0];
+    for (let round = 0; round < 5000; round++) {
+      const steps = Array.from({length: random(7)}, () => parts[random(parts.length)]);
+      const address = ['', 'assets', ...steps, a].join('/');
+      const {pathname} = new URL(address, location.href);
+      const counted = assetIDsIn(`[f](<${address}>)`);
+      if (pathname === `/assets/${a}`) files++;
+      else if (!pathname.endsWith(`assets/${a}`)) others++;
+      else continue;
+      expect([address, counted]).toEqual([address, pathname === `/assets/${a}` ? [a] : []]);
+    }
+    expect(Math.min(files, others)).toBeGreaterThan(300);
+  });
+
+  test('keeps the names a file had, up to a size, and the first one longest', () => {
+    const once = renamed({name: 'q4.pdf', mime: 'application/pdf'}, 'Annual.pdf');
+    expect(once).toEqual({name: 'Annual.pdf', mime: 'application/pdf', former: ['q4.pdf']});
+    expect(['Annual.pdf', 'q4.pdf', 'Read q4.pdf'].map((label) => isNameOf(label, once))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    // Its first name again: nothing else to follow it by.
+    expect(renamed(once, 'q4.pdf')).toEqual({
+      name: 'q4.pdf',
+      mime: 'application/pdf',
+      former: ['Annual.pdf'],
+    });
+    let meta = {name: 'first.pdf'};
+    for (let round = 0; round < 50; round++) meta = renamed(meta, `${'é'.repeat(50)} ${round}.pdf`);
+    expect(meta.former[0]).toBe('first.pdf');
+    expect(meta.former.at(-1)).toContain(' 48.pdf');
+    expect(new TextEncoder().encode(meta.former.join('')).length).toBeLessThanOrEqual(1024);
+    expect(isNameOf('q4.pdf', undefined)).toBe(false);
+  });
+
+  test('a file takes the place of one link to a missing one', () => {
+    const picture = `![Hall \`1\`](/assets/${a} "t")`;
+    const link = `[old.pdf](assets/${a})`;
+    const bare = `https://vylk.test/assets/${a}`;
+    const text = `${picture} ${link} ${bare} ${picture}`;
+    const replace = (index, isLink, file) =>
+      changeNth(text, {id: a, index, link: isLink}, (raw) => withFile(raw, file));
+    const image = `![new.png](/assets/${b})`;
+    const other = `[new.zip](/assets/${b})`;
+    expect(replace(1, false, image)).toBe(
+      `${picture} ${link} ${bare} ![Hall \`1\`](/assets/${b} "t")`,
     );
-    expect(unlink(markdown, 'nope')).toBe(markdown);
+    expect(replace(0, false, other)).toBe(`${other} ${link} ${bare} ${picture}`);
+    expect(replace(0, true, image)).toBe(`${picture} ${image} ${bare} ${picture}`);
+    expect(replace(1, true, other)).toBe(`${picture} ${link} ${other} ${picture}`);
+  });
+
+  // `¤` stands for what is not an image.
+  test.each([
+    ['a fence, and one within a list', '```\n¤\n```\nb\n- c\n  1. d\n\n     ~~~\n     ¤\n     ~~~'],
+    ['a fence in a quote in a list', '- > ```\n  > ¤\n  > ```\n\n1. > a\n   >\n   >     ¤'],
+    ['a fence in a quote in a list in a quote', '> 1. > ```\n>    > ¤'],
+    ['a fence in a section', '<details>\n<summary>a</summary>\n```\n¤\n```\n</details>'],
+    ['code in a table', '| a |\n| - |\n| `¤` |'],
+    ['text set in after a blank line', 'a\n\n    ¤\n\n    ¤\nb'],
+    ['text set in further than its list item', '- a\n\n      ¤\n1. b\n\n       ¤\n\n   c'],
+    ['a list item that starts with code', '-     ¤\n- a'],
+    ['a fence in a quote ends with it', '> ```\n> > ¤\n\nb'],
+    ['a comment, math and HTML', '<!-- ¤ -->\n\n$$\n¤\n$$\n\n<div>\n¤\n</div>'],
+  ])('leaves alone what is not an image: %s', (_, shape) => {
+    const image = `![x](/assets/${a})`;
+    const text = `${shape.replaceAll('¤', image)}\n\n`;
+    expect(changeNth(text + image, {id: a, index: 0}, withoutFile)).toBe(text);
+  });
+
+  test.each([
+    ['a line that goes on with a paragraph', 'a\n    ¤'],
+    ['a nested list', '- a\n  - b\n    - ¤\n\n      ¤'],
+    ['text after a fence', '~~~\na\n~~~\n¤'],
+    ['a lone backtick in two paragraphs', 'a ` b\n\n¤ ` c'],
+    ['a lone backtick in two list items', '- a ` b\n- ¤ ` c'],
+    ['an escaped backtick', '\\`¤ `b`'],
+  ])('takes no text for code: %s', (_, shape) => {
+    const text = shape.replaceAll('¤', `![x](/assets/${a})`);
+    expect(changeNth(text, {id: a, index: 0}, () => 'new')).toBe(
+      text.replace(`![x](/assets/${a})`, 'new'),
+    );
   });
 
   test('a file beside another gets a line of its own, but not within text or a table', () => {
@@ -155,5 +259,19 @@ describe('asset links', () => {
       `![x](${address}) [${address}](${address}) ![](/assets/${a}).`,
     );
     expect(show(`<${address}>`, 0, true)).toBe(`![](/assets/${a})`);
+  });
+
+  test('a place shows a file by itself or through its definition, and not as other text', () => {
+    const {showsFile} = globalThis.VylkAssetLinks;
+    const at = (text, part) => ({start: text.indexOf(part), end: text.indexOf(part) + part.length});
+    const direct = `See [x](/assets/${a}) and [x](/assets/${b})`;
+    expect(showsFile(direct, at(direct, `[x](/assets/${a})`), a)).toBe(true);
+    expect(showsFile(direct, at(direct, `[x](/assets/${b})`), a)).toBe(false);
+    expect(showsFile(direct, at(direct, 'See'), a)).toBe(false);
+    const defined = (to) => `![x][ref]\n\n[ref]: /assets/${to}`;
+    expect(showsFile(defined(a), {start: 0, end: 9}, a)).toBe(true);
+    expect(showsFile(defined(b), {start: 0, end: 9}, a)).toBe(false);
+    const code = `\`![x](/assets/${a})\``;
+    expect(showsFile(code, at(code, `![x](/assets/${a})`), a)).toBe(false);
   });
 });

@@ -6,9 +6,11 @@ import {
   newNote,
   open,
   openNoteID,
+  openTab,
   renameNote,
   saveNote,
   startServer,
+  storedNote,
   syncSettled,
 } from './app-session.js';
 import {noteWithFiles, relayXHR} from './asset-helpers.js';
@@ -51,12 +53,15 @@ test('a file is renamed for every note, without changing its extension', async (
   ]);
   const [file, plain] = first.assets;
   await click(document.querySelector('#back-btn'));
-  await newNote(document, `Read [q4.txt](/assets/${file}) or [the numbers](/assets/${file}).`);
+  await newNote(
+    document,
+    `Read [q4.txt](/assets/${file}) or [the numbers](/assets/${file}), [Read q4.txt](/assets/${file}).`,
+  );
   await saveNote(writer);
   await until(() => expect(assets.info(file).notes).toHaveLength(2));
   const preview = document.querySelector('#preview');
   const links = () => [...preview.querySelectorAll('a.asset-file')].map((link) => link.textContent);
-  await until(() => expect(links()).toEqual(['q4.txt', 'the numbers']));
+  await until(() => expect(links()).toEqual(['q4.txt', 'the numbers', 'Read q4.txt']));
 
   const at = (id) => document.querySelector(`#rename-file-${id}`);
   const open = async (link) => {
@@ -87,7 +92,8 @@ test('a file is renamed for every note, without changing its extension', async (
   fill(at('name'), 'Annual report.TXT');
   await click(at('confirm'));
   await closed(at('modal'));
-  await until(() => expect(links()).toEqual(['Annual report.txt', 'the numbers']));
+  // The link that shows the file's name follows it; the writer's own words stay.
+  await until(() => expect(links()).toEqual(['Annual report.txt', 'the numbers', 'Read q4.txt']));
   expect(document.querySelector('#toast-region').textContent).toContain(
     'Renamed to Annual report.txt.',
   );
@@ -513,4 +519,65 @@ test('Files leads to the encryption settings while encryption is off', async () 
   await persistence(writer).open();
   await click(writer.document.querySelector('#files-encryption-setup'));
   expect(visible(writer.document.querySelector('#prefs-panel-encryption'))).toBe(true);
+});
+test('a file that only an unsynced note uses is not offered for deleting', async () => {
+  const session = await openApp({
+    preferences: {autoSave: false, startView: 'split', interactivePreview: false},
+  });
+  const {app, document} = session;
+  const {
+    assets: [first, second],
+  } = await noteWithFiles(session, 'Report', [
+    new File(['one'], 'one.txt', {type: 'text/plain'}),
+    new File(['two'], 'two.txt', {type: 'text/plain'}),
+  ]);
+  await until(() => {
+    for (const id of [first, second])
+      expect(app.hooks.assets.info(id)).toMatchObject({state: 'ready', local: false});
+  });
+  fill(document.querySelector('#note-content'), 'Report');
+  await saveNote(session);
+  await syncSettled(app);
+  await until(() => expect(app.hooks.assets.info(first).notes).toEqual([]));
+  await click(document.querySelector('#back-btn'));
+
+  const body = `See [one](/assets/${first})`;
+  await newNote(document, body);
+  await until(async () => {
+    const stored = await storedNote(session.indexedDB, openNoteID(session));
+    expect(stored?.content).toBe(body);
+  });
+  await click(document.querySelector('#back-btn'));
+  await click(document.querySelector('#prefs-btn'));
+  await click(document.querySelector('#prefs-tab-files'));
+  await click(document.querySelector('#storage-manage-files'));
+  const row = (name) =>
+    [...document.querySelectorAll('#files-table tbody tr')].find(
+      (entry) => entry.cells[1].textContent.trim() === name,
+    );
+  const state = (name) => [
+    row(name).querySelector('input').disabled,
+    row(name).cells[3].textContent.trim(),
+  ];
+  await until(() => expect(state('one.txt')).toEqual([true, '1 note']));
+  expect(state('two.txt')).toEqual([false, 'Unused']);
+
+  // A link another tab added since the list was drawn counts too.
+  await click(row('two.txt').querySelector('input'));
+  const tab = await openTab(session, {realMarked: true, url: 'http://localhost:8080/'});
+  const late = `See [two](/assets/${second})`;
+  await newNote(tab.window.document, late);
+  await until(async () => {
+    const stored = await storedNote(session.indexedDB, openNoteID({app: tab}));
+    expect(stored?.content).toBe(late);
+  });
+  await click(document.querySelector('#files-delete'));
+  await until(() =>
+    expect(document.querySelector('#toast-region').textContent).toContain(
+      'two.txt is used in a note and was not deleted.',
+    ),
+  );
+  expect(state('two.txt')).toEqual([true, '1 note']);
+  const {assets: stored} = await json(session.fetchImpl, '/api/assets');
+  expect(stored.find(({id}) => id === second).delete_after).toBeUndefined();
 });

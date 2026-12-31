@@ -19,7 +19,7 @@ Then check the server:
 Follow these rules:
 
 - Create a random starting password, as the steps show. Never ask for the password that the person chooses afterwards.
-- Keep passwords and access keys in files that only their owner can read. Do not put them in commands, in a repository, or in your answer, except the starting password when you [hand over](#hand-over).
+- Keep passwords and access keys in files that only their owner can read. Do not put them in commands, in a repository, or in your answers. When you [hand over](#hand-over), say where to read the starting password.
 - Do not turn on encryption for the person. Its setup shows a recovery key that only they may see.
 - Ask before you change a firewall, replace a proxy configuration, or delete anything.
 
@@ -134,7 +134,20 @@ ProtectSystem=strict
 WantedBy=multi-user.target
 ```
 
-4. Start vylk, now and after every restart of the server.
+4. vylk listens on every network interface, so close port 8080 before you start it. Devices then reach vylk only through the proxy. With `ufw`:
+
+```sh
+sudo sshd -T | grep '^port '
+sudo ufw allow OpenSSH
+sudo ufw allow 80,443/tcp
+sudo ufw default deny incoming
+sudo ufw enable
+sudo ufw status
+```
+
+The first command shows the port that SSH uses. If it is not 22, use `sudo ufw allow PORT/tcp` in place of `sudo ufw allow OpenSSH`, or you lose access to the server. The other programs on the server that need a port from outside need a rule too. The list that `ufw status` shows must not allow 8080.
+
+5. Start vylk, now and after every restart of the server.
 
 ```sh
 sudo systemctl daemon-reload
@@ -145,14 +158,7 @@ sudo journalctl -u vylk -n 20 --no-pager
 
 The log shows `vylk running on :8080`. If it shows an error, see [Startup errors](server.md#startup-errors).
 
-5. Set up HTTPS with [Caddy](#use-caddy) or [nginx](#use-nginx).
-6. vylk listens on every network interface. Block port 8080 in the firewall, so that devices reach vylk only through the proxy. Before you turn a firewall on, allow SSH, or you lose access to the server. With `ufw`:
-
-```sh
-sudo ufw allow OpenSSH
-sudo ufw allow 80,443/tcp
-sudo ufw enable
-```
+6. Set up HTTPS with [Caddy](#use-caddy) or [nginx](#use-nginx).
 
 To run `vylk reset-password` for this service:
 
@@ -277,7 +283,7 @@ curl -m 5 http://notes.example.com:8080/
 
 Tell the person:
 
-- The address, and the starting password from `/opt/vylk/vylk-password` or `/etc/vylk.env`. Ask them to sign in now and select **Change password**. Until then, the starting password opens vylk.
+- The address, and the command that shows them the starting password on the server: `sudo cat /opt/vylk/vylk-password` or `sudo cat /etc/vylk.env`. Ask them to sign in now and select **Change password**. Until then, the starting password opens vylk.
 - That encryption is off until they turn it on in **Preferences** > **Encryption**, and that the server can read their notes until then.
 - Where the notes are: the Docker volume `vylk_vylk-data`, or `/var/lib/vylk`. With S3 storage, files are in the bucket.
 - How to [back up](server.md#back-up-your-notes) and [update](server.md#update-vylk). Offer to schedule a daily backup to another computer.
