@@ -3,16 +3,12 @@
 
   // Bold, links and other marks as source: putting them on a selection, and edits that cross them.
 
-  const {lexInline, state, tokenSpan} = global.VylkZenInline;
+  const {lexInline, pairKinds, state, tokenSpan, wrappers} = global.VylkZenInline;
 
-  const formatBits = {strong: 1, em: 2, del: 4, underline: 8};
-  const formatMarkers = [
-    ['**', '**'],
-    ['*', '*'],
-    ['~~', '~~'],
-    ['<u>', '</u>'],
-  ];
-  const allMarks = 15;
+  const kindsInOrder = ['strong', 'em', 'del', ...pairKinds];
+  const formatBits = Object.fromEntries(kindsInOrder.map((kind, index) => [kind, 1 << index]));
+  const formatMarkers = kindsInOrder.map((kind) => wrappers[kind]);
+  const allMarks = (1 << kindsInOrder.length) - 1;
 
   function formatStates(selections) {
     const kinds = [...Object.keys(formatBits), 'codespan'];
@@ -121,12 +117,6 @@
     function visit(tokens, base = 0, mask = 0, link = '') {
       let offset = base;
       for (const token of tokens) {
-        const underline = token.type === 'html' && /^<(\/?)u>$/i.exec(token.raw);
-        if (underline) {
-          mask = underline[1] ? mask & ~formatBits.underline : mask | formatBits.underline;
-          offset += token.raw.length;
-          continue;
-        }
         const span = tokenSpan(token, offset, state);
         if (!span || token.type === 'codespan')
           actual.push({raw: token.raw, mask, link, code: token.type === 'codespan'});
@@ -134,7 +124,7 @@
           visit(
             token.tokens,
             span.contentStart,
-            mask | (formatBits[token.type] || 0),
+            mask | (formatBits[span.kind] || 0),
             span.link ? text.slice(span.contentEnd, span.end) : link,
           );
         offset += token.raw.length;

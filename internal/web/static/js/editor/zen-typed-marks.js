@@ -7,12 +7,9 @@
   const {formatSelection} = global.VylkZenMarks;
 
   // Wrapper marks come first: emphasis may wrap code, never the reverse.
-  const pendingKinds = ['codespan', 'underline', 'strong', 'em', 'del'];
+  const pendingKinds = ['codespan', ...inline.pairKinds, 'strong', 'em', 'del'];
 
-  // Marks written as literal wrappers rather than through the emphasis engine.
-  const wrappers = {codespan: ['`', '`'], underline: ['<u>', '</u>']};
-
-  // Emphasis that cannot close right after whitespace; code spans and <u> can.
+  // Emphasis that cannot close right after whitespace; code spans and tags can.
   const closesOnText = ['strong', 'em', 'del'];
 
   // A line with text typed in it, from `start` to `end`, that is to be in exactly the marks
@@ -85,7 +82,7 @@
           (span) =>
             pendingKinds.includes(span.kind) &&
             !this.active.has(span.kind) &&
-            (this.blank || wrappers[span.kind]) &&
+            (this.blank || !closesOnText.includes(span.kind)) &&
             this.holds(span),
         );
       for (let span; (span = leaving());) {
@@ -126,10 +123,10 @@
       for (const kind of pendingKinds) {
         const inside = this.spans().some((span) => span.kind === kind && this.holds(span));
         if (inside === this.active.has(kind)) continue;
-        if (wrappers[kind]) {
+        if (!closesOnText.includes(kind)) {
           const {start} = this;
           this.remove();
-          this.insert(start, ...wrappers[kind]);
+          this.insert(start, ...inline.wrappers[kind]);
           continue;
         }
         const {element, source, start, end} = this;

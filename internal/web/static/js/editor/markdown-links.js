@@ -90,6 +90,7 @@
           });
         else if (['strong', 'em', 'del'].includes(token.type) && token.tokens?.length)
           visit(token.tokens, offset + token.raw.indexOf(token.tokens[0].raw));
+        else if (token.type === 'pair') visit(token.tokens, offset + token.raw.indexOf('>') + 1);
         offset += token.raw.length;
       }
     }

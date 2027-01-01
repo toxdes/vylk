@@ -2,6 +2,8 @@
   'use strict';
 
   const SUMMARY_PAGE = 200;
+  // Raised when excerpts read differently, so that devices write theirs again.
+  const SUMMARY_VERSION = 2;
 
   function create({
     databaseName = 'vylk-offline',
@@ -613,15 +615,16 @@
       );
     }
 
-    // Builds summaries for notes stored before the summary store existed, once per
-    // dataset; the flag lives in `state`, so clearing the stores clears it too.
+    // Builds summaries for notes stored before the summary store existed, or whose excerpts
+    // an older version wrote, once per dataset; the flag lives in `state`, so clearing the stores clears it too.
     function ensureSummaries() {
       summariesReady ||= withOfflineStore(['notes', 'state'], 'readwrite', async (stores) => {
-        if ((await requestValue(stores.state.get('noteSummaries')))?.value === 1) return;
+        if ((await requestValue(stores.state.get('noteSummaries')))?.value === SUMMARY_VERSION)
+          return;
         await requestValue(stores.note_meta.clear());
         for (const note of await requestValue(stores.notes.getAll()))
           stores.note_meta.put(summarize(note));
-        await requestValue(stores.state.put({key: 'noteSummaries', value: 1}));
+        await requestValue(stores.state.put({key: 'noteSummaries', value: SUMMARY_VERSION}));
       }).catch((error) => {
         summariesReady = null;
         throw error;

@@ -210,6 +210,7 @@
       this.element.replaceChildren(...groups.paginate(groups.groupLines(this.lines)));
       this.applyGaps(0, this.lines.length - 1);
       this.syncSectionPlaceholders();
+      this.syncComments();
       this.math?.sync(0, this.lines.length - 1);
     }
 

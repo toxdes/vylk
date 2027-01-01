@@ -462,6 +462,7 @@
     describe,
     annotate,
     optionsFor,
+    pairTokenizer,
     // marked only reads extensions in the normalised shape `use()` builds.
     extensions() {
       extensions ??= Object.freeze({

@@ -197,7 +197,7 @@
         (span) => span.end > start && span.start < end,
       );
       for (const span of [...spans].reverse()) {
-        const splits = ['strong', 'em', 'del', 'underline'].includes(span.kind);
+        const splits = ['strong', 'em', 'del', ...inline.pairKinds].includes(span.kind);
         if (splits && (start > span.contentStart || end < span.contentEnd)) continue;
         start = Math.min(start, span.start);
         end = Math.max(end, span.end);

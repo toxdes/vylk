@@ -51,7 +51,8 @@
   font-size: var(--doc-text-sm);
 }
 
-.preview kbd {
+.preview kbd,
+#editor.is-rich .zen-md-kbd {
   padding: var(--doc-code-padding);
   border: var(--hairline) solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -59,7 +60,8 @@
   font-size: var(--doc-text-sm);
 }
 
-.preview mark {
+.preview mark,
+#editor.is-rich .zen-md-mark {
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--warning) 25%, transparent);
   color: inherit;

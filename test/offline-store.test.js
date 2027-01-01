@@ -106,6 +106,18 @@ describe('offline store', () => {
     ]);
   });
 
+  test('writes excerpts again when an older version stored them', async () => {
+    await store.putLocalNote({id: 'a', title: 'Keys', content: 'press <kbd>K</kbd>'});
+    await store.getNoteSummaries();
+    await store.withOfflineStore(['note_meta', 'state'], 'readwrite', (stores) => {
+      stores.note_meta.put({id: 'a', title: 'Keys', snippet: 'press <kbd>K</kbd>'});
+      stores.state.put({key: 'noteSummaries', value: 1});
+    });
+    const reopened = globalThis.VylkOfflineStore.create({databaseName, indexedDB});
+    expect((await reopened.getNoteSummaries()).map((note) => note.snippet)).toEqual(['press K']);
+    await reopened.closeOfflineDatabaseConnection();
+  });
+
   test('searches bodies a batch at a time, narrows to earlier matches, and stops on abort', async () => {
     for (let index = 0; index < 450; index++)
       await store.putLocalNote({id: `n${index}`, title: `Note ${index}`, content: `body ${index}`});

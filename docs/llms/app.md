@@ -204,6 +204,8 @@ Undo restores earlier Markdown, including the syntax used to create formatting. 
 - Select text to open the formatting toolbar. When AI Assist is on, its first button is **Use AI**. Next is the list of text styles: text and headings 1 to 3. The other buttons are bold, italic, strikethrough, underline, links, quotes, inline code, code blocks, lists, checklists, and dividers. The quote button puts several lines in a quote as they are, lists and headings included, and takes them out again. A format applies to all selected text, table cells included; code, formulas, and pictures stay as they are. On a touch screen the toolbar takes the place of the bar at the bottom of the screen. The link dialog takes separate text and URL fields, so a link's text can contain spaces.
 - Press `Ctrl+K` to add a link. It uses the selected text or the word at the caret, and asks for the text where there is none.
 - Text typed at the end of bold, italic, underlined, or struck-through text continues that style. Press the style's shortcut again to stop. Text typed after a link or inline code is plain.
+- These HTML tags show as formatting: `<u>` underline, `<kbd>` a key, `<mark>` a highlight, `<sub>` and `<sup>` lowered and raised text. Type the opening tag, the text, and the closing tag. A tag with attributes, without its closing tag, or of another kind stays as text, as in Preview.
+- HTML comments, `<!-- … -->`, show as written in a muted color, and Preview leaves them out. Edit them like other text.
 
 ### Add callouts and collapsible sections
 

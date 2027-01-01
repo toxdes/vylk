@@ -20,9 +20,45 @@
     return raw.includes('|') && isDelimiterRow(lines[index + 1] || '');
   }
 
+  // Tags that Rich and Preview draw as formatting, and comments. Inline code keeps its text.
+  const markup = /(`+).{0,5000}?\1|<(u|kbd|mark|sub|sup)>(.{0,5000}?)<\/\2>|<!--.{0,5000}?-->/gi;
+  const withoutMarkup = (text) =>
+    text.replace(markup, (whole, code, tag, inner) =>
+      code ? whole : tag ? withoutMarkup(inner) : '',
+    );
+
+  // The lines of a body, with the comments that take several left empty.
+  function bodyLines(content) {
+    const lines = (content || '').split('\n');
+    if (!content?.includes('<!--')) return lines;
+    let fence = '';
+    let open = -1;
+    for (const [index, line] of lines.entries()) {
+      if (open >= 0) {
+        const end = line.indexOf('-->');
+        if (end < 0) continue;
+        const start = lines[open];
+        lines[open] = start.slice(0, start.lastIndexOf('<!--'));
+        lines.fill('', open + 1, index);
+        lines[index] = line.slice(end + 3);
+        open = -1;
+        continue;
+      }
+      const marker = line.match(/^[\s>]*(`{3,}|~{3,})/)?.[1];
+      if (fence) {
+        if (marker?.startsWith(fence)) fence = '';
+      } else if (marker) fence = marker;
+      else {
+        const start = line.lastIndexOf('<!--');
+        const code = line.slice(0, Math.max(0, start)).split('`').length % 2 === 0;
+        if (start >= 0 && !code && !line.includes('-->', start)) open = index;
+      }
+    }
+    return lines;
+  }
+
   function plainLine(raw) {
     if (/^\s*<\/?details\b[^>]*>\s*$/i.test(raw)) return '';
-    if (/^\s*<!--.*-->\s*$/.test(raw)) return '';
     if (/^\s*>?[ \t]*\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$/i.test(raw)) return '';
     // A table's delimiter row is syntax, never a snippet. Requiring a pipe or
     // colon keeps a plain `--` or `:` line as text.
@@ -30,7 +66,7 @@
     const summary = raw.match(/^\s*(?:<details\b[^>]*>\s*)?<summary\b[^>]*>(.*)<\/summary>\s*$/i);
     if (summary) raw = summary[1];
     if (/^\s*(```|---|\|?\s*:?-{3,})/.test(raw)) return '';
-    return raw
+    return withoutMarkup(raw)
       .trim()
       .replace(/^#{1,6}\s+/, '')
       .replace(/^>\s?/, '')
@@ -52,7 +88,7 @@
   // Plain-text preview of the body: Markdown syntax removed, a heading repeating the title skipped.
   function snippet(content, title) {
     const parts = [];
-    const lines = (content || '').slice(0, 1200).split('\n');
+    const lines = bodyLines(content).join('\n').slice(0, 1200).split('\n');
     for (const [index, raw] of lines.entries()) {
       if (isTableHeaderRow(lines, index)) continue;
       const line = plainLine(raw);
@@ -66,7 +102,7 @@
 
   // The first body line holding a search term, cut to start near the match.
   function excerpt(content, terms) {
-    const lines = (content || '').split('\n');
+    const lines = bodyLines(content);
     for (const [index, raw] of lines.entries()) {
       const source = raw.toLocaleLowerCase();
       if (!terms.some((term) => source.includes(term)) || isTableHeaderRow(lines, index)) continue;

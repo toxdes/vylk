@@ -33,7 +33,7 @@
         for (let offset = start; offset < contentStart; offset++) escapes.add(offset);
         for (let offset = contentEnd; offset < end; offset++) escapes.add(offset);
         outer = {contentStart, contentEnd};
-      } else if (kind === 'underline') escapes.add(start).add(contentEnd);
+      } else if (global.VylkZenInline.pairKinds.includes(kind)) escapes.add(start).add(contentEnd);
       else escapes.add(kind === 'image' && !file ? start + 1 : start);
     }
     return escapes.size ? [...escapes].sort((left, right) => left - right) : null;

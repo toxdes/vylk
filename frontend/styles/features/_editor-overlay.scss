@@ -1284,6 +1284,11 @@ html.is-zen {
   text-decoration: underline;
 }
 
+/* Preview leaves comments out; here they stay in view, apart from the text. */
+.zen-source-editor :is(.zen-md-comment, .zen-comment-line) {
+  color: var(--muted);
+}
+
 #editor.zen-mode .editor-current-line {
   display: none;
 }
