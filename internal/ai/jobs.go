@@ -250,6 +250,17 @@ func (m *Manager) acquire(ctx context.Context) (func(), error) {
 func (m *Manager) runJob(ctx context.Context, id, owner, noteID string, c Configuration, p *Plan, j *jobState, call SectionCall) {
 	defer j.cancel()
 	defer j.notify()
+	defer func() {
+		if !recovered(recover()) {
+			return
+		}
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if s := m.sessions[id]; s != nil && s.job == j && j.Status == "running" {
+			s.busy = false
+			j.Status, j.Error = "failed", jobFailure(errInternal).Error()
+		}
+	}()
 	var outcome []sectionResult
 	var failure error
 	sectioned := len(p.ranges) > 1

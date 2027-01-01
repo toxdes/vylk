@@ -16,38 +16,56 @@ type anchorError struct {
 
 func (e *anchorError) Error() string { return e.reason }
 
+// A replacement of text[start:end].
+type span struct {
+	start, end int
+	after      string
+}
+
 // All anchors refer to the same frozen target. Resolve and validate every span
 // before building a result; a later edit cannot repair or change an earlier one.
 func applyCompactChanges(original string, changes []BlockChange) (string, error) {
-	type span struct {
-		start, end int
-		after      string
-	}
 	spans := make([]span, 0, len(changes))
-	size := len(original)
 	for _, change := range changes {
-		if !ValidText(change.Before, MaxContext) || !ValidText(change.After, MaxContext) {
-			return "", errors.New("model returned invalid replacement text")
+		found, err := locateAnchor(original, change, len(changes) == 1)
+		if err != nil {
+			return "", err
 		}
-		start, end := 0, len(original)
-		if change.Before == "" {
-			bodyStart, bodyEnd := blockBodyBounds(original)
-			if bodyStart != bodyEnd || len(changes) != 1 {
-				return "", errors.New("empty before is allowed only for one insertion into an empty target; use an exact unique anchor otherwise")
-			}
-		} else {
-			start = strings.Index(original, change.Before)
-			if start < 0 {
-				return "", &anchorError{change: change, missing: true, reason: "before must match exact text in the identified block or pending suggestion; copy Markdown, whitespace and punctuation exactly"}
-			}
-			// Index from start+1 also detects overlapping occurrences.
-			if strings.Contains(original[start+1:], change.Before) {
-				return "", &anchorError{change: change, reason: "before occurs more than once in its target; include enough adjacent unchanged text to make it unique"}
-			}
-			end = start + len(change.Before)
+		spans = append(spans, found)
+	}
+	return replaceSpans(original, spans)
+}
+
+func locateAnchor(original string, change BlockChange, only bool) (span, error) {
+	if !ValidText(change.Before, MaxContext) || !ValidText(change.After, MaxContext) {
+		return span{}, errors.New("model returned invalid replacement text")
+	}
+	if change.Before == "" {
+		bodyStart, bodyEnd := blockBodyBounds(original)
+		if bodyStart != bodyEnd || !only {
+			return span{}, errors.New("empty before is allowed only for one insertion into an empty target; use an exact unique anchor otherwise")
 		}
-		spans = append(spans, span{start, end, change.After})
-		size += len(change.After) - (end - start)
+		return span{0, len(original), change.After}, nil
+	}
+	start := strings.Index(original, change.Before)
+	if start < 0 {
+		return span{}, &anchorError{change: change, missing: true, reason: "before must match exact text in the identified block or pending suggestion; copy Markdown, whitespace and punctuation exactly"}
+	}
+	// Index from start+1 also detects overlapping occurrences.
+	if strings.Contains(original[start+1:], change.Before) {
+		return span{}, ambiguousAnchor(change)
+	}
+	return span{start, start + len(change.Before), change.After}, nil
+}
+
+func ambiguousAnchor(change BlockChange) error {
+	return &anchorError{change: change, reason: "before occurs more than once in its target; include enough adjacent unchanged text to make it unique"}
+}
+
+func replaceSpans(original string, spans []span) (string, error) {
+	size := len(original)
+	for _, s := range spans {
+		size += len(s.after) - (s.end - s.start)
 	}
 	if size > MaxContext {
 		return "", errors.New("proposed passage exceeds 256 KiB")

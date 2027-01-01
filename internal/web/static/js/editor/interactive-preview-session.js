@@ -10,6 +10,7 @@
     getPreviewState,
     getRenderer,
     highlighter,
+    isAIOpen,
     isPreviewVisible,
     requestRender,
     window,
@@ -23,7 +24,7 @@
       const textarea = document.querySelector('#note-content');
       const preview = document.querySelector('#preview');
       if (!textarea || !preview) return;
-      textarea.readOnly = sourceLocked;
+      textarea.readOnly = sourceLocked || isAIOpen();
       textarea.setAttribute(
         'aria-label',
         sourceLocked ? 'Markdown source, read-only during drag' : 'Markdown note content',

@@ -32,7 +32,7 @@ export function create({
   ]);
   let active = 'ai';
   let count = 0;
-  const scroll = {note: source.scrollTop, review: review.scrollTop, ai: body.scrollTop};
+  const scroll = {note: source().scrollTop, review: review.scrollTop, ai: body.scrollTop};
 
   for (const [name, label] of [
     ['note', 'Note'],
@@ -112,14 +112,14 @@ export function create({
   function show(next) {
     if (!media.matches || next === active) return;
     if (active === 'note') {
-      scroll.note = source.scrollTop;
+      scroll.note = source().scrollTop;
       scroll.review = review.scrollTop;
     } else scroll.ai = body.scrollTop;
     if (panels[active].contains(document.activeElement)) document.activeElement.blur();
     active = next;
     sync();
     if (next === 'note') {
-      source.scrollTop = scroll.note;
+      source().scrollTop = scroll.note;
       review.scrollTop = scroll.review;
     } else body.scrollTop = scroll.ai;
   }

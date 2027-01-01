@@ -277,6 +277,51 @@
   }
 }
 
+// The box and the copy that colours its agent share one cell and one type, so both wrap alike.
+.ai-prompt-field {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.ai-prompt-copy {
+  position: absolute;
+  inset: 0;
+  overflow: hidden auto;
+
+  // As the box has it, so lines end at the same place.
+  scrollbar-gutter: stable both-edges;
+  color: var(--fg);
+  pointer-events: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.ai-prompt-field:not(.has-agent) > .ai-prompt-copy {
+  display: none;
+}
+
+.ai-prompt-field.has-agent > textarea {
+  position: relative;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+
+  // As for the coloured Markdown source: opaque, so the copy does not blur the selected text.
+  &::selection {
+    background: color-mix(
+      in srgb,
+      color-mix(in srgb, var(--accent) 28%, var(--card-bg)) 99%,
+      transparent
+    );
+    color: var(--fg);
+    -webkit-text-fill-color: var(--fg);
+  }
+}
+
+.ai-agent-mention {
+  color: var(--ai-accent-text);
+}
+
 .ai-thinking {
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-xs);
@@ -352,6 +397,13 @@
   border-top: var(--hairline) solid var(--border);
   background: var(--card-bg);
 
+  textarea,
+  .ai-prompt-copy {
+    font: inherit;
+    font-size: var(--text-sm);
+    padding: var(--space-1-5) var(--space-2);
+  }
+
   textarea {
     min-width: 0;
     width: 100%;
@@ -359,9 +411,6 @@
     max-height: calc(12 * var(--font-size));
     overflow-y: auto;
     resize: none;
-    font: inherit;
-    font-size: var(--text-sm);
-    padding: var(--space-1-5) var(--space-2);
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -903,6 +952,13 @@
     gap: var(--space-3);
   }
 
+  // Suggestions that share a line have their names below each other.
+  .ai-hunk-ref {
+    inline-size: min-content;
+    overflow-wrap: normal;
+    text-align: end;
+  }
+
   ins,
   del {
     display: inline;
@@ -962,9 +1018,9 @@
   background: transparent;
 }
 
-// Room beside the text for the buttons of a change.
+// Room beside the text for the name and the buttons of a change.
 #editor.is-rich .ai-note-review--rich.has-changes .zen-source-editor {
-  margin-inline-end: calc(2 * var(--icon-size-md) + var(--space-3));
+  margin-inline-end: calc(2 * var(--icon-size-md) + 2 * var(--space-3) + var(--space-8));
 }
 
 ::highlight(ai-context) {

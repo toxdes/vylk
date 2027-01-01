@@ -2,7 +2,7 @@
 import {create as createContextHighlight} from './ai-context-highlight.js';
 import {create as createPanelControls} from './ai-panel-controls.js';
 import {create as createProviderPicker} from './ai-provider-picker.js';
-import {create as createAgentMenu, parseMention} from './ai-agent-menu.js';
+import {create as createAgentMenu, markAgents, parseMention} from './ai-agent-menu.js';
 import {selectShell} from '../ui/select-shell.js';
 import {create as createMobileTabs} from './ai-mobile-tabs.js';
 import {create as createRichReview} from './ai-rich-review.js';
@@ -27,7 +27,8 @@ export function create({
   online = true,
 }) {
   const original = snapshot();
-  const source = rich?.element || document.querySelector('#note-content');
+  const textarea = document.querySelector('#note-content');
+  let source = rich?.element || textarea;
   const mount = document.querySelector('#editor-panels') || source.parentElement;
   const lifetime = new AbortController();
   const discardGuard = createDiscardGuard({document, modal});
@@ -36,7 +37,8 @@ export function create({
   let session = null;
   let closed = false;
   let busy = false;
-  // A synced edit waits for the running request, then rebases the review.
+  // A synced edit waits for the running request, then rebases the review. So does a switch to
+  // an editor that holds the note in another form ('view').
   let remotePending = false;
   let savePending = false;
   // Where the caret goes back to in Rich, and whether the note has changed since.
@@ -53,9 +55,9 @@ export function create({
       : null;
   let entries = [];
   let historyBytes = 0;
-  const oldScroll = source.scrollTop;
+  let oldScroll = source.scrollTop;
   const readonly = [
-    rich ? null : source,
+    textarea,
     document.querySelector('#note-title'),
     document.querySelector('#note-tags-entry'),
   ]
@@ -71,12 +73,13 @@ export function create({
   }
   const editEvents = {signal: lifetime.signal};
   const note = document.createElement('div');
-  // Rich shows a copy of the note to read only, so every edit of it is one of these.
+  // The review is a copy of the note to read only, so every edit of it is one of these.
   const locked = readonly.filter(([, wasReadOnly]) => !wasReadOnly).map(([node]) => node);
-  for (const node of rich ? [...locked, note] : locked) {
+  for (const node of [...locked, note]) {
     node.addEventListener(
       'keydown',
       (event) => {
+        if (event.target.closest('button')) return;
         if (event.defaultPrevented || event.isComposing) return;
         const {key, ctrlKey, metaKey} = event;
         const typing =
@@ -230,8 +233,21 @@ export function create({
     render();
   }
 
+  function drawConversation() {
+    conversation.replaceChildren();
+    for (const {role, value} of entries) {
+      const row = text('div', '', conversation);
+      row.className = `ai-message ai-message--${role}`;
+      text('p', '', row).append(
+        markAgents(document, value, agentMenu.agents(), {all: role === 'assistant'}),
+      );
+    }
+  }
+
   // One press puts an agent in the message, also where a slash is far away on the keyboard.
   function renderAgents(agents) {
+    drawPrompt();
+    drawConversation();
     agentRows.hidden = !agents.length;
     agentRows.replaceChildren();
     if (!agents.length) return;
@@ -307,29 +323,28 @@ export function create({
   source.parentElement.append(note);
   note.className = 'ai-note-review';
   note.hidden = true;
+  note.tabIndex = 0;
   note.setAttribute('aria-label', 'Suggested changes');
   note.setAttribute('role', 'region');
-  if (rich) {
-    note.tabIndex = 0;
-    note.classList.add('ai-note-review--rich');
-  } else {
-    const sourceStyle = document.defaultView.getComputedStyle(source);
-    note.style.fontFamily = sourceStyle.fontFamily;
-    note.style.fontSize = sourceStyle.fontSize;
-    note.style.lineHeight = sourceStyle.lineHeight;
-  }
   const noteHeader = text('div', '', note);
   noteHeader.className = 'ai-diff-header';
   text('strong', 'Review changes', noteHeader);
   const noteContent = text('div', '', note);
-  const richReview =
-    rich &&
-    createRichReview({
-      document,
-      host: Object.assign(text('div', '', note), {className: 'ai-rich-note'}),
-    });
-  const contextHighlight =
-    richReview || createContextHighlight({document, source, value: original.value});
+  const richHost = text('div', '', note);
+  richHost.className = 'ai-rich-note';
+  let richReview;
+  let contextHighlight;
+  // Shows the review in the look of the editor that the note is open in.
+  function dressNote() {
+    note.classList.toggle('ai-note-review--rich', Boolean(rich));
+    const sourceStyle = !rich && document.defaultView.getComputedStyle(source);
+    for (const name of ['fontFamily', 'fontSize', 'lineHeight'])
+      note.style[name] = sourceStyle ? sourceStyle[name] : '';
+    richReview = rich && createRichReview({document, host: richHost});
+    contextHighlight =
+      richReview || createContextHighlight({document, source, value: original.value});
+  }
+  dressNote();
   const composer = document.createElement('form');
   composer.className = 'ai-composer';
   surface.append(composer);
@@ -345,7 +360,13 @@ export function create({
   prompt.setAttribute('aria-describedby', warningId);
   prompt.maxLength = 16384;
   prompt.placeholder = 'Ask AI, or type / for agents…';
-  inputRow.append(prompt);
+  // An agent's name is coloured in a copy of the message under the box's transparent text.
+  const promptField = text('div', '', inputRow);
+  promptField.className = 'ai-prompt-field';
+  const promptCopy = text('div', '', promptField);
+  promptCopy.className = 'ai-prompt-copy';
+  promptCopy.setAttribute('aria-hidden', 'true');
+  promptField.append(prompt);
   const agentMenu = createAgentMenu({
     document,
     input: prompt,
@@ -490,7 +511,7 @@ export function create({
   const panelControls = createPanelControls({
     deviceState,
     document,
-    source,
+    source: () => source,
     mount,
     surface,
     selectButton,
@@ -530,7 +551,7 @@ export function create({
     mount,
     surface,
     body,
-    source,
+    source: () => source,
     review: note,
     selectButton,
     closeButton,
@@ -639,6 +660,10 @@ export function create({
   // server. Runs only between requests, so a running one finishes first.
   async function applyRemote() {
     if (closed || !remotePending || busy || savePending || recovery || !online) return;
+    const reason =
+      remotePending === 'view'
+        ? 'This view writes the note in another form.'
+        : 'The note changed on another device.';
     remotePending = false;
     const current = snapshot();
     if (current.noteId !== original.noteId || current.generation !== original.generation) {
@@ -646,13 +671,13 @@ export function create({
       return;
     }
     if (current.value !== original.value) {
-      const change = changedSpan(original.value, current.value);
-      caret = mapOffset(caret, change);
+      const moves = document.defaultView.VylkZenText.moves(original.value, current.value);
+      caret = moves.caret(caret);
       edited = true;
       Object.assign(original, {
         value: current.value,
-        start: mapOffset(original.start, change),
-        end: mapOffset(original.end, change, {end: true}),
+        start: moves.caret(original.start, {before: true}),
+        end: moves.caret(original.end),
       });
       selectionCandidate = null;
     }
@@ -672,9 +697,59 @@ export function create({
     const outdated = outdatedCount() - before;
     if (outdated > 0 && !closed)
       showToast(
-        `The note changed on another device. ${outdated} AI ${outdated === 1 ? 'suggestion is' : 'suggestions are'} outdated.`,
+        `${reason} ${outdated} AI ${outdated === 1 ? 'suggestion is' : 'suggestions are'} outdated.`,
         'warning',
       );
+  }
+  // Keeps the suggestion in view, or else how far the note is scrolled, for another editor.
+  // Called before the page takes the layout of that editor.
+  let restorePlace = null;
+  function keepPlace() {
+    if (closed) return;
+    const view = note.hidden ? source : note;
+    const {top, bottom} = view.getBoundingClientRect();
+    const ratio = view.scrollTop / Math.max(1, view.scrollHeight - view.clientHeight);
+    const inView = [...note.querySelectorAll('[data-hunk-id]')]
+      .map((row) => ({id: row.dataset.hunkId, top: row.getBoundingClientRect().top}))
+      .find((row) => row.top >= top && row.top < bottom);
+    const align = (next) => {
+      const row = inView && next.querySelector(`[data-hunk-id="${inView.id}"]`);
+      if (row) next.scrollTop += row.getBoundingClientRect().top - inView.top;
+    };
+    restorePlace = (next, frames = 3) => {
+      next.scrollTop = ratio * (next.scrollHeight - next.clientHeight);
+      align(next);
+      // Rich learns the height of a line when it comes into view.
+      const again = () => {
+        if (closed || next.hidden || !frames--) return;
+        align(next);
+        document.defaultView.requestAnimationFrame(again);
+      };
+      if (inView) document.defaultView.requestAnimationFrame(again);
+    };
+  }
+  // The note is now open in another editor: Rich, or Markdown without `next`. The
+  // conversation, the suggestions and a running request go on.
+  function changeEditor(next = null) {
+    if (closed || next === rich) return;
+    const active = document.activeElement;
+    const inNote = active === source || note.contains(active);
+    source.hidden = false;
+    contextHighlight.destroy();
+    rich = next;
+    source = rich?.element || textarea;
+    dressNote();
+    drawn = '';
+    panelControls.changeSource();
+    restorePlace(source);
+    oldScroll = source.scrollTop;
+    render();
+    if (!note.hidden) restorePlace(note);
+    if (inNote) (note.hidden ? source : note).focus({preventScroll: true});
+    if (snapshot().value !== original.value) {
+      remotePending ||= 'view';
+      void applyRemote();
+    }
   }
   function isCurrent() {
     const current = snapshot();
@@ -797,9 +872,10 @@ export function create({
         row.dataset.hunkId = own[0].id;
         const names = own.map(({ref}) => ref).join(', ');
         const wording = own.map(({before, after}) => after.trim() || before.trim()).join(' ');
-        const reference = text('span', `${names}: ${wording.slice(0, 80)}`, row);
-        reference.className = 'sr-only';
+        const reference = text('span', names, row);
+        reference.className = 'ai-hunk-ref';
         reference.id = `ai-hunk-ref-${own[0].id}`;
+        text('span', `: ${wording.slice(0, 80)}`, reference).className = 'sr-only';
         addDecisions(row, own, reference.id);
         for (const control of row.querySelectorAll('button')) control.title += ` (${names})`;
         return row;
@@ -864,12 +940,7 @@ export function create({
       suggestion.disabled = busy || Boolean(recovery) || savePending;
 
     if (content) {
-      conversation.replaceChildren();
-      for (const entry of entries) {
-        const row = text('div', '', conversation);
-        row.className = `ai-message ai-message--${entry.role}`;
-        text('p', entry.value, row);
-      }
+      drawConversation();
       noteContent.replaceChildren();
       const pendingIDs = new Set(pending.map((hunk) => hunk.id));
       for (const id of wordDiffs.keys()) if (!pendingIDs.has(id)) wordDiffs.delete(id);
@@ -1138,7 +1209,7 @@ export function create({
       throw new Error(job.error || 'AI request did not finish.');
     }
     const next = await api(`/api/ai/sessions/${session.id}`, {signal});
-    if (closed || signal.aborted || !isCurrent()) return;
+    if (closed || signal.aborted) return;
     session = next;
     recordAnswer(job, next);
     recovery = null;
@@ -1282,7 +1353,20 @@ export function create({
   function fitPrompt() {
     prompt.style.height = 'auto';
     prompt.style.height = `${prompt.scrollHeight}px`;
+    drawPrompt();
   }
+  function drawPrompt() {
+    const copy = markAgents(document, prompt.value, agentMenu.agents());
+    const marked = copy.childElementCount > 0;
+    promptField.classList.toggle('has-agent', marked);
+    // The last line break needs text after it to take up a line.
+    promptCopy.replaceChildren(...(marked ? [copy, '\u200b'] : []));
+    promptCopy.scrollTop = prompt.scrollTop;
+  }
+  prompt.addEventListener('scroll', () => (promptCopy.scrollTop = prompt.scrollTop), {
+    passive: true,
+    signal: lifetime.signal,
+  });
   prompt.addEventListener('input', fitPrompt, {signal: lifetime.signal});
   prompt.addEventListener(
     'keydown',
@@ -1326,9 +1410,11 @@ export function create({
   if (rich) note.scrollTop = oldScroll;
   if (!mobileTabs.mobile()) prompt.focus();
   return {
+    changeEditor,
     close,
     confirmDiscard,
     hasWork,
+    keepPlace,
     configurationID: () => session?.configuration_id || providers.value(),
     setOnline(value) {
       if (online !== value) {

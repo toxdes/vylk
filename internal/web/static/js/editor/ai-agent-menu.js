@@ -2,6 +2,9 @@
 const NAME = '[\\p{L}\\p{M}\\p{Nd}-]';
 const typing = new RegExp(`^/(${NAME}*)$`, 'u');
 const mention = new RegExp(`^/(${NAME}+)(?:\\s+([^]*))?$`, 'u');
+const leading = new RegExp(`^(\\s*)(/${NAME}+)(?=\\s|$)`, 'u');
+// Not a part of a path, such as /usr/time or /time.md.
+const anywhere = new RegExp(`(?<![\\p{L}\\p{M}\\p{Nd}/._~:-])(/${NAME}+)(?!/|\\.\\p{L})`, 'gu');
 const MAX_NAME = 32;
 
 // A name is one word, so the rest of the message needs no quoting. The server checks it too.
@@ -18,6 +21,27 @@ export function agentName(value) {
 export function parseMention(message) {
   const match = mention.exec(message.trim());
   return match && {name: match[1].normalize('NFC').toLowerCase(), request: match[2] || ''};
+}
+
+// The text as nodes, with the names of agents marked. A sent message runs only the one it starts
+// with; an answer can name any.
+export function markAgents(document, text, agents, {all = false} = {}) {
+  const nodes = document.createDocumentFragment();
+  const names = new Set(agents.map(({name}) => name));
+  const found = all
+    ? [...text.matchAll(anywhere)].map((match) => [match.index, match[1]])
+    : [leading.exec(text)].filter(Boolean).map((match) => [match[1].length, match[2]]);
+  let end = 0;
+  for (const [start, mention] of found) {
+    if (!names.has(mention.slice(1).normalize('NFC').toLowerCase())) continue;
+    const mark = document.createElement('span');
+    mark.className = 'ai-agent-mention';
+    mark.textContent = mention;
+    nodes.append(text.slice(end, start), mark);
+    end = start + mention.length;
+  }
+  nodes.append(text.slice(end));
+  return nodes;
 }
 
 // Agents whose name starts with the query come first.
@@ -107,6 +131,7 @@ export function create({document, input, api, signal, onAdd, onChoose, onChanged
   signal.addEventListener('abort', () => menu.destroy(), {once: true});
 
   return {
+    agents: () => agents,
     insert,
     isOpen: () => Boolean(menu.state()),
     onKey: menu.onKey,

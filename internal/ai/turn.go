@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"runtime/debug"
 	"sync"
 	"time"
 )
@@ -19,6 +21,26 @@ type sectionResult struct {
 }
 
 type sectionWork func(ctx context.Context, index int) (sectionResult, error)
+
+var errInternal = errors.New("AI request stopped after an internal error")
+
+// Nothing else recovers on a job's goroutines, so one bad reply would stop the server.
+func recovered(panicked any) bool {
+	if panicked != nil {
+		log.Printf("ai: panic in a request: %v\n%s", panicked, debug.Stack())
+	}
+	return panicked != nil
+}
+
+// contained turns a panic in work into its error.
+func contained(ctx context.Context, index int, work sectionWork) (result sectionResult, err error) {
+	defer func() {
+		if recovered(recover()) {
+			result, err = sectionResult{}, errInternal
+		}
+	}()
+	return work(ctx, index)
+}
 
 // runSections runs work for each index on the configured parallel calls. The
 // first failure cancels the job; a failed job publishes nothing.
@@ -55,7 +77,7 @@ func (m *Manager) runSections(ctx context.Context, id string, p *Plan, j *jobSta
 				if !queued.IsZero() {
 					sectionCtx = context.WithValue(sectionCtx, debugQueueKey{}, time.Since(queued).Milliseconds())
 				}
-				result, err := work(sectionCtx, index)
+				result, err := contained(sectionCtx, index, work)
 				cancel()
 				release()
 				mu.Lock()
@@ -140,7 +162,7 @@ func (m *Manager) toolLoop(ctx context.Context, c Configuration, messages []Mess
 		if budget < 2<<10 {
 			tools.rounds = 1
 		}
-		results := tools.run(reply.Tools, budget)
+		results := tools.run(ctx, reply.Tools, budget)
 		data, _ := json.Marshal(toolEnvelope{Scope: tools.scope, Results: results, Available: tools.offered(names), RoundsLeft: tools.rounds, MaxCallsPerTry: maxToolCalls})
 		messages = append(append([]Message(nil), messages...), Message{"assistant", reply.raw}, Message{"user", string(data)})
 	}

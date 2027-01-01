@@ -199,6 +199,42 @@ test('an agent follows a message, keeps the conversation, and respects shared te
   expect(document.querySelectorAll('.ai-message--user')).toHaveLength(3);
 });
 
+test('the name of an agent is coloured in the message, once sent, and in the answer', async () => {
+  const {document} = await open({agents: [{name: 'time', prompt: 'Add minutes.'}]});
+  const message = await openAI(document);
+  const named = (element) =>
+    [...element.querySelectorAll('.ai-agent-mention')].map((mark) => mark.textContent);
+  const field = message.parentElement;
+  const copy = field.querySelector('[aria-hidden=true]');
+  for (const [typed, names] of [
+    ['/time', ['/time']],
+    ['/time name agents\n', ['/time']],
+    ['/tim', []],
+    ['/times', []],
+    ['ask /time', []],
+    ['/time/log', []],
+  ]) {
+    fill(message, typed);
+    await until(() => expect(named(field)).toEqual(names));
+    // The box shows its own text, or the coloured copy of all of it.
+    expect(copy.textContent).toBe(names.length ? `${typed}\u200b` : '');
+  }
+
+  fill(message, '/time name agents, not /time');
+  await click(get(document, 'button', 'Send'));
+  const answer = await until(() => {
+    const found = document.querySelector('.ai-message--assistant');
+    expect(found).not.toBeNull();
+    return found;
+  });
+  expect(named(field)).toEqual([]);
+  expect(named(document.querySelector('.ai-message--user'))).toEqual(['/time']);
+  expect(named(answer)).toEqual(['/Time', '/time']);
+  expect(answer.textContent).toBe(
+    'Ask /Time or (/time), not /times, /time/log, /time.md or a/time.',
+  );
+});
+
 test('an agent leaves a chosen selection as the shared text', async () => {
   const {document} = await open({agents: [{name: 'whole', prompt: 'Read.', share_note: true}]});
   const source = await newNote(document, 'first\nsecond');

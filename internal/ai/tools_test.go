@@ -10,7 +10,7 @@ import (
 
 func TestSearchCountsEveryMatchAndBoundsResults(t *testing.T) {
 	source := strings.Repeat("Teh cat. teh dog. 🙂\n", 30)
-	result := searchTool(source, ToolCall{Name: toolSearch, Pattern: "teh", IgnoreCase: true})
+	result := searchTool(t.Context(), source, ToolCall{Name: toolSearch, Pattern: "teh", IgnoreCase: true})
 	if result.Error != "" || *result.Count != 60 || len(result.Matches) != maxToolMatches {
 		t.Fatal(result.Error, *result.Count, len(result.Matches))
 	}
@@ -20,20 +20,20 @@ func TestSearchCountsEveryMatchAndBoundsResults(t *testing.T) {
 	if second := result.Matches[2]; second.Line != 2 {
 		t.Fatal("line numbers", second)
 	}
-	if consonants := searchTool("Rhythm, ok?", ToolCall{Name: toolSearch, Pattern: "[b-df-hj-np-tv-z]", IgnoreCase: true}); *consonants.Count != 7 {
+	if consonants := searchTool(t.Context(), "Rhythm, ok?", ToolCall{Name: toolSearch, Pattern: "[b-df-hj-np-tv-z]", IgnoreCase: true}); *consonants.Count != 7 {
 		t.Fatal("consonants", *consonants.Count)
 	}
 	// Empty matches advance one rune, so they terminate and count every position.
-	if empty := searchTool("a🙂b", ToolCall{Name: toolSearch, Pattern: ""}); empty.Error == "" {
+	if empty := searchTool(t.Context(), "a🙂b", ToolCall{Name: toolSearch, Pattern: ""}); empty.Error == "" {
 		t.Fatal("accepted empty pattern")
 	}
-	if positions := searchTool("a🙂b", ToolCall{Name: toolSearch, Pattern: "x*"}); *positions.Count != 4 {
+	if positions := searchTool(t.Context(), "a🙂b", ToolCall{Name: toolSearch, Pattern: "x*"}); *positions.Count != 4 {
 		t.Fatal("empty-match positions", *positions.Count)
 	}
-	if invalid := searchTool(source, ToolCall{Name: toolSearch, Pattern: "(a"}); invalid.Error == "" || invalid.Count != nil {
+	if invalid := searchTool(t.Context(), source, ToolCall{Name: toolSearch, Pattern: "(a"}); invalid.Error == "" || invalid.Count != nil {
 		t.Fatal("accepted invalid pattern")
 	}
-	if backreference := searchTool(source, ToolCall{Name: toolSearch, Pattern: `(a)\1`}); backreference.Error == "" {
+	if backreference := searchTool(t.Context(), source, ToolCall{Name: toolSearch, Pattern: `(a)\1`}); backreference.Error == "" {
 		t.Fatal("accepted a non-RE2 pattern")
 	}
 }
