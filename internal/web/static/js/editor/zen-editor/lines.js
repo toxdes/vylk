@@ -146,6 +146,7 @@
       while (blank(bottom) && blank(bottom + 1)) bottom++;
       if (bottom > gapTo) this.applyGaps(bottom, bottom);
       this.syncSectionPlaceholders();
+      this.syncComments();
       // A changed formula body repaints its opener's preview, so the sync window
       // backs up to the opener from any source or closer line in the walk.
       let syncFrom = Math.min(from, regroup?.[0] ?? from);
@@ -174,6 +175,28 @@
         if (empty && first.block.type === 'blank') first.element.dataset.empty = 'true';
         else delete first.element.dataset.empty;
       }
+    }
+
+    // Dims the lines of a comment that takes several. Each stays the line it is without the
+    // comment, so this too comes from the lines. One that never closes is text.
+    syncComments() {
+      const dimmed = new Set();
+      let open = -1;
+      for (const {index, text, fence} of this.lines) {
+        if (open < 0) {
+          const opens = text.includes('<!--') && !text.includes('-->') && fence.kind === 'none';
+          if (opens && /^[\s>]*<!--/.test(text)) open = index;
+        } else if (text.includes('-->')) {
+          // Text after the comment shows in Preview.
+          if (/-->\s*$/.test(text))
+            for (const {element} of this.lines.slice(open, index + 1)) dimmed.add(element);
+          open = -1;
+        }
+      }
+      for (const element of this.dimmed || [])
+        if (!dimmed.has(element)) element.classList.remove('zen-comment-line');
+      for (const element of dimmed) element.classList.add('zen-comment-line');
+      this.dimmed = dimmed;
     }
 
     // Offset just past line `index`'s text.

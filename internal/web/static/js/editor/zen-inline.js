@@ -13,6 +13,11 @@
     del: 'zen-md-strike',
     codespan: 'zen-md-code',
     link: 'zen-md-link',
+    underline: 'zen-md-underline',
+    kbd: 'zen-md-kbd',
+    mark: 'zen-md-mark',
+    sub: 'zen-md-sub',
+    sup: 'zen-md-sup',
   };
   const tags = {
     strong: 'strong',
@@ -20,6 +25,24 @@
     del: 's',
     codespan: 'code',
     link: 'a',
+    underline: 'u',
+    kbd: 'kbd',
+    mark: 'mark',
+    sub: 'sub',
+    sup: 'sup',
+  };
+  // Marks that are written as a pair of tags, by the tag.
+  const pairs = {u: 'underline', kbd: 'kbd', mark: 'mark', sub: 'sub', sup: 'sup'};
+  const pairKinds = Object.values(pairs);
+  // How each mark is written.
+  const wrappers = {
+    strong: ['**', '**'],
+    em: ['*', '*'],
+    del: ['~~', '~~'],
+    codespan: ['`', '`'],
+    ...Object.fromEntries(
+      Object.entries(pairs).map(([tag, kind]) => [kind, [`<${tag}>`, `</${tag}>`]]),
+    ),
   };
   const inlineSyntax = /[*_~`[\\<$]|:\/\/|www\./;
   const {SHOW_TEXT = 4, FILTER_ACCEPT = 1, FILTER_SKIP = 3} = global.NodeFilter || {};
@@ -31,28 +54,40 @@
 
   // The same grammar as Preview's for what the editor renders within a line.
   function lexInline(source) {
-    const {marked, VylkMath: math} = global;
-    if (!source.includes('$')) return marked.Lexer.lexInline(source);
-    const extensions = {inline: [math.tokenizeInline], startInline: [math.startInline]};
+    const {marked, VylkMath: math, VylkPreviewMarkdown: preview} = global;
+    const tagged = source.includes('</');
+    const formulas = source.includes('$');
+    if (!tagged && !formulas) return marked.Lexer.lexInline(source);
+    const extensions = {
+      inline: [
+        ...(tagged ? [preview.pairTokenizer] : []),
+        ...(formulas ? [math.tokenizeInline] : []),
+      ],
+      startInline: formulas ? [math.startInline] : [],
+    };
     return marked.Lexer.lexInline(source, {...marked.defaults, extensions});
+  }
+
+  // How much of a mark's source is its opening and its closing.
+  function delimiters({type, raw, tag}) {
+    if (type === 'pair') return [tag.length + 2, tag.length + 3];
+    if (type === 'strong') return [2, 2];
+    const size = ['codespan', 'del'].includes(type) ? raw.match(/^(`+|~+)/)[0].length : 1;
+    return [size, size];
   }
 
   function tokenSpan(token, offset, state) {
     const link = token.type === 'link' ? state.linkStarts.get(offset) : null;
-    const className = classes[token.type];
-    if (!className || (token.type === 'link' && !link?.safeHref)) return null;
-    const delimiter =
-      token.type === 'codespan'
-        ? token.raw.match(/^`+/)[0].length
-        : token.type === 'strong'
-          ? 2
-          : token.type === 'del'
-            ? token.raw.match(/^~+/)[0].length
-            : 1;
+    const kind = token.type === 'pair' ? pairs[token.tag] : token.type;
+    const className = classes[kind];
+    if (!className || (kind === 'link' && !link?.safeHref)) return null;
+    // Nothing would show of an empty pair.
+    if (token.type === 'pair' && !token.tokens.length) return null;
+    const [opening, closing] = delimiters(token);
     const end = offset + token.raw.length;
-    const contentStart = link?.labelStart ?? offset + delimiter;
-    const contentEnd = link?.labelEnd ?? end - delimiter;
-    return {start: offset, end, contentStart, contentEnd, kind: token.type, link, className};
+    const contentStart = link?.labelStart ?? offset + opening;
+    const contentEnd = link?.labelEnd ?? end - closing;
+    return {start: offset, end, contentStart, contentEnd, kind, link, className};
   }
 
   // Syntax lives only in the source. The DOM holds visible characters in real
@@ -184,38 +219,20 @@
   }
 
   function emitTokens(state, parent, tokens, offset, source, linkStarts) {
-    let underline = null;
     for (const token of tokens) {
-      if (token.type === 'html' && /^<\/?u>$/i.test(token.raw)) {
-        const end = offset + token.raw.length;
-        if (!token.raw.startsWith('</')) {
-          const element = document.createElement('u');
-          element.className = 'zen-md-underline';
-          parent.append(element);
-          underline = {element, start: offset, contentStart: end, at: state.spans.length};
-        } else if (underline) {
-          const {start, contentStart, at} = underline;
-          // Spans are listed outermost first.
-          state.spans.splice(at, 0, {
-            start,
-            end,
-            contentStart,
-            contentEnd: offset,
-            kind: 'underline',
-            shown: false,
-          });
-          underline = null;
-        }
-        skip(state, offset, end);
-        offset = end;
+      // A cell needs a visible line break, and GFM has no other spelling for one. It is
+      // one character, so the caret has a place on each side.
+      if (token.type === 'html' && /^<br\s*\/?>$/i.test(token.raw)) {
+        character(state, parent, '\n', offset, token.raw.length);
+        offset += token.raw.length;
         continue;
       }
-      const target = underline?.element || parent;
-      // `<br>` is the only raw HTML the editor renders: a cell needs a visible
-      // line break and GFM has no other spelling for one. It is one character, so the
-      // caret has a place on each side.
-      if (token.type === 'html' && /^<br\s*\/?>$/i.test(token.raw)) {
-        character(state, target, '\n', offset, token.raw.length);
+      // Preview leaves a comment out. Here it shows, so that an edit can't take it unseen.
+      if (token.type === 'html' && /^<!--[^]*-->$/.test(token.raw)) {
+        const comment = document.createElement('span');
+        comment.className = 'zen-md-comment';
+        text(state, comment, token.raw, offset);
+        parent.append(comment);
         offset += token.raw.length;
         continue;
       }
@@ -223,22 +240,22 @@
       if (token.type === 'escape') {
         // The backslash belongs to it: no caret between them, and deleting the
         // character takes both.
-        character(state, target, token.raw.slice(1), offset, token.raw.length);
+        character(state, parent, token.raw.slice(1), offset, token.raw.length);
         offset += token.raw.length;
         continue;
       }
-      if (token.type === 'image' && image(state, target, token, offset)) {
+      if (token.type === 'image' && image(state, parent, token, offset)) {
         offset += token.raw.length;
         continue;
       }
       if (token.type === 'math') {
-        formula(state, target, token, offset);
+        formula(state, parent, token, offset);
         offset += token.raw.length;
         continue;
       }
       const span = tokenSpan(token, offset, {linkStarts});
       if (!span) {
-        text(state, target, token.raw, offset);
+        text(state, parent, token.raw, offset);
         offset += token.raw.length;
         continue;
       }
@@ -253,7 +270,7 @@
         link,
         className,
       };
-      if (link && file(state, target, token, entry)) {
+      if (link && file(state, parent, token, entry)) {
         offset = end;
         continue;
       }
@@ -270,7 +287,7 @@
       }
       if (token.tokens) emitTokens(state, content, token.tokens, contentStart, source, linkStarts);
       else text(state, content, source.slice(contentStart, contentEnd), contentStart);
-      target.append(content);
+      parent.append(content);
       skip(state, contentEnd, end);
       offset = end;
     }
@@ -679,6 +696,7 @@
     createState,
     lexInline,
     links,
+    pairKinds,
     render,
     renderBody,
     skip,
@@ -690,5 +708,6 @@
     visibleFromSource,
     visibleLength,
     visibleText,
+    wrappers,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

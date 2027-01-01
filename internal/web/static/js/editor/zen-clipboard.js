@@ -434,12 +434,12 @@
     );
 
   // Formatted text for other programs. Raw HTML in the note stays text, apart from
-  // the tags Rich writes itself.
+  // the tags Rich draws.
   function toHTML(document, markdown, code) {
     if (code) return `<pre ${ownCopy}><code>${escapeHTML(markdown)}</code></pre>`;
     const {Marked} = global.marked || {};
     if (!Marked) return '';
-    const allowed = /^<(\/?)(u|details|summary)\b[^>]*>/i;
+    const allowed = /^<(\/?)(u|kbd|mark|sub|sup|details|summary)\b[^>]*>/i;
     const renderer = {
       html: ({text}) =>
         text

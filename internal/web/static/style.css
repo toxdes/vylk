@@ -5184,7 +5184,8 @@ zen-formula {
   font-size: var(--doc-text-sm);
 }
 
-.preview kbd {
+.preview kbd,
+#editor.is-rich .zen-md-kbd {
   padding: var(--doc-code-padding);
   border: var(--hairline) solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -5192,7 +5193,8 @@ zen-formula {
   font-size: var(--doc-text-sm);
 }
 
-.preview mark {
+.preview mark,
+#editor.is-rich .zen-md-mark {
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--warning) 25%, transparent);
   color: inherit;
@@ -8877,6 +8879,11 @@ html.is-zen {
 
 #editor.is-rich .zen-md-underline {
   text-decoration: underline;
+}
+
+/* Preview leaves comments out; here they stay in view, apart from the text. */
+.zen-source-editor :is(.zen-md-comment, .zen-comment-line) {
+  color: var(--muted);
 }
 
 #editor.zen-mode .editor-current-line {
