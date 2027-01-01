@@ -389,6 +389,12 @@
   padding: var(--space-3);
 }
 
+.ai-empty-agents {
+  display: grid;
+  gap: var(--space-0-5);
+  margin-bottom: var(--space-3);
+}
+
 .ai-empty-label {
   margin: 0 0 var(--space-1);
   color: var(--muted);
@@ -474,15 +480,10 @@
 /* Rows are spaced from the top of their floated labels; the label-less actions row gives the overhang back. */
 .ai-config-form {
   gap: calc(var(--group-gap) + var(--floating-label-overhang)) var(--group-gap);
-  margin-top: var(--space-4);
-  padding: var(--panel-padding);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
+  padding-top: var(--floating-label-overhang);
 
-  h3 {
-    margin: 0;
-    font-size: var(--text-md);
+  &[hidden] {
+    display: none;
   }
 
   // Fields keep example placeholders, so labels stay in the floated position.
@@ -564,33 +565,38 @@
   font-weight: var(--weight-medium);
 }
 
-#prefs-panel-ai a {
+:is(#prefs-panel-ai, #ai-providers-modal) a {
   color: var(--ai-accent-text);
   text-underline-offset: var(--underline-offset);
 }
 
-.ai-config-actions {
-  display: flex;
+.ai-config-form > .modal-actions {
   margin-top: calc(-1 * var(--floating-label-overhang));
-  justify-content: flex-end;
-  gap: var(--space-1-5);
-}
-
-.ai-add-configuration {
-  display: flex;
-  justify-content: center;
-  padding-block: var(--space-5);
 }
 
 /* Configurations share one card; each row is name and model, then its actions. */
 .ai-configurations {
+  margin: 0 0 var(--space-4);
+  padding: 0;
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: var(--card-bg);
 }
 
-.ai-configurations:empty {
+.ai-configurations:is(:empty, [hidden]) {
   display: none;
+}
+
+#ai-settings-status:empty {
+  margin: 0;
+}
+
+.ai-agent-summary {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ai-configuration {
@@ -777,7 +783,8 @@
 }
 
 .ai-note-review[hidden],
-.editor-source-wrap > textarea[hidden] {
+.editor-source-wrap > textarea[hidden],
+#editor.is-rich .editor-source-wrap > .zen-source-editor[hidden] {
   display: none;
 }
 
@@ -864,6 +871,109 @@
   background: color-mix(in srgb, var(--ai-diff-added) 24%, var(--card-bg));
   color: color-mix(in srgb, var(--ai-diff-added) 50%, var(--fg));
   border-radius: var(--radius-sm);
+}
+
+// Rich keeps the look of the note. Changes are in its text, with their buttons in the margin.
+.editor-source-wrap > .ai-note-review--rich {
+  padding: 0;
+  outline: 0;
+  background: transparent;
+
+  .ai-diff-header {
+    top: 0;
+    padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--editor-text-inset);
+  }
+
+  .ai-rich-note {
+    position: relative;
+  }
+
+  .ai-rich-controls {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: var(--space-3);
+  }
+
+  .ai-hunk-actions {
+    position: absolute;
+    inset-inline-end: 0;
+    flex-wrap: nowrap;
+    padding: 0;
+    min-height: calc(var(--doc-leading) * var(--rich-font-size));
+    gap: var(--space-3);
+  }
+
+  ins,
+  del {
+    display: inline;
+    border-radius: var(--radius-sm);
+    box-decoration-break: clone;
+  }
+
+  del {
+    text-decoration: line-through;
+  }
+
+  del + ins {
+    margin-inline-start: var(--space-0-5);
+  }
+
+  // Lines that changed as a whole.
+  .ai-line-row {
+    background: color-mix(in srgb, var(--ai-diff-added) 14%, var(--card-bg));
+
+    &.is-old {
+      background: color-mix(in srgb, var(--ai-diff-removed) 14%, var(--card-bg));
+    }
+
+    :is(ins, del) {
+      background: none;
+    }
+  }
+
+  .is-new::marker {
+    color: var(--ai-diff-added);
+  }
+
+  .is-old::marker {
+    color: var(--ai-diff-removed);
+  }
+
+  .is-old :is(.zen-image, .zen-todo-hit, .zen-md-math) {
+    opacity: var(--opacity-dimmed);
+  }
+
+  .ai-line-merged,
+  .zen-math-edit,
+  .zen-table-cell-menu {
+    display: none;
+  }
+
+  .ai-line-source {
+    font-family: var(--mono);
+  }
+}
+
+#editor.is-rich .ai-note-review--rich .zen-source-editor {
+  overflow: visible;
+}
+
+#editor.is-rich .ai-note-review--rich .ai-line-row > .zen-table-cell {
+  background: transparent;
+}
+
+// Room beside the text for the buttons of a change.
+#editor.is-rich .ai-note-review--rich.has-changes .zen-source-editor {
+  margin-inline-end: calc(2 * var(--icon-size-md) + var(--space-3));
+}
+
+::highlight(ai-context) {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+// In Split, AI takes the place of Preview.
+#editor.has-ai-review .editor-panels > :is(.panel-preview, #panel-resizer) {
+  display: none;
 }
 
 // Bare glyphs; the colour on hover says which way the change goes.

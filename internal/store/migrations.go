@@ -97,6 +97,7 @@ var Migrations = []Migration{
 	{Version: 38, Up: migrateDropTagIndex},
 	{Version: 39, Up: migrateNoteFilesKnown},
 	{Version: 40, Up: migrateSensitiveNotes},
+	{Version: 41, Up: migrateAIAgents},
 }
 
 func migrateSensitiveNotes(tx *sql.Tx) error {

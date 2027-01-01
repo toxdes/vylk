@@ -1,6 +1,6 @@
 // Highlighting is presentation only. Never use these ranges to apply edits.
 // A shared budget bounds quadratic work across the entire review, not per row.
-export function changedRanges(before, after, budget) {
+export function changedRanges(before, after, budget, {joined = true} = {}) {
   let start = 0;
   while (start < before.length && start < after.length && before[start] === after[start]) start++;
   const low = (value, offset) =>
@@ -84,10 +84,56 @@ export function changedRanges(before, after, budget) {
       else joined.push([...range]);
       return joined;
     }, []);
-  result.before = join(before, result.before);
-  result.after = join(after, result.after);
+  if (joined) {
+    result.before = join(before, result.before);
+    result.after = join(after, result.after);
+  }
   const marks = result.before.length + result.after.length;
   if (marks > budget.marks) return fallback;
   budget.marks -= marks;
   return result;
+}
+
+const isWord = (value, index) => /[\p{L}\p{N}_]/u.test(value[index] ?? '');
+
+// The same changes in order, each with its range in both texts, so that one line can show
+// both. A change covers whole words.
+export function wordChanges(before, after, budget) {
+  const ranges = changedRanges(before, after, budget, {joined: false});
+  const changes = [];
+  let [left, right, i, j] = [0, 0, 0, 0];
+  while (i < ranges.before.length || j < ranges.after.length) {
+    const removed = ranges.before[i];
+    const added = ranges.after[j];
+    const kept = Math.min((removed?.[0] ?? Infinity) - left, (added?.[0] ?? Infinity) - right);
+    let [start, end] = [left + kept, left + kept];
+    let [nextStart, nextEnd] = [right + kept, right + kept];
+    if (removed?.[0] === start) [, end] = ranges.before[i++];
+    if (added?.[0] === nextStart) [, nextEnd] = ranges.after[j++];
+    [left, right] = [end, nextEnd];
+    const opens = (end > start && isWord(before, start)) || isWord(after, nextStart);
+    const closes =
+      (end > start && isWord(before, end - 1)) ||
+      (nextEnd > nextStart && isWord(after, nextEnd - 1));
+    if (opens && (end > start || nextEnd > nextStart))
+      while (start && nextStart && isWord(before, start - 1)) {
+        start--;
+        nextStart--;
+      }
+    if (closes)
+      while (isWord(before, end) && before[end] === after[nextEnd]) {
+        end++;
+        nextEnd++;
+      }
+    const last = changes.at(-1);
+    const gap = last && before.slice(last.before[1], start);
+    const replaces = ({before: [from, to]}) => to > from;
+    const near =
+      last && (start <= last.before[1] || (!gap.trim() && (replaces(last) || end > start)));
+    if (near) {
+      last.before[1] = Math.max(last.before[1], end);
+      last.after[1] = Math.max(last.after[1], nextEnd);
+    } else changes.push({before: [start, end], after: [nextStart, nextEnd]});
+  }
+  return changes;
 }

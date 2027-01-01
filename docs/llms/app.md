@@ -201,7 +201,7 @@ Undo restores earlier Markdown, including the syntax used to create formatting. 
 
 ### Format text in the Rich view
 
-- Select text to open the formatting toolbar. Its first button lists the text styles: text and headings 1 to 3. The other buttons are bold, italic, strikethrough, underline, links, quotes, inline code, code blocks, lists, checklists, and dividers. The quote button puts several lines in a quote as they are, lists and headings included, and takes them out again. A format applies to all selected text, table cells included; code, formulas, and pictures stay as they are. On a touch screen the toolbar takes the place of the bar at the bottom of the screen. The link dialog takes separate text and URL fields, so a link's text can contain spaces.
+- Select text to open the formatting toolbar. When AI Assist is on, its first button is **Use AI**. Next is the list of text styles: text and headings 1 to 3. The other buttons are bold, italic, strikethrough, underline, links, quotes, inline code, code blocks, lists, checklists, and dividers. The quote button puts several lines in a quote as they are, lists and headings included, and takes them out again. A format applies to all selected text, table cells included; code, formulas, and pictures stay as they are. On a touch screen the toolbar takes the place of the bar at the bottom of the screen. The link dialog takes separate text and URL fields, so a link's text can contain spaces.
 - Press `Ctrl+K` to add a link. It uses the selected text or the word at the caret, and asks for the text where there is none.
 - Text typed at the end of bold, italic, underlined, or struck-through text continues that style. Press the style's shortcut again to stop. Text typed after a link or inline code is plain.
 
@@ -354,7 +354,7 @@ You need an API key from an AI service. A chat subscription, such as ChatGPT Plu
 
 1. Create an API key on the API keys page of the service. The table has a link for each service.
 2. In vylk, open **Preferences**, select **AI**, and turn on **Enable AI Assist**.
-3. Select **Add configuration**.
+3. Next to **Providers**, select **Manage**, and then select **Add provider**.
 4. Enter a **Name**, the **Endpoint**, the **Model**, and the **API Key**. Use the endpoint from the table. For a model name, see the website of the service or [models.dev](https://models.dev/).
 5. Select **Test**. When **OK** appears, select **Save**.
 
@@ -366,15 +366,32 @@ You need an API key from an AI service. A chat subscription, such as ChatGPT Plu
 
 To try AI Assist at no cost, use OpenRouter with the model `openrouter/free`. Free models have usage limits.
 
-Other services that support the OpenAI API format also work, including a model that runs on your own computer. The first configuration that you save after a successful test is put in use, marked **In use**. To switch, open the **More actions** menu (⋯) next to another configuration and select **Use this provider**, or choose it from the provider list in the AI panel.
+Other services that support the OpenAI API format also work, including a model that runs on your own computer. The first provider that you save after a successful test is put in use, marked **In use**. To switch, open the **More actions** menu (⋯) next to another provider and select **Use this provider**, or choose it from the provider list in the AI panel.
 
 ### Ask the AI about a note
 
-1. Open a note in the Markdown view, outside Zen. AI Assist is not available in the other views.
+1. Open a note in the Rich, Markdown, or Split view, outside Zen. AI Assist is not available in Preview or Zen. In Split, the AI panel takes the place of the preview until you close it.
 2. Select **Open AI**, or press `Ctrl+E`, then `A`. To ask a question or request edits to part of the note, select the text and choose **Use AI**.
 3. Choose what the AI can read: **No note text**, **Selected text**, or **Entire note**. Select the quote above the message box to review the text, the info icon (**How text is shared**) to see which provider receives it through your server, or **×** to remove it.
 4. The message box starts at three lines and grows as you type. Press `Ctrl+Enter` for a new line. Select the up arrow or press `Enter` to send.
 5. Review each suggested change. To accept a change, select its check mark. To reject it, select its cross. To decide on every change, select **Accept all** or **Reject all**. vylk saves each accepted change to the note.
+
+Rich shows the changes in the formatted note: removed words are red and struck through, and added words are green. A line that changed too much for that appears twice, the old one above the new one. A change that the formatted note would not show, such as the address of a link, appears as Markdown. While the AI panel is open, you cannot type in the note. After you close it, `Ctrl+Z` in Rich also undoes accepted changes.
+
+### Save a prompt as an agent
+
+An agent is a saved prompt with a name. Use one for instructions that you would otherwise paste each time.
+
+1. Open **Preferences**, select **AI**, and then select **Manage** next to **Agents**.
+2. Select **Add agent**. Enter a **Name** and a **Prompt**. vylk turns the name into one word of lowercase letters, numbers and hyphens, so `Daily time` becomes `daily-time`.
+3. To work on whole notes, turn on **Share the entire note**. The agent then shares the note when no text is shared. It never replaces text that you chose to share.
+4. Select **Save**.
+
+To use an agent, type `/` at the start of a message and choose it, or select it under **Agents** in an empty conversation. Add more instructions after the name if you need them, such as `/daily-time only for today`, and press `Enter`. The name alone is enough. vylk does not send a message that starts with the name of an agent that does not exist.
+
+The prompt applies to that message only. Where your message and the prompt disagree, the AI is told to follow your message. A prompt has at most 16 KiB, a name at most 32 characters, and a server holds at most 64 agents. After you delete an agent, select **Undo** in the message to bring it back. Agents are the same on all your devices. When AI Assist is off, agents are hidden and kept.
+
+The server can read agents, also when your notes are encrypted.
 
 The AI does not see the title, the tags, or text that you did not share. vylk sends the shared text and your messages through your vylk server to the AI service. This includes encrypted notes: vylk decrypts the shared text on your device before it sends it. The server keeps API keys in its database, so keep your backups private.
 

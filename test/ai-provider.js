@@ -145,6 +145,9 @@ export async function startProvider() {
     }
     const context = payload.max_tokens ? {blocks: []} : JSON.parse(content);
     if (context.request === 'hi') reply = {answer: 'Hi! How can I help?', changes: []};
+    // Makes the edits that the message lists, as JSON.
+    if (context.request?.startsWith('edit '))
+      reply = {answer: 'Done.', edits: JSON.parse(context.request.slice('edit '.length))};
     if (context.tool_results)
       reply = {answer: `Found ${context.tool_results[0].count} matches.`, changes: []};
     if (!reply.changes) {

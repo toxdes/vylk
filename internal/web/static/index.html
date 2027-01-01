@@ -1179,8 +1179,35 @@ SOFTWARE.
                     ></span
                   ><input class="switch" id="pref-ai-enabled" type="checkbox"
                 /></label>
-                <div id="ai-settings"></div>
-                <p id="ai-settings-status" role="status" aria-live="polite"></p>
+                <div class="pref-row" data-ai-option hidden>
+                  <span
+                    ><strong>Providers</strong><small id="pref-ai-providers-summary"></small
+                  ></span>
+                  <button
+                    id="pref-ai-providers"
+                    class="btn-secondary"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-label="Manage providers"
+                  >
+                    Manage
+                  </button>
+                </div>
+                <div class="pref-row" data-ai-option hidden>
+                  <span
+                    ><strong>Agents</strong
+                    ><small>Saved prompts. Type / in an AI message to use one.</small></span
+                  >
+                  <button
+                    id="pref-ai-agents"
+                    class="btn-secondary"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-label="Manage agents"
+                  >
+                    Manage
+                  </button>
+                </div>
               </section>
               <section
                 id="prefs-panel-appearance"
@@ -2957,6 +2984,103 @@ SOFTWARE.
           <div class="modal-actions">
             <button id="image-sites-done" class="btn-primary" type="button">Done</button>
           </div>
+        </div>
+      </div>
+
+      <div id="ai-providers-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body modal-body--form"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ai-providers-title"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="ai-providers-title">Providers</h3>
+            <button id="ai-providers-close" class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <div id="ai-settings"></div>
+          <p id="ai-settings-status" role="status" aria-live="polite"></p>
+          <div id="ai-providers-actions" class="modal-actions" hidden>
+            <button id="ai-providers-add" class="btn-primary" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>Add provider
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ai-agents-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div
+          class="modal-body modal-body--form"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ai-agents-title"
+          tabindex="-1"
+        >
+          <div class="modal-heading">
+            <h3 id="ai-agents-title">Agents</h3>
+            <button id="ai-agents-close" class="modal-close" type="button" aria-label="Close">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <div id="ai-agents-view">
+            <p class="modal-copy">
+              An agent is a saved prompt. Type / in an AI message to use one. The server can read
+              agents.
+            </p>
+            <ul
+              id="ai-agents-list"
+              class="ai-configurations"
+              aria-labelledby="ai-agents-title"
+              hidden
+            ></ul>
+            <div class="modal-actions">
+              <button id="ai-agents-add" class="btn-primary" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>Add agent
+              </button>
+            </div>
+          </div>
+          <form id="ai-agent-form" class="ai-config-form" novalidate hidden>
+            <div class="label-input">
+              <input
+                id="ai-agent-name"
+                class="label-input__control"
+                type="text"
+                maxlength="64"
+                placeholder="e.g. daily-time"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+              />
+              <label class="label-input__label" for="ai-agent-name">Name</label>
+            </div>
+            <div class="label-input label-input--multiline">
+              <textarea
+                id="ai-agent-prompt"
+                class="label-input__control"
+                rows="10"
+                maxlength="16384"
+                placeholder="What the agent does, in Markdown."
+                autocomplete="off"
+              ></textarea>
+              <label class="label-input__label" for="ai-agent-prompt">Prompt</label>
+            </div>
+            <label class="check-row">
+              <input id="ai-agent-share" type="checkbox" />
+              <span
+                >Share the entire note
+                <span class="check-row-hint">When no text is shared.</span>
+              </span>
+            </label>
+            <div class="modal-actions">
+              <button id="ai-agent-cancel" class="btn-secondary" type="button">Cancel</button>
+              <button id="ai-agent-save" class="btn-primary" type="submit">Save</button>
+            </div>
+          </form>
         </div>
       </div>
 

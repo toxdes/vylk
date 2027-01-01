@@ -1,8 +1,8 @@
 (function (global) {
   'use strict';
 
-  // AI stays out of Zen mode.
   const actions = [
+    {id: 'ai', label: 'Use AI', icon: 'sparkles'},
     {id: 'style', label: 'Text style', icon: 'letter-case', block: 'paragraph'},
     {id: 'bold', label: 'Bold', icon: 'bold', kind: 'strong'},
     {id: 'italic', label: 'Italic', icon: 'italic', kind: 'em'},
@@ -82,6 +82,9 @@
     getEditor,
     isLocked,
     onUnsupported = () => {},
+    // Opens AI with the selected text. AI stays out of Zen mode.
+    canUseAI = () => false,
+    useAI = () => {},
     // The link the caret or the selection is in, with the space it and the toolbar take; or null.
     onLink = () => {},
   }) {
@@ -102,6 +105,7 @@
       button.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#icon-${action.icon}"></use></svg>`;
       toolbar.append(button);
     }
+    toolbar.querySelector('[data-zen-format="ai"]').hidden = true;
     const styleButton = toolbar.querySelector('[data-zen-format="style"]');
     styleButton.setAttribute('aria-haspopup', 'menu');
     styleButton.setAttribute('aria-expanded', 'false');
@@ -214,6 +218,7 @@
       for (const button of toolbar.querySelectorAll('button')) {
         const action = byID.get(button.dataset.zenFormat);
         const kind = action?.kind;
+        if (action?.id === 'ai') button.hidden = selection.isCollapsed || !canUseAI();
         if (action?.block) button.disabled = !blocks;
         if (toggles.has(action?.block))
           button.setAttribute('aria-pressed', String(inBlocks[action.block] ?? false));
@@ -292,6 +297,10 @@
         restore(focused.editor, focused.selection);
       }
       if (type === 'link') return openLink();
+      if (type === 'ai') {
+        hide();
+        return useAI();
+      }
       const editor = available();
       const action = byID.get(type);
       if (!editor || !action) return;
@@ -323,7 +332,7 @@
       (event) => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const buttons = [...toolbar.querySelectorAll('button:not(:disabled)')];
+        const buttons = [...toolbar.querySelectorAll('button:not(:disabled, [hidden])')];
         const index = buttons.indexOf(document.activeElement);
         const next =
           event.key === 'Home'
@@ -378,7 +387,7 @@
           };
           event.preventDefault();
           event.stopImmediatePropagation();
-          toolbar.querySelector('button:not(:disabled)')?.focus();
+          toolbar.querySelector('button:not(:disabled, [hidden])')?.focus();
         } else if (
           (linkBox.isOpen() || !toolbar.hidden) &&
           event.key === 'Escape' &&

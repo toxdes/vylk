@@ -34,6 +34,15 @@ func (j *jobState) notify() { j.notified.Do(func() { close(j.done) }) }
 type SectionCall func(context.Context, Configuration, []Message, string, string, string) (Reply, error)
 
 func (m *Manager) PlanTurn(id, owner, prompt string, version int, thinking ...bool) (Plan, error) {
+	return m.PlanAgentTurn(id, owner, "", prompt, version, thinking...)
+}
+
+// PlanAgentTurn plans a turn that follows an agent's saved instructions. The plan
+// keeps them, so editing the agent does not change a request that is under way.
+func (m *Manager) PlanAgentTurn(id, owner, instructions, prompt string, version int, thinking ...bool) (Plan, error) {
+	if instructions != "" && strings.TrimSpace(prompt) == "" {
+		prompt = emptyAgentPrompt
+	}
 	m.mu.Lock()
 	s, err := m.find(id, owner)
 	if err != nil {
@@ -70,7 +79,7 @@ func (m *Manager) PlanTurn(id, owner, prompt string, version int, thinking ...bo
 	planningLease := s.planEpoch
 	planningSession := s
 	defer func() { m.mu.Lock(); planningSession.planning = false; m.mu.Unlock() }()
-	p := Plan{Whole: len(thinking) > 1 && thinking[1], neighbourBytes: 768, ID: ID(), Version: version, source: s.Draft, prompt: prompt, scope: s.Scope, history: append([]Message(nil), s.history...), review: append([]Hunk(nil), s.Hunks...), references: refs}
+	p := Plan{Whole: len(thinking) > 1 && thinking[1], neighbourBytes: 768, ID: ID(), Version: version, source: s.Draft, instructions: instructions, prompt: prompt, scope: s.Scope, history: append([]Message(nil), s.history...), review: append([]Hunk(nil), s.Hunks...), references: refs}
 	if s.Configuration.ThinkingControllable {
 		p.thinking = &useThinking
 	}
@@ -329,7 +338,7 @@ func (m *Manager) runJob(ctx context.Context, id, owner, noteID string, c Config
 	if len(s.history) > 32 {
 		s.history = append([]Message(nil), s.history[len(s.history)-32:]...)
 	}
-	s.history = append(s.history, Message{"user", p.prompt}, Message{"assistant", s.Answer})
+	s.history = append(s.history, Message{"user", p.historyRequest()}, Message{"assistant", s.Answer})
 	bytes := 0
 	for _, v := range s.history {
 		bytes += len(v.Content)

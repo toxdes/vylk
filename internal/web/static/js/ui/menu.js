@@ -49,6 +49,8 @@ export function createMenu({document, label, items}) {
     document.addEventListener('pointerdown', onPointerDown, true);
     release = globalThis.VylkBackButton.watch(document.defaultView, list);
     options()[0]?.focus();
+    // At the bottom of a small dialog, the menu reaches past what shows.
+    list.scrollIntoView?.({block: 'nearest'});
   }
 
   function close({focus = false} = {}) {

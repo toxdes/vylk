@@ -314,7 +314,8 @@ test('preferences test a configuration before Save', async () => {
   await click(() => get(document, 'button', 'Preferences'));
   await click(document.querySelector('#prefs-tab-ai'));
   await click(get(document, 'checkbox', /^Enable AI Assist/));
-  await click(() => get(document, 'button', 'Add configuration'));
+  await click(() => get(document, 'button', 'Manage providers'));
+  await click(() => get(document, 'button', 'Add provider'));
   const form = await until(() => document.querySelector('.ai-config-form'));
   const field = (role, name) => get(form, role, name);
   const testButton = () => field('button', /^Test(ing)?$/);
@@ -322,7 +323,7 @@ test('preferences test a configuration before Save', async () => {
   const contextWindow = field('spinbutton', 'Context window (tokens)');
   const parallel = field('spinbutton', 'Parallel requests');
   const result = form.querySelector('.ai-test-result');
-  expect(form.querySelector('h3').textContent).toBe('Add new configuration');
+  expect(visible(get(document, 'dialog', 'Add provider'))).toBe(true);
   // Limits unlock only once a test passes for the current connection.
   expect([testButton(), save(), contextWindow, parallel].map(disabled)).toEqual([
     true,
@@ -390,9 +391,11 @@ test('preferences test a configuration before Save', async () => {
   await until(() => expect(result.textContent).toBe('OK'));
   // Appearance changes keep the passed test, so saving never needs a quiet retest.
   for (const theme of ['default-dark', 'default-light']) {
-    await click(document.querySelector('#prefs-tab-appearance'));
+    await click(document.querySelector('#ai-providers-close'));
+    await click(() => document.querySelector('#prefs-tab-appearance'));
     select(get(document, 'combobox', /^Theme/), theme);
     await click(document.querySelector('#prefs-tab-ai'));
+    await click(get(document, 'button', 'Manage providers'));
     await until(() => expect(result.textContent).toBe('OK'));
   }
 
@@ -413,7 +416,8 @@ test('preferences test a configuration before Save', async () => {
   expect(key.placeholder).toMatch(/^Saved\./);
   expect(disabled(get(document.querySelector('.ai-config-form'), 'button', 'Save'))).toBe(true);
 
-  await click(get(document, 'checkbox', /^Enable AI Assist/));
+  await click(document.querySelector('#ai-providers-close'));
+  await click(() => get(document, 'checkbox', /^Enable AI Assist/));
   await until(() => expect(document.querySelector('#ai-settings').children).toHaveLength(0));
   await click(document.querySelector('#prefs-tab-shortcuts'));
   expect(document.querySelector('#shortcut-groups').textContent).not.toContain('Open AI');
@@ -1287,6 +1291,54 @@ test('composer provider picker persists the default and keeps pending suggestion
   await closeAI(document);
 });
 
+test('the AI button still works when news of a provider switch overtakes its answer', async () => {
+  const switched = Promise.withResolvers();
+  let switching = false;
+  let listed = false;
+  let answered = false;
+  const session = await open({
+    intercept: async (path, options, send) => {
+      if (path.endsWith('/default')) {
+        switching = true;
+        const response = await send();
+        // The event about the switch starts a new list before this answer arrives.
+        await until(() => expect(listed).toBe(true));
+        return response;
+      }
+      const response = await send();
+      if (switching && path === '/api/ai/configurations' && !listed) {
+        listed = true;
+        await switched.promise;
+        answered = true;
+      }
+      return response;
+    },
+  });
+  const {document} = session;
+  const {id} = await json(session.fetchImpl, '/api/ai/configurations', {
+    method: 'POST',
+    body: {name: 'Other provider', url: provider.url, key: '', model: 'fast-local'},
+  });
+  await json(session.fetchImpl, `/api/ai/configurations/${id}/check`, {method: 'POST'});
+  await newNote(document, 'Text to share');
+  await synced(document);
+  await click(document.querySelector('#ai-launch'));
+  const picker = await until(() => {
+    const node = get(document, 'combobox', 'AI provider');
+    expect(disabled(node)).toBe(false);
+    return node;
+  });
+  select(picker, id);
+  await until(() => expect(listed).toBe(true));
+  await until(() => expect(disabled(picker)).toBe(false));
+  switched.resolve();
+  await until(() => expect(answered).toBe(true));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await closeAI(document);
+  await click(document.querySelector('#ai-launch'));
+  await until(() => expect(get(document, 'combobox', 'AI provider').value).toBe(id));
+});
+
 test('provider picker lists unchecked providers and restores selection after a failed switch', async () => {
   let failDefault = false;
   let failList = false;
@@ -1744,7 +1796,7 @@ test('keeps AI out of Zen mode', async () => {
   // The selection toolbar offers formatting but no AI action. It shows only over a
   // selection, which jsdom cannot lay out, so read its buttons directly.
   const toolbar = document.querySelector('[role="toolbar"][aria-label="Format selected text"]');
-  const actions = [...toolbar.querySelectorAll('button')].map(accessibleName);
+  const actions = [...toolbar.querySelectorAll('button:not([hidden])')].map(accessibleName);
   expect(actions).toContain('Bold');
   expect(actions.filter((name) => /\bAI\b/i.test(name))).toEqual([]);
 

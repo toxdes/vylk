@@ -1,4 +1,4 @@
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 import {createZen} from './zen-fixture.js';
 import {click, fill, get, until} from './user.js';
 
@@ -46,13 +46,21 @@ async function clickLink(window) {
   link.dispatchEvent(new window.MouseEvent('click', {bubbles: true, cancelable: true}));
 }
 
-test('the toolbar offers formatting and blocks, and no AI action', () => {
-  const {window} = withToolbar();
-  const labels = [...window.document.querySelectorAll('#zen-selection-toolbar button')].map(
-    (button) => button.getAttribute('aria-label') || button.textContent.trim(),
-  );
-  expect(labels).toHaveLength(13);
-  expect(labels.join(' ')).not.toMatch(/\bAI\b/i);
+test('the toolbar offers AI for a selection, and only where AI is available', async () => {
+  const labels = (bar) => [...bar.querySelectorAll('button:not([hidden])')].map(({title}) => title);
+  const without = labels(await shown(withToolbar('Hello world', 0, 5).window));
+  expect(without).toHaveLength(13);
+  expect(without).not.toContain('Use AI');
+
+  const useAI = vi.fn();
+  const {window, key} = createZen('Hello world', 0, 5, {toolbar: true, useAI});
+  const bar = await shown(window);
+  expect(labels(bar)).toEqual(['Use AI', ...without]);
+  key('F10', {altKey: true});
+  expect(window.document.activeElement).toBe(get(bar, 'button', 'Use AI'));
+  await click(window.document.activeElement);
+  expect(useAI).toHaveBeenCalledOnce();
+  expect(bar.hidden).toBe(true);
 });
 
 test('the toolbar marks the quote and the list that the selection is in', async () => {

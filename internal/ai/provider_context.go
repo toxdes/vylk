@@ -8,6 +8,7 @@ type providerContext struct {
 	Blocks             []Block     `json:"blocks"`
 	Originals          []Block     `json:"originals_read_only,omitempty"`
 	ReadOnlyReferences []Reference `json:"read_only_references,omitempty"`
+	Instructions       string      `json:"instructions,omitempty"`
 	Request            string      `json:"request"`
 	Review             []Hunk      `json:"previous_review"`
 	References         []Reference `json:"references"`
