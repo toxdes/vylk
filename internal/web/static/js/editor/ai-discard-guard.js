@@ -12,13 +12,17 @@ export function create({document, modal}) {
   body.setAttribute('aria-modal', 'true');
   body.setAttribute('aria-labelledby', 'ai-discard-title');
   body.setAttribute('aria-describedby', 'ai-discard-message');
+  const heading = document.createElement('div');
+  heading.className = 'modal-heading';
   const title = document.createElement('h2');
   title.id = 'ai-discard-title';
   title.textContent = 'Discard AI conversation?';
+  heading.append(title);
   const message = document.createElement('p');
   message.id = 'ai-discard-message';
+  message.className = 'modal-copy';
   const actions = document.createElement('div');
-  actions.className = 'ai-config-actions';
+  actions.className = 'modal-actions';
   let settle = null;
   function finish(value) {
     const resolve = settle;
@@ -49,7 +53,7 @@ export function create({document, modal}) {
     },
     {capture: true, signal: lifetime.signal},
   );
-  body.append(title, message, actions);
+  body.append(heading, message, actions);
   dialog.append(backdrop, body);
   document.body.append(dialog);
   return {
