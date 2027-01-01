@@ -42,6 +42,7 @@
   };
 
   let currentNoteId = null;
+  let currentSensitive = false;
   let isDirty = false;
   let panelController = null;
   let aiController = null;
@@ -57,7 +58,7 @@
   let noteSaver = null;
   let navigationController = null;
   let deviceState = null;
-  let savedSnapshot = {title: '', tags: '', content: ''};
+  let savedSnapshot = {title: '', tags: '', content: '', sensitive: false};
   let editorSessionGeneration = 0;
   const {
     defaults: DEFAULT_PREFS,
@@ -381,6 +382,7 @@
     window.VylkMediaPlayer.pauseHidden();
     if (
       outgoing !== screen &&
+      !(outgoing === screens.editor && currentSensitive) &&
       [screens.dashboard, screens.editor].includes(outgoing) &&
       [screens.dashboard, screens.editor].includes(screen) &&
       !window.VylkMotion.reduced(document, window)
@@ -657,17 +659,21 @@
     event.preventDefault();
     event.returnValue = '';
   });
+  async function maskedSummary(id) {
+    return window.VylkNoteSummary.masked(await getNoteSummary(id));
+  }
+
   // Null when there is no such note, undefined while it may still download.
   async function findNote(id) {
     const complete = await noteListComplete();
-    return (await getNoteSummary(id)) || (complete ? null : undefined);
+    return (await maskedSummary(id)) || (complete ? null : undefined);
   }
   window.VylkNoteLinkView.connect(findNote, document);
   window.VylkLinkTargets.connect({
     complete: noteListComplete,
-    notes: getNoteSummaries,
+    notes: publicSummaries,
     files: () => assetService.list(),
-    note: getNoteSummary,
+    note: maskedSummary,
     currentNoteID: () => currentNoteId,
     when: (updated) => window.VylkDashboard.relativeTime(updated, new Date()),
     createNote: createLinkedNote,
@@ -952,7 +958,10 @@
   // still to be downloaded, a title can turn out to name several, so none becomes a link.
   let noteTitles = [];
   let adopted = null;
-  const readTitles = async () => ((await noteListComplete()) ? getNoteSummaries() : []);
+  async function publicSummaries() {
+    return (await getNoteSummaries()).filter((note) => !note.sensitive);
+  }
+  const readTitles = async () => ((await noteListComplete()) ? publicSummaries() : []);
   async function prepareNote({content}) {
     if (content?.includes('[[')) noteTitles = await readTitles();
   }
@@ -1002,7 +1011,13 @@
     if (!markdownChanged) aiController?.syncRevision(note.revision || 0);
     currentRevision = note.revision || 0;
     currentBaseRevision = note.base_revision ?? null;
-    savedSnapshot = {title: note.title || '', tags: note.tags || '', content: note.content || ''};
+    currentSensitive = Boolean(note.sensitive);
+    savedSnapshot = {
+      title: note.title || '',
+      tags: note.tags || '',
+      content: note.content || '',
+      sensitive: currentSensitive,
+    };
     if (titleChanged) {
       $('#note-title').value = savedSnapshot.title;
       updateEditorCrumb();
@@ -1056,6 +1071,7 @@
     else if (modal.id === 'login-recovery-modal') $('#login-recovery-close').click();
     else if (modal.id === 'login-recovery-entry-modal') $('#login-recovery-entry-close').click();
     else if (modal.id === 'login-recovery-lost-modal') $('#login-recovery-lost-close').click();
+    else if (modal.id === 'sensitive-note-modal') answerSensitive(false);
     else if (modal.id === 'delete-note-modal') $('#delete-note-cancel').click();
     else if (modal.id === 'image-edit-modal') $('#image-edit-cancel').click();
     else if (modal.id === 'device-signout-modal') $('#device-signout-cancel').click();
@@ -1074,6 +1090,30 @@
   }
   const openModal = modalController.open;
   const closeModal = modalController.close;
+
+  const sensitiveModal = $('#sensitive-note-modal');
+  let pendingSensitive = null;
+  function confirmSensitive(id) {
+    if (pendingSensitive?.id === id) return pendingSensitive.promise;
+    if (pendingSensitive) answerSensitive(false);
+    const pending = {id};
+    pending.promise = new Promise((resolve) => {
+      pending.resolve = resolve;
+    });
+    pendingSensitive = pending;
+    openModal(sensitiveModal);
+    return pending.promise;
+  }
+  function answerSensitive(open) {
+    closeModal(sensitiveModal);
+    pendingSensitive?.resolve(open);
+    pendingSensitive = null;
+  }
+  $('#sensitive-note-open').addEventListener('click', () => answerSensitive(true));
+  $('#sensitive-note-cancel').addEventListener('click', () => answerSensitive(false));
+  sensitiveModal
+    .querySelector('.modal-backdrop')
+    .addEventListener('click', () => answerSensitive(false));
 
   let answerLarge = null;
   const {formatBytes} = window.VylkAssets;
@@ -1171,7 +1211,10 @@
     openModal,
   });
   const showConflictResolver = conflictResolver.showEdit;
-  const showConflictResolverFor = conflictResolver.showFor;
+  async function showConflictResolverFor(id, shouldShow) {
+    if (currentNoteId !== id && (await getNoteSummary(id))?.sensitive) return false;
+    return conflictResolver.showFor(id, shouldShow);
+  }
 
   function closePreferences() {
     if (vaultSetup.busy()) return;
@@ -1729,7 +1772,7 @@
     document,
     field: $('#note-options-tags'),
     entry: $('#note-tags-entry'),
-    loadNotes: getNoteSummaries,
+    loadNotes: publicSummaries,
     tagColors,
   });
 
@@ -1904,7 +1947,8 @@
     escapeHTML: esc,
     formatDate,
     onOpen: (noteID) => void openNote(noteID),
-    onOpenPreferences: () => openPreferences({section: 'home'}),
+    onOpenPreferences: (setting) =>
+      openPreferences({section: 'home', initialFocus: setting && $(`#pref-home-${setting}`)}),
     onPin: (noteID) => void toggleNotePin(noteID),
     // The split view's preview uses the editor's Markdown pipeline and preview styles.
     onRead: (noteID) => {
@@ -1987,11 +2031,12 @@
     resetInteractivePreviewSession();
     editorSessionGeneration++;
     currentNoteId = newLocalNoteID();
+    currentSensitive = false;
     window.VylkRemoteImages.enter(currentNoteId);
     currentRevision = 0;
     currentBaseRevision = null;
     isDirty = false;
-    savedSnapshot = {title: '', tags: '', content: ''};
+    savedSnapshot = {title: '', tags: '', content: '', sensitive: false};
     $('#note-title').value = title;
     updateEditorCrumb();
     setNoteTags('');
@@ -2016,7 +2061,13 @@
     currentRevision = data.revision || 0;
     currentBaseRevision = data.base_revision ?? null;
     isDirty = false;
-    savedSnapshot = {title: data.title || '', tags: data.tags || '', content: data.content || ''};
+    currentSensitive = Boolean(data.sensitive);
+    savedSnapshot = {
+      title: data.title || '',
+      tags: data.tags || '',
+      content: data.content || '',
+      sensitive: currentSensitive,
+    };
     $('#note-title').value = data.title || '';
     updateEditorCrumb();
     setNoteTags(data.tags);
@@ -2151,6 +2202,7 @@
     readEditor: () => ({
       title: $('#note-title').value.trim() || 'Untitled',
       tags: $('#note-tags').value.trim(),
+      sensitive: currentSensitive,
       content: editorContent(),
     }),
     setBase: (text) => {
@@ -2185,6 +2237,8 @@
   navigationController = window.VylkNavigationController.create({
     api,
     beforeLeave: confirmAIExit,
+    confirmSensitive,
+    cancelSensitive: () => answerSensitive(false),
     cancelPreviewDelay: () => {
       if (previewTimer) clearTimeout(previewTimer);
       previewTimer = null;
@@ -2431,12 +2485,18 @@
   const noteOptionsModal = $('#note-options-modal');
   const noteOptionsTitle = $('#note-options-title');
   // What the dialog opened with. Another device can change the note meanwhile.
-  let noteOptionsBase = {title: '', tags: ''};
+  const sensitiveOption = $('#note-options-sensitive');
+  let noteOptionsBase;
   function openNoteOptions({focusTags = false} = {}) {
     // AI review makes the note read-only.
     if (!currentNoteId || $('#note-title').readOnly) return;
     noteOptionsTitle.value = $('#note-title').value;
-    noteOptionsBase = {title: $('#note-title').value, tags: $('#note-tags').value};
+    sensitiveOption.checked = currentSensitive;
+    noteOptionsBase = {
+      title: $('#note-title').value,
+      tags: $('#note-tags').value,
+      sensitive: currentSensitive,
+    };
     tagInput.setValue(noteOptionsBase.tags);
     showNoteOptionsChanges();
     storageFiles.showNoteFiles(currentNoteId, editorSourceValue());
@@ -2458,7 +2518,12 @@
     const removed = saved.filter((tag) => !draft.includes(tag));
     const reordered = !added.length && !removed.length && draft.join() !== saved.join();
     const titleChanged = noteOptionsTitle.value.trim() !== noteOptionsBase.title;
-    const count = titleChanged + added.length + removed.length + reordered;
+    const count =
+      titleChanged +
+      added.length +
+      removed.length +
+      reordered +
+      (sensitiveOption.checked !== noteOptionsBase.sensitive);
     return {added, count, draft, removed, reordered, titleChanged};
   }
   function showNoteOptionsChanges() {
@@ -2472,6 +2537,7 @@
     $('#note-options-save').disabled = !count;
     noteOptionsModal.classList.toggle('has-changes', count > 0);
   }
+  sensitiveOption.addEventListener('change', showNoteOptionsChanges);
   noteOptionsTitle.addEventListener('input', showNoteOptionsChanges);
   $('#note-options-tags').addEventListener('input', showNoteOptionsChanges);
   $('#note-options-btn').addEventListener('click', () => openNoteOptions());
@@ -2484,6 +2550,14 @@
     const {join, split} = window.VylkTags;
     const {added, draft, removed, reordered, titleChanged} = noteOptionsChanges();
     closeNoteOptions();
+    if (
+      sensitiveOption.checked !== noteOptionsBase.sensitive &&
+      currentSensitive !== sensitiveOption.checked
+    ) {
+      currentSensitive = sensitiveOption.checked;
+      markDirty();
+      scheduleSave();
+    }
     const title = noteOptionsTitle.value.trim();
     if (titleChanged && title !== $('#note-title').value) {
       $('#note-title').value = title;
@@ -3137,6 +3211,7 @@
     appearance.renderOptions();
     applyContentWidth();
     applyEditorPrefs();
+    dashboardView.setHideSensitive(prefs.homeHideSensitive);
     dashboardView.setTitleOnly(prefs.homeHideContent);
     dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
     $('#brand-version').hidden = !prefs.showAppVersion;
@@ -3188,6 +3263,7 @@
       appearance.applyFontSizes();
       applyContentWidth();
       applyEditorPrefs();
+      dashboardView.setHideSensitive(prefs.homeHideSensitive);
       dashboardView.setTitleOnly(prefs.homeHideContent);
       dashboardView.setDefaultLayout(prefs.homeDefaultLayout);
       $('#brand-version').hidden = !prefs.showAppVersion;
@@ -3415,7 +3491,8 @@
     assets: assetService,
     manualSync,
     pendingChanges,
-    noteSummaries: () => getNoteSummaries({deleted: true}),
+    noteSummaries: async () =>
+      (await getNoteSummaries({deleted: true})).map(window.VylkNoteSummary.masked),
     openNote,
     sync: syncPending,
     showPending: feedback.showPending,
@@ -3433,7 +3510,7 @@
     asksForStorage: !('onbeforeinstallprompt' in window),
     openEncryption: () => openPreferences({section: 'encryption'}),
     noteTitles: async (ids) =>
-      new Map((await Promise.all(ids.map(getNoteSummary))).map((note) => [note?.id, note?.title])),
+      new Map((await Promise.all(ids.map(maskedSummary))).map((note) => [note?.id, note?.title])),
     openNote: (id) => {
       for (const id of ['#file-notes-modal', '#rename-file-modal', '#files-modal'])
         closeModal($(id));
@@ -3926,7 +4003,7 @@
         online: aiOnline(),
         snapshot: () => (aiController ? aiSnapshot() : captured),
         modal: modalController,
-        measureCaret: measureEditorCaret,
+        measureSelection: caretController.measureSelection,
         countWords: zenOverlays.countWords,
         showToast,
         onClose: () => {

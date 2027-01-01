@@ -9561,6 +9561,10 @@
             "type": "string",
             "description": "Comma-separated tags. The server trims them and removes duplicates. Tags are case-sensitive. At most 4096 bytes."
           },
+          "sensitive": {
+            "type": "boolean",
+            "description": "Hide note details and ask before opening. Absent means false."
+          },
           "pinned": {
             "type": "boolean",
             "description": "True when the note is pinned."
@@ -9734,6 +9738,10 @@
             "type": "string",
             "description": "Comma-separated tags. At most 4096 bytes."
           },
+          "sensitive": {
+            "type": "boolean",
+            "description": "Omit to keep the current setting. Defaults to false on creation."
+          },
           "base_revision": {
             "type": "integer",
             "format": "int64",
@@ -9892,6 +9900,10 @@
           "tags": {
             "type": "string",
             "description": "Complete tags. `note.save` only."
+          },
+          "sensitive": {
+            "type": "boolean",
+            "description": "Plaintext `note.save` only. Omit to keep the current setting. Defaults to false on creation."
           },
           "content": {
             "type": "string",
@@ -10260,6 +10272,11 @@
             "type": "boolean",
             "default": true,
             "description": "Allow toggling tasks and moving blocks in Split and Preview views."
+          },
+          "homeHideSensitive": {
+            "type": "boolean",
+            "default": false,
+            "description": "Hide sensitive notes on Home across all devices."
           },
           "homeHideContent": {
             "type": "boolean",

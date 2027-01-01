@@ -96,6 +96,12 @@ var Migrations = []Migration{
 	{Version: 37, Up: migrateChosenPassword},
 	{Version: 38, Up: migrateDropTagIndex},
 	{Version: 39, Up: migrateNoteFilesKnown},
+	{Version: 40, Up: migrateSensitiveNotes},
+}
+
+func migrateSensitiveNotes(tx *sql.Tx) error {
+	_, err := tx.Exec("ALTER TABLE notes ADD COLUMN sensitive INTEGER NOT NULL DEFAULT 0")
+	return err
 }
 
 // asset_changes keeps one row per asset ID, so a client can catch up from a sequence and

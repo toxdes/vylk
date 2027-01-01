@@ -99,6 +99,7 @@
             ? {
                 ...local,
                 ...remote,
+                sensitive: Boolean(remote.sensitive),
                 pending: false,
                 base_revision: null,
                 base_content: null,

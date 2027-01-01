@@ -863,7 +863,7 @@
     }
 
     const sameNote = (left, right) =>
-      ['title', 'tags', 'content', 'pinned', 'pin_order'].every(
+      ['title', 'tags', 'content', 'sensitive', 'pinned', 'pin_order'].every(
         (field) => (left[field] || '') === (right[field] || ''),
       );
 
@@ -886,6 +886,7 @@
             current &&
             current.revision > operation.base_revision &&
             current.revision >= expectedNote.revision &&
+            Boolean(current.sensitive) === Boolean(expectedNote.sensitive) &&
             ['title', 'tags', 'content'].every((field) => current[field] === expectedNote[field])
           ) {
             note = {
@@ -1021,6 +1022,7 @@
           id: operation.note.id,
           title: operation.note.title,
           tags: operation.note.tags,
+          sensitive: operation.note.sensitive,
           content: operation.note.content,
           base_revision: operation.note.base_revision,
           base_content: operation.note.base_content,

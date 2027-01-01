@@ -143,15 +143,17 @@ const colorTokens = plugin(
     !documentText(decl, selector),
 );
 
-// Icon size and stroke are set in _icons.scss through --icon-size, and button type in
-// _controls.scss, so every icon and button changes in one place.
+// Shared components own their dimensions and typography.
 const oneOwner = plugin(
   'one-owner',
-  (prop) => `Set "${prop}" where every icon or button gets it, not here`,
+  (prop) => `Set "${prop}" in the shared component stylesheet`,
   (decl) => {
     const file = decl.source.input.file || '';
     const selector = decl.parent.selector?.replace(/:not\([^)]*\)/g, '') || '';
     return (
+      (/^(?:width|inline-size)$/.test(decl.prop) &&
+        /\.tag(?:[:.,]|$)/.test(selector) &&
+        !file.endsWith('/_tags.scss')) ||
       (/^(?:width|height|stroke-width)$/.test(decl.prop) &&
         /\.icon\b(?!-)|\.vault-status-icon\b/.test(selector) &&
         !file.endsWith('/_icons.scss')) ||

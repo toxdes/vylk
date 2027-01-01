@@ -410,6 +410,8 @@ export async function createApp({
     delete window.__vylkModule;
     return module;
   };
+  // jsdom has no native undo history for textareas.
+  window.document.queryCommandEnabled ??= () => false;
   // jsdom has no layout, so size and visibility observers never fire.
   window.ResizeObserver ??= class {
     observe() {}

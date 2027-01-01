@@ -515,6 +515,13 @@ header .prefs-btn {
   white-space: nowrap;
 }
 
+.note-meta:has(.icon) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+}
+
 .note-pin {
   display: inline-flex;
   flex: none;
@@ -569,6 +576,14 @@ header .prefs-btn {
   padding: var(--space-8) 0;
   color: var(--muted);
   font-size: var(--text-sm);
+  text-align: center;
+}
+
+.note-hidden-count {
+  grid-column: 1 / -1;
+  padding: var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-xs);
   text-align: center;
 }
 
@@ -779,6 +794,12 @@ header .prefs-btn {
   text-align: left;
 }
 
+.note-browser[data-layout='grid'] .note-meta:has(.icon) {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  margin-top: auto;
+}
+
 .note-browser[data-layout='grid'] .note-item-row > .note-pin {
   position: absolute;
   top: calc(var(--space-3) + (var(--text-md) * var(--leading-snug) - var(--icon-size)) / 2);
@@ -848,6 +869,15 @@ header .prefs-btn {
 
 .note-browser[data-layout='split'] .note-item .note-meta {
   grid-area: meta;
+  align-self: start;
+}
+
+.note-browser[data-layout='split'] .note-meta:has(.icon) {
+  flex-direction: column-reverse;
+  align-items: flex-end;
+}
+
+.note-browser[data-layout='split'] .note-item:has(.note-meta .icon) .note-main {
   align-self: start;
 }
 

@@ -39,8 +39,8 @@ Interface chrome also keeps these rules, outside note and preview text:
 - Single-line controls take a `--control-*` height token, so neighbours line up (`vylk/control-height`).
 - Font size, weight, line height, tracking and focus offsets come from the type scale
   (`vylk/type-tokens`), and colours from colour tokens (`vylk/color-tokens`).
-- Icon size and stroke are set only in `_icons.scss`, and button type only in `_controls.scss`
-  (`vylk/one-owner`).
+- Icons own their size and stroke in `_icons.scss`, buttons their type in `_controls.scss`,
+  and tag chips their width in `_tags.scss` so labels stay visible (`vylk/one-owner`).
 - Every modal stacks by `--modal-depth` and dims what it covers (`vylk/modal-stack`).
 - Dialog actions sit in `.modal-actions`, on the right with the primary one last; an action set apart,
   such as a removal, takes `.modal-action-start`.
@@ -84,6 +84,10 @@ not interface density.
 
 ## Panels about a target
 
+- Use `VylkTooltip.create({trigger, id, place})` (`ui/tooltip.js`) for a short explanation.
+  Give the button an accessible name and pass text or non-interactive nodes to `setContent`.
+  The tooltip opens on hover, focus, or tap. Escape dismisses it without moving focus.
+  Pass the shared `placeNearSelection` helper through `place` and call `destroy()` on teardown.
 - `VylkHoverCard` (`ui/hover-card.js`) is the panel for something the pointer rests on: it waits, stays
   while the pointer crosses into it, and closes on a press, a key or a scroll. It may hold links and
   buttons, so it is not for plain labels; those use `title`.

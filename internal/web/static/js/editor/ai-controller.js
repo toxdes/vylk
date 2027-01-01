@@ -17,7 +17,7 @@ export function create({
   onClose,
   showToast,
   modal,
-  measureCaret,
+  measureSelection,
   countWords,
   online = true,
 }) {
@@ -135,6 +135,8 @@ export function create({
       if (thinkingLabel.hidden) thinking.checked = false;
     },
     onError: (error) => {
+      // The provider may have changed before the refresh failed.
+      render({content: false});
       showToast(error.message || 'Could not load AI providers.', 'error');
     },
   });
@@ -142,8 +144,7 @@ export function create({
   const contextBar = text('div', '');
   contextBar.className = 'ai-context-bar';
   const contextChip = text('div', '', contextBar);
-  contextChip.className = 'ai-context-chip';
-  // Shows how much is shared; opens a preview of it. Sharing nothing is a scope choice.
+  contextChip.className = 'tag ai-context-chip';
   const contextOpen = button('View shared text', openContext, contextChip);
   contextOpen.className = 'ai-context-open';
   contextOpen.replaceChildren();
@@ -151,9 +152,31 @@ export function create({
   contextOpen.setAttribute('aria-controls', 'ai-context-dialog');
   // The name must contain the visible text (WCAG 2.5.3), so the action is a hidden prefix.
   text('span', 'View shared text: ', contextOpen).className = 'sr-only';
+  icon('quote', contextOpen);
+  const contextPrefix = text('span', '', contextOpen);
+  contextPrefix.className = 'ai-context-prefix';
   const contextCount = text('span', '', contextOpen);
   contextCount.className = 'ai-context-count';
   let countedText = null;
+  const contextInfo = button('How text is shared', null, contextChip, 'info-circle');
+  contextInfo.removeAttribute('title');
+  const warningId = 'ai-sharing-warning';
+  const sharingTip = window.VylkTooltip.create({
+    trigger: contextInfo,
+    id: warningId,
+    place: (panel, rect) => window.VylkZenToolbar.placeNearSelection(window, panel, rect),
+  });
+  const recipient = document.createElement('strong');
+  let sharingSubject = '';
+  const contextRemove = button(
+    'Remove shared selection',
+    async () => {
+      await changeScope('none');
+      if (!closed && scope === 'none') prompt.focus({preventScroll: true});
+    },
+    contextChip,
+    'x',
+  );
   const contextDialog = document.createElement('div');
   contextDialog.id = 'ai-context-dialog';
   contextDialog.className = 'modal hidden';
@@ -262,14 +285,16 @@ export function create({
   const composer = document.createElement('form');
   composer.className = 'ai-composer';
   surface.append(composer);
+  composer.append(contextBar);
   const inputRow = text('div', '', composer);
   inputRow.className = 'ai-composer-input';
   const prompt = document.createElement('textarea');
   // Browsers keep typed text on disk to restore the page, unless told not to.
   prompt.autocomplete = 'off';
   prompt.id = 'ai-prompt';
-  prompt.rows = 1;
+  prompt.rows = 3;
   prompt.setAttribute('aria-label', 'Message');
+  prompt.setAttribute('aria-describedby', warningId);
   prompt.maxLength = 16384;
   prompt.placeholder = 'Ask AI…';
   inputRow.append(prompt);
@@ -291,8 +316,6 @@ export function create({
   const selectionOption = scopePicker.options[2];
   let refocusScope = false;
   scopeLabel.append(selectShell(document, scopePicker, {quiet: true}));
-  // What is shared sits beside the scope it belongs to: a word count that opens a preview.
-  sharing.append(contextBar);
   scopePicker.addEventListener(
     'change',
     async () => {
@@ -316,10 +339,10 @@ export function create({
   const thinking = document.createElement('input');
   thinking.type = 'checkbox';
   thinkingLabel.append(thinking, document.createTextNode(' Use thinking (slower)'));
-  // Its own line above the controls: the scope, word count, provider, and Send fill that row.
   inputRow.insertBefore(thinkingLabel, providerControls);
   void providers.refresh();
-  const send = button('Send', null, providerControls, 'send');
+  const send = button('Send', null, providerControls, 'arrow-up');
+  const sendIcon = send.querySelector('use');
   send.type = 'submit';
   send.className = 'btn-primary ai-send';
   send.addEventListener(
@@ -399,8 +422,11 @@ export function create({
   acceptAll.className = 'btn-primary';
   const retrySave = button('Retry save', () => operate(saveDraft), composer);
   retrySave.className = 'btn-primary';
-  const selectButton = button('Select this text', null, surface, 'quote');
-  selectButton.className = 'ai-select-text';
+  const selectButton = document.createElement('button');
+  selectButton.type = 'button';
+  selectButton.className = 'ai-selection-launch ai-select-text';
+  icon('sparkles', selectButton);
+  selectButton.append('Use AI');
   selectButton.hidden = true;
   const panelControls = createPanelControls({
     deviceState,
@@ -409,7 +435,8 @@ export function create({
     mount,
     surface,
     selectButton,
-    measureCaret,
+    measureSelection,
+    review: note,
     getSelection: reviewSelection,
     onSelectionChange: (selection) => {
       selectionCandidate = selection;
@@ -463,11 +490,17 @@ export function create({
     prefix.selectNodeContents(first);
     prefix.setEnd(range.startContainer, range.startOffset);
     const start = Number(first.dataset.sourceStart) + prefix.toString().length;
+    const topBoundary = noteHeader.getBoundingClientRect().bottom;
+    const {bottom} = note.getBoundingClientRect();
+    const rect = Array.from(range.getClientRects()).findLast(
+      (line) => line.width && line.bottom > topBoundary && line.top < bottom,
+    );
     return {
       start,
       end: start + range.toString().length,
       direction: 'forward',
-      rect: range.getBoundingClientRect(),
+      rect,
+      topBoundary,
     };
   }
   async function changeScope(nextScope, confirmed = false) {
@@ -625,6 +658,7 @@ export function create({
     discardGuard.destroy();
     lifetime.abort();
     statusResize.disconnect();
+    sharingTip.destroy();
     contextHighlight.destroy();
     mobileTabs.destroy();
     panelControls.destroy();
@@ -645,14 +679,29 @@ export function create({
   function render({content = true} = {}) {
     offlineNotice.hidden = online;
     contextHighlight.setScope(scope, original.start, original.end, original.value);
-    contextBar.hidden = scope === 'none';
     const shared = sharedText();
+    contextBar.hidden = !shared;
+    const provider = (shared && providers.name()) || '';
+    contextInfo.hidden = !provider;
+    const subject = scope === 'note' ? 'The entire note' : 'The selected text';
+    if (sharingSubject !== subject || recipient.textContent !== provider) {
+      sharingSubject = subject;
+      recipient.textContent = provider;
+      if (provider)
+        sharingTip.setContent(`${subject} goes to your server first, then to `, recipient, '.');
+      else sharingTip.setContent();
+    }
     if (shared !== countedText) {
+      const prefix = Array.from(shared.slice(0, 240).replace(/\s+/g, ' ').trim());
+      contextPrefix.textContent =
+        prefix.slice(0, 60).join('') + (prefix.length > 60 || shared.length > 240 ? '…' : '');
       const count = countWords(shared);
       contextCount.textContent = `${count} ${count === 1 ? 'word' : 'words'}`;
       countedText = shared;
     }
     contextTitle.textContent = scope === 'note' ? 'Shared note' : 'Shared selection';
+    contextRemove.title = scope === 'note' ? 'Remove shared note' : 'Remove shared selection';
+    contextRemove.setAttribute('aria-label', contextRemove.title);
     if (!contextDialog.classList.contains('hidden')) contextPreview.textContent = shared;
     panelControls.update();
     const pending = (session?.hunks || []).filter((hunk) => !hunk.decision);
@@ -667,6 +716,7 @@ export function create({
       Boolean(recovery) ||
       savePending ||
       (mobileTabs.mobile() && pending.length > 0);
+    contextRemove.disabled = scopePicker.disabled;
     if (refocusScope && !scopePicker.disabled) {
       refocusScope = false;
       if ([null, document.body].includes(document.activeElement))
@@ -791,8 +841,7 @@ export function create({
     send.disabled = savePending || (!stopping && (!online || !providers.value()));
     send.setAttribute('aria-label', stopping ? 'Cancel request' : 'Send');
     send.title = stopping ? 'Stop request' : 'Send (Enter)';
-    send.replaceChildren();
-    icon(stopping ? 'stop' : 'send', send);
+    sendIcon.setAttribute('href', stopping ? '#icon-stop' : '#icon-arrow-up');
     closeButton.disabled = busy && savePending;
     acceptAll.hidden = !pending.length;
     acceptAll.disabled = !online || busy || Boolean(recovery) || savePending;

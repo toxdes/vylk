@@ -148,7 +148,8 @@
     const tags = mergeValue(base.tags || '', local.tags || '', remote.tags || '');
     const content = mergeText(base.content || '', local.content || '', remote.content || '');
     if (title === null || tags === null || content === null) return null;
-    return {title, tags, content};
+    // Keep the note sensitive if either edit marks it.
+    return {title, tags, content, ...((local.sensitive || remote.sensitive) && {sensitive: true})};
   }
 
   return {lineHunks, mergeNoteVersions};

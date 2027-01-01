@@ -7,6 +7,8 @@
     cancelPreviewDelay,
     cancelPreviewRender,
     clearCurrentNote,
+    confirmSensitive,
+    cancelSensitive,
     dismissPreferences,
     document,
     getCurrentNoteID,
@@ -49,7 +51,13 @@
 
     async function openNote(
       id,
-      {route = 'push', isCurrent = () => true, leaveConfirmed = false, local = null} = {},
+      {
+        route = 'push',
+        isCurrent = () => true,
+        leaveConfirmed = false,
+        local = null,
+        confirmed = false,
+      } = {},
     ) {
       if (route !== 'none') routeRestoreGeneration++;
       // The note is open already, perhaps with an edit that is not saved yet.
@@ -64,6 +72,23 @@
       }
       const data = local ?? (await getLocalNote(id));
       if (!data || !isCurrent()) return false;
+      if (data.sensitive && !confirmed) {
+        const generation = routeRestoreGeneration;
+        // A restored note must not block startup or sync while the dialog is open.
+        if (!getCurrentNoteID() && !isDashboardVisible()) await loadDashboard({sync: false});
+        if (!isCurrent() || generation !== routeRestoreGeneration) return false;
+        const choice = confirmSensitive(id).then((accepted) => {
+          if (!isCurrent() || generation !== routeRestoreGeneration) return false;
+          if (accepted) return openNote(id, {route, isCurrent, leaveConfirmed, confirmed: true});
+          if (route === 'none') {
+            if (isEditorVisible() && getCurrentNoteID())
+              routes.setNote(getCurrentNoteID(), {replace: true});
+            else routes.setDashboard({replace: true});
+          }
+          return false;
+        });
+        return route === 'none' ? false : choice;
+      }
       await prepareNote(data);
       if (!isCurrent()) return false;
       if (isEditorVisible() && !leaveConfirmed && !(await beforeLeave())) return false;
@@ -270,8 +295,10 @@
       const {conflicts} = loaded;
       for (const conflictID of conflicts) {
         if (!isCurrent()) return;
+        const conflicted = await getLocalNote(conflictID);
         if (
-          (await getLocalNote(conflictID)) &&
+          conflicted &&
+          !conflicted.sensitive &&
           (await showConflictResolverFor(conflictID, isCurrent))
         )
           break;
@@ -319,6 +346,7 @@
       passive: true,
     });
     window.addEventListener('popstate', () => {
+      cancelSensitive?.();
       restoringHistoryRoute = true;
       void restoreRoute().finally(() => {
         restoringHistoryRoute = false;

@@ -132,6 +132,27 @@ func TestSyncMigrationSeedsExistingNotes(t *testing.T) {
 	}
 }
 
+func TestSavePreservesSensitivityWhenOmitted(t *testing.T) {
+	a := &app{db: testDatabase(t), notesDir: t.TempDir(), noteCache: notepkg.NewCache()}
+	for _, step := range []struct {
+		body string
+		want bool
+	}{
+		{`{"id":"private-note","title":"First","base_revision":0,"sensitive":true}`, true},
+		{`{"id":"private-note","title":"Legacy edit","base_revision":1}`, true},
+		{`{"id":"private-note","title":"Public","base_revision":2,"sensitive":false}`, false},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/notes", strings.NewReader(step.body))
+		req.Header.Set("Content-Type", "application/json")
+		result := httptest.NewRecorder()
+		a.handleSaveNote(result, req)
+		var saved note
+		if result.Code != http.StatusOK || json.Unmarshal(result.Body.Bytes(), &saved) != nil || saved.Sensitive != step.want {
+			t.Fatalf("save %s returned %d %s, want sensitive=%t", step.body, result.Code, result.Body, step.want)
+		}
+	}
+}
+
 func TestSaveRejectsStaleOfflineRevisionBeforeReplacingFile(t *testing.T) {
 	notesDir := t.TempDir()
 	db := testDatabase(t)

@@ -1989,6 +1989,11 @@ button.tag {
   font-family: inherit;
 }
 
+/* Counts the tags that do not fit on a phone's one line. */
+.note-tags-more {
+  display: none;
+}
+
 button.tag:hover {
   background: color-mix(in srgb, var(--tag-color) 22%, var(--card-bg));
 }
@@ -2377,6 +2382,33 @@ button.tag:hover {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.tooltip {
+  position: fixed;
+  z-index: var(--layer-popover);
+  display: flex;
+  width: max-content;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.tooltip > div {
+  max-width: var(--overlay-width-sm);
+  overflow: auto;
+}
+.tooltip::before {
+  position: absolute;
+  left: clamp(var(--space-4), var(--tooltip-anchor), 100% - var(--space-4));
+  top: 100%;
+  width: var(--space-2);
+  height: var(--space-2);
+  background: inherit;
+  content: '';
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.tooltip[data-side='below']::before {
+  top: 0;
 }
 
 /* Icon toolbar: a floating row of bare glyphs whose hit areas meet; the padding leaves room
@@ -3148,6 +3180,13 @@ header .prefs-btn {
   white-space: nowrap;
 }
 
+.note-meta:has(.icon) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+}
+
 .note-pin {
   display: inline-flex;
   flex: none;
@@ -3202,6 +3241,14 @@ header .prefs-btn {
   padding: var(--space-8) 0;
   color: var(--muted);
   font-size: var(--text-sm);
+  text-align: center;
+}
+
+.note-hidden-count {
+  grid-column: 1 / -1;
+  padding: var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-xs);
   text-align: center;
 }
 
@@ -3395,6 +3442,12 @@ header .prefs-btn {
   text-align: left;
 }
 
+.note-browser[data-layout='grid'] .note-meta:has(.icon) {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  margin-top: auto;
+}
+
 .note-browser[data-layout='grid'] .note-item-row > .note-pin {
   position: absolute;
   top: calc(var(--space-3) + (var(--text-md) * var(--leading-snug) - var(--icon-size)) / 2);
@@ -3457,6 +3510,15 @@ header .prefs-btn {
 
 .note-browser[data-layout='split'] .note-item .note-meta {
   grid-area: meta;
+  align-self: start;
+}
+
+.note-browser[data-layout='split'] .note-meta:has(.icon) {
+  flex-direction: column-reverse;
+  align-items: flex-end;
+}
+
+.note-browser[data-layout='split'] .note-item:has(.note-meta .icon) .note-main {
   align-self: start;
 }
 
@@ -10139,25 +10201,6 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   display: block;
 }
 
-.ai-select-text {
-  position: fixed;
-  z-index: var(--layer-sticky);
-  display: grid;
-  width: var(--icon-button-size);
-  height: var(--icon-button-size);
-  padding: 0;
-  place-items: center;
-  border: var(--hairline) solid var(--border-strong);
-  border-radius: var(--radius-control);
-  color: var(--fg);
-  background: var(--card-bg);
-  scroll-margin-block: var(--space-1);
-  scroll-margin-inline: var(--space-3);
-}
-.ai-select-text .icon {
-  transform: rotate(180deg);
-}
-
 #editor.has-ai-review .editor-panels > .panel-editor {
   flex: 1 1 0;
   max-width: none;
@@ -10209,27 +10252,52 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
 }
 
 .ai-context-chip {
-  display: flex;
+  flex: 1;
   min-width: 0;
+  gap: calc(var(--icon-button-size) - var(--icon-size-sm));
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+.ai-context-chip .icon-btn {
+  flex: none;
 }
 
 .ai-context-open {
-  min-height: var(--control-compact-height);
-  padding: 0 var(--space-1-5);
-  border: 0;
-  border-radius: var(--radius-control);
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--control-gap);
+  min-width: 0;
+  min-height: var(--icon-button-size);
+  padding: 0;
+  border-radius: inherit;
   background: transparent;
-  color: var(--muted);
-  font: inherit;
-  white-space: nowrap;
+  color: inherit;
+}
+.ai-context-open .icon {
+  transform: rotate(180deg);
 }
 .ai-context-open:hover:not(:disabled) {
-  background: var(--surface-hover);
-  color: var(--fg);
+  color: var(--ai-accent-text);
 }
 .ai-context-open:focus-visible {
   outline: var(--focus-outline);
   outline-offset: var(--focus-offset-inset);
+}
+
+.ai-context-prefix {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-context-count {
+  flex: none;
+  color: var(--muted);
+  font-weight: var(--weight-regular);
+  white-space: nowrap;
 }
 
 .ai-context-dialog {
@@ -10298,10 +10366,14 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
 
 .ai-composer .ai-send {
   flex: none;
-  width: var(--control-height);
-  height: var(--control-height);
-  min-height: var(--control-height);
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
   padding: 0;
+}
+@media (pointer: coarse) {
+  .ai-composer .ai-send {
+    --icon-button-size: var(--control-height);
+  }
 }
 
 .ai-composer-input {
@@ -10408,7 +10480,6 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
 .ai-composer textarea:focus-visible {
   outline: none;
 }
-.ai-composer small,
 .ai-composer [role='status'] {
   color: var(--muted);
   overflow-wrap: anywhere;
@@ -10668,8 +10739,7 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   visibility: hidden;
 }
 
-.ai-mobile-tabs,
-.ai-mobile-select-label {
+.ai-mobile-tabs {
   display: none;
 }
 
@@ -10723,14 +10793,16 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
     outline-offset: var(--focus-offset);
   }
   .ai-mobile-tabs .ai-select-text {
-    position: static;
     display: inline-flex;
     flex: none;
     align-items: center;
     gap: var(--space-1-5);
-    width: auto;
     height: var(--control-touch-size);
     padding: var(--space-1-5);
+    border: var(--hairline) solid var(--border-strong);
+    border-radius: var(--radius-control);
+    color: var(--fg);
+    background: var(--card-bg);
     font: inherit;
     font-size: var(--text-sm);
   }
@@ -10739,9 +10811,6 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   }
   .ai-mobile-tabs[data-active='ai'] .ai-select-text {
     display: none;
-  }
-  .ai-mobile-select-label {
-    display: inline;
   }
   .editor-panels > .ai-panel-resizer {
     display: none;
@@ -10941,6 +11010,8 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   }
   /* Dashboard */
   .dashboard-rail {
+    /* A long tag must not widen the page. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     padding: var(--space-2) var(--page-gutter) calc(2.5 * var(--control-touch-size));
   }
@@ -10980,15 +11051,15 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   .note-item-row:active {
     background-color: var(--surface-hover);
   }
-}
-@media (max-width: 40em) {
-  /* Title and preview, then tags, then the time on its own line. */
   .note-item {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'main' 'tags' 'meta';
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
     gap: var(--space-1-5);
     padding-block: var(--space-3);
   }
+}
+@media (max-width: 40em) {
   /* Room for the pin in the top-right corner, plus its tap area. */
   .note-item .note-main {
     padding-right: calc(var(--icon-size-md) + var(--space-3));
@@ -11005,30 +11076,36 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   .note-item .note-tags {
     overflow: hidden;
   }
-  /* List rows: the title, then one quiet line of time and tag dots. */
-  .note-browser:not([data-layout='grid']) .note-item {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas: 'main main' 'meta tags';
-    gap: var(--space-1) var(--space-2);
-  }
-  .note-browser:not([data-layout='grid']) .note-snippet {
+  .note-browser[data-layout='list'] .note-snippet {
     display: none;
   }
-  .note-browser:not([data-layout='grid']) .note-item .note-tags {
-    display: flex;
-    align-items: center;
+  .note-browser[data-layout='list'] .note-item .note-tags {
+    flex-wrap: wrap;
+    max-height: var(--badge-height);
     gap: var(--space-1);
   }
-  .note-browser:not([data-layout='grid']) {
-    /* Each tag shows as its dot; the name stays for screen readers but is clipped. */
-  }
-  .note-browser:not([data-layout='grid']) .note-item .note-tags .tag {
-    width: var(--dot-size);
-    min-height: 0;
-    gap: 0;
-    padding: 0;
+  .note-browser[data-layout='list'] .note-tags .tag {
+    max-width: 100%;
     overflow: hidden;
-    background: none;
+  }
+  .note-browser[data-layout='list'] .shows-all-tags .note-tags {
+    max-height: none;
+  }
+  .note-browser[data-layout='list'] .has-more-tags .note-tags {
+    margin-right: calc(var(--control-touch-size) + var(--space-1));
+  }
+  .note-browser[data-layout='list'] .has-more-tags .note-tags-more {
+    display: inline-flex;
+    position: absolute;
+    margin-left: var(--space-1);
+  }
+  .note-browser[data-layout='list'] {
+    /* A taller tap area than the chip. */
+  }
+  .note-browser[data-layout='list'] .note-tags-more::after {
+    position: absolute;
+    inset: calc((var(--badge-height) - var(--control-touch-size)) / 2) 0;
+    content: '';
   }
   /* Filters fold behind one button in the search field. */
   .filters-toggle {

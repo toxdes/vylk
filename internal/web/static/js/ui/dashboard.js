@@ -30,7 +30,11 @@
     return date.toLocaleDateString(undefined, options);
   }
 
-  const {matches, searchTerms, snippet} = root.VylkNoteSummary;
+  const {masked, matches, searchTerms, snippet} = root.VylkNoteSummary;
+
+  function displayTitle(note) {
+    return note.sensitive ? 'Hidden for privacy' : note.title || 'Untitled';
+  }
 
   /**
    * Notes arrive as summaries (no body). Bodies are read on demand:
@@ -69,7 +73,8 @@
     const browser = document.querySelector('#note-browser');
     const layoutGroup = document.querySelector('.note-layout');
     const reader = document.querySelector('#note-reader');
-    const notice = reader?.querySelector('.note-reader-notice');
+    const notice = reader?.querySelector('.note-reader-titles');
+    const sensitiveNotice = reader?.querySelector('.note-reader-sensitive');
     const filters = document.querySelector('#dashboard-filters');
     const filtersToggle = document.querySelector('#filters-toggle');
     const narrow = document.defaultView?.matchMedia?.(NARROW_QUERY);
@@ -82,9 +87,13 @@
     let mounted = new Map();
     let ranked = [];
     let shownNotes = [];
+    let tagFit = null;
+    const allTagsShown = new Set();
     let activeTag = null;
     let scope = 'all';
     let terms = [];
+    let allNotes = [];
+    let hideSensitive = false;
     let currentNotes = [];
     let currentConflicts = new Set();
     // Search: title and tag matches show at once; body matches arrive when the scan of
@@ -111,6 +120,19 @@
     const moreRows = document.createElement('li');
     moreRows.className = 'note-more';
     moreRows.setAttribute('aria-hidden', 'true');
+    const hiddenFooter = document.createElement('li');
+    hiddenFooter.className = 'note-hidden-count';
+    const hiddenCount = document.createTextNode('');
+    const preferencesLink = document.createElement('a');
+    preferencesLink.href = '/preferences/home';
+    preferencesLink.textContent = 'Preferences';
+    preferencesLink.addEventListener('click', (event) => {
+      if (!onOpenPreferences || event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      onOpenPreferences('hide-sensitive');
+    });
+    hiddenFooter.append(hiddenCount, ' · ', preferencesLink);
     const IntersectionObserverType = document.defaultView?.IntersectionObserver;
     const moreObserver =
       IntersectionObserverType &&
@@ -169,7 +191,8 @@
       const shown = notes.filter(
         (note) =>
           inScope(note) &&
-          (!terms.length || matches(note, terms) || Boolean(bodyMatches?.has(note.id))),
+          (!terms.length ||
+            (!note.sensitive && (matches(note, terms) || Boolean(bodyMatches?.has(note.id))))),
       );
       if (sort.value !== 'title') return shown;
       return [...shown].sort(
@@ -189,11 +212,13 @@
         preview,
         when,
         Boolean(note.pinned),
+        Boolean(note.sensitive),
         currentConflicts.has(note.id),
       ]);
     }
 
     function previewOf(note) {
+      if (note.sensitive) return '';
       if (!titleOnly) return note.snippet ?? snippet(note.content, note.title);
       return (terms.length && bodyMatches?.get(note.id)) || '';
     }
@@ -209,7 +234,7 @@
       const noteButton = row.querySelector(':scope > .note-item');
       noteButton.dataset.id = note.id;
       const title = noteButton.querySelector('.note-title');
-      title.replaceChildren(document.createTextNode(note.title || 'Untitled'));
+      title.textContent = displayTitle(note);
       if (currentConflicts.has(note.id)) {
         const conflict = document.createElement('span');
         conflict.className = 'note-conflict';
@@ -218,7 +243,10 @@
       }
       noteButton.querySelector('.note-snippet').textContent = preview;
       const meta = noteButton.querySelector('.note-meta');
-      meta.textContent = when;
+      const time = document.createElement('span');
+      time.textContent = when;
+      meta.replaceChildren(time);
+      if (note.sensitive) meta.prepend(root.VylkIcon.element(document, 'lock'));
       meta.title = formatDate(note.updated_at);
       noteButton.querySelector('.note-tags').innerHTML = noteTags(note.tags)
         .map((tag) => tagChip(tag, 'tag'))
@@ -253,6 +281,55 @@
       return row;
     }
 
+    // Phones give a note's tags one line. A button after the last tag that fits counts the
+    // rest and shows them. It sits beside the note's button, as a button cannot hold another.
+    function fitTags() {
+      tagFit = null;
+      if (!narrow?.matches || activeLayout() !== 'list') return;
+      const lines = [];
+      for (const [id, row] of mounted) {
+        const tags = [...row.querySelector('.note-tags').children];
+        row.classList.toggle('shows-all-tags', allTagsShown.has(id));
+        row.classList.remove('has-more-tags');
+        if (tags.length > 1 && !allTagsShown.has(id)) lines.push({row, tags});
+      }
+      const top = (element) => element.getBoundingClientRect().top;
+      const cut = lines.filter(({tags}) => top(tags.at(-1)) > top(tags[0]));
+      // The class keeps room for the button, which can push one more tag off the line.
+      for (const {row} of cut) row.classList.add('has-more-tags');
+      const places = cut.map(({row, tags}) => {
+        const fitting = tags.filter((tag) => top(tag) === top(tags[0]));
+        const last = fitting.at(-1).getBoundingClientRect();
+        const box = row.getBoundingClientRect();
+        // Home scales up as it appears.
+        const scale = box.width / row.offsetWidth || 1;
+        return {
+          row,
+          hidden: tags.length - fitting.length,
+          left: (last.right - box.left) / scale,
+          top: (last.top - box.top) / scale - row.clientTop,
+        };
+      });
+      for (const {row, hidden, left, top} of places) {
+        let button = row.querySelector(':scope > .note-tags-more');
+        if (!button) {
+          button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'tag note-tags-more';
+          button.dataset.color = '';
+          row.querySelector(':scope > .note-item').after(button);
+        }
+        button.textContent = `+${hidden}`;
+        button.setAttribute('aria-label', `Show ${hidden} more ${hidden === 1 ? 'tag' : 'tags'}`);
+        button.style.left = `${left}px`;
+        button.style.top = `${top}px`;
+      }
+    }
+
+    function scheduleTagFit() {
+      if (narrow?.matches) tagFit ??= document.defaultView.requestAnimationFrame(fitTags);
+    }
+
     // The layout last picked on this device, else the Home preference's default.
     function readLayout() {
       const saved = deviceState?.get('noteLayout');
@@ -272,6 +349,7 @@
       for (const option of layoutGroup?.querySelectorAll('[data-layout]') || [])
         option.setAttribute('aria-pressed', String(option.dataset.layout === activeLayout()));
       renderReader();
+      scheduleTagFit();
     }
 
     function setLayout(next) {
@@ -285,8 +363,8 @@
       for (let i = 0; i < mounted.size; i++) {
         const note = shownNotes[i];
         const value = relativeTime(note.updated_at, time);
-        const meta = mounted.get(note.id).querySelector('.note-meta');
-        if (meta.textContent !== value) meta.textContent = value;
+        const stamp = mounted.get(note.id).querySelector('.note-meta > span');
+        if (stamp.textContent !== value) stamp.textContent = value;
       }
       const shown = shownNotes.find((note) => note.id === reader?.dataset.noteId);
       if (shown) fillReaderTime(shown, time);
@@ -306,15 +384,42 @@
         button?.setAttribute('aria-current', 'true');
         currentButton = button;
       }
-      if (!note) return;
+      // An earlier preview can become private while the next body is loading.
+      const previous = reader.dataset.noteId;
+      if (
+        !note ||
+        (previous &&
+          previous !== note.id &&
+          !shownNotes.some((item) => item.id === previous && !item.sensitive))
+      ) {
+        if (!note && !reader.dataset.key && !previous) return;
+        ++readerLoad;
+        delete reader.dataset.key;
+        delete reader.dataset.noteId;
+        reader.querySelector('.note-reader-body').replaceChildren();
+        reader.querySelector('.note-reader-title').textContent = '';
+        reader.querySelector('.note-reader-tags').replaceChildren();
+        reader.querySelector('.note-reader-time').textContent = '';
+        if (sensitiveNotice) sensitiveNotice.hidden = true;
+        if (notice) notice.hidden = true;
+        if (!note) return;
+      }
       // The server's times are whole seconds, so two edits can share one.
       const {id, revision, updated_at, title, tags} = note;
-      const key = JSON.stringify([id, revision, updated_at, title, tags, titleOnly]);
+      const key = JSON.stringify([
+        id,
+        revision,
+        updated_at,
+        title,
+        tags,
+        titleOnly,
+        note.sensitive,
+      ]);
       if (reader.dataset.key === key) return;
       reader.dataset.key = key;
       const load = ++readerLoad;
       // Title only: the reader keeps the heading and never reads the body.
-      if (titleOnly) {
+      if (titleOnly || note.sensitive) {
         fillReader(note);
         return;
       }
@@ -330,7 +435,7 @@
           if (load !== readerLoad) return;
           // The next render tries a body that could not be read again.
           if (!full) delete reader.dataset.key;
-          fillReader(full || note);
+          fillReader(masked(full || note));
         });
     }
 
@@ -345,14 +450,15 @@
       if (reader.dataset.noteId !== note.id) body.scrollTop = 0;
       reader.dataset.noteId = note.id;
       onRead?.(note.id);
-      reader.querySelector('.note-reader-title').textContent = note.title || 'Untitled';
+      reader.querySelector('.note-reader-title').textContent = displayTitle(note);
       reader.querySelector('.note-reader-tags').innerHTML = noteTags(note.tags)
         .map((tag) => tagChip(tag, 'tag'))
         .join('');
       fillReaderTime(note, now());
-      body.hidden = titleOnly;
-      if (notice) notice.hidden = !titleOnly;
-      if (titleOnly) {
+      body.hidden = titleOnly || Boolean(note.sensitive);
+      if (notice) notice.hidden = !titleOnly || Boolean(note.sensitive);
+      if (sensitiveNotice) sensitiveNotice.hidden = !note.sensitive;
+      if (body.hidden) {
         body.replaceChildren();
         return;
       }
@@ -420,19 +526,6 @@
     }
 
     function reconcileRows(notes) {
-      if (notes.length === 0) {
-        mounted.clear();
-        const content = emptyContent();
-        const existing = list.querySelector(':scope > .note-empty');
-        if (
-          list.childElementCount === 1 &&
-          existing?.dataset.key === `${content.kind}:${content.text}`
-        )
-          return;
-        list.replaceChildren(emptyItem(content));
-        return;
-      }
-
       const existing = mounted;
       mounted = new Map();
       // Without an observer to page in more, every row renders.
@@ -443,8 +536,21 @@
         updateRow(row, note);
         return row;
       });
-      if (scan) rows.push(searchingRow);
+      const hidden = allNotes.length - currentNotes.length;
+      if (!notes.length) {
+        const content = emptyContent();
+        if (!hidden || content.kind !== 'start') {
+          const empty = list.querySelector(':scope > .note-empty');
+          rows.push(
+            empty?.dataset.key === `${content.kind}:${content.text}` ? empty : emptyItem(content),
+          );
+        }
+      } else if (scan) rows.push(searchingRow);
       if (paged.length < notes.length) rows.push(moreRows);
+      else if (hidden) {
+        hiddenCount.textContent = `${hidden} sensitive ${hidden === 1 ? 'note' : 'notes'} hidden`;
+        rows.push(hiddenFooter);
+      }
       rows.forEach((row, index) => {
         if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
       });
@@ -452,6 +558,7 @@
       [...list.children].forEach((row) => {
         if (!desiredRows.has(row)) row.remove();
       });
+      scheduleTagFit();
       if (!moreObserver) return;
       moreObserver.disconnect();
       if (moreRows.isConnected) moreObserver.observe(moreRows);
@@ -486,6 +593,7 @@
       const hidden = ranked.length - shown.length;
       more.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#icon-filter"></use></svg>${!ranked.length ? 'Tags' : hidden > 0 ? `${hidden} more` : 'All tags'}`;
       if (!menu.hidden) renderMenu(ranked);
+      else menuList.replaceChildren();
     }
 
     function renderCount(notes) {
@@ -500,11 +608,12 @@
     }
 
     function render(notes, conflicts) {
-      currentNotes = notes;
-      ranked = root.VylkTags.rank(root.VylkTags.count(notes));
-      clearMissingActiveTag(notes);
+      allNotes = notes;
+      currentNotes = hideSensitive ? notes.filter((note) => !note.sensitive) : notes.map(masked);
+      ranked = root.VylkTags.rank(root.VylkTags.count(currentNotes));
+      clearMissingActiveTag(currentNotes);
       currentConflicts = conflicts;
-      renderCount(notes);
+      renderCount(currentNotes);
       // Notes changed, so earlier body matches may be stale: search again in place.
       lastScan = null;
       if (terms.length) void scanBodies();
@@ -575,9 +684,13 @@
       const within =
         lastScan?.scopeKey === scopeKey && narrows(lastScan.terms, query)
           ? lastScan.found
-          : scope === 'all' && !activeTag
+          : scope === 'all' && !activeTag && !allNotes.some((note) => note.sensitive)
             ? null
-            : new Set(currentNotes.filter(inScope).map((note) => note.id));
+            : new Set(
+                currentNotes
+                  .filter((note) => !note.sensitive && inScope(note))
+                  .map((note) => note.id),
+              );
       list.setAttribute('aria-busy', 'true');
       let found = null;
       try {
@@ -686,6 +799,12 @@
       }
       const note = event.target.closest('.note-item-row')?.querySelector('.note-item');
       if (!note) return;
+      if (event.target.closest('.note-tags-more')) {
+        allTagsShown.add(note.dataset.id);
+        note.focus({preventScroll: true});
+        fitTags();
+        return;
+      }
       // In the split layout a click previews. A double click, Enter on the previewed note, or the
       // preview's Edit button opens it.
       const reopen = event.detail === 0 && note.dataset.id === selectedID;
@@ -706,12 +825,21 @@
       if (option) setLayout(option.dataset.layout);
     });
     narrow?.addEventListener?.('change', applyLayout);
+    // Also runs once Home shows, and when a font arrives.
+    const ResizeObserverType = document.defaultView?.ResizeObserver;
+    if (ResizeObserverType) new ResizeObserverType(fitTags).observe(list);
     applyLayout();
 
     function setDefaultLayout(value) {
       defaultLayout = LAYOUTS.includes(value) ? value : 'list';
       layout = readLayout();
       applyLayout();
+    }
+
+    function setHideSensitive(value) {
+      if (hideSensitive === value) return;
+      hideSensitive = value;
+      render(allNotes, currentConflicts);
     }
 
     function setTitleOnly(value) {
@@ -728,6 +856,7 @@
       refreshTimes,
       render,
       setDefaultLayout,
+      setHideSensitive,
       setTitleOnly,
     };
   }

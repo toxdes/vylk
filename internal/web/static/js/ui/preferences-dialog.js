@@ -53,6 +53,7 @@
       $('#pref-syntax-highlight').checked = !preferences.hideSyntaxHighlight;
       $('#pref-interactive-preview').checked = preferences.interactivePreview;
       $('#pref-home-hide-content').checked = preferences.homeHideContent;
+      $('#pref-home-hide-sensitive').checked = preferences.homeHideSensitive;
       $('#pref-show-app-version').checked = preferences.showAppVersion;
       $('#pref-thumbnails').checked = preferences.thumbnails;
       $('#pref-link-previews').checked = linkPreviews.enabled();
@@ -87,17 +88,18 @@
       else closeEncryptionDetail();
     }
 
-    function open({route = 'push', section, detail = null, list = !section} = {}) {
+    function open({route = 'push', section, detail = null, list = !section, initialFocus} = {}) {
+      const options = {route, section, detail, list, initialFocus};
       if (route === 'push') {
         const ready = beforeOpen();
         if (ready?.then) {
           return ready.then((allowed) => {
-            if (allowed) show({route, section, detail, list});
+            if (allowed) show(options);
           });
         }
         if (!ready) return;
       }
-      show({route, section, detail, list});
+      show(options);
     }
 
     /* Phones show the section list or one section; wider screens show both. */
@@ -107,7 +109,7 @@
 
     const onPhone = () => global.matchMedia('(max-width: 640px)').matches;
 
-    function show({route, section = 'appearance', detail, list}) {
+    function show({route, section = 'appearance', detail, list, initialFocus}) {
       render();
       const modal = $('#prefs-modal');
       const opening = modal.classList.contains('hidden') || modal.classList.contains('is-closing');
@@ -122,7 +124,8 @@
       selectSection(section);
       suppressSectionRoute = false;
       if (section === 'encryption') selectDetail(detail, {updateRoute: false});
-      if (opening && !detail) $('#prefs-title').focus({preventScroll: true});
+      if (initialFocus) initialFocus.focus();
+      else if (opening && !detail) $('#prefs-title').focus({preventScroll: true});
       else if (list && !opening) $('.prefs-nav.active').focus();
     }
 
@@ -220,6 +223,7 @@
     bindCheckbox('#pref-syntax-highlight', 'hideSyntaxHighlight', true);
     bindCheckbox('#pref-interactive-preview', 'interactivePreview');
     bindCheckbox('#pref-home-hide-content', 'homeHideContent');
+    bindCheckbox('#pref-home-hide-sensitive', 'homeHideSensitive');
     bindCheckbox('#pref-show-app-version', 'showAppVersion');
     bindCheckbox('#pref-thumbnails', 'thumbnails');
     $('#pref-link-previews').addEventListener('change', function () {

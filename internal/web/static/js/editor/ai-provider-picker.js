@@ -66,6 +66,7 @@ export function create({document, parent, api, signal, onChanged, onError}) {
   return {
     refresh,
     value: () => selected?.id,
+    name: () => selected?.name,
     setDisabled(value) {
       disabled = value;
       update();

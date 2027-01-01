@@ -25,6 +25,7 @@ type Preferences struct {
 	HideCursorHighlight       bool                        `json:"hideCursorHighlight"`
 	HideSyntaxHighlight       bool                        `json:"hideSyntaxHighlight"`
 	InteractivePreview        bool                        `json:"interactivePreview"`
+	HomeHideSensitive         bool                        `json:"homeHideSensitive"`
 	HomeHideContent           bool                        `json:"homeHideContent"`
 	ShowAppVersion            bool                        `json:"showAppVersion"`
 	ShowEncryptionStatus      bool                        `json:"showEncryptionStatus"`
@@ -115,7 +116,7 @@ var fieldNames = map[string]struct{}{
 	"reduceMotion": {},
 	"autoSave":     {}, "startView": {}, "startZen": {}, "hideToolbar": {}, "hideSaveButton": {},
 	"saveButtonLocation": {}, "collapseDetails": {}, "showTags": {}, "viewControlsPosition": {}, "hideCursorHighlight": {}, "hideSyntaxHighlight": {},
-	"interactivePreview": {}, "homeHideContent": {}, "homeDefaultLayout": {}, "showAppVersion": {}, "showEncryptionStatus": {}, "statusDisplay": {}, "contentWidth": {},
+	"interactivePreview": {}, "homeHideContent": {}, "homeHideSensitive": {}, "homeDefaultLayout": {}, "showAppVersion": {}, "showEncryptionStatus": {}, "statusDisplay": {}, "contentWidth": {},
 	"imageQuality": {}, "unusedFiles": {}, "thumbnails": {}, "linkPreviews": {},
 	"zenPageWidth": {}, "theme": {}, "accentColor": {}, "fontFamily": {},
 	"fontFamilyGoogle": {}, "fontSize": {}, "editorFontFamily": {},

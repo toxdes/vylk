@@ -204,7 +204,12 @@
   // one version above the text of another.
   async function encryptNote(note, keys, vaultID, epoch) {
     const content = encoder.encode(note.content);
-    const details = {title: note.title, tags: note.tags, body_sha256: await bodyHash(content)};
+    const details = {
+      title: note.title,
+      tags: note.tags,
+      sensitive: Boolean(note.sensitive),
+      body_sha256: await bodyHash(content),
+    };
     const [summary, body] = await Promise.all([
       encrypt(
         keys.summary,
@@ -253,14 +258,20 @@
       open('summary'),
       note.body === undefined ? undefined : open('body'),
     ]);
-    const {title, tags, body_sha256: hash} = JSON.parse(decoder.decode(summaryBytes));
-    if (typeof title !== 'string' || typeof tags !== 'string')
+    const {
+      title,
+      tags,
+      sensitive = false,
+      body_sha256: hash,
+    } = JSON.parse(decoder.decode(summaryBytes));
+    if (typeof title !== 'string' || typeof tags !== 'string' || typeof sensitive !== 'boolean')
       throw new Error('invalid encrypted note summary');
-    if (!bodyBytes) return {title, tags};
+    const summary = sensitive ? {title, tags, sensitive} : {title, tags};
+    if (!bodyBytes) return summary;
     // Earlier versions of vylk saved no hash.
     if (hash !== undefined && hash !== (await bodyHash(bodyBytes)))
       throw new Error('the server sent the title and the text of different versions of a note');
-    return {title, tags, content: bodyDecoder.decode(bodyBytes)};
+    return {...summary, content: bodyDecoder.decode(bodyBytes)};
   }
 
   // Files: the marker, then 1 MiB plaintext chunks, each sealed as [12-byte nonce][ciphertext

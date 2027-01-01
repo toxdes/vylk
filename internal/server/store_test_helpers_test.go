@@ -32,7 +32,7 @@ func upsertNote(db *sql.DB, id, title, filename, tags string) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := store.UpsertNoteTx(tx, id, title, filename, tags, time.Now().UTC().Format(time.RFC3339)); err != nil {
+	if _, err := store.UpsertNoteTx(tx, id, title, filename, tags, time.Now().UTC().Format(time.RFC3339), nil); err != nil {
 		return err
 	}
 	return tx.Commit()

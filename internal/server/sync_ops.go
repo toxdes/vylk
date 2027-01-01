@@ -240,7 +240,7 @@ func (a *app) applySyncOperation(deviceID string, operation syncOperationRequest
 			return syncOperationResult{}, err
 		}
 		tags := notepkg.NormalizeTags(operation.Tags)
-		if result.Revision, err = store.UpsertNoteTx(tx, operation.NoteID, operation.Title, operation.NoteID+".md", tags, now); err != nil {
+		if result.Revision, err = store.UpsertNoteTx(tx, operation.NoteID, operation.Title, operation.NoteID+".md", tags, now, operation.Sensitive); err != nil {
 			return syncOperationResult{}, err
 		}
 		result.UpdatedAt = now

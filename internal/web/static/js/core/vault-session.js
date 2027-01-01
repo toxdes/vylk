@@ -438,7 +438,15 @@
       if (!unlocked()) throw new Error('vault is locked');
       if (note.epoch !== config.epoch) throw new Error('note uses an unavailable vault key epoch');
       // Only the envelopes speak for the note; the server writes the rest.
-      const {summary: _s, body: _b, title: _t, tags: _g, content: _c, ...routing} = note;
+      const {
+        summary: _s,
+        body: _b,
+        title: _t,
+        tags: _g,
+        sensitive: _sensitive,
+        content: _c,
+        ...routing
+      } = note;
       return {
         ...routing,
         ...(await cryptography.decryptNote(note, keys, config.vault_id, note.epoch)),
@@ -579,10 +587,10 @@
       const outgoing = {...options.body};
       outgoing.operations = await Promise.all(
         outgoing.operations.map(async (operation) => {
-          const {title, tags, content, ...routing} = operation;
+          const {title, tags, sensitive, content, ...routing} = operation;
           if (operation.type === 'note.save') {
             const envelopes = await cryptography.encryptNote(
-              {id: operation.note_id, title, tags, content},
+              {id: operation.note_id, title, tags, sensitive, content},
               keys,
               config.vault_id,
               config.epoch,
@@ -710,7 +718,12 @@
         for (const item of remaining) {
           const source = await apiClient.request(`/api/notes/${encodeURIComponent(item.id)}`);
           if (source.revision !== item.revision) throw new Error('note changed during migration');
-          onProgress(`Encrypting note ${source.title || 'Untitled'}`, sealedNotes / notes);
+          onProgress(
+            source.sensitive
+              ? 'Encrypting sensitive note'
+              : `Encrypting note ${source.title || 'Untitled'}`,
+            sealedNotes / notes,
+          );
           const envelopes = await cryptography.encryptNote(source, noteKeys, vaultID, 1);
           await apiClient.request('/api/vault/migration/stage', {
             method: 'POST',
@@ -723,6 +736,7 @@
           if (
             decrypted.title !== source.title ||
             decrypted.tags !== source.tags ||
+            Boolean(decrypted.sensitive) !== Boolean(source.sensitive) ||
             decrypted.content !== source.content
           )
             throw new Error('encrypted note did not round-trip');

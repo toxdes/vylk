@@ -38,6 +38,7 @@ type Operation struct {
 	Tags           string                  `json:"tags,omitempty"`
 	Content        string                  `json:"content,omitempty"`
 	BaseContent    string                  `json:"base_content,omitempty"`
+	Sensitive      *bool                   `json:"sensitive,omitempty"`
 	Pinned         bool                    `json:"pinned,omitempty"`
 	Prefs          *preference.Preferences `json:"prefs,omitempty"`
 	AssetIDs       *[]string               `json:"asset_ids,omitempty"`
