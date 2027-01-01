@@ -1989,6 +1989,11 @@ button.tag {
   font-family: inherit;
 }
 
+/* Counts the tags that do not fit on a phone's one line. */
+.note-tags-more {
+  display: none;
+}
+
 button.tag:hover {
   background: color-mix(in srgb, var(--tag-color) 22%, var(--card-bg));
 }
@@ -11005,6 +11010,8 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   }
   /* Dashboard */
   .dashboard-rail {
+    /* A long tag must not widen the page. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     padding: var(--space-2) var(--page-gutter) calc(2.5 * var(--control-touch-size));
   }
@@ -11080,6 +11087,25 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   .note-browser[data-layout='list'] .note-tags .tag {
     max-width: 100%;
     overflow: hidden;
+  }
+  .note-browser[data-layout='list'] .shows-all-tags .note-tags {
+    max-height: none;
+  }
+  .note-browser[data-layout='list'] .has-more-tags .note-tags {
+    margin-right: calc(var(--control-touch-size) + var(--space-1));
+  }
+  .note-browser[data-layout='list'] .has-more-tags .note-tags-more {
+    display: inline-flex;
+    position: absolute;
+    margin-left: var(--space-1);
+  }
+  .note-browser[data-layout='list'] {
+    /* A taller tap area than the chip. */
+  }
+  .note-browser[data-layout='list'] .note-tags-more::after {
+    position: absolute;
+    inset: calc((var(--badge-height) - var(--control-touch-size)) / 2) 0;
+    content: '';
   }
   /* Filters fold behind one button in the search field. */
   .filters-toggle {

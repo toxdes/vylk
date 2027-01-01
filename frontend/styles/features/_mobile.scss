@@ -82,6 +82,8 @@
 
   /* Dashboard */
   .dashboard-rail {
+    /* A long tag must not widen the page. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     padding: var(--space-2) var(--page-gutter) calc(2.5 * var(--control-touch-size));
   }
@@ -170,6 +172,27 @@
     .note-tags .tag {
       max-width: 100%;
       overflow: hidden;
+    }
+
+    .shows-all-tags .note-tags {
+      max-height: none;
+    }
+
+    .has-more-tags .note-tags {
+      margin-right: calc(var(--control-touch-size) + var(--space-1));
+    }
+
+    .has-more-tags .note-tags-more {
+      display: inline-flex;
+      position: absolute;
+      margin-left: var(--space-1);
+    }
+
+    /* A taller tap area than the chip. */
+    .note-tags-more::after {
+      position: absolute;
+      inset: calc((var(--badge-height) - var(--control-touch-size)) / 2) 0;
+      content: '';
     }
   }
 

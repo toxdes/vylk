@@ -264,6 +264,11 @@ button.tag {
   font-family: inherit;
 }
 
+/* Counts the tags that do not fit on a phone's one line. */
+.note-tags-more {
+  display: none;
+}
+
 button.tag:hover {
   background: color-mix(in srgb, var(--tag-color) 22%, var(--card-bg));
 }

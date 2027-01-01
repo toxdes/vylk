@@ -13,7 +13,7 @@ function memoryDeviceState() {
   return {get: (key) => values.get(key), set: (key, value) => values.set(key, value)};
 }
 
-function createDashboard(overrides = {}) {
+function createDashboard({setup, ...overrides} = {}) {
   const dom = new JSDOM(
     `<p id="note-count"></p><input id="note-search">
      <button id="filters-toggle" aria-expanded="false"></button>
@@ -30,6 +30,7 @@ function createDashboard(overrides = {}) {
        </article>
      </div>`,
   );
+  setup?.(dom.window);
   const opened = [];
   const pinned = [];
   const dashboard = globalThis.VylkDashboard.create({
@@ -655,4 +656,46 @@ describe('stored bodies', () => {
     expect(age.textContent).not.toBe(before);
     expect(age.textContent).toContain('5');
   });
+});
+
+test('phones count the tags that do not fit and show them all in place', () => {
+  // Three tags fit on a line, two while the count takes its room.
+  const view = createDashboard({
+    setup(page) {
+      page.matchMedia = () => ({matches: true});
+      page.requestAnimationFrame = (run) => run();
+      page.HTMLElement.prototype.getBoundingClientRect = function () {
+        const index = this.matches('.note-tags .tag')
+          ? [...this.parentElement.children].indexOf(this)
+          : 0;
+        const fits = this.closest('.has-more-tags') ? 2 : 3;
+        return {left: 0, right: 50 * ((index % fits) + 1), top: 20 * Math.floor(index / fits)};
+      };
+    },
+  });
+  const render = (tags) =>
+    view.dashboard.render(
+      [
+        {id: 'a', title: 'Trip', tags, updated_at: '1'},
+        {id: 'b', title: 'Plan', tags: 'home, work, garden', updated_at: '1'},
+      ],
+      new Set(),
+    );
+  render('one, two, three, four, five');
+  const [row, fitting] = view.document.querySelectorAll('.note-item-row');
+  const more = row.querySelector('.note-tags-more');
+  expect(fitting.querySelector('.note-tags-more')).toBeNull();
+  expect(more.textContent).toBe('+3');
+  expect(more.getAttribute('aria-label')).toBe('Show 3 more tags');
+  expect(more.closest('.note-item')).toBeNull();
+  expect(more.style.left).toBe('100px');
+
+  render('one, two, three, four');
+  expect(more.textContent).toBe('+2');
+  more.click();
+  expect(view.opened).toEqual([]);
+  expect(row.matches('.shows-all-tags:not(.has-more-tags)')).toBe(true);
+  expect(view.document.activeElement).toBe(row.querySelector('.note-item'));
+  render('one, two, three, four, five');
+  expect(row.matches('.shows-all-tags:not(.has-more-tags)')).toBe(true);
 });

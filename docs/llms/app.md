@@ -13,7 +13,7 @@ How every part of the app behaves.
 
 The tags appear above the notes list. Select a tag to show only the notes that have it. Select **All** to show every note.
 
-On phones, the list shows one row of tags per note.
+On phones, the list shows one row of tags per note. If more tags do not fit, select **+2** (or the number shown) at the end of the row to show them all.
 
 To change the order of a note's tags, drag a tag in **Edit note**. With the keyboard, press Backspace in the tags field to select a tag, then press `Alt+Left` or `Alt+Right`. Select **Save** to keep the new order.
 

@@ -87,6 +87,8 @@
     let mounted = new Map();
     let ranked = [];
     let shownNotes = [];
+    let tagFit = null;
+    const allTagsShown = new Set();
     let activeTag = null;
     let scope = 'all';
     let terms = [];
@@ -279,6 +281,55 @@
       return row;
     }
 
+    // Phones give a note's tags one line. A button after the last tag that fits counts the
+    // rest and shows them. It sits beside the note's button, as a button cannot hold another.
+    function fitTags() {
+      tagFit = null;
+      if (!narrow?.matches || activeLayout() !== 'list') return;
+      const lines = [];
+      for (const [id, row] of mounted) {
+        const tags = [...row.querySelector('.note-tags').children];
+        row.classList.toggle('shows-all-tags', allTagsShown.has(id));
+        row.classList.remove('has-more-tags');
+        if (tags.length > 1 && !allTagsShown.has(id)) lines.push({row, tags});
+      }
+      const top = (element) => element.getBoundingClientRect().top;
+      const cut = lines.filter(({tags}) => top(tags.at(-1)) > top(tags[0]));
+      // The class keeps room for the button, which can push one more tag off the line.
+      for (const {row} of cut) row.classList.add('has-more-tags');
+      const places = cut.map(({row, tags}) => {
+        const fitting = tags.filter((tag) => top(tag) === top(tags[0]));
+        const last = fitting.at(-1).getBoundingClientRect();
+        const box = row.getBoundingClientRect();
+        // Home scales up as it appears.
+        const scale = box.width / row.offsetWidth || 1;
+        return {
+          row,
+          hidden: tags.length - fitting.length,
+          left: (last.right - box.left) / scale,
+          top: (last.top - box.top) / scale - row.clientTop,
+        };
+      });
+      for (const {row, hidden, left, top} of places) {
+        let button = row.querySelector(':scope > .note-tags-more');
+        if (!button) {
+          button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'tag note-tags-more';
+          button.dataset.color = '';
+          row.querySelector(':scope > .note-item').after(button);
+        }
+        button.textContent = `+${hidden}`;
+        button.setAttribute('aria-label', `Show ${hidden} more ${hidden === 1 ? 'tag' : 'tags'}`);
+        button.style.left = `${left}px`;
+        button.style.top = `${top}px`;
+      }
+    }
+
+    function scheduleTagFit() {
+      if (narrow?.matches) tagFit ??= document.defaultView.requestAnimationFrame(fitTags);
+    }
+
     // The layout last picked on this device, else the Home preference's default.
     function readLayout() {
       const saved = deviceState?.get('noteLayout');
@@ -298,6 +349,7 @@
       for (const option of layoutGroup?.querySelectorAll('[data-layout]') || [])
         option.setAttribute('aria-pressed', String(option.dataset.layout === activeLayout()));
       renderReader();
+      scheduleTagFit();
     }
 
     function setLayout(next) {
@@ -506,6 +558,7 @@
       [...list.children].forEach((row) => {
         if (!desiredRows.has(row)) row.remove();
       });
+      scheduleTagFit();
       if (!moreObserver) return;
       moreObserver.disconnect();
       if (moreRows.isConnected) moreObserver.observe(moreRows);
@@ -746,6 +799,12 @@
       }
       const note = event.target.closest('.note-item-row')?.querySelector('.note-item');
       if (!note) return;
+      if (event.target.closest('.note-tags-more')) {
+        allTagsShown.add(note.dataset.id);
+        note.focus({preventScroll: true});
+        fitTags();
+        return;
+      }
       // In the split layout a click previews. A double click, Enter on the previewed note, or the
       // preview's Edit button opens it.
       const reopen = event.detail === 0 && note.dataset.id === selectedID;
@@ -766,6 +825,9 @@
       if (option) setLayout(option.dataset.layout);
     });
     narrow?.addEventListener?.('change', applyLayout);
+    // Also runs once Home shows, and when a font arrives.
+    const ResizeObserverType = document.defaultView?.ResizeObserver;
+    if (ResizeObserverType) new ResizeObserverType(fitTags).observe(list);
     applyLayout();
 
     function setDefaultLayout(value) {
