@@ -50,3 +50,30 @@ test('a math fence keeps its delimiters out of snippets and shows the formula', 
   expect(excerpt(content, ['mc'])).toBe('E = mc^2');
   expect(snippet('```latex\nx = 1\n```', 'Note')).toBe('x = 1');
 });
+
+test('tags that show as formatting leave their text in snippets and excerpts', () => {
+  const {excerpt, snippet} = globalThis.VylkNoteSummary;
+  const content =
+    'Press <kbd>Ctrl</kbd> + <KBD>K</KBD>, H<sub>2</sub>O, x<sup>2</sup>, <mark>this **<u>matters</u>**</mark>';
+  expect(snippet(content, 'Note')).toBe('Press Ctrl + K, H2O, x2, this matters');
+  expect(excerpt(content, ['matters'])).toBe('Press Ctrl + K, H2O, x2, this matters');
+  expect(snippet('| a |\n| --- |\n| <kbd>Tab</kbd> |', 'Note')).toBe('Tab');
+  // What the editor shows as text stays.
+  for (const text of ['a <kbd>b', 'a <mark class="x">b</mark>', 'a <b>c</b>'])
+    expect(snippet(text, 'Note')).toBe(text);
+  expect(snippet('Use `<kbd>Esc</kbd>` here', 'Note')).toBe('Use <kbd>Esc</kbd> here');
+});
+
+test('comments stay out of snippets and excerpts', () => {
+  const {excerpt, snippet} = globalThis.VylkNoteSummary;
+  expect(snippet('a<!-- x --> b\n<!-- y --> c <!-- z -->', 'Note')).toBe('a b · c');
+  const content = 'Top\n\n<!--\nDescribe it\n\n- [ ] Tests\n--> after\n\nEnd';
+  expect(snippet(content, 'Note')).toBe('Top · after · End');
+  expect(excerpt(`${content}\nmore tests`, ['tests'])).toBe('more tests');
+  expect(excerpt(content, ['describe'])).toBe('');
+  // A long one before the text does not use up the snippet.
+  expect(snippet(`<!--\n${'word '.repeat(600)}\n-->\nBody`, 'Note')).toBe('Body');
+  // One that never closes is text, and so is one in code.
+  expect(snippet('<!-- a\nb', 'Note')).toBe('<!-- a · b');
+  expect(snippet('```\n<!--\na\n-->\n```\nb', 'Note')).toBe('<!-- · a · --> · b');
+});
