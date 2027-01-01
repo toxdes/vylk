@@ -37,6 +37,7 @@ type Plan struct {
 	Sections              int `json:"sections"`
 	EstimatedTokens       int `json:"estimated_input_tokens"`
 	source, prompt, scope string
+	instructions          string
 	blocks                [][]Block
 	ranges                []Section
 	history               []Message
@@ -210,6 +211,10 @@ func (p *Plan) request(index int, mode string, tools *turnTools, names []string)
 }
 
 func (p *Plan) conversation(system string, input providerContext) []Message {
+	if p.instructions != "" {
+		input.Instructions = p.instructions
+		system += AgentPrompt
+	}
 	data, _ := json.Marshal(input)
 	messages := []Message{{"system", system}}
 	messages = append(messages, p.history...)

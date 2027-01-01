@@ -2,8 +2,10 @@
 import {create as createContextHighlight} from './ai-context-highlight.js';
 import {create as createPanelControls} from './ai-panel-controls.js';
 import {create as createProviderPicker} from './ai-provider-picker.js';
+import {create as createAgentMenu, parseMention} from './ai-agent-menu.js';
 import {selectShell} from '../ui/select-shell.js';
 import {create as createMobileTabs} from './ai-mobile-tabs.js';
+import {create as createRichReview} from './ai-rich-review.js';
 import {create as createDiscardGuard} from './ai-discard-guard.js';
 import {changedRanges} from './ai-word-diff.js';
 import {changedSpan, mapOffset, mergeEdits} from './ai-rebase.js';
@@ -19,10 +21,13 @@ export function create({
   modal,
   measureSelection,
   countWords,
+  manageAgents,
+  // The Rich editor, when the note is open in it.
+  rich = null,
   online = true,
 }) {
   const original = snapshot();
-  const source = document.querySelector('#note-content');
+  const source = rich?.element || document.querySelector('#note-content');
   const mount = document.querySelector('#editor-panels') || source.parentElement;
   const lifetime = new AbortController();
   const discardGuard = createDiscardGuard({document, modal});
@@ -34,6 +39,9 @@ export function create({
   // A synced edit waits for the running request, then rebases the review.
   let remotePending = false;
   let savePending = false;
+  // Where the caret goes back to in Rich, and whether the note has changed since.
+  let caret = original.end;
+  let edited = false;
   let recovery = null;
   let answeredJob = null;
   let activePlan = null;
@@ -47,7 +55,7 @@ export function create({
   let historyBytes = 0;
   const oldScroll = source.scrollTop;
   const readonly = [
-    source,
+    rich ? null : source,
     document.querySelector('#note-title'),
     document.querySelector('#note-tags-entry'),
   ]
@@ -62,8 +70,10 @@ export function create({
     showToast('Close AI to edit the note.', 'warning');
   }
   const editEvents = {signal: lifetime.signal};
-  for (const [node, wasReadOnly] of readonly) {
-    if (wasReadOnly) continue;
+  const note = document.createElement('div');
+  // Rich shows a copy of the note to read only, so every edit of it is one of these.
+  const locked = readonly.filter(([, wasReadOnly]) => !wasReadOnly).map(([node]) => node);
+  for (const node of rich ? [...locked, note] : locked) {
     node.addEventListener(
       'keydown',
       (event) => {
@@ -86,7 +96,6 @@ export function create({
   // A class, not `:has(.ai-review)`: that selector restyles the editor on every DOM insert.
   const editorRoot = surface.closest('#editor');
   editorRoot?.classList.add('has-ai-review');
-  const contextHighlight = createContextHighlight({document, source, value: original.value});
 
   function text(tag, value, parent = surface) {
     const node = document.createElement(tag);
@@ -211,6 +220,30 @@ export function create({
     signal: lifetime.signal,
   });
 
+  // An agent that works on the whole note shares it, unless some text is shared already. The
+  // conversation so far stays.
+  function shareForAgent(agent) {
+    if (!agent.share_note || scope !== 'none' || !original.value) return;
+    if (!online || busy || recovery || savePending) return;
+    scope = 'note';
+    contextDirty = Boolean(session);
+    render();
+  }
+
+  // One press puts an agent in the message, also where a slash is far away on the keyboard.
+  function renderAgents(agents) {
+    agentRows.hidden = !agents.length;
+    agentRows.replaceChildren();
+    if (!agents.length) return;
+    text('p', 'Agents', agentRows).className = 'ai-empty-label';
+    for (const agent of agents.slice(0, 5)) {
+      const row = button(`/${agent.name}`, () => agentMenu.insert(agent), agentRows);
+      row.className = 'ai-suggestion';
+      row.prepend(icon('sparkles', row));
+    }
+    render({content: false});
+  }
+
   function sharedText() {
     return scope === 'note'
       ? original.value
@@ -235,8 +268,11 @@ export function create({
   offlineNotice.setAttribute('role', 'status');
   const emptyState = text('div', '', body);
   emptyState.className = 'ai-empty-state';
+  const agentRows = text('div', '', emptyState);
+  agentRows.className = 'ai-empty-agents';
+  agentRows.hidden = true;
   text('p', 'Suggestions', emptyState).className = 'ai-empty-label';
-  const suggestions = [
+  for (const [label, query, iconName] of [
     ['Fix grammar and typos', 'Fix grammar and typos in the shared text.', 'check'],
     [
       'Break this task into actionable subtasks',
@@ -244,7 +280,7 @@ export function create({
       'list',
     ],
     ['Insert a quote', 'Insert a quote.', 'quote'],
-  ].map(([label, query, iconName]) => {
+  ]) {
     const suggestion = button(
       label,
       () => {
@@ -257,8 +293,7 @@ export function create({
     );
     suggestion.className = 'ai-suggestion';
     suggestion.prepend(icon(iconName, document.createDocumentFragment()));
-    return suggestion;
-  });
+  }
   const conversation = text('div', '', body);
   conversation.className = 'ai-conversation';
   const status = text('div', '', body);
@@ -269,19 +304,32 @@ export function create({
     if (busy && !savePending) revealConversation();
   });
   statusResize.observe(body);
-  const note = text('div', '', source.parentElement);
+  source.parentElement.append(note);
   note.className = 'ai-note-review';
   note.hidden = true;
   note.setAttribute('aria-label', 'Suggested changes');
   note.setAttribute('role', 'region');
-  const sourceStyle = document.defaultView.getComputedStyle(source);
-  note.style.fontFamily = sourceStyle.fontFamily;
-  note.style.fontSize = sourceStyle.fontSize;
-  note.style.lineHeight = sourceStyle.lineHeight;
+  if (rich) {
+    note.tabIndex = 0;
+    note.classList.add('ai-note-review--rich');
+  } else {
+    const sourceStyle = document.defaultView.getComputedStyle(source);
+    note.style.fontFamily = sourceStyle.fontFamily;
+    note.style.fontSize = sourceStyle.fontSize;
+    note.style.lineHeight = sourceStyle.lineHeight;
+  }
   const noteHeader = text('div', '', note);
   noteHeader.className = 'ai-diff-header';
   text('strong', 'Review changes', noteHeader);
   const noteContent = text('div', '', note);
+  const richReview =
+    rich &&
+    createRichReview({
+      document,
+      host: Object.assign(text('div', '', note), {className: 'ai-rich-note'}),
+    });
+  const contextHighlight =
+    richReview || createContextHighlight({document, source, value: original.value});
   const composer = document.createElement('form');
   composer.className = 'ai-composer';
   surface.append(composer);
@@ -296,8 +344,18 @@ export function create({
   prompt.setAttribute('aria-label', 'Message');
   prompt.setAttribute('aria-describedby', warningId);
   prompt.maxLength = 16384;
-  prompt.placeholder = 'Ask AI…';
+  prompt.placeholder = 'Ask AI, or type / for agents…';
   inputRow.append(prompt);
+  const agentMenu = createAgentMenu({
+    document,
+    input: prompt,
+    api,
+    signal: lifetime.signal,
+    onAdd: manageAgents,
+    onChoose: shareForAgent,
+    onChanged: renderAgents,
+    onError: (error) => showToast(error.message || 'Could not load agents.', 'error'),
+  });
   inputRow.append(providerControls);
   const sharing = text('div', '', providerControls);
   sharing.className = 'ai-sharing';
@@ -341,6 +399,7 @@ export function create({
   thinkingLabel.append(thinking, document.createTextNode(' Use thinking (slower)'));
   inputRow.insertBefore(thinkingLabel, providerControls);
   void providers.refresh();
+  void agentMenu.refresh();
   const send = button('Send', null, providerControls, 'arrow-up');
   const sendIcon = send.querySelector('use');
   send.type = 'submit';
@@ -481,6 +540,10 @@ export function create({
     if (note.hidden) return null;
     const selection = document.defaultView.getSelection();
     if (!selection?.rangeCount || selection.isCollapsed) return null;
+    if (richReview) {
+      const selected = richReview.selection();
+      return selected && placeOf(selected.range, selected);
+    }
     const range = selection.getRangeAt(0);
     const block = (node) =>
       (node.nodeType === 1 ? node : node.parentElement)?.closest('[data-source-start]');
@@ -490,14 +553,19 @@ export function create({
     prefix.selectNodeContents(first);
     prefix.setEnd(range.startContainer, range.startOffset);
     const start = Number(first.dataset.sourceStart) + prefix.toString().length;
-    const topBoundary = noteHeader.getBoundingClientRect().bottom;
+    return placeOf(range, {start, end: start + range.toString().length});
+  }
+  function placeOf(range, {start, end}) {
+    const topBoundary = noteHeader.hidden
+      ? note.getBoundingClientRect().top
+      : noteHeader.getBoundingClientRect().bottom;
     const {bottom} = note.getBoundingClientRect();
     const rect = Array.from(range.getClientRects()).findLast(
       (line) => line.width && line.bottom > topBoundary && line.top < bottom,
     );
     return {
       start,
-      end: start + range.toString().length,
+      end,
       direction: 'forward',
       rect,
       topBoundary,
@@ -517,7 +585,10 @@ export function create({
       entries = [];
       historyBytes = 0;
     } else contextDirty = Boolean(session);
-    if (scope === 'none') source.setSelectionRange(source.selectionEnd, source.selectionEnd);
+    if (scope === 'none') {
+      if (rich) document.defaultView.getSelection().removeAllRanges();
+      else source.setSelectionRange(source.selectionEnd, source.selectionEnd);
+    }
     render();
     status.textContent = '';
   }
@@ -547,6 +618,8 @@ export function create({
       render({content: false});
       if (!(await apply(next, base, range.end)))
         throw new Error('Could not save this change. Choose Retry save to try again.');
+      edited = true;
+      caret = mapOffset(caret, changedSpan(base.value, next));
       if (closed) return;
     }
     const current = snapshot();
@@ -574,6 +647,8 @@ export function create({
     }
     if (current.value !== original.value) {
       const change = changedSpan(original.value, current.value);
+      caret = mapOffset(caret, change);
+      edited = true;
       Object.assign(original, {
         value: current.value,
         start: mapOffset(original.start, change),
@@ -666,16 +741,75 @@ export function create({
     contextDialog.remove();
     surface.remove();
     editorRoot?.classList.remove('has-ai-review');
+    const {scrollTop} = note;
     note.remove();
     source.hidden = false;
     readonly.forEach(([node, value]) => (node.readOnly = value));
     entries = [];
     historyBytes = 0;
-    source.setSelectionRange(original.start, original.end, original.direction);
-    source.scrollTop = oldScroll;
+    // Accepted text is not left selected, where the next key would replace it.
+    const {start, end, direction} =
+      edited && (rich || scope === 'note') ? {start: caret, end: caret} : original;
+    if (rich) rich.setSelection(start, end, direction);
+    else source.setSelectionRange(start, end, direction);
+    source.scrollTop = rich ? scrollTop : oldScroll;
     source.focus({preventScroll: true});
     onClose();
   }
+  // The buttons that settle `hunks`, which are more than one where they share a line.
+  function addDecisions(parent, hunks, describedBy) {
+    for (const [label, action, iconName] of [
+      ['Reject change', 'reject', 'x'],
+      ['Accept change', 'accept', 'check'],
+    ]) {
+      const settle = async () => {
+        for (const {id} of hunks) await review(action, id);
+      };
+      const control = button(label, settle, parent, iconName);
+      control.classList.add(`ai-hunk-${action}`);
+      control.disabled = busy || Boolean(recovery) || savePending;
+      control.setAttribute('aria-describedby', describedBy);
+    }
+  }
+
+  let drawn = '';
+  let wasPending = false;
+  function drawRich(pending, offset, draft) {
+    const hunks = scope === 'none' ? [] : pending;
+    const tail = scope === 'selection' ? original.end : original.value.length;
+    const value =
+      scope === 'none'
+        ? original.value
+        : original.value.slice(0, offset) + draft + original.value.slice(tail);
+    const key = JSON.stringify([value, hunks.map(({id, start, after}) => [id, start, after])]);
+    note.classList.toggle('has-changes', hunks.length > 0);
+    if (key !== drawn) {
+      drawn = key;
+      const {scrollTop} = note;
+      const moved = hunks.map((hunk) => ({
+        ...hunk,
+        start: hunk.start + offset,
+        end: hunk.end + offset,
+      }));
+      richReview.draw(value, moved, (own) => {
+        const row = document.createElement('div');
+        row.className = 'ai-actions ai-hunk-actions';
+        row.dataset.hunkId = own[0].id;
+        const names = own.map(({ref}) => ref).join(', ');
+        const wording = own.map(({before, after}) => after.trim() || before.trim()).join(' ');
+        const reference = text('span', `${names}: ${wording.slice(0, 80)}`, row);
+        reference.className = 'sr-only';
+        reference.id = `ai-hunk-ref-${own[0].id}`;
+        addDecisions(row, own, reference.id);
+        for (const control of row.querySelectorAll('button')) control.title += ` (${names})`;
+        return row;
+      });
+      note.scrollTop = scrollTop;
+    }
+    if (hunks.length && !wasPending) richReview.revealFirst();
+    wasPending = hunks.length > 0;
+  }
+
   function render({content = true} = {}) {
     offlineNotice.hidden = online;
     contextHighlight.setScope(scope, original.start, original.end, original.value);
@@ -722,10 +856,11 @@ export function create({
       if ([null, document.body].includes(document.activeElement))
         scopePicker.focus({preventScroll: true});
     }
-    note.hidden = !reviewing;
-    source.hidden = reviewing;
+    note.hidden = !rich && !reviewing;
+    source.hidden = !note.hidden;
+    noteHeader.hidden = !reviewing;
     emptyState.hidden = entries.length > 0;
-    for (const suggestion of suggestions)
+    for (const suggestion of emptyState.querySelectorAll('.ai-suggestion'))
       suggestion.disabled = busy || Boolean(recovery) || savePending;
 
     if (content) {
@@ -767,9 +902,10 @@ export function create({
         text('del', hunk.before, row);
         text('ins', hunk.after, row);
       }
-      if (reviewing) sourceText(original.value.slice(0, offset), 0);
+      if (rich) drawRich(pending, offset, draft);
+      else if (reviewing) sourceText(original.value.slice(0, offset), 0);
       let cursor = 0;
-      if (scope !== 'none' && pending.length) {
+      if (!rich && scope !== 'none' && pending.length) {
         for (const [index, hunk] of pending.entries()) {
           const lineStart = hunk.start === 0 ? 0 : draft.lastIndexOf('\n', hunk.start - 1) + 1;
           const nextLine = draft.indexOf('\n', hunk.end);
@@ -789,16 +925,7 @@ export function create({
           const reference = text('span', hunk.ref, controls);
           reference.className = 'ai-hunk-ref';
           reference.id = `ai-hunk-ref-${hunk.id}`;
-          for (const [label, action, iconName] of [
-            ['Reject change', 'reject', 'x'],
-            ['Accept change', 'accept', 'check'],
-          ]) {
-            const control = button(label, () => review(action, hunk.id), controls, iconName);
-            control.classList.add(`ai-hunk-${action}`);
-            control.disabled = busy || Boolean(recovery) || savePending;
-          }
-          for (const control of controls.querySelectorAll('button'))
-            control.setAttribute('aria-describedby', reference.id);
+          addDecisions(controls, [hunk], reference.id);
           let ranges = wordDiffs.get(hunk.id);
           if (!ranges) {
             ranges = changedRanges(hunk.before, hunk.after, highlightBudget);
@@ -823,9 +950,9 @@ export function create({
           cursor = displayEnd;
         }
       }
-      if (reviewing) sourceText(draft.slice(cursor), offset + cursor);
+      if (!rich && reviewing) sourceText(draft.slice(cursor), offset + cursor);
       const tail = scope === 'note' ? original.value.length : original.end;
-      if (reviewing) sourceText(original.value.slice(tail), offset + draft.length);
+      if (!rich && reviewing) sourceText(original.value.slice(tail), offset + draft.length);
     }
     note.querySelectorAll('button').forEach((node) => {
       node.disabled = !online;
@@ -883,9 +1010,9 @@ export function create({
     if (!online || busy || closed) return;
     const focused = document.activeElement;
     const retryFocus = focused?.classList.contains('ai-request-retry');
-    const focusedHunk = focused?.closest('.ai-hunk');
+    const focusedHunk = focused?.closest('[data-hunk-id]');
     const reviewFocus = focusedHunk || focused === acceptAll || focused === retrySave;
-    const index = Math.max(0, [...note.querySelectorAll('.ai-hunk')].indexOf(focusedHunk));
+    const index = Math.max(0, [...note.querySelectorAll('[data-hunk-id]')].indexOf(focusedHunk));
     const label = focused?.getAttribute('aria-label');
     const controller = new AbortController();
     const started = document.defaultView.performance.now();
@@ -944,7 +1071,7 @@ export function create({
         if (retryFocus && document.activeElement === document.body)
           (status.querySelector('.ai-request-retry') || prompt).focus({preventScroll: true});
         if (restore) {
-          const rows = [...note.querySelectorAll('.ai-hunk')];
+          const rows = [...note.querySelectorAll('[data-hunk-id]')];
           const row =
             rows.find((node) => node.dataset.hunkId === focusedHunk?.dataset.hunkId) ||
             rows[Math.min(index, rows.length - 1)];
@@ -1049,7 +1176,7 @@ export function create({
   }
   composer.addEventListener(
     'submit',
-    (event) => {
+    async (event) => {
       event.preventDefault();
       if (
         busy ||
@@ -1065,6 +1192,17 @@ export function create({
         return;
       }
       const query = prompt.value;
+      const mention = parseMention(query);
+      let agent = null;
+      if (mention) {
+        agent = await agentMenu.find(mention.name);
+        if (closed || busy || prompt.value !== query) return;
+        if (!agent) {
+          showToast(`No agent is named ${mention.name}.`, 'warning');
+          return;
+        }
+        shareForAgent(agent);
+      }
       const providerID = providers.value();
       let recorded = false;
       void operate(
@@ -1072,7 +1210,7 @@ export function create({
           const useThinking = !thinkingLabel.hidden && thinking.checked;
           if (!isCurrent()) throw new Error('The note changed. Close AI and start again.');
           if (!recorded) {
-            entries.push({role: 'user', value: query});
+            entries.push({role: 'user', value: query.trimEnd()});
             historyBytes += query.length;
             prompt.value = '';
             fitPrompt();
@@ -1125,7 +1263,8 @@ export function create({
           const plan = await api(`/api/ai/sessions/${session.id}/plan`, {
             method: 'POST',
             body: JSON.stringify({
-              prompt: query,
+              prompt: agent ? mention.request : query,
+              ...(agent && {agent_id: agent.id}),
               version: session.version,
               thinking: useThinking,
             }),
@@ -1148,6 +1287,7 @@ export function create({
   prompt.addEventListener(
     'keydown',
     (event) => {
+      if (!event.isComposing && agentMenu.onKey(event)) return;
       if (!event.isComposing && event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
         if (event.ctrlKey || event.metaKey) {
@@ -1163,6 +1303,8 @@ export function create({
     (event) => {
       if (event.key === 'Escape') {
         if (document.querySelector('.modal:not(.hidden)')) return;
+        // The first Escape closes only the list of agents.
+        if (agentMenu.isOpen()) return;
         event.preventDefault();
         event.stopPropagation();
         if (!busy || !savePending) void requestClose();
@@ -1181,6 +1323,7 @@ export function create({
     {signal: lifetime.signal},
   );
   render();
+  if (rich) note.scrollTop = oldScroll;
   if (!mobileTabs.mobile()) prompt.focus();
   return {
     close,
@@ -1194,7 +1337,7 @@ export function create({
         if (online) void applyRemote();
       }
     },
-    refreshProviders: () => providers.refresh(),
+    refresh: () => Promise.all([providers.refresh(), agentMenu.refresh()]),
     syncRevision(revision) {
       if (closed) return;
       const current = snapshot();

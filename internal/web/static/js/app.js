@@ -48,6 +48,7 @@
   let aiController = null;
   let aiSettings = null;
   let aiSettingsLoading = null;
+  let aiAgents = null;
   let aiOpening = false;
   let aiSelectionFrame = null;
   let aiConfigurationGeneration = 0;
@@ -1461,7 +1462,8 @@
     onTagSettingsChanged: () => void tagColors.refresh(),
     onAssetsChanged: (sequence) => assetService.onServerChange(sequence),
     onAIChanged: () => {
-      if (aiOnline()) void aiController?.refreshProviders();
+      if (aiOnline()) void aiController?.refresh();
+      void aiAgents?.then((agents) => agents.refresh()).catch(() => {});
       void refreshAIUI();
       if (aiSettings && !$('#prefs-panel-ai').hidden) void aiSettings.refresh().catch(() => {});
     },
@@ -2324,6 +2326,8 @@
     getEditor: editorSource.zenEditor,
     isLocked: () => interactivePreviewSession.locked() || hasOpenModal(),
     onUnsupported: (message) => showToast(message, 'warning'),
+    canUseAI: () => !$('#ai-launch').hidden && !$('#ai-launch').disabled,
+    useAI: () => void openAI(),
     onLink: (link, rect) => linkCard?.pin(link, rect),
   });
   const insertFmt = (type) => {
@@ -3329,7 +3333,9 @@
   }
 
   function aiEditorPaneActive() {
-    return panelController?.view() === 'editor' && !panelController.zen();
+    return (
+      Boolean(panelController) && panelController.view() !== 'preview' && !panelController.zen()
+    );
   }
 
   function focusPreview() {
@@ -3387,8 +3393,7 @@
       return (
         prefs.aiEnabled &&
         Boolean(aiDefault) &&
-        panelController.view() === 'editor' &&
-        !panelController.zen() &&
+        aiEditorPaneActive() &&
         editorIsVisible() &&
         !aiController
       );
@@ -3855,8 +3860,7 @@
   });
   function updateAIButton() {
     const button = $('#ai-launch');
-    button.hidden =
-      !prefs.aiEnabled || panelController?.view() !== 'editor' || panelController.zen();
+    button.hidden = !prefs.aiEnabled || !aiEditorPaneActive();
     const online = aiOnline();
     aiController?.setOnline(online);
     button.disabled = !online || !aiDefault || Boolean(aiController) || aiOpening;
@@ -3913,7 +3917,8 @@
       try {
         return await api(path, options);
       } finally {
-        invalidateAIList();
+        if (aiListRequest) aiListRequest.outdated = true;
+        aiListRequest = null;
       }
     }
     // Each caller owns its own lifetime. Closing the picker must not cancel settings.
@@ -3926,6 +3931,8 @@
       options.signal?.throwIfAborted();
       if (revision !== apiClient.authenticationRevision() || current.invalid)
         throw new DOMException('Session changed', 'AbortError');
+      // A change made meanwhile may be missing from this list.
+      if (current.outdated) return aiAPI(path, options);
       return configurations;
     } finally {
       if (aiListRequest === current) aiListRequest = null;
@@ -3938,6 +3945,7 @@
     if (!prefs.aiEnabled) {
       aiDefault = null;
       aiController?.close();
+      void aiAgents?.then((agents) => agents.close()).catch(() => {});
       if (aiSettings) void aiSettings.refresh().catch(() => {});
       updateAIButton();
       return;
@@ -3965,12 +3973,32 @@
       noteId: currentNoteId,
       generation: editorSessionGeneration,
       revision: currentRevision,
-      value: editorSourceValue(),
+      value: editorSource.editedText(),
       start: selection.start,
       end: selection.end,
       direction: selection.direction || 'none',
     };
   }
+  async function openAIAgents() {
+    aiAgents ??= import('/js/ui/ai-agents.js').then((module) =>
+      module.create({
+        document,
+        api: aiAPI,
+        errors,
+        showToast,
+        modal: modalController,
+        onChanged: () => void aiController?.refresh(),
+      }),
+    );
+    try {
+      await (await aiAgents).open();
+    } catch (error) {
+      // A module that did not load is asked for again next time.
+      aiAgents.catch(() => (aiAgents = null));
+      showToast(error.message || 'Could not open agents.', 'error');
+    }
+  }
+  $('#pref-ai-agents').addEventListener('click', () => void openAIAgents());
   async function openAI() {
     if (
       aiOpening ||
@@ -3982,7 +4010,13 @@
       !editorIsVisible()
     )
       return;
+    const rich = zenSourceIsActive() ? editorSource.zenEditor() : null;
+    if (rich?.composing) rich.finishComposition();
+    rich?.clearEditingState();
+    zenToolbar.hide();
     const captured = aiSnapshot();
+    if (rich && captured.start !== captured.end)
+      Object.assign(captured, rich.wholeSourceRange(captured.start, captured.end));
     aiOpening = true;
     updateAIButton();
     try {
@@ -3993,7 +4027,8 @@
         !aiEditorPaneActive() ||
         captured.noteId !== currentNoteId ||
         captured.generation !== editorSessionGeneration ||
-        captured.value !== editorSourceValue()
+        zenSourceIsActive() !== Boolean(rich) ||
+        captured.value !== editorSource.editedText()
       )
         return;
       aiController = module.create({
@@ -4005,20 +4040,26 @@
         modal: modalController,
         measureSelection: caretController.measureSelection,
         countWords: zenOverlays.countWords,
+        manageAgents: openAIAgents,
+        rich,
         showToast,
         onClose: () => {
           aiController = null;
           updateAIButton();
+          // Preview is back in Split.
+          requestPreviewRender();
         },
         apply: async (value, original, caret) => {
           if (
             currentNoteId !== original.noteId ||
             editorSessionGeneration !== original.generation ||
-            editorSourceValue() !== original.value ||
+            editorSource.editedText() !== original.value ||
             currentRevision !== original.revision
           )
             return false;
-          setEditorSourceValue(value, caret, caret);
+          zenToolbar.hide();
+          editorSource.replaceValue(value, caret);
+          editButtons.schedule();
           markDirty();
           const saved = await saveCurrentNote(false);
           // Review waits for the local save only; other devices get it soon
@@ -4028,9 +4069,9 @@
             !saved &&
             currentNoteId === original.noteId &&
             editorSessionGeneration === original.generation &&
-            editorSourceValue() === value
+            editorSource.editedText() === value
           )
-            setEditorSourceValue(original.value, original.start, original.end);
+            editorSource.replaceValue(original.value, original.end);
           return saved;
         },
       });
@@ -4065,6 +4106,7 @@
             api: aiAPI,
             errors,
             showToast,
+            modal: modalController,
             enabled: () => prefs.aiEnabled,
             setEnabled: async (enabled) => {
               if (!enabled && !(await confirmAIExit())) return false;

@@ -133,6 +133,18 @@
       onLengthChange(source.length);
     }
 
+    // An edit made for the writer, such as a suggestion they accept. Rich can undo it.
+    function replaceValue(nextValue, caret) {
+      if (!zenActive()) {
+        setValue(nextValue, caret, caret);
+        return;
+      }
+      const {start, end, inserted} = window.VylkZenText.changedRange(zenEditor.value, nextValue);
+      if (start !== end || inserted)
+        zenEditor.replaceRange(start, end, inserted, {inputType: 'insertReplacementText'});
+      zenEditor.setSelection(caret);
+    }
+
     // The lines in view and where they are. What is out of view may not be laid out.
     function linesInView() {
       const view = zenElement.getBoundingClientRect();
@@ -275,6 +287,7 @@
       resumeZenWriting,
       resetZenSession,
       focus,
+      replaceValue,
       selection,
       setValue,
       textarea,

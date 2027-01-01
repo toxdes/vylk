@@ -112,6 +112,7 @@ Encryption protects your notes from a server that stores them but does not chang
 - `VYLK_AI_DEBUG=1` writes the text you share with AI Assist to the server log.
 - The server can replace a note with an older valid ciphertext of the same note. vylk does not detect this rollback. It does refuse the title and tags of one version with the text of another, except for notes last saved by an earlier vylk, which kept no checksum of the text.
 - The server can present a file that was added before encryption as still not encrypted, even after you encrypted it. vylk then marks the file as not encrypted.
+- The server can read the names and prompts of your AI agents.
 - The server sees when you use AI Assist, for which note, and which device uploads each file. It also sees how many tags have settings, and when they change.
 - When you open a PDF or another file in a new tab, the browser can keep its name in the browsing history.
 

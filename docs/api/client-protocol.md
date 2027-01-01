@@ -305,8 +305,8 @@ detection. Back up the database, notes directory, and files together.
 AI is disabled by default through the synchronized `aiEnabled` preference. All
 `/api/ai/` routes require an authenticated session and enabled AI; disabled routes
 return `403 ai_disabled`. Disable cancels provider calls and discards temporary
-sessions. Configuration and usage rows remain in SQLite. AI emits `ai` change hints
-over the existing event stream; clients should refresh configuration metadata.
+sessions. Configuration, agent and usage rows remain in SQLite. AI emits `ai` change hints
+over the existing event stream; clients should refresh configurations and agents.
 
 ### Configurations
 
@@ -338,6 +338,18 @@ The first successful configuration becomes default; later changes require
 `POST /api/ai/configurations/{id}/default`. Deleting a default with `DELETE` does
 not select another provider. Configuration changes cancel affected sessions.
 
+### Agents
+
+An agent is a saved prompt: `{id, name, prompt, share_note, revision}`. List with
+`GET /api/ai/agents`, create with `POST`, update with `PUT /api/ai/agents/{id}`
+(`revision` required) and remove with `DELETE`. Names are unique, 1 to 32 lowercase
+letters, numbers or inner hyphens; prompts hold at most 16 KiB. The server stores
+both as plaintext, also with an encrypted vault.
+
+A message that starts with `/name` runs an agent. The client resolves the name and
+sends the agent's ID with the rest of the message. `share_note` asks the client to
+share the whole note when the scope is `none`; the server does not act on it.
+
 ### Sessions and planning
 
 Create a session with `POST /api/ai/sessions` and `{note_id, scope, text}`. Scope
@@ -352,9 +364,13 @@ can_undo, changed, job?}`. Hunks contain `{id, ref, start, end, before, after, d
 start/end count UTF-16 code units in the current shared draft. Decisions are
 empty, `accepted`, or `rejected`. Lock note editing while the session is open.
 
-Send `{prompt, version, thinking?, whole_context?}` to `POST /api/ai/sessions/{id}/plan`. Planning is
+Send `{prompt, version, agent_id?, thinking?, whole_context?}` to `POST /api/ai/sessions/{id}/plan`. Planning is
 non-billable and returns `{id, version, sections, estimated_input_tokens}`. A
-plan freezes the accepted draft and request. The editor starts the planned job directly after Send. Section counts and
+plan freezes the accepted draft and request. With `agent_id`, the plan also freezes
+that agent's prompt, and `prompt` may be empty; a deleted agent returns
+`404 ai_agent_not_found`. Every provider request of the turn carries the agent's
+prompt as `instructions`, with the same authority as `request`, which wins where
+they conflict. Labels such as `@5` in it are plain text. The editor starts the planned job directly after Send. Section counts and
 provider-call orchestration are backend details; the UI uses the same Working
 indicator, replies, review, and explicit retry action for every request.
 Jobs read the shared text in one of three ways. A plan that fits one request

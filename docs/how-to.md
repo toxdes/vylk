@@ -88,7 +88,7 @@ To see or change every shortcut, open **Preferences** > **Shortcuts**.
 You need an API key. A chat subscription, such as ChatGPT Plus or Claude Pro, does not include one.
 
 1. Open **Preferences** > **AI**, and turn on **Enable AI Assist**.
-2. Select **Add configuration**.
+2. Next to **Providers**, select **Manage** > **Add provider**.
 3. Enter a name, the endpoint, a model, and your API key.
 4. Select **Test**, and then **Save**.
 
@@ -102,10 +102,16 @@ Other services with an OpenAI-compatible API also work. To try it at no cost, us
 
 ### Ask the AI about a note
 
-1. In the Markdown view, select **Open AI**.
+1. In the Rich, Markdown, or Split view, select **Open AI**.
 2. Choose what the AI can read: **No note text**, **Selected text**, or **Entire note**.
 3. Type your request and press Enter.
-4. Accept or reject each suggested change.
+4. Select ✓ to accept a suggested change, or ✕ to reject it.
+
+### Reuse a prompt
+
+1. Open **Preferences** > **AI**. Next to **Agents**, select **Manage** > **Add agent**.
+2. Enter a name and a prompt, and select **Save**.
+3. In the AI message box, type `/`, choose the agent, and press Enter.
 
 The text you share goes through your vylk server to the AI service, even when your notes are encrypted.
 

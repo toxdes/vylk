@@ -39,6 +39,20 @@
       Object.defineProperties(ZenEditor.prototype, own);
     }
 
+    // Draws lines as the editor shows them, for a view that nobody edits. It has neither a
+    // session nor the editor's menus.
+    static drawing(element) {
+      const drawing = Object.create(ZenEditor.prototype);
+      Object.assign(drawing, {element, lines: [], lineOf: new WeakMap(), activeLine: null});
+      const math = global.VylkZenMath.create({
+        document,
+        window: global,
+        editor: drawing,
+        getEditor: () => drawing,
+      });
+      return Object.assign(drawing, {math});
+    }
+
     constructor(element) {
       super();
       this.element = element;
@@ -185,13 +199,18 @@
       this.history = [];
       this.future = [];
       this.typedFence = null;
-      this.element.replaceChildren(...groups.paginate(groups.groupLines(this.lines)));
+      this.draw();
       this.structureVersion++;
+      this.element.classList.toggle('is-empty', source.length === 0);
+      this.setSelection(selectionStart, selectionEnd);
+    }
+
+    // Puts the boxes of every line on the page.
+    draw() {
+      this.element.replaceChildren(...groups.paginate(groups.groupLines(this.lines)));
       this.applyGaps(0, this.lines.length - 1);
       this.syncSectionPlaceholders();
-      this.element.classList.toggle('is-empty', source.length === 0);
       this.math?.sync(0, this.lines.length - 1);
-      this.setSelection(selectionStart, selectionEnd);
     }
 
     // A value coming from another view is a document boundary. Keeping

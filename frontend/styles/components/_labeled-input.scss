@@ -85,6 +85,19 @@
   transform: translateY(calc(-0.5 * var(--control-height) - 50%)) scale(0.8);
 }
 
+/* A box of several lines. Its label rests on the first line instead of the middle. */
+.label-input--multiline > .label-input__control {
+  height: auto;
+  padding-block: var(--space-2);
+  line-height: var(--leading-normal);
+  scrollbar-gutter: auto;
+  resize: vertical;
+}
+
+.label-input--multiline > .label-input__label {
+  top: calc(0.5 * var(--control-height));
+}
+
 .label-input__control[aria-invalid='true'] {
   border-color: var(--danger);
 }

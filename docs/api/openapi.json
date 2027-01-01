@@ -4891,6 +4891,608 @@
         }
       }
     },
+    "/api/ai/agents": {
+      "get": {
+        "operationId": "listAIAgents",
+        "tags": ["AI"],
+        "summary": "List AI agents",
+        "description": "Returns every agent, in order of name.",
+        "responses": {
+          "200": {
+            "description": "The agents.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AIAgent"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "7c1f0e5d2b9a4836a1d4c0e6f8b27351",
+                    "name": "daily-time",
+                    "prompt": "Add the minutes to each interval.",
+                    "share_note": true,
+                    "revision": 1
+                  }
+                ]
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "example": "no-store"
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_disabled": {
+                    "summary": "The `aiEnabled` preference is false.",
+                    "value": {
+                      "error": "AI is disabled",
+                      "code": "ai_disabled"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. The `code` field names the step that failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_unavailable": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not read AI settings",
+                      "code": "ai_unavailable"
+                    }
+                  },
+                  "ai_storage_failed": {
+                    "summary": "The database request failed.",
+                    "value": {
+                      "error": "could not load agents",
+                      "code": "ai_storage_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAIAgent",
+        "tags": ["AI"],
+        "summary": "Create an AI agent",
+        "description": "Saves a new agent. A server holds at most 64 agents. The body limit is 100 KiB.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "prompt"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32,
+                    "description": "Lowercase letters, numbers, and inner hyphens. Unique."
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "description": "Instructions for the model. At most 16 KiB."
+                  },
+                  "share_note": {
+                    "type": "boolean",
+                    "description": "Whether clients share the entire note when the message shares no text.",
+                    "default": false
+                  }
+                }
+              },
+              "example": {
+                "name": "daily-time",
+                "prompt": "Add the minutes to each interval.",
+                "share_note": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved agent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIAgent"
+                },
+                "example": {
+                  "id": "7c1f0e5d2b9a4836a1d4c0e6f8b27351",
+                  "name": "daily-time",
+                  "prompt": "Add the minutes to each interval.",
+                  "share_note": true,
+                  "revision": 1
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "example": "no-store"
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_ai_agent": {
+                    "summary": "The name or the prompt is invalid.",
+                    "value": {
+                      "error": "agent name must be 1 to 32 lowercase letters, numbers, or hyphens",
+                      "code": "invalid_ai_agent"
+                    }
+                  },
+                  "ai_agent_limit": {
+                    "summary": "The server holds 64 agents.",
+                    "value": {
+                      "error": "at most 64 agents are supported",
+                      "code": "ai_agent_limit"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_agent_name_taken": {
+                    "summary": "Another agent has this name.",
+                    "value": {
+                      "error": "another agent has this name",
+                      "code": "ai_agent_name_taken"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_disabled": {
+                    "summary": "The `aiEnabled` preference is false.",
+                    "value": {
+                      "error": "AI is disabled",
+                      "code": "ai_disabled"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. The `code` field names the step that failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_unavailable": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not read AI settings",
+                      "code": "ai_unavailable"
+                    }
+                  },
+                  "ai_storage_failed": {
+                    "summary": "The database request failed.",
+                    "value": {
+                      "error": "could not save the agent",
+                      "code": "ai_storage_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/agents/{id}": {
+      "put": {
+        "operationId": "updateAIAgent",
+        "tags": ["AI"],
+        "summary": "Update an AI agent",
+        "description": "Replaces the name, prompt, and sharing choice of an agent. A request that is under way keeps the prompt it started with. The body limit is 100 KiB.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Agent ID.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "7c1f0e5d2b9a4836a1d4c0e6f8b27351"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "prompt", "revision"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32,
+                    "description": "Lowercase letters, numbers, and inner hyphens. Unique."
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "description": "Instructions for the model. At most 16 KiB."
+                  },
+                  "share_note": {
+                    "type": "boolean",
+                    "description": "Whether clients share the entire note when the message shares no text.",
+                    "default": false
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "description": "Current `revision` of the agent."
+                  }
+                }
+              },
+              "example": {
+                "name": "daily-time",
+                "prompt": "Add the minutes to each interval.",
+                "share_note": true,
+                "revision": 1
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved agent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIAgent"
+                },
+                "example": {
+                  "id": "7c1f0e5d2b9a4836a1d4c0e6f8b27351",
+                  "name": "daily-time",
+                  "prompt": "Add the minutes to each interval.",
+                  "share_note": true,
+                  "revision": 2
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "example": "no-store"
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_ai_agent": {
+                    "summary": "The name or the prompt is invalid.",
+                    "value": {
+                      "error": "agent name must be 1 to 32 lowercase letters, numbers, or hyphens",
+                      "code": "invalid_ai_agent"
+                    }
+                  },
+                  "ai_request_failed": {
+                    "summary": "The ID is invalid.",
+                    "value": {
+                      "error": "invalid agent ID",
+                      "code": "ai_request_failed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_agent_name_taken": {
+                    "summary": "Another agent has this name.",
+                    "value": {
+                      "error": "another agent has this name",
+                      "code": "ai_agent_name_taken"
+                    }
+                  },
+                  "ai_agent_changed": {
+                    "summary": "`revision` is not current, or the agent was deleted.",
+                    "value": {
+                      "error": "this agent changed on another device; open it again",
+                      "code": "ai_agent_changed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_disabled": {
+                    "summary": "The `aiEnabled` preference is false.",
+                    "value": {
+                      "error": "AI is disabled",
+                      "code": "ai_disabled"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. The `code` field names the step that failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_unavailable": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not read AI settings",
+                      "code": "ai_unavailable"
+                    }
+                  },
+                  "ai_storage_failed": {
+                    "summary": "The database request failed.",
+                    "value": {
+                      "error": "could not save the agent",
+                      "code": "ai_storage_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAIAgent",
+        "tags": ["AI"],
+        "summary": "Delete an AI agent",
+        "description": "Deletes an agent. Deleting an agent that does not exist also succeeds.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Agent ID.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "7c1f0e5d2b9a4836a1d4c0e6f8b27351"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted. The response has no body.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "example": "no-store"
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_request_failed": {
+                    "summary": "The ID is invalid.",
+                    "value": {
+                      "error": "invalid agent ID",
+                      "code": "ai_request_failed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "authentication_required": {
+                    "summary": "The request has no valid session cookie.",
+                    "value": {
+                      "error": "unauthorized",
+                      "code": "authentication_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_disabled": {
+                    "summary": "The `aiEnabled` preference is false.",
+                    "value": {
+                      "error": "AI is disabled",
+                      "code": "ai_disabled"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. The `code` field names the step that failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_unavailable": {
+                    "summary": "The server could not complete the request.",
+                    "value": {
+                      "error": "could not read AI settings",
+                      "code": "ai_unavailable"
+                    }
+                  },
+                  "ai_storage_failed": {
+                    "summary": "The database request failed.",
+                    "value": {
+                      "error": "could not delete the agent",
+                      "code": "ai_storage_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/ai/capabilities": {
       "get": {
         "operationId": "getAICapabilities",
@@ -6494,7 +7096,11 @@
                   },
                   "prompt": {
                     "type": "string",
-                    "description": "Request to the model. At most 16 KiB. Used by `plan` and `turn`."
+                    "description": "Request to the model. At most 16 KiB. May be empty with `agent_id`. Used by `plan` and `turn`."
+                  },
+                  "agent_id": {
+                    "type": "string",
+                    "description": "Agent whose prompt the request follows. Used by `plan`."
                   },
                   "thinking": {
                     "type": "boolean",
@@ -6651,6 +7257,20 @@
                   "type": "string"
                 },
                 "example": "404 page not found\n"
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_agent_not_found": {
+                    "summary": "The agent in `agent_id` was deleted.",
+                    "value": {
+                      "error": "this agent was deleted",
+                      "code": "ai_agent_not_found"
+                    }
+                  }
+                }
               }
             }
           },
@@ -11333,6 +11953,35 @@
           }
         },
         "title": "Key derivation settings"
+      },
+      "AIAgent": {
+        "type": "object",
+        "description": "A saved prompt. A message that starts with `/name` runs it.",
+        "required": ["id", "name", "prompt", "share_note", "revision"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "Lowercase letters, numbers, and inner hyphens. Unique."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Instructions for the model. At most 16 KiB."
+          },
+          "share_note": {
+            "type": "boolean",
+            "description": "Whether clients share the entire note when the message shares no text."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Increases with each update."
+          }
+        }
       }
     }
   }

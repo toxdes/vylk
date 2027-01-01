@@ -9594,6 +9594,19 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   transform: translateY(calc(-0.5 * var(--control-height) - 50%)) scale(0.8);
 }
 
+/* A box of several lines. Its label rests on the first line instead of the middle. */
+.label-input--multiline > .label-input__control {
+  height: auto;
+  padding-block: var(--space-2);
+  line-height: var(--leading-normal);
+  scrollbar-gutter: auto;
+  resize: vertical;
+}
+
+.label-input--multiline > .label-input__label {
+  top: calc(0.5 * var(--control-height));
+}
+
 .label-input__control[aria-invalid='true'] {
   border-color: var(--danger);
 }
@@ -10494,6 +10507,12 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   padding: var(--space-3);
 }
 
+.ai-empty-agents {
+  display: grid;
+  gap: var(--space-0-5);
+  margin-bottom: var(--space-3);
+}
+
 .ai-empty-label {
   margin: 0 0 var(--space-1);
   color: var(--muted);
@@ -10571,15 +10590,10 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
 /* Rows are spaced from the top of their floated labels; the label-less actions row gives the overhang back. */
 .ai-config-form {
   gap: calc(var(--group-gap) + var(--floating-label-overhang)) var(--group-gap);
-  margin-top: var(--space-4);
-  padding: var(--panel-padding);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
+  padding-top: var(--floating-label-overhang);
 }
-.ai-config-form h3 {
-  margin: 0;
-  font-size: var(--text-md);
+.ai-config-form[hidden] {
+  display: none;
 }
 .ai-config-form .label-input__label {
   transform: translateY(calc(-0.5 * var(--control-height) - 50%)) scale(0.8);
@@ -10652,33 +10666,38 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   font-weight: var(--weight-medium);
 }
 
-#prefs-panel-ai a {
+:is(#prefs-panel-ai, #ai-providers-modal) a {
   color: var(--ai-accent-text);
   text-underline-offset: var(--underline-offset);
 }
 
-.ai-config-actions {
-  display: flex;
+.ai-config-form > .modal-actions {
   margin-top: calc(-1 * var(--floating-label-overhang));
-  justify-content: flex-end;
-  gap: var(--space-1-5);
-}
-
-.ai-add-configuration {
-  display: flex;
-  justify-content: center;
-  padding-block: var(--space-5);
 }
 
 /* Configurations share one card; each row is name and model, then its actions. */
 .ai-configurations {
+  margin: 0 0 var(--space-4);
+  padding: 0;
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-overlay);
   background: var(--card-bg);
 }
 
-.ai-configurations:empty {
+.ai-configurations:is(:empty, [hidden]) {
   display: none;
+}
+
+#ai-settings-status:empty {
+  margin: 0;
+}
+
+.ai-agent-summary {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ai-configuration {
@@ -10841,7 +10860,8 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   }
 }
 .ai-note-review[hidden],
-.editor-source-wrap > textarea[hidden] {
+.editor-source-wrap > textarea[hidden],
+#editor.is-rich .editor-source-wrap > .zen-source-editor[hidden] {
   display: none;
 }
 
@@ -10923,6 +10943,90 @@ body.is-zen #toast-region :is(.toast.warning, .toast.error, .toast.update) {
   background: color-mix(in srgb, var(--ai-diff-added) 24%, var(--card-bg));
   color: color-mix(in srgb, var(--ai-diff-added) 50%, var(--fg));
   border-radius: var(--radius-sm);
+}
+
+.editor-source-wrap > .ai-note-review--rich {
+  padding: 0;
+  outline: 0;
+  background: transparent;
+}
+.editor-source-wrap > .ai-note-review--rich .ai-diff-header {
+  top: 0;
+  padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--editor-text-inset);
+}
+.editor-source-wrap > .ai-note-review--rich .ai-rich-note {
+  position: relative;
+}
+.editor-source-wrap > .ai-note-review--rich .ai-rich-controls {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: var(--space-3);
+}
+.editor-source-wrap > .ai-note-review--rich .ai-hunk-actions {
+  position: absolute;
+  inset-inline-end: 0;
+  flex-wrap: nowrap;
+  padding: 0;
+  min-height: calc(var(--doc-leading) * var(--rich-font-size));
+  gap: var(--space-3);
+}
+.editor-source-wrap > .ai-note-review--rich ins,
+.editor-source-wrap > .ai-note-review--rich del {
+  display: inline;
+  border-radius: var(--radius-sm);
+  box-decoration-break: clone;
+}
+.editor-source-wrap > .ai-note-review--rich del {
+  text-decoration: line-through;
+}
+.editor-source-wrap > .ai-note-review--rich del + ins {
+  margin-inline-start: var(--space-0-5);
+}
+.editor-source-wrap > .ai-note-review--rich .ai-line-row {
+  background: color-mix(in srgb, var(--ai-diff-added) 14%, var(--card-bg));
+}
+.editor-source-wrap > .ai-note-review--rich .ai-line-row.is-old {
+  background: color-mix(in srgb, var(--ai-diff-removed) 14%, var(--card-bg));
+}
+.editor-source-wrap > .ai-note-review--rich .ai-line-row :is(ins, del) {
+  background: none;
+}
+.editor-source-wrap > .ai-note-review--rich .is-new::marker {
+  color: var(--ai-diff-added);
+}
+.editor-source-wrap > .ai-note-review--rich .is-old::marker {
+  color: var(--ai-diff-removed);
+}
+.editor-source-wrap > .ai-note-review--rich .is-old :is(.zen-image, .zen-todo-hit, .zen-md-math) {
+  opacity: var(--opacity-dimmed);
+}
+.editor-source-wrap > .ai-note-review--rich .ai-line-merged,
+.editor-source-wrap > .ai-note-review--rich .zen-math-edit,
+.editor-source-wrap > .ai-note-review--rich .zen-table-cell-menu {
+  display: none;
+}
+.editor-source-wrap > .ai-note-review--rich .ai-line-source {
+  font-family: var(--mono);
+}
+
+#editor.is-rich .ai-note-review--rich .zen-source-editor {
+  overflow: visible;
+}
+
+#editor.is-rich .ai-note-review--rich .ai-line-row > .zen-table-cell {
+  background: transparent;
+}
+
+#editor.is-rich .ai-note-review--rich.has-changes .zen-source-editor {
+  margin-inline-end: calc(2 * var(--icon-size-md) + var(--space-3));
+}
+
+::highlight(ai-context) {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+#editor.has-ai-review .editor-panels > :is(.panel-preview, #panel-resizer) {
+  display: none;
 }
 
 .ai-note-review .ai-actions .icon-btn {

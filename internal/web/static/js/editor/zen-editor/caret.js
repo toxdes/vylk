@@ -268,6 +268,26 @@
       return start <= bounds.start && end >= bounds.end;
     }
 
+    // The source of a selection as Markdown that stands on its own: a mark that it cuts through
+    // is in it whole, and so is the marker of a line that it starts with and goes on past.
+    wholeSourceRange(start, end) {
+      const range = this.visibleSourceRange(start, end);
+      const first = this.visibleLocation(start);
+      if (!first.visible && this.offsets.locate(range.end).line > first.line)
+        range.start = this.offsets.prefix(first.line);
+      const spans = this.inlineSpans(range.start, range.end);
+      const cut = (span) =>
+        span.start < range.end &&
+        span.end > range.start &&
+        (span.start < range.start || span.end > range.end) &&
+        !(span.contentStart <= range.start && span.contentEnd >= range.end);
+      for (let span = spans.find(cut); span; span = spans.find(cut)) {
+        range.start = Math.min(range.start, span.start);
+        range.end = Math.max(range.end, span.end);
+      }
+      return range;
+    }
+
     // The source range covered by a visible selection. Collapsed caret
     // positions use boundary offsets; ranges use exact visible characters.
     visibleSourceRange(start, end) {

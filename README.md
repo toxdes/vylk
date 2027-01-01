@@ -11,7 +11,7 @@ A lightweight, self-hosted Markdown notes app. One binary, your notes, all your 
 - Organize with tags, pins, and links between notes.
 - Make it yours with themes, fonts, shortcuts, and mobile-friendly controls.
 - Optionally encrypt notes and files end to end, with a 24-word recovery key.
-- Optionally use your own AI provider for answers and reviewed edits in the Markdown view.
+- Optionally use your own AI provider for answers and reviewed edits.
 
 ## Run
 

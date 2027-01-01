@@ -7,12 +7,18 @@ export function create({
   showToast,
   enabled,
   setEnabled,
+  modal,
   onChanged,
   beforeMutation = () => true,
 }) {
   const root = document.querySelector('#ai-settings');
   const toggle = document.querySelector('#pref-ai-enabled');
   const status = document.querySelector('#ai-settings-status');
+  const dialog = document.querySelector('#ai-providers-modal');
+  const title = document.querySelector('#ai-providers-title');
+  const summary = document.querySelector('#pref-ai-providers-summary');
+  const footer = document.querySelector('#ai-providers-actions');
+  const add = document.querySelector('#ai-providers-add');
   let request = null;
   let generation = 0;
   let activeForm = null;
@@ -87,7 +93,8 @@ export function create({
     form.className = 'ai-config-form';
     activeForm = form;
     root.append(form);
-    text('h3', configuration ? 'Edit configuration' : 'Add new configuration', form);
+    title.textContent = configuration ? 'Edit provider' : 'Add provider';
+    footer.hidden = true;
     const inputs = {};
     function field(key, label, type, max, placeholder, parent = form) {
       const wrapper = text('div', '', parent);
@@ -172,13 +179,14 @@ export function create({
     });
     inputs.concurrency.addEventListener('input', update);
     const actions = text('div', '', form);
-    actions.className = 'ai-config-actions';
+    actions.className = 'modal-actions';
     const cancel = button('Cancel', actions, async () => {
       request?.abort();
       request = null;
       activeForm = null;
       status.textContent = '';
       await refresh();
+      add.focus();
     });
     const save = text('button', 'Save', actions);
     save.type = 'submit';
@@ -358,6 +366,7 @@ export function create({
         activeForm = null;
         status.textContent = '';
         await refresh();
+        add.focus();
         await onChanged();
       } catch (error) {
         if (!controller.signal.aborted && activeForm === form) {
@@ -376,6 +385,7 @@ export function create({
   async function refresh() {
     const current = ++generation;
     toggle.checked = enabled();
+    for (const row of document.querySelectorAll('[data-ai-option]')) row.hidden = !enabled();
     if (activeForm && enabled()) return;
     if (!enabled()) {
       request?.abort();
@@ -385,6 +395,8 @@ export function create({
     }
     if (!enabled()) {
       root.replaceChildren();
+      footer.hidden = true;
+      modal.close(dialog);
       return;
     }
     // The current list stays until the new one is ready, so refreshing does not flash.
@@ -398,6 +410,10 @@ export function create({
     }
     if (current !== generation || !enabled() || activeForm) return;
     root.replaceChildren();
+    title.textContent = 'Providers';
+    footer.hidden = false;
+    const used = configurations.find((configuration) => configuration.is_default);
+    summary.textContent = used ? `In use: ${used.name}` : 'None in use.';
     const list = text('div', '');
     list.className = 'ai-configurations';
     for (const configuration of configurations) {
@@ -488,12 +504,12 @@ export function create({
         }),
       );
     }
-    const add = text('div', '');
-    add.className = 'ai-add-configuration';
-    // Primary "create" actions lead with a plus, like New note.
-    const addButton = button('Add configuration', add, () => form(), 'btn-primary');
-    addButton.prepend(icon('plus', addButton));
   }
+  add.addEventListener('click', () => form());
+  const close = () => modal.close(dialog);
+  document.querySelector('#ai-providers-close').addEventListener('click', close);
+  dialog.querySelector('.modal-backdrop').addEventListener('click', close);
+  document.querySelector('#pref-ai-providers').addEventListener('click', () => modal.open(dialog));
   toggle.addEventListener('change', () => {
     toggle.disabled = true;
     request?.abort();

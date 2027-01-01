@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"time"
@@ -360,6 +361,7 @@ func (a *app) handleAISession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
+		AgentID         string `json:"agent_id"`
 		Prompt          string `json:"prompt"`
 		Action          string `json:"action"`
 		HunkID          string `json:"hunk_id"`
@@ -417,7 +419,20 @@ func (a *app) handleAISession(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, ai.BrowserView(s))
 		return
 	case "plan":
-		plan, err := m.PlanTurn(id, owner, input.Prompt, input.Version, input.Thinking, input.Whole)
+		instructions := ""
+		if input.AgentID != "" {
+			agent, err := store.AIAgent(a.db, input.AgentID)
+			if errors.Is(err, sql.ErrNoRows) {
+				httpx.WriteAPIError(w, http.StatusNotFound, "ai_agent_not_found", "this agent was deleted")
+				return
+			}
+			if err != nil {
+				httpx.WriteAPIError(w, http.StatusInternalServerError, "ai_storage_failed", "could not load the agent")
+				return
+			}
+			instructions = agent.Prompt
+		}
+		plan, err := m.PlanAgentTurn(id, owner, instructions, input.Prompt, input.Version, input.Thinking, input.Whole)
 		if err != nil {
 			aiError(w, err)
 			return
