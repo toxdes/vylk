@@ -13,11 +13,21 @@ How every part of the app behaves.
 
 The tags appear above the notes list. Select a tag to show only the notes that have it. Select **All** to show every note.
 
+On phones, the list shows one row of tags per note.
+
 To change the order of a note's tags, drag a tag in **Edit note**. With the keyboard, press Backspace in the tags field to select a tag, then press `Alt+Left` or `Alt+Right`. Select **Save** to keep the new order.
 
 To rename, merge, color or delete tags, open **Manage tags** in the tag bar. The change applies to every note that has the tag. Notes that this device still has to download change when they arrive.
 
 To show a note's tags above it, turn on **Preferences** > **Editor** > **Show tags**. Select **+** at the end of that line to edit them.
+
+### Sensitive notes
+
+In **Edit note**, turn on **Sensitive** and select **Save**. Home shows **Hidden for privacy** and a lock. It hides the tags and preview. Search and link suggestions omit the note. Select **Open note** to confirm, even when following a link.
+
+Turn on **Preferences** > **Home** > **Hide sensitive notes** to hide these notes from Home. To show them again, select **Preferences** beside the hidden count and turn off **Hide sensitive notes**. Both settings apply to each device when it syncs.
+
+Anyone signed in can open the note. Files, tags in **Manage tags** and links in other notes remain visible.
 
 ### Link to a note, a file or a web page
 
@@ -225,7 +235,7 @@ To add a math block, type `/` and choose **LaTeX math block**, or type `$$` on a
 
 1. Select **Preferences**.
 2. Select **Appearance** to change the theme, the accent color, the interface font, and the content width.
-3. Select **Home** to choose the layout of the note list and whether it shows titles only.
+3. Select **Home** to choose the list layout, show titles only or hide sensitive notes.
 4. Select **Editor** to change the Markdown font, the font for Rich and Preview, whether the Markdown view and Split color Markdown syntax, and how this device syncs.
 5. Select **Zen mode** to change the page width, the font Rich and Preview use in Zen, and what shows above the text.
 
@@ -361,9 +371,9 @@ Other services that support the OpenAI API format also work, including a model t
 ### Ask the AI about a note
 
 1. Open a note in the Markdown view, outside Zen. AI Assist is not available in the other views.
-2. Select **Open AI**, or press `Ctrl+E`, then `A`. To ask about part of the note, select the text first and then select **Ask AI**.
-3. Choose what the AI can read: **No note text**, **Selected text**, or **Entire note**.
-4. Type your request and press `Enter`.
+2. Select **Open AI**, or press `Ctrl+E`, then `A`. To ask a question or request edits to part of the note, select the text and choose **Use AI**.
+3. Choose what the AI can read: **No note text**, **Selected text**, or **Entire note**. Select the quote above the message box to review the text, the info icon (**How text is shared**) to see which provider receives it through your server, or **×** to remove it.
+4. The message box starts at three lines and grows as you type. Press `Ctrl+Enter` for a new line. Select the up arrow or press `Enter` to send.
 5. Review each suggested change. To accept a change, select its check mark. To reject it, select its cross. To decide on every change, select **Accept all** or **Reject all**. vylk saves each accepted change to the note.
 
 The AI does not see the title, the tags, or text that you did not share. vylk sends the shared text and your messages through your vylk server to the AI service. This includes encrypted notes: vylk decrypts the shared text on your device before it sends it. The server keeps API keys in its database, so keep your backups private.

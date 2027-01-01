@@ -16,6 +16,7 @@
     hideSyntaxHighlight: false,
     interactivePreview: true,
     homeHideContent: false,
+    homeHideSensitive: false,
     homeDefaultLayout: 'list',
     showAppVersion: false,
     showEncryptionStatus: true,
@@ -173,6 +174,7 @@
       merged.shortcutConfirmationSkips,
     );
     merged.homeHideContent = Boolean(merged.homeHideContent);
+    merged.homeHideSensitive = Boolean(merged.homeHideSensitive);
     merged.showAppVersion = Boolean(merged.showAppVersion);
     merged.showEncryptionStatus = Boolean(merged.showEncryptionStatus);
     if (!homeLayouts.includes(merged.homeDefaultLayout)) merged.homeDefaultLayout = 'list';

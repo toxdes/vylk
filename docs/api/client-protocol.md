@@ -219,9 +219,10 @@ The recovery wrapper uses the recovery wrapping key, not the password key.
 
 Derive note AES keys from the vault-key root using HKDF labels `vylk/v1/summary`
 and `vylk/v1/body`. Summary plaintext is UTF-8 JSON with string `title`,
-comma-separated string `tags`, and `body_sha256`, the base64url SHA-256 of the body
-plaintext; body plaintext is UTF-8 Markdown. When you open both, refuse a body that
-does not match the hash. Notes saved by earlier versions have no hash. AAD is compact
+comma-separated string `tags`, boolean `sensitive` and `body_sha256`, the base64url
+SHA-256 of the UTF-8 Markdown body. Save `sensitive` only in the encrypted summary.
+If absent, it defaults to false. Reject a body that does not match its hash.
+Notes saved by earlier versions have no hash. AAD is compact
 JSON `["vylk",1,"<vault-id>","<note-id>","summary",<epoch>]` or the same
 array with `"body"`. There must be no whitespace in the encoded AAD,
 and epoch is a JSON integer, not a string.
@@ -732,7 +733,7 @@ replies.
   and returns the updated session. Switching is blocked during planning/generation
   and invalidates an earlier plan. Session metadata includes `configuration_id`.
 - Mobile Note/AI tabs keep the live session, query and scroll positions. Selecting
-  text in Note exposes Ask AI; pending changes are reviewed there at full width.
+  text in Note shows **Use AI**. Pending changes are reviewed there at full width.
   `POST /api/ai/sessions/{id}/context` accepts `{scope, text, version}`. It keeps
   conversation history and historical suggestion labels, but requires all pending
   changes to be resolved. It archives old hunks, clears undo offsets, and invalidates

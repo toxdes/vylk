@@ -78,28 +78,6 @@
   display: block;
 }
 
-.ai-select-text {
-  position: fixed;
-  z-index: var(--layer-sticky);
-  display: grid;
-  width: var(--icon-button-size);
-  height: var(--icon-button-size);
-  padding: 0;
-  place-items: center;
-  border: var(--hairline) solid var(--border-strong);
-  border-radius: var(--radius-control);
-  color: var(--fg);
-  background: var(--card-bg);
-
-  // Read by ai-panel-controls.js to place the button over the editor.
-  scroll-margin-block: var(--space-1);
-  scroll-margin-inline: var(--space-3);
-
-  .icon {
-    transform: rotate(180deg);
-  }
-}
-
 #editor.has-ai-review .editor-panels > .panel-editor {
   flex: 1 1 0;
   max-width: none;
@@ -154,30 +132,56 @@
 }
 
 .ai-context-chip {
-  display: flex;
+  flex: 1;
   min-width: 0;
+  gap: calc(var(--icon-button-size) - var(--icon-size-sm));
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+
+  .icon-btn {
+    flex: none;
+  }
 }
 
-// A muted word count beside the scope picker; hover shows it opens the preview.
 .ai-context-open {
-  min-height: var(--control-compact-height);
-  padding: 0 var(--space-1-5);
-  border: 0;
-  border-radius: var(--radius-control);
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--control-gap);
+  min-width: 0;
+  min-height: var(--icon-button-size);
+  padding: 0;
+  border-radius: inherit;
   background: transparent;
-  color: var(--muted);
-  font: inherit;
-  white-space: nowrap;
+  color: inherit;
+
+  .icon {
+    transform: rotate(180deg);
+  }
 
   &:hover:not(:disabled) {
-    background: var(--surface-hover);
-    color: var(--fg);
+    color: var(--ai-accent-text);
   }
 
   &:focus-visible {
     outline: var(--focus-outline);
     outline-offset: var(--focus-offset-inset);
   }
+}
+
+.ai-context-prefix {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-context-count {
+  flex: none;
+  color: var(--muted);
+  font-weight: var(--weight-regular);
+  white-space: nowrap;
 }
 
 .ai-context-dialog {
@@ -209,7 +213,7 @@
   gap: var(--control-gap);
 }
 
-// Scope and word count keep their width; a long provider name truncates instead.
+// Truncate long provider names before the scope picker.
 .select:has(> .ai-provider-picker) {
   flex: 0 1 auto;
   min-width: 0;
@@ -249,10 +253,13 @@
 
 .ai-composer .ai-send {
   flex: none;
-  width: var(--control-height);
-  height: var(--control-height);
-  min-height: var(--control-height);
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
   padding: 0;
+
+  @media (pointer: coarse) {
+    --icon-button-size: var(--control-height);
+  }
 }
 
 .ai-composer-input {
@@ -366,7 +373,6 @@
     }
   }
 
-  small,
   [role='status'] {
     color: var(--muted);
     overflow-wrap: anywhere;
@@ -646,8 +652,7 @@
   visibility: hidden;
 }
 
-.ai-mobile-tabs,
-.ai-mobile-select-label {
+.ai-mobile-tabs {
   display: none;
 }
 
@@ -711,14 +716,16 @@
     }
 
     .ai-select-text {
-      position: static;
       display: inline-flex;
       flex: none;
       align-items: center;
       gap: var(--space-1-5);
-      width: auto;
       height: var(--control-touch-size);
       padding: var(--space-1-5);
+      border: var(--hairline) solid var(--border-strong);
+      border-radius: var(--radius-control);
+      color: var(--fg);
+      background: var(--card-bg);
       font: inherit;
       font-size: var(--text-sm);
 
@@ -730,10 +737,6 @@
     &[data-active='ai'] .ai-select-text {
       display: none;
     }
-  }
-
-  .ai-mobile-select-label {
-    display: inline;
   }
 
   .editor-panels > .ai-panel-resizer {

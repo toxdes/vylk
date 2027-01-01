@@ -64,10 +64,6 @@ export function create({
     tablist.append(tab);
     buttons[name] = tab;
   }
-  const selectionLabel = document.createElement('span');
-  selectionLabel.className = 'ai-mobile-select-label';
-  selectionLabel.textContent = 'Ask AI';
-  selectButton.append(selectionLabel);
 
   function viewport() {
     const view = window.visualViewport;
@@ -98,14 +94,18 @@ export function create({
         panel.setAttribute('aria-hidden', String(name !== active));
         panel.inert = name !== active;
       }
-      if (selectButton.parentElement !== tabs) tabs.append(selectButton);
+      if (selectButton.parentElement !== tabs) {
+        tabs.append(selectButton);
+        selectButton.setAttribute('aria-label', 'Use AI with selected text');
+      }
       if (closeButton.parentElement !== tabs) tabs.append(closeButton);
-      selectButton.setAttribute('aria-label', 'Ask AI about selected text');
     } else {
       restoreAttributes();
-      if (selectButton.parentElement !== selectionParent) selectionParent.append(selectButton);
+      if (selectButton.parentElement !== selectionParent) {
+        selectionParent.append(selectButton);
+        selectButton.removeAttribute('aria-label');
+      }
       if (closeButton.parentElement !== closeParent) closeParent.append(closeButton);
-      selectButton.setAttribute('aria-label', 'Select this text');
     }
     viewport();
   }
@@ -139,8 +139,6 @@ export function create({
       restoreAttributes();
       closeParent.append(closeButton);
       selectionParent.append(selectButton);
-      selectButton.setAttribute('aria-label', 'Select this text');
-      selectionLabel.remove();
       editor.classList.remove('ai-mobile-active');
       editor.style.removeProperty('--ai-viewport-height');
       delete mount.dataset.aiTab;

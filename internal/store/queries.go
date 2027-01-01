@@ -95,7 +95,7 @@ func SavePrefs(db *sql.DB, p *preference.Preferences, expectedRevision *int64) e
 }
 
 func ListNotes(db *sql.DB) ([]note.Note, error) {
-	rows, err := db.Query("SELECT id, title, filename, tags, pinned, pin_order, created_at, updated_at, revision FROM notes ORDER BY updated_at DESC")
+	rows, err := db.Query("SELECT id, title, filename, tags, sensitive, pinned, pin_order, created_at, updated_at, revision FROM notes ORDER BY updated_at DESC")
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +104,7 @@ func ListNotes(db *sql.DB) ([]note.Note, error) {
 	notes := make([]note.Note, 0)
 	for rows.Next() {
 		var n note.Note
-		if err := rows.Scan(&n.ID, &n.Title, &n.Filename, &n.Tags, &n.Pinned, &n.PinOrder, &n.CreatedAt, &n.UpdatedAt, &n.Revision); err != nil {
+		if err := rows.Scan(&n.ID, &n.Title, &n.Filename, &n.Tags, &n.Sensitive, &n.Pinned, &n.PinOrder, &n.CreatedAt, &n.UpdatedAt, &n.Revision); err != nil {
 			return nil, err
 		}
 		notes = append(notes, n)
@@ -142,7 +142,7 @@ func ListNotesPage(db *sql.DB, cursor string, limit int) (note.Page, error) {
 		}
 	}
 
-	query := "SELECT id, title, filename, tags, pinned, pin_order, created_at, updated_at, revision FROM notes"
+	query := "SELECT id, title, filename, tags, sensitive, pinned, pin_order, created_at, updated_at, revision FROM notes"
 	args := make([]any, 0, 4)
 	if cursor != "" {
 		query += " WHERE updated_at < ? OR (updated_at = ? AND id < ?)"
@@ -160,7 +160,7 @@ func ListNotesPage(db *sql.DB, cursor string, limit int) (note.Page, error) {
 	page := note.Page{Notes: make([]note.Note, 0, limit)}
 	for rows.Next() {
 		var n note.Note
-		if err := rows.Scan(&n.ID, &n.Title, &n.Filename, &n.Tags, &n.Pinned, &n.PinOrder, &n.CreatedAt, &n.UpdatedAt, &n.Revision); err != nil {
+		if err := rows.Scan(&n.ID, &n.Title, &n.Filename, &n.Tags, &n.Sensitive, &n.Pinned, &n.PinOrder, &n.CreatedAt, &n.UpdatedAt, &n.Revision); err != nil {
 			return note.Page{}, err
 		}
 		page.Notes = append(page.Notes, n)
@@ -251,8 +251,8 @@ type rowQuerier interface {
 func getNote(queryer rowQuerier, id string) (*note.Note, error) {
 	var n note.Note
 	err := queryer.QueryRow(
-		"SELECT id, title, filename, tags, pinned, pin_order, created_at, updated_at, revision FROM notes WHERE id = ?", id,
-	).Scan(&n.ID, &n.Title, &n.Filename, &n.Tags, &n.Pinned, &n.PinOrder, &n.CreatedAt, &n.UpdatedAt, &n.Revision)
+		"SELECT id, title, filename, tags, sensitive, pinned, pin_order, created_at, updated_at, revision FROM notes WHERE id = ?", id,
+	).Scan(&n.ID, &n.Title, &n.Filename, &n.Tags, &n.Sensitive, &n.Pinned, &n.PinOrder, &n.CreatedAt, &n.UpdatedAt, &n.Revision)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +267,7 @@ func NotesByID(db *sql.DB, ids []string, encrypted bool) (map[string]note.Note, 
 	if len(ids) == 0 {
 		return plain, vault, nil
 	}
-	query := "SELECT id,title,filename,tags,pinned,pin_order,created_at,updated_at,revision FROM notes"
+	query := "SELECT id,title,filename,tags,sensitive,pinned,pin_order,created_at,updated_at,revision FROM notes"
 	if encrypted {
 		query = "SELECT id,summary,filename,pinned,pin_order,created_at,updated_at,revision,epoch FROM vault_notes"
 	}
@@ -289,7 +289,7 @@ func NotesByID(db *sql.DB, ids []string, encrypted bool) (map[string]note.Note, 
 			vault[n.ID] = n
 		} else {
 			var n note.Note
-			if err := rows.Scan(&n.ID, &n.Title, &n.Filename, &n.Tags, &n.Pinned, &n.PinOrder, &n.CreatedAt, &n.UpdatedAt, &n.Revision); err != nil {
+			if err := rows.Scan(&n.ID, &n.Title, &n.Filename, &n.Tags, &n.Sensitive, &n.Pinned, &n.PinOrder, &n.CreatedAt, &n.UpdatedAt, &n.Revision); err != nil {
 				return nil, nil, err
 			}
 			plain[n.ID] = n
@@ -350,19 +350,20 @@ func NextPinOrderTx(tx *sql.Tx) (int64, error) {
 	return order, err
 }
 
-func UpsertNoteTx(tx *sql.Tx, id, title, filename, tags, now string) (int64, error) {
+func UpsertNoteTx(tx *sql.Tx, id, title, filename, tags, now string, sensitive *bool) (int64, error) {
 	var revision int64
 	err := tx.QueryRow(`
-		INSERT INTO notes (id, title, filename, tags, created_at, updated_at, revision)
-		VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(revision) + 1 FROM sync_changes WHERE note_id = ?), 1))
+		INSERT INTO notes (id, title, filename, tags, sensitive, created_at, updated_at, revision)
+		VALUES (?, ?, ?, ?, COALESCE(?, 0), ?, ?, COALESCE((SELECT MAX(revision) + 1 FROM sync_changes WHERE note_id = ?), 1))
 		ON CONFLICT(id) DO UPDATE SET
 			title=excluded.title,
 			filename=excluded.filename,
 			tags=excluded.tags,
+			sensitive=COALESCE(?, notes.sensitive),
 			updated_at=excluded.updated_at,
 			revision=notes.revision + 1
 		RETURNING revision
-	`, id, title, filename, tags, now, now, id).Scan(&revision)
+	`, id, title, filename, tags, sensitive, now, now, id, sensitive).Scan(&revision)
 	if err != nil {
 		return 0, err
 	}

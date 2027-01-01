@@ -144,6 +144,7 @@
         const now = new Date().toISOString();
         const conflict = {
           id: conflictID,
+          sensitive: Boolean(local.sensitive || remote?.sensitive),
           title: `${local.title || 'Untitled'} (conflict copy)`,
           filename: `${conflictID}.md`,
           tags: local.tags || '',
@@ -243,7 +244,12 @@
         created_at: new Date().toISOString(),
         ...(laterPin ? {pinned: Boolean(laterPin.pinned)} : {}),
         base: base(local, operation),
-        local: {title: local.title || '', tags: local.tags || '', content: local.content || ''},
+        local: {
+          title: local.title || '',
+          tags: local.tags || '',
+          content: local.content || '',
+          sensitive: local.sensitive,
+        },
         remote: {
           ...resolvedRemote,
           title: remote.title || '',
@@ -258,6 +264,7 @@
         await requestValue(
           stores.notes.put({
             ...resolvedRemote,
+            sensitive: Boolean(local.sensitive || remote.sensitive),
             pending: false,
             base_revision: null,
             base_content: null,
@@ -267,9 +274,13 @@
         );
       });
       if (!settled) return prepare(operation, remote);
+      if ((remote.sensitive || local.sensitive) && getCurrentNoteID() !== remote.id) {
+        if (isDashboardVisible()) await refreshDashboard();
+        return true;
+      }
       // An edit that cannot be saved stays open. The note shows its conflict when it opens.
       if (isDirty() && !(await saveCurrentNote(false)) && isDirty()) return true;
-      showNoteInEditor(remote);
+      showNoteInEditor({...remote, sensitive: Boolean(local.sensitive || remote.sensitive)});
       setNoteRoute(remote.id);
       showResolver(conflict);
       if (isDashboardVisible()) void refreshDashboard();

@@ -2,7 +2,9 @@ import {describe, expect, test} from 'bun:test';
 import {JSDOM} from 'jsdom';
 
 await import('./tags.js');
+await import('./icon.js');
 await import('./tag-colors.js');
+await import('../core/back-button.js');
 await import('../core/note-summary.js');
 await import('./dashboard.js');
 
@@ -543,6 +545,67 @@ describe('stored bodies', () => {
     await loads.get('b').promise;
     await Promise.resolve();
     expect([title.textContent, body.textContent]).toEqual(['Groceries', bodies.b]);
+  });
+
+  test('marking a note sensitive cancels its split preview without reading it again', async () => {
+    const pending = deferred();
+    const reads = [];
+    const view = createDashboard({
+      deviceState: {get: () => 'split', set: () => {}},
+      loadNote: (id) => {
+        reads.push(id);
+        return pending.promise;
+      },
+      renderNote: (markdown) => markdown,
+    });
+    const note = summaries[0];
+    view.dashboard.render([note], new Set());
+    view.dashboard.render([{...note, sensitive: true}], new Set());
+    pending.resolve({...note, content: bodies.a});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reads).toEqual([note.id]);
+    const reader = view.document.querySelector('#note-reader');
+    expect(reader.querySelector('.note-reader-title').textContent).toBe('Hidden for privacy');
+    expect(reader.querySelector('.note-reader-body').textContent).toBe('');
+  });
+
+  test('the lock stays beside the time as it changes and clears when unmarked', () => {
+    let time = new Date(2026, 10, 27, 12, 0);
+    const {dashboard, document} = createDashboard({now: () => time});
+    const note = {...summaries[0], updated_at: time.toISOString()};
+    dashboard.render([{...note, sensitive: true}], new Set());
+    const meta = document.querySelector('.note-meta');
+    const lock = meta.querySelector('use[href="#icon-lock"]');
+    expect(lock).not.toBeNull();
+    expect(meta.firstElementChild.contains(lock)).toBe(true);
+    time = new Date(time.getTime() + 60000);
+    dashboard.refreshTimes();
+    expect(meta.textContent).toBe('1m ago');
+    expect(meta.contains(lock)).toBe(true);
+    dashboard.render([note], new Set());
+    expect(meta.querySelector('svg')).toBeNull();
+    expect(document.querySelector('.note-title').textContent).toBe(note.title);
+  });
+
+  test('the footer counts hidden notes after the visible rows in each layout', () => {
+    const {dashboard, document} = createDashboard();
+    dashboard.setHideSensitive(true);
+    const list = document.querySelector('#note-list');
+    const hidden = summaries.map((note) => ({...note, sensitive: true}));
+    dashboard.render([...hidden, {id: 'c', title: 'Visible', content: ''}], new Set());
+    for (const layout of ['list', 'grid', 'split']) {
+      document.querySelector(`.note-layout [data-layout="${layout}"]`).click();
+      expect(list.children).toHaveLength(2);
+      expect(list.firstElementChild.textContent).toContain('Visible');
+      expect(list.lastElementChild.textContent).toBe('2 sensitive notes hidden · Preferences');
+      expect(list.lastElementChild.querySelector('a').getAttribute('href')).toBe(
+        '/preferences/home',
+      );
+    }
+    dashboard.render(summaries, new Set());
+    expect(list.children).toHaveLength(2);
+    expect(list.textContent).not.toContain('hidden');
+    expect(list.querySelector('.note-hidden-count')).toBeNull();
   });
 
   test('the split reader reads a body again after a failed read', async () => {

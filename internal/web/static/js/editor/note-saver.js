@@ -38,12 +38,13 @@
     let localSaveRequested = false;
     let syncCompletionPromise = Promise.resolve(true);
 
-    const FIELDS = ['title', 'tags', 'content'];
+    const FIELDS = ['title', 'tags', 'content', 'sensitive'];
     const sameText = (left, right) =>
       FIELDS.every((field) => (left[field] || '') === (right[field] || ''));
-    const textOf = ({title, tags, content}) => ({title, tags, content});
+    const textOf = ({title, tags, content, sensitive}) => ({title, tags, content, sensitive});
     // A stored text as the editor would read it back.
-    const asEdited = ({title, tags, content}) => ({
+    const asEdited = ({title, tags, content, sensitive}) => ({
+      sensitive,
       title: (title || '').trim() || 'Untitled',
       tags: (tags || '').trim(),
       content: (content || '').replace(/\r\n?/g, '\n'),
@@ -62,6 +63,7 @@
         sessionIsCurrent(snapshot) &&
         editor.title === snapshot.title &&
         editor.tags === snapshot.tags &&
+        editor.sensitive === snapshot.sensitive &&
         editor.content === snapshot.content
       );
     }
@@ -130,6 +132,7 @@
         snapshotIsCurrent(snapshot) &&
         snapshot.title === session.savedSnapshot.title &&
         snapshot.tags === session.savedSnapshot.tags &&
+        snapshot.sensitive === session.savedSnapshot.sensitive &&
         snapshot.content === session.savedSnapshot.content
       ) {
         setPersistedState({savedSnapshot: session.savedSnapshot});
@@ -152,6 +155,7 @@
       const read = {
         title: snapshot.savedSnapshot.title,
         tags: snapshot.savedSnapshot.tags,
+        sensitive: snapshot.savedSnapshot.sensitive,
         content: snapshot.savedSnapshot.content,
       };
       const base = existing && !existing.pending && !sameText(existing, read) ? read : existing;
@@ -193,8 +197,7 @@
         // A settled cache can be newer than the editor's base because of a
         // remote edit. Only an unchanged saved snapshot may adopt its revision.
         const expectedNote =
-          existing?.pending ||
-          FIELDS.every((field) => existing?.[field] === snapshot.savedSnapshot[field])
+          existing?.pending || (existing && sameText(existing, snapshot.savedSnapshot))
             ? existing
             : null;
         const persisted = await persistLocalNote(

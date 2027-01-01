@@ -214,7 +214,7 @@ func (a *app) removeOrphanedStageFiles() error {
 	return notepkg.SyncDirectory(a.notesDir)
 }
 
-func (a *app) saveNoteWithFileOperation(id, title, tags, content string, expectedRevision *int64) (*note, error) {
+func (a *app) saveNoteWithFileOperation(id, title, tags, content string, expectedRevision *int64, sensitive *bool) (*note, error) {
 	data := []byte(content)
 	stageName, err := notepkg.StageFile(a.notesDir, data)
 	if err != nil {
@@ -238,7 +238,7 @@ func (a *app) saveNoteWithFileOperation(id, title, tags, content string, expecte
 		}
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	if _, err := store.UpsertNoteTx(tx, id, title, id+".md", notepkg.NormalizeTags(tags), now); err != nil {
+	if _, err := store.UpsertNoteTx(tx, id, title, id+".md", notepkg.NormalizeTags(tags), now, sensitive); err != nil {
 		return nil, err
 	}
 	if err := store.SetNoteAssetRefsTx(tx, id, asset.LinkedIDs(content), now); err != nil {

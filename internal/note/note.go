@@ -5,6 +5,7 @@ type Note struct {
 	Title     string `json:"title"`
 	Filename  string `json:"filename"`
 	Tags      string `json:"tags"`
+	Sensitive bool   `json:"sensitive,omitempty"`
 	Pinned    bool   `json:"pinned"`
 	PinOrder  int64  `json:"pin_order,omitempty"`
 	CreatedAt string `json:"created_at"`

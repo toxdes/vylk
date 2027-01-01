@@ -12,6 +12,7 @@
     if (operation.type === 'note.save') {
       outgoing.title = operation.note.title;
       outgoing.tags = operation.note.tags;
+      if (operation.note.sensitive !== undefined) outgoing.sensitive = operation.note.sensitive;
       outgoing.content = operation.note.content;
       outgoing.pinned = Boolean(operation.note.pinned);
       // Derived from the text each time, so references can never drift from the content.

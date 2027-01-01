@@ -127,13 +127,10 @@
     background-color: var(--surface-hover);
   }
 
-  /* Title and preview, then tags, then the time on its own line. */
   .note-item {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'main'
-      'tags'
-      'meta';
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
     gap: var(--space-1-5);
     padding-block: var(--space-3);
   }
@@ -159,34 +156,20 @@
     overflow: hidden;
   }
 
-  /* List rows: the title, then one quiet line of time and tag dots. */
-  .note-browser:not([data-layout='grid']) {
-    .note-item {
-      grid-template-columns: auto minmax(0, 1fr);
-      grid-template-areas:
-        'main main'
-        'meta tags';
-      gap: var(--space-1) var(--space-2);
-    }
-
+  .note-browser[data-layout='list'] {
     .note-snippet {
       display: none;
     }
 
     .note-item .note-tags {
-      display: flex;
-      align-items: center;
+      flex-wrap: wrap;
+      max-height: var(--badge-height);
       gap: var(--space-1);
     }
 
-    /* Each tag shows as its dot; the name stays for screen readers but is clipped. */
-    .note-item .note-tags .tag {
-      width: var(--dot-size);
-      min-height: 0;
-      gap: 0;
-      padding: 0;
+    .note-tags .tag {
+      max-width: 100%;
       overflow: hidden;
-      background: none;
     }
   }
 

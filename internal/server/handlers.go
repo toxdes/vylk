@@ -249,6 +249,7 @@ type saveRequest struct {
 	Title        string `json:"title"`
 	Content      string `json:"content"`
 	Tags         string `json:"tags"`
+	Sensitive    *bool  `json:"sensitive,omitempty"`
 	BaseRevision *int64 `json:"base_revision,omitempty"`
 }
 
@@ -333,7 +334,7 @@ func (a *app) handleSaveNote(w http.ResponseWriter, r *http.Request) {
 	if !a.prepareNoteFileOperation(w, id) {
 		return
 	}
-	n, err := a.saveNoteWithFileOperation(id, req.Title, tags, req.Content, req.BaseRevision)
+	n, err := a.saveNoteWithFileOperation(id, req.Title, tags, req.Content, req.BaseRevision, req.Sensitive)
 	if errors.Is(err, errRevisionConflict) {
 		a.writeNoteRevisionConflict(w, id)
 		return

@@ -34,14 +34,15 @@
       });
     }
 
-    const textOf = ({title, tags, content}) => ({
+    const textOf = ({title, tags, content, sensitive}) => ({
+      sensitive: Boolean(sensitive),
       title: title || '',
       tags: tags || '',
       content: content || '',
     });
 
     // Saves a version of a note as a note of its own.
-    async function saveCopy(stores, version) {
+    async function saveCopy(stores, {local: version, remote}) {
       const id = newNoteID();
       const now = new Date().toISOString();
       const copy = {
@@ -49,6 +50,7 @@
         title: `${version.title || 'Untitled'} (conflict copy)`,
         filename: `${id}.md`,
         tags: version.tags || '',
+        sensitive: Boolean(version.sensitive || remote?.sensitive),
         content: version.content || '',
         created_at: now,
         updated_at: now,
@@ -76,7 +78,7 @@
       const earlier = (await requestValue(stores.state.get(key)))?.value;
       const kept = [conflict.local, replaces].filter(Boolean).map((v) => JSON.stringify(textOf(v)));
       if (earlier?.local && !kept.includes(JSON.stringify(textOf(earlier.local))))
-        await saveCopy(stores, earlier.local);
+        await saveCopy(stores, earlier);
       await requestValue(stores.state.put({key, value: conflict}));
       return conflict;
     }
@@ -103,6 +105,7 @@
         title: resolution.title.trim() || 'Untitled',
         tags: resolution.tags.trim(),
         content: resolution.content,
+        sensitive: Boolean(conflict.local.sensitive || conflict.remote.sensitive),
       };
       let again = null;
       let resolved = null;
@@ -169,7 +172,7 @@
         ['notes', 'queue', 'state'],
         'readwrite',
         async (stores) => {
-          const saved = await saveCopy(stores, conflict.local);
+          const saved = await saveCopy(stores, conflict);
           await queuePin(stores, conflict);
           await requestValue(stores.state.delete(unresolvedConflictKey(noteID)));
           return saved;

@@ -676,6 +676,14 @@ test('selects unchanged text from editor diff review as a fresh context', async 
 
   const lastSourceText = [...document.querySelectorAll('.ai-source-text')].at(-1);
   const text = lastSourceText.firstChild;
+  const {defaultView: window} = document;
+  const review = document.querySelector('.ai-note-review');
+  review.getBoundingClientRect = () => new window.DOMRect(0, 80, 800, 400);
+  review.querySelector('.ai-diff-header').getBoundingClientRect = () =>
+    new window.DOMRect(0, 80, 800, 40);
+  window.Range.prototype.getClientRects = () => [
+    new window.DOMRect(50, 122 - review.scrollTop, 110, 20),
+  ];
   const range = document.createRange();
   range.setStart(text, text.textContent.indexOf('Untouched'));
   range.setEnd(text, text.textContent.length);
@@ -684,7 +692,14 @@ test('selects unchanged text from editor diff review as a fresh context', async 
   selection.addRange(range);
   document.dispatchEvent(new document.defaultView.Event('selectionchange'));
 
-  await click(() => get(document, 'button', 'Select this text'));
+  const useAI = await until(() => get(document, 'button', 'Use AI'));
+  expect(parseFloat(useAI.parentElement.style.top)).toBeGreaterThan(142);
+  review.scrollTop = 30;
+  review.dispatchEvent(new window.Event('scroll'));
+  await until(() => expect(visible(useAI)).toBe(false));
+  review.scrollTop = 0;
+  review.dispatchEvent(new window.Event('scroll'));
+  await click(useAI);
   await discardIfAsked(document);
   await until(() =>
     expect(document.querySelector('.ai-context-mirror mark').textContent).toMatch(
@@ -883,6 +898,9 @@ test('unknown cancellation remains locked until stopping is acknowledged', async
   await click(document.querySelector('#ai-launch'));
   await send(document, 'give me ideas');
   await until(() => expect(all(document, 'button', 'Cancel request')).toHaveLength(1));
+  expect(get(document, 'button', 'Cancel request').querySelector('use').getAttribute('href')).toBe(
+    '#icon-stop',
+  );
   // Stopping needs the session the running request belongs to.
   await until(() => expect(session.requests.some((path) => path.endsWith('/start'))).toBe(true));
 
@@ -898,6 +916,9 @@ test('unknown cancellation remains locked until stopping is acknowledged', async
   await click(() => get(document, 'button', 'Cancel request'));
   await until(() => expect(toasts(document)).toMatch(/Request (cancelled|completed)\./));
   await until(() => expect(disabled(get(document, 'button', 'Send'))).toBe(false));
+  expect(get(document, 'button', 'Send').querySelector('use').getAttribute('href')).toBe(
+    '#icon-arrow-up',
+  );
   await closeAI(document);
 });
 
@@ -1193,6 +1214,10 @@ test('Enter sends and Ctrl+Enter inserts a newline', async () => {
   await newNote(document);
   await click(document.querySelector('#ai-launch'));
   const prompt = await until(() => get(document, 'textbox', 'Message'));
+  expect(prompt.rows).toBe(3);
+  expect(get(document, 'button', 'Send').querySelector('use').getAttribute('href')).toBe(
+    '#icon-arrow-up',
+  );
 
   fill(prompt, 'give me');
   press(prompt, 'Enter', {ctrlKey: true});
@@ -1210,7 +1235,7 @@ test('composer provider picker persists the default and keeps pending suggestion
   const {document} = session;
   const {id} = await json(session.fetchImpl, '/api/ai/configurations', {
     method: 'POST',
-    body: {name: 'Local provider', url: provider.url, key: '', model: 'fast-local'},
+    body: {name: 'Local preview', url: provider.url, key: '', model: 'fast-local'},
   });
   await json(session.fetchImpl, `/api/ai/configurations/${id}/check`, {method: 'POST'});
   await newNote(document, 'first\nsecond');
@@ -1224,6 +1249,13 @@ test('composer provider picker persists the default and keeps pending suggestion
   expect(picker.options).toHaveLength(2);
 
   await shareNote(document);
+  const warning = document.querySelector('#ai-sharing-warning');
+  await click(get(document, 'button', 'How text is shared'));
+  expect(visible(warning)).toBe(true);
+  expect(warning.textContent).toBe(
+    'The entire note goes to your server first, then to Test provider.',
+  );
+  expect(warning.querySelector('strong').textContent).toBe('Test provider');
   await send(document, 'two edits');
   await until(() => expect(document.querySelectorAll('.ai-hunk')).toHaveLength(2));
   expect(disabled(picker)).toBe(false);
@@ -1239,6 +1271,8 @@ test('composer provider picker persists the default and keeps pending suggestion
   expect(document.querySelectorAll('.ai-hunk')).toHaveLength(2);
 
   await until(() => expect(disabled(picker)).toBe(false));
+  await click(get(document, 'button', 'How text is shared'));
+  expect(warning.querySelector('strong').textContent).toBe('Local preview');
   const before = provider.calls.length;
   await send(document, 'give me ideas');
   await until(() => expect(document.querySelectorAll('.ai-message--assistant')).toHaveLength(2));
@@ -1269,7 +1303,7 @@ test('provider picker lists unchecked providers and restores selection after a f
     method: 'POST',
     body: {name: 'Other provider', url: provider.url, key: '', model: 'fast-local'},
   });
-  await newNote(document);
+  await newNote(document, 'Text to share');
   await click(document.querySelector('#ai-launch'));
   const picker = await until(() => {
     const node = get(document, 'combobox', 'AI provider');
@@ -1283,18 +1317,23 @@ test('provider picker lists unchecked providers and restores selection after a f
   await json(session.fetchImpl, `/api/ai/configurations/${id}/check`, {method: 'POST'});
   await until(() => expect(disabled(option())).toBe(false));
   const original = picker.value;
+  await shareNote(document);
+  const warning = document.querySelector('#ai-sharing-warning');
+  await until(() => expect(warning.textContent).toContain('Test provider'));
 
   failDefault = true;
   select(picker, id);
   await until(() => expect(toasts(document)).toContain('Switch failed'));
   await until(() => expect(picker.value).toBe(original));
   await until(() => expect(disabled(picker)).toBe(false));
+  expect(warning.textContent).toContain('Test provider');
 
   failDefault = false;
   failList = true;
   select(picker, id);
   await until(() => expect(picker.value).toBe(id));
   await until(() => expect(disabled(picker)).toBe(false));
+  expect(warning.textContent).toContain('Other provider');
   expect(
     (await json(session.fetchImpl, '/api/ai/configurations')).find(
       (configuration) => configuration.is_default,
@@ -1377,17 +1416,40 @@ test('shares only the chosen text and returns focus from its preview', async () 
     Array.from({length: 40}, (_, index) => `Private detail ${index + 1}.`).join('\n');
   const source = await newNote(document, original);
   await synced(document);
+  measureNoteSelection(source);
   source.focus();
   source.setSelectionRange(0, 'Plan launch'.length);
-  await click(document.querySelector('#ai-launch'));
+  await click(() => get(document, 'button', 'Use AI'));
 
   const scope = () => get(document, 'combobox', 'Shared text');
   await until(() => expect(scope().value).toBe('selection'));
+  const warning = document.querySelector('#ai-sharing-warning');
+  const info = await until(() => get(document, 'button', 'How text is shared'));
+  expect(visible(warning)).toBe(false);
+  expect(warning.getAttribute('role')).toBe('tooltip');
+  expect(info.getAttribute('aria-describedby')).toBe(warning.id);
+  expect(info.querySelector('use').getAttribute('href')).toBe('#icon-info-circle');
+  expect(info.previousElementSibling.classList.contains('ai-context-open')).toBe(true);
+  expect(info.nextElementSibling).toBe(get(document, 'button', 'Remove shared selection'));
+  info.focus();
+  expect(visible(warning)).toBe(true);
+  expect(warning.textContent).toBe(
+    'The selected text goes to your server first, then to Test provider.',
+  );
+  press(info, 'Escape');
+  expect(visible(warning)).toBe(false);
+  expect(document.activeElement).toBe(info);
+  expect(get(document, 'textbox', 'Message').getAttribute('aria-describedby')).toBe(warning.id);
   expect(document.querySelector('.ai-context-count').textContent).toBe('2 words');
   expect(document.querySelector('.ai-context-mirror mark').textContent).toBe('Plan launch');
   expect(visible(document.querySelector('.ai-note-review'))).toBe(false);
 
   const chip = () => get(document, 'button', /^View shared text/);
+  const quote = () => chip().querySelector('.ai-context-prefix');
+  expect(visible(quote())).toBe(true);
+  expect(quote().textContent).toBe('Plan launch');
+  expect(chip().querySelector('use').getAttribute('href')).toBe('#icon-quote');
+  expect(chip().textContent).not.toContain('Private detail');
   await click(chip);
   const dialog = await until(() => get(document, 'dialog', 'Shared selection'));
   expect(document.querySelector('.ai-context-preview').textContent).toBe('Plan launch');
@@ -1403,9 +1465,15 @@ test('shares only the chosen text and returns focus from its preview', async () 
   await until(() => expect(all(document, 'dialog', 'Shared selection')).toHaveLength(0));
   expect(document.activeElement).toBe(chip());
 
-  select(scope(), 'none');
-  await discardIfAsked(document);
+  const message = get(document, 'textbox', 'Message');
+  fill(message, 'Review this');
+  await click(get(document, 'button', 'Remove shared selection'));
   await until(() => expect(scope().value).toBe('none'));
+  expect(document.activeElement).toBe(message);
+  expect(message.value).toBe('Review this');
+  expect(document.querySelector('.ai-context-chip').textContent).not.toContain('Plan launch');
+  expect(visible(warning)).toBe(false);
+  expect(warning.textContent).toBe('');
   expect(visible(document.querySelector('.ai-context-bar'))).toBe(false);
   expect(visible(document.querySelector('.ai-context-mirror'))).toBe(false);
   expect(source.selectionStart).toBe(source.selectionEnd);
@@ -1420,6 +1488,8 @@ test('shares only the chosen text and returns focus from its preview', async () 
   await until(() =>
     expect(document.querySelector('.ai-context-mirror mark').textContent).toBe(original),
   );
+  expect(quote().textContent).toMatch(/^Plan launch Private detail 1\..*…$/);
+  expect(quote().textContent).not.toContain('Private detail 40');
   await click(chip);
   const noteDialog = await until(() => get(document, 'dialog', 'Shared note'));
   const preview = noteDialog.querySelector('.ai-context-preview');
@@ -1433,8 +1503,7 @@ test('shares only the chosen text and returns focus from its preview', async () 
   expect(document.activeElement).toBe(chip());
   expect(document.querySelector('.ai-query-status').textContent).toBe('');
 
-  select(scope(), 'none');
-  await discardIfAsked(document);
+  await click(get(document, 'button', 'Remove shared note'));
   await until(() => expect(scope().value).toBe('none'));
   expect(visible(document.querySelector('.ai-context-mirror'))).toBe(false);
   expect(visible(document.querySelector('.ai-context-bar'))).toBe(false);
@@ -1442,6 +1511,51 @@ test('shares only the chosen text and returns focus from its preview', async () 
   await closeAI(document);
   expect(document.querySelector('.ai-context-mirror')).toBeNull();
   expect(document.querySelector('#ai-context-dialog')).toBeNull();
+  expect(warning.isConnected).toBe(false);
+});
+
+function measureNoteSelection(source) {
+  const window = source.ownerDocument.defaultView;
+  source.getBoundingClientRect = () => new window.DOMRect(20, 100, 920, 400);
+  window.Range.prototype.getClientRects = () => [new window.DOMRect(40, 100, 80, 20)];
+}
+
+test('Use AI follows the selection and attaches text only on request', async () => {
+  const {document} = await open();
+  const source = await newNote(document, 'first\nsecond');
+  await click(document.querySelector('#ai-launch'));
+  const message = await until(() => get(document, 'textbox', 'Message'));
+  const {defaultView: window} = document;
+  measureNoteSelection(source);
+  source.focus();
+  source.setSelectionRange(0, 5);
+  const useAI = await until(() => get(document, 'button', 'Use AI'));
+  expect(useAI.querySelector('use').getAttribute('href')).toBe('#icon-sparkles');
+  const toolbar = useAI.parentElement;
+  Object.defineProperties(toolbar, {offsetWidth: {value: 80}, offsetHeight: {value: 32}});
+  const scroll = (top) => {
+    source.scrollTop = top;
+    source.dispatchEvent(new window.Event('scroll'));
+  };
+  scroll(5);
+  await until(() => expect(parseFloat(toolbar.style.left) + toolbar.offsetWidth / 2).toBe(100));
+  expect(parseFloat(toolbar.style.top) + toolbar.offsetHeight).toBeLessThan(195);
+  scroll(100);
+  await until(() => expect(parseFloat(toolbar.style.top)).toBeGreaterThan(120));
+  scroll(140);
+  await until(() => expect(visible(useAI)).toBe(false));
+  scroll(0);
+  await until(() => expect(visible(useAI)).toBe(true));
+  source.setSelectionRange(5, 5);
+  await until(() => expect(visible(useAI)).toBe(false));
+  expect(get(document, 'combobox', 'Shared text').value).toBe('none');
+  source.setSelectionRange(6, 12);
+  await click(useAI);
+  await until(() => expect(document.activeElement).toBe(message));
+  expect(document.querySelector('.ai-context-prefix').textContent).toBe('second');
+  await until(() => expect(visible(useAI)).toBe(false));
+  await closeAI(document);
+  expect(toolbar.isConnected).toBe(false);
 });
 
 test('keeps the note read-only and starts a fresh query from a new selection', async () => {
@@ -1485,12 +1599,14 @@ test('keeps the note read-only and starts a fresh query from a new selection', a
   await until(() =>
     expect(document.querySelector('.ai-message--user p').textContent).toBe('give me ideas'),
   );
-  const selectButton = () => get(document, 'button', 'Select this text');
+  measureNoteSelection(source);
+  const selectButton = () => get(document, 'button', 'Use AI');
   // A new selection made while the request runs waits its turn.
   source.focus();
   source.setSelectionRange(6, 12);
   document.dispatchEvent(new document.defaultView.Event('selectionchange'));
   await until(() => expect(disabled(selectButton())).toBe(true));
+  expect(disabled(get(document, 'button', 'Remove shared selection'))).toBe(true);
   release();
   await until(() =>
     expect(document.querySelector('.ai-message--assistant p').textContent).toContain(
@@ -1499,10 +1615,13 @@ test('keeps the note read-only and starts a fresh query from a new selection', a
   );
   await until(() => expect(disabled(selectButton())).toBe(false));
   await click(selectButton);
+  await until(() => get(document, 'dialog', 'Discard AI conversation?'));
+  expect(document.querySelector('.ai-context-prefix').textContent).toBe('first');
   await discardIfAsked(document);
   await until(() =>
     expect(document.querySelector('.ai-context-mirror mark').textContent).toMatch(/^second/),
   );
+  expect(document.querySelector('.ai-context-prefix').textContent).toBe('second');
   expect(document.querySelector('.ai-context-count').textContent).toBe('1 word');
   expect(document.querySelectorAll('.ai-message')).toHaveLength(0);
   expect(get(document, 'textbox', 'Message').value).toBe('');
@@ -1519,7 +1638,7 @@ test('keeps the note read-only and starts a fresh query from a new selection', a
 
   await closeAI(document);
   expect(all(document, 'separator', 'Resize AI sidebar')).toHaveLength(0);
-  expect(all(document, 'button', 'Select this text')).toHaveLength(0);
+  expect(document.querySelector('.ai-select-text')).toBeNull();
 });
 
 test('mobile tabs keep the draft and conversation while a new selection starts a query', async () => {
@@ -1531,7 +1650,7 @@ test('mobile tabs keep the draft and conversation while a new selection starts a
   const prompt = await until(() => get(document, 'textbox', 'Message'));
   const noteTab = () => get(document, 'tab', 'Note');
   const aiTab = () => get(document, 'tab', 'AI');
-  const ask = () => get(document, 'button', 'Ask AI about selected text');
+  const useAI = () => get(document, 'button', 'Use AI with selected text');
   await until(() => expect(aiTab().getAttribute('aria-selected')).toBe('true'));
   expect(visible(source)).toBe(false);
   expect(document.activeElement).not.toBe(prompt);
@@ -1539,12 +1658,12 @@ test('mobile tabs keep the draft and conversation while a new selection starts a
   fill(prompt, 'draft to keep');
   await click(noteTab);
   await until(() => expect(visible(source)).toBe(true));
-  expect(all(document, 'button', 'Ask AI about selected text')).toHaveLength(0);
+  expect(all(document, 'button', 'Use AI with selected text')).toHaveLength(0);
 
   source.focus();
   source.setSelectionRange(0, 5);
   document.dispatchEvent(new document.defaultView.Event('select'));
-  await click(ask);
+  await click(useAI);
   await until(() => expect(aiTab().getAttribute('aria-selected')).toBe('true'));
   expect(prompt.value).toBe('draft to keep');
   expect(document.querySelector('.ai-context-mirror mark').textContent).toMatch(/^first/);
@@ -1570,7 +1689,7 @@ test('mobile tabs keep the draft and conversation while a new selection starts a
   source.focus();
   source.setSelectionRange(6, 12);
   document.dispatchEvent(new document.defaultView.Event('select'));
-  await click(ask);
+  await click(useAI);
   await until(() => expect(aiTab().getAttribute('aria-selected')).toBe('true'));
   expect(prompt.value).toBe('another draft');
   expect(document.querySelectorAll('.ai-message--assistant')).toHaveLength(1);

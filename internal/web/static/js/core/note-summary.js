@@ -94,7 +94,8 @@
       pin_order: note.pin_order,
       pending: Boolean(note.pending),
       deleted: Boolean(note.deleted),
-      snippet: snippet(note.content, note.title),
+      ...(note.sensitive && {sensitive: true}),
+      snippet: note.sensitive ? '' : snippet(note.content, note.title),
     };
   }
 
@@ -104,9 +105,29 @@
 
   // Every term must appear somewhere in the title, tags, or body (when `content` is given).
   function matches(note, terms, content = '') {
+    if (note.sensitive) return false;
     const text = [note.title, note.tags, content].join('\n').toLocaleLowerCase();
     return terms.every((term) => text.includes(term));
   }
 
-  root.VylkNoteSummary = Object.freeze({excerpt, matches, searchTerms, snippet, summarize});
+  function masked(note) {
+    if (!note?.sensitive) return note;
+    const {id, created_at, updated_at, revision, pinned, pin_order, pending, deleted} = note;
+    return {
+      id,
+      created_at,
+      updated_at,
+      revision,
+      pinned,
+      pin_order,
+      pending,
+      deleted,
+      sensitive: true,
+      title: 'Sensitive note',
+      tags: '',
+      snippet: '',
+    };
+  }
+
+  root.VylkNoteSummary = Object.freeze({masked, excerpt, matches, searchTerms, snippet, summarize});
 })(typeof window !== 'undefined' ? window : globalThis);

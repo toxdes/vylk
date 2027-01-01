@@ -4,19 +4,19 @@ End-to-end encryption (E2EE) is optional and off by default. When it is on, the 
 
 ## What is encrypted
 
-| Data                                          | Encrypted |
-| --------------------------------------------- | --------- |
-| Note titles and tags                          | Yes       |
-| Note text                                     | Yes       |
-| Attached files, their names, and thumbnails   | Yes*      |
-| File sizes and which notes link each file     | No        |
-| Notes and pending edits stored in the browser | Yes       |
-| Note IDs, revisions, and timestamps           | No        |
-| Pin state                                     | No        |
-| Preferences                                   | No        |
-| Addresses of web pages you preview            | No        |
-| Note sizes, sync timing, and traffic patterns | No        |
-| Signed-in devices and session records         | No        |
+| Data                                            | Encrypted |
+| ----------------------------------------------- | --------- |
+| Note titles, tags and the **Sensitive** setting | Yes       |
+| Note text                                       | Yes       |
+| Attached files, their names, and thumbnails     | Yes*      |
+| File sizes and which notes link each file       | No        |
+| Notes and pending edits stored in the browser   | Yes       |
+| Note IDs, revisions, and timestamps             | No        |
+| Pin state                                       | No        |
+| Preferences                                     | No        |
+| Addresses of web pages you preview              | No        |
+| Note sizes, sync timing, and traffic patterns   | No        |
+| Signed-in devices and session records           | No        |
 
 \* Files added before encryption was turned on get encrypted names, but their content stays readable by the server until you [encrypt them](#encrypt-files-added-before-encryption). vylk marks each of these files.
 
