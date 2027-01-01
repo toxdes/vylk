@@ -6,7 +6,6 @@ import (
 
 	"vylk/internal/ai"
 	"vylk/internal/httpx"
-	notepkg "vylk/internal/note"
 	"vylk/internal/store"
 )
 
@@ -34,8 +33,12 @@ func (a *app) handleAIAgentSave(w http.ResponseWriter, r *http.Request) {
 	create := r.Method == http.MethodPost
 	if create {
 		agent.ID = ai.ID()
-	} else if !notepkg.ValidID(agent.ID) {
+	} else if !validHexID(agent.ID) {
 		aiError(w, errors.New("invalid agent ID"))
+		return
+	}
+	if !validAIRevision(agent.Revision, create) {
+		httpx.WriteAPIError(w, 400, "invalid_ai_agent", "invalid agent revision")
 		return
 	}
 	if err := agent.Validate(); err != nil {
@@ -60,7 +63,7 @@ func (a *app) handleAIAgentSave(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) handleAIAgentDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if !notepkg.ValidID(id) {
+	if !validHexID(id) {
 		aiError(w, errors.New("invalid agent ID"))
 		return
 	}

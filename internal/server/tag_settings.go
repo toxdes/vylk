@@ -62,7 +62,10 @@ func validBarPosition(bar float64) bool {
 // tagRevision reads the expected revision: If-Match for an existing row, or
 // If-None-Match: * for a create that must not overwrite one (revision 0).
 func tagRevision(r *http.Request) (*int64, error) {
-	if strings.TrimSpace(r.Header.Get("If-None-Match")) == "*" {
+	if len(r.Header.Values("If-None-Match")) > 0 {
+		if r.Method != http.MethodPut || r.Header.Get("If-None-Match") != "*" || len(r.Header.Values("If-Match")) != 0 {
+			return nil, errors.New("invalid tag condition")
+		}
 		zero := int64(0)
 		return &zero, nil
 	}
@@ -83,7 +86,7 @@ func (a *app) handlePutPlainTagSetting(w http.ResponseWriter, r *http.Request) {
 		if successor, ok := retiredTagColors[request.Color]; ok {
 			request.Color = successor
 		}
-		if len(request.Envelope) > 0 || !validTagName(request.Name) || !tagColors[request.Color] ||
+		if request.Epoch != 0 || len(request.Envelope) > 0 || !validTagName(request.Name) || !tagColors[request.Color] ||
 			(request.Bar != nil && !validBarPosition(*request.Bar)) {
 			return store.TagSetting{}, false
 		}

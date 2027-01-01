@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"vylk/internal/asset"
 	"vylk/internal/httpx"
 	notepkg "vylk/internal/note"
 	"vylk/internal/notesync"
@@ -37,30 +38,31 @@ type vaultSyncPushRequest struct {
 }
 
 func validateVaultOperation(operation vaultSyncOperation) bool {
-	if operation.ClientSequence < 1 || !notesync.ValidIdentifier(operation.OpID) {
+	if !notesync.ValidSequence(operation.ClientSequence, operation.OpID, operation.BaseRevision) || operation.Epoch < 0 ||
+		!notesync.ValidPayload(operation.Type, operation.NoteID, operation.Asset, operation.Prefs, operation.AssetIDs, operation.DeleteAssets, operation.Pinned) ||
+		operation.Type != "note.save" && (len(operation.Body) > 0 || len(operation.Summary) > 0) {
 		return false
 	}
 	switch operation.Type {
 	case "note.save":
 		return notepkg.ValidID(operation.NoteID) && operation.BaseRevision != nil &&
-			*operation.BaseRevision >= 0 && operation.Epoch > 0 &&
+			operation.Epoch > 0 &&
 			validVaultSummary(operation.Summary) && validVaultEnvelope(operation.Body) &&
 			notesync.ValidAssetIDs(operation.AssetIDs)
 	case "note.pin":
 		return notepkg.ValidID(operation.NoteID) && operation.BaseRevision != nil &&
-			*operation.BaseRevision >= 0 && operation.Epoch > 0
+			operation.Epoch > 0
 	case "note.delete":
 		return notepkg.ValidID(operation.NoteID) && operation.BaseRevision != nil &&
 			*operation.BaseRevision > 0 && operation.Epoch > 0
 	case "asset.create":
 		return operation.NoteID == notesync.AssetsNoteID && operation.Epoch > 0 &&
-			notesync.ValidAssetCreate(operation.Asset) && validVaultEnvelope(operation.Asset.Meta)
+			notesync.ValidAssetCreate(operation.Asset) && *operation.Asset.Size >= asset.SealedSize(0) && validVaultEnvelope(operation.Asset.Meta)
 	case "asset.rename":
 		return operation.NoteID == notesync.AssetsNoteID && operation.Epoch > 0 &&
 			notesync.ValidAssetRename(operation.Asset) && validVaultEnvelope(operation.Asset.Meta)
 	case "prefs.save":
-		return operation.Prefs != nil && preference.Validate(operation.Prefs) == nil &&
-			preference.ValidatePatch(operation.Prefs.SyncPatch) == nil
+		return operation.Prefs != nil && preference.Validate(operation.Prefs) == nil
 	case "noop":
 		return true
 	default:
@@ -73,7 +75,7 @@ func (a *app) handleVaultSyncPush(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSON(w, r, &request, 8<<20) {
 		return
 	}
-	if !notesync.ValidIdentifier(request.DeviceID) || len(request.Operations) > 100 {
+	if !notesync.ValidIdentifier(request.DeviceID) || request.Operations == nil || len(request.Operations) > 100 {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_sync_request", "invalid sync request")
 		return
 	}

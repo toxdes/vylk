@@ -33,9 +33,9 @@ func (a *app) handleVaultMigrationStart(w http.ResponseWriter, r *http.Request) 
 	if !httpx.DecodeJSON(w, r, &request, 32<<10) {
 		return
 	}
-	resume := len(request.WrappedKey) == 0
+	resume := len(request.WrappedKey) == 0 && len(request.WrappedRecoveryKey) == 0 && request.RecoveryProof == ""
 	recoveryProof, validRecoveryProof := decodeVaultProof(request.RecoveryProof)
-	if !resume && (!validRecoveryProof || !validVaultEnvelope(request.WrappedKey) || !validVaultEnvelope(request.WrappedRecoveryKey)) {
+	if !resume && (!validRecoveryProof || !validWrappedKey(request.WrappedKey) || !validWrappedKey(request.WrappedRecoveryKey)) {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_vault_setup", "invalid vault setup")
 		return
 	}
@@ -159,6 +159,11 @@ func (a *app) handleVaultMigrationStatus(w http.ResponseWriter, r *http.Request)
 }
 
 func (a *app) handleVaultMigrationNext(w http.ResponseWriter, r *http.Request) {
+	after := requestQuery(r).Get("after")
+	if after != "" && !notepkg.ValidID(after) {
+		httpx.WriteAPIError(w, 400, "invalid_note_id", "invalid note id")
+		return
+	}
 	config, err := store.GetVaultConfig(a.db)
 	if err != nil || config == nil || config.Mode != store.VaultPreparing || !config.BackupReady {
 		httpx.WriteAPIError(w, http.StatusConflict, "vault_migration_not_ready", "vault migration is not ready")
@@ -166,7 +171,7 @@ func (a *app) handleVaultMigrationNext(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := a.db.Query(`SELECT n.id, n.revision FROM notes n
 		LEFT JOIN vault_staged_notes s ON s.id = n.id AND s.source_revision = n.revision AND s.verified = 1
-		WHERE n.id > ? AND s.id IS NULL ORDER BY n.id LIMIT 100`, r.URL.Query().Get("after"))
+		WHERE n.id > ? AND s.id IS NULL ORDER BY n.id LIMIT 100`, after)
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_migration_list_failed", "could not list remaining notes")
 		return
@@ -248,7 +253,10 @@ func (a *app) handleVaultMigrationStage(w http.ResponseWriter, r *http.Request) 
 }
 
 func (a *app) handleVaultMigrationStagedNote(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+	id, ok := notePathID(w, r)
+	if !ok {
+		return
+	}
 	var summary, filename string
 	var revision, epoch int64
 	err := a.db.QueryRow(`SELECT summary, filename, source_revision, epoch FROM vault_staged_notes WHERE id = ?`, id).Scan(&summary, &filename, &revision, &epoch)
@@ -281,7 +289,7 @@ func (a *app) handleVaultMigrationVerify(w http.ResponseWriter, r *http.Request)
 	if !httpx.DecodeJSON(w, r, &request, 4<<10) {
 		return
 	}
-	if !notepkg.ValidID(request.ID) || len(request.BodyHash) != 64 {
+	if !notepkg.ValidID(request.ID) || !validSHA256(request.BodyHash) {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_verification", "invalid note verification")
 		return
 	}

@@ -42,9 +42,15 @@ func StageAssetMeta(db *sql.DB, files []StagedAssetMeta) error {
 	}
 	defer tx.Rollback()
 	for _, file := range files {
-		if _, err := tx.Exec(`INSERT INTO vault_staged_assets (id, meta) VALUES (?, ?)
-			ON CONFLICT(id) DO UPDATE SET meta = excluded.meta`, file.ID, string(file.Meta)); err != nil {
+		res, err := tx.Exec(`INSERT INTO vault_staged_assets (id, meta) SELECT id,? FROM assets WHERE id=? AND epoch=0
+			ON CONFLICT(id) DO UPDATE SET meta = excluded.meta`, string(file.Meta), file.ID)
+		if err != nil {
 			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n != 1 {
+			return sql.ErrNoRows
 		}
 	}
 	return tx.Commit()

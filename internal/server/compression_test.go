@@ -70,6 +70,7 @@ func TestCompressJSONLeavesSmallOrUnacceptedResponsesPlain(t *testing.T) {
 		{"small body", "gzip", `{"ok":true}`},
 		{"no gzip support", "", large},
 		{"gzip refused", "gzip;q=0, br", large},
+		{"zero weight", "gzip; q=0.000, br", large},
 	} {
 		response := serveCompressed(t, func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = io.WriteString(w, test.body)

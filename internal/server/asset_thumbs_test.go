@@ -1,7 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,7 +16,13 @@ import (
 	"vylk/internal/store"
 )
 
-const jpegThumb = "\xff\xd8\xff\xe0 small jpeg"
+var jpegThumb = func() string {
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 2, 2)), nil); err != nil {
+		panic(err)
+	}
+	return b.String()
+}()
 
 func (c *assetClient) putThumb(body string) *httptest.ResponseRecorder {
 	c.t.Helper()

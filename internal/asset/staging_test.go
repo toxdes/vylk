@@ -3,6 +3,7 @@ package asset
 import (
 	"errors"
 	"io"
+	"math"
 	"os"
 	"runtime"
 	"strings"
@@ -117,5 +118,26 @@ func TestAPieceIsHeldInMemoryOnce(t *testing.T) {
 	runtime.ReadMemStats(&after)
 	if used := after.TotalAlloc - before.TotalAlloc; used > PieceBytes+1<<20 {
 		t.Fatalf("a piece of %d bytes took %d", PieceBytes, used)
+	}
+}
+
+func TestRejectedPieceLeavesNoFile(t *testing.T) {
+	staging, err := NewStaging(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	staging.expected.Store(math.MaxInt64)
+	if staging.HasRoom(1) {
+		t.Fatal("room calculation overflowed")
+	}
+	if _, err := staging.Write("a", 0, 1, strings.NewReader("x"), 1, hashOf([]byte("x")), nil); !errors.Is(err, ErrDiskFull) {
+		t.Fatal(err)
+	}
+	staging.expected.Store(0)
+	if _, err := staging.Write("a", 0, 1, strings.NewReader("y"), 1, hashOf([]byte("x")), nil); !errors.Is(err, ErrDamaged) {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(staging.Path("a")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("invalid piece created a file", err)
 	}
 }

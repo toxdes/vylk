@@ -14,10 +14,10 @@ import (
 type deviceUIState struct {
 	NoteLayout string `json:"noteLayout,omitempty"`
 	// Clients from before the rename to noteLayout still send noteView.
-	LegacyNoteView string  `json:"noteView,omitempty"`
-	NoteSort       string  `json:"noteSort,omitempty"`
-	PanelRatio     float64 `json:"panelRatio,omitempty"`
-	AIPanelWidth   float64 `json:"aiPanelWidth,omitempty"`
+	LegacyNoteView string   `json:"noteView,omitempty"`
+	NoteSort       string   `json:"noteSort,omitempty"`
+	PanelRatio     *float64 `json:"panelRatio,omitempty"`
+	AIPanelWidth   *float64 `json:"aiPanelWidth,omitempty"`
 	// Manual sync keeps this device's edits local until the reader syncs them.
 	SyncMode string `json:"syncMode,omitempty"`
 }
@@ -35,11 +35,11 @@ func (s *deviceUIState) clean() {
 	if s.NoteSort != "updated" && s.NoteSort != "title" {
 		s.NoteSort = ""
 	}
-	if s.PanelRatio < 0.2 || s.PanelRatio > 0.8 {
-		s.PanelRatio = 0
+	if s.PanelRatio != nil && (*s.PanelRatio < 0.2 || *s.PanelRatio > 0.8) {
+		s.PanelRatio = nil
 	}
-	if s.AIPanelWidth < 240 || s.AIPanelWidth > 640 {
-		s.AIPanelWidth = 0
+	if s.AIPanelWidth != nil && (*s.AIPanelWidth < 240 || *s.AIPanelWidth > 640) {
+		s.AIPanelWidth = nil
 	}
 	if s.SyncMode != "automatic" && s.SyncMode != "manual" {
 		s.SyncMode = ""

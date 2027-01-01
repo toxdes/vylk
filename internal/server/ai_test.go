@@ -63,7 +63,7 @@ func aiTestClient(t *testing.T) (*app, func(string, string, any) *httptest.Respo
 	return a, func(method, path string, body any) *httptest.ResponseRecorder {
 		t.Helper()
 		text, ok := body.(string)
-		if !ok {
+		if !ok && body != nil {
 			data, err := json.Marshal(body)
 			if err != nil {
 				t.Fatal(err)

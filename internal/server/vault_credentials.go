@@ -33,8 +33,9 @@ func (a *app) handleVaultCredentialChange(w http.ResponseWriter, r *http.Request
 		return
 	}
 	next, validNext := decodeVaultProof(request.NewProof)
-	if !validNext || !validVaultEnvelope(request.WrappedKey) ||
+	if !validNext || !validWrappedKey(request.WrappedKey) ||
 		(request.Kind != "master" && request.Kind != "recovery") ||
+		(request.Kind == "recovery" && (request.KDFSalt != "" || request.KDFMemoryKiB != 0 || request.KDFIterations != 0)) ||
 		(request.Rewrap && (request.Kind != "master" || request.CurrentRecovery)) {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_vault_credentials", "invalid vault credential change")
 		return

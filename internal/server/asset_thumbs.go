@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"image/jpeg"
 	"io"
 	"log"
 	"net/http"
@@ -24,17 +25,19 @@ func (a *app) handleAssetThumbUpload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	media := "image/jpeg"
+	if row.Epoch > 0 {
+		media = "application/octet-stream"
+	}
+	if !httpx.AcceptContentType(w, r, media) {
+		return
+	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxThumbSize))
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusRequestEntityTooLarge, "thumbnail_too_large", "the thumbnail is too large")
 		return
 	}
-	// Sealed thumbnails start like sealed files; plain ones must be JPEG.
-	prefix := []byte("\xff\xd8\xff")
-	if row.Epoch > 0 {
-		prefix = []byte(asset.Magic)
-	}
-	if !bytes.HasPrefix(data, prefix) {
+	if !validThumbnail(data, row.Epoch > 0) {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_thumbnail", "the thumbnail is not in the expected format")
 		return
 	}
@@ -119,4 +122,17 @@ func (a *app) deleteBlobs(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func validThumbnail(data []byte, sealed bool) bool {
+	if sealed {
+		return int64(len(data)) > asset.SealedSize(0) && bytes.HasPrefix(data, []byte(asset.Magic))
+	}
+	// Check dimensions before allocating the decoded image.
+	config, err := jpeg.DecodeConfig(bytes.NewReader(data))
+	if err != nil || config.Width > 1024 || config.Height > 1024 {
+		return false
+	}
+	_, err = jpeg.Decode(bytes.NewReader(data))
+	return err == nil
 }

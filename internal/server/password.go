@@ -101,7 +101,7 @@ func (a *app) handlePasswordChange(w http.ResponseWriter, r *http.Request) {
 	}
 	kdf := password.KDF{ID: request.PasswordID, Salt: request.Salt, MemoryKiB: request.MemoryKiB, Iterations: request.Iterations}
 	proof, validProof := decodeVaultProof(request.Proof)
-	if !validProof || !validNewKDF(kdf) {
+	if !validProof || !validNewKDF(kdf) || request.CurrentProof != "" && request.CurrentPassword != "" {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_password_change", "invalid password change")
 		return
 	}

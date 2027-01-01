@@ -121,8 +121,12 @@ type signedPart struct {
 // handleSignAssetPart signs the URL of one part for the hash the client sends, so the bucket
 // takes nothing else.
 func (a *app) handleSignAssetPart(w http.ResponseWriter, r *http.Request) {
-	var request assetPartRequest
+	request := assetPartRequest{Start: -1}
 	if !httpx.DecodeJSON(w, r, &request, 1<<10) {
+		return
+	}
+	if request.Start < 0 {
+		httpx.WriteAPIError(w, 400, "invalid_part", "no part of this file starts there")
 		return
 	}
 	if !validSHA256(request.SHA256) {

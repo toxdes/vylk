@@ -93,7 +93,7 @@ func TestVaultEnvelopeAcceptsOnlyCanonicalBase64URL(t *testing.T) {
 }
 
 func vaultTestEnvelope() json.RawMessage {
-	return json.RawMessage(`{"v":1,"nonce":"AAAAAAAAAAAAAAAA","ciphertext":"AAAAAAAAAAAAAAAAAAAAAA"}`)
+	return json.RawMessage(`{"v":1,"nonce":"AAAAAAAAAAAAAAAA","ciphertext":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`)
 }
 
 func vaultTestRequest(t *testing.T, method, path string, body any, handler http.HandlerFunc) *httptest.ResponseRecorder {
@@ -107,6 +107,9 @@ func vaultTestRequest(t *testing.T, method, path string, body any, handler http.
 		input = *strings.NewReader(string(encoded))
 	}
 	r := httptest.NewRequest(method, path, &input)
+	if method == http.MethodDelete {
+		r.SetPathValue("id", filepath.Base(r.URL.Path))
+	}
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	handler(w, r)

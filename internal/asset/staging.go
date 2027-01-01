@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,7 +51,10 @@ func NewStaging(dir string) (*Staging, error) {
 }
 
 // HasRoom reports whether another upload of size bytes fits beside those running.
-func (s *Staging) HasRoom(size int64) bool { return s.fits(s.expected.Load() + size) }
+func (s *Staging) HasRoom(size int64) bool {
+	expected := s.expected.Load()
+	return size >= 0 && size <= math.MaxInt64-expected && s.fits(expected+size)
+}
 
 func (s *Staging) fits(size int64) bool {
 	free, known := s.free(s.dir)
@@ -78,24 +82,29 @@ func (s *Staging) Offset(id string) (int64, error) {
 // length is the size the piece declares, or -1; it only sizes the buffer.
 // progress runs after every read, so a slow piece can extend its deadlines.
 func (s *Staging) Write(id string, offset, total int64, body io.Reader, length int64, sum string, progress func()) (int64, error) {
-	file, err := os.OpenFile(s.Path(id), os.O_RDWR|os.O_CREATE, 0o600)
+	staged, err := s.Offset(id)
 	if err != nil {
 		return 0, err
 	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return 0, err
-	}
-	if offset < 0 || offset > info.Size() || offset > total {
-		return info.Size(), ErrOffsetMismatch
+	if offset < 0 || offset > staged || offset > total {
+		return staged, ErrOffsetMismatch
 	}
 	// Uploads share the disk, so each leaves room for what the others still send.
 	left := total - offset
-	expected := s.expected.Add(left)
+	var expected int64
+	for {
+		held := s.expected.Load()
+		if left > math.MaxInt64-held {
+			return staged, ErrDiskFull
+		}
+		expected = held + left
+		if s.expected.CompareAndSwap(held, expected) {
+			break
+		}
+	}
 	defer func() { s.expected.Add(-left) }()
 	if !s.fits(expected) {
-		return info.Size(), ErrDiskFull
+		return staged, ErrDiskFull
 	}
 	limit := min(left, PieceBytes)
 	var piece bytes.Buffer
@@ -104,14 +113,23 @@ func (s *Staging) Write(id string, offset, total int64, body io.Reader, length i
 		piece.Grow(int(min(length, limit)) + bytes.MinRead)
 	}
 	if _, err := piece.ReadFrom(&progressReader{io.LimitReader(body, limit+1), progress}); err != nil {
-		return info.Size(), err
+		return staged, err
 	}
 	if int64(piece.Len()) > limit {
-		return info.Size(), ErrTooLarge
+		return staged, ErrTooLarge
 	}
 	if got := sha256.Sum256(piece.Bytes()); hex.EncodeToString(got[:]) != sum {
-		return info.Size(), ErrDamaged
+		return staged, ErrDamaged
 	}
+	flags := os.O_RDWR
+	if offset == 0 {
+		flags |= os.O_CREATE
+	}
+	file, err := os.OpenFile(s.Path(id), flags, 0600)
+	if err != nil {
+		return staged, err
+	}
+	defer file.Close()
 	if err := file.Truncate(offset); err != nil {
 		return 0, err
 	}

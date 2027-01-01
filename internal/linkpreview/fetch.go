@@ -17,6 +17,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
+
+	"vylk/internal/httpx"
 )
 
 const (
@@ -160,10 +163,10 @@ func (f *Fetcher) get(ctx context.Context, address *url.URL, accept string, limi
 }
 
 func parseAddress(address string) (*url.URL, error) {
-	if len(address) > maxAddressBytes {
+	if len(address) > maxAddressBytes || strings.TrimSpace(address) != address || strings.ContainsFunc(address, unicode.IsControl) {
 		return nil, ErrAddress
 	}
-	parsed, err := url.Parse(strings.TrimSpace(address))
+	parsed, err := url.Parse(address)
 	if err != nil || !validURL(parsed) {
 		return nil, ErrAddress
 	}
@@ -173,7 +176,7 @@ func parseAddress(address string) (*url.URL, error) {
 
 func validURL(address *url.URL) bool {
 	return (address.Scheme == "http" || address.Scheme == "https") &&
-		address.Hostname() != "" && address.User == nil
+		address.Hostname() != "" && address.User == nil && httpx.ValidPort(address)
 }
 
 // Ranges that IsGlobalUnicast allows but that are not public hosts, or that carry another

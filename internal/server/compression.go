@@ -85,7 +85,8 @@ func acceptsGzip(header string) bool {
 		if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
 			continue
 		}
-		return strings.ReplaceAll(strings.TrimSpace(params), " ", "") != "q=0"
+		_, quality, weighted := strings.Cut(params, "=")
+		return !weighted || strings.Trim(strings.TrimSpace(quality), "0.") != ""
 	}
 	return false
 }

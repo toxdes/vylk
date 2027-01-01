@@ -275,6 +275,9 @@ func TestEncryptionStartsOnlyWithAChosenPassword(t *testing.T) {
 	// Another device's new keys must not be taken for the ones in use.
 	attempt(http.StatusConflict, "vault_setup_already_started")
 	start.WrappedKey = nil
+	attempt(http.StatusBadRequest, "invalid_vault_setup")
+	start.WrappedRecoveryKey = nil
+	start.RecoveryProof = ""
 	attempt(http.StatusOK, `"ok":true`)
 }
 

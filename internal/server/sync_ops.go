@@ -36,7 +36,7 @@ func (a *app) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSON(w, r, &request, notesync.MaxPushBytes) {
 		return
 	}
-	if !notesync.ValidIdentifier(request.DeviceID) || len(request.Operations) > 100 {
+	if !notesync.ValidIdentifier(request.DeviceID) || request.Operations == nil || len(request.Operations) > 100 {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_sync_request", "invalid sync request")
 		return
 	}
@@ -46,6 +46,9 @@ func (a *app) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 			err, code = errAssetTooLarge, assetTooLarge
 		}
 		if err != nil {
+			if !notesync.ValidIdentifier(operation.OpID) {
+				operation.OpID = ""
+			}
 			httpx.WriteJSONStatus(w, http.StatusBadRequest, map[string]any{
 				"error":           err.Error(),
 				"code":            code,
