@@ -211,13 +211,6 @@
                   "type": "string"
                 },
                 "example": "session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
-              },
-              "Clear-Site-Data": {
-                "description": "Asks the browser to drop cached files. Browsers obey it on HTTPS and localhost.",
-                "schema": {
-                  "type": "string"
-                },
-                "example": "\"cache\""
               }
             }
           },
@@ -2878,9 +2871,18 @@
         "operationId": "clearBrowser",
         "tags": ["Encryption"],
         "summary": "Clear browser storage",
-        "description": "Makes the browser delete everything it stores for this site: databases, caches, settings, and the service worker. The session cookie stays. The app calls it once on a device that kept notes before encryption. Send pending changes first.",
+        "description": "Makes the browser delete everything it stores for this site: databases, caches, settings, and the service worker. The session cookie stays. The app calls it once on a device that kept notes before encryption. Send pending changes first. The app sends `only=cache` after it signs out to switch to another notes database. Chromium gives the response only after it has gone through its whole cache, so do not wait for it.",
         "security": [],
         "parameters": [
+          {
+            "name": "only",
+            "in": "query",
+            "description": "Set it to `cache` to delete only cached files. Databases, settings, and the service worker stay.",
+            "schema": {
+              "type": "string",
+              "enum": ["cache"]
+            }
+          },
           {
             "name": "X-Vylk-Vault-Protocol",
             "in": "header",
@@ -2897,7 +2899,7 @@
             "description": "The browser clears its storage. The response has no body.",
             "headers": {
               "Clear-Site-Data": {
-                "description": "Browsers obey it on HTTPS and localhost.",
+                "description": "`\"cache\"` with `only=cache`, otherwise `\"storage\"`. Browsers obey it on HTTPS and localhost.",
                 "schema": {
                   "type": "string"
                 },

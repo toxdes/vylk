@@ -21,6 +21,14 @@
     const plain = document.querySelector('#dataset-switch-plain');
     let target = null;
     let busy = false;
+    const label = confirm.textContent;
+
+    function setBusy(value) {
+      busy = value;
+      keep.disabled = value;
+      confirm.disabled = value;
+      confirm.textContent = value ? 'Switching…' : label;
+    }
 
     function mismatchError() {
       return new root.VylkHTTP.APIError('The notes database changed. Sync is paused.', {
@@ -57,9 +65,7 @@
 
     async function switchDataset() {
       if (busy || !target) return;
-      busy = true;
-      keep.disabled = true;
-      confirm.disabled = true;
+      setBusy(true);
       try {
         const config = await fetchBootstrap();
         if (config.instance_id !== target.instance_id) {
@@ -89,9 +95,7 @@
           'Could not switch databases',
         );
       } finally {
-        busy = false;
-        keep.disabled = false;
-        confirm.disabled = false;
+        setBusy(false);
       }
     }
 

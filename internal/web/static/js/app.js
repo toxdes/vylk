@@ -1155,6 +1155,12 @@
         signal: AbortSignal.timeout(15000),
       });
       if (!response.ok) throw new Error('Could not sign out. Try again.');
+      // A browser with a large cache takes long to clear it, so nothing waits for this.
+      void fetch('/api/vault/clear-browser?only=cache', {
+        method: 'POST',
+        headers: {'X-Vylk-Vault-Protocol': '1'},
+        keepalive: true,
+      }).catch((error) => console.warn('could not clear cached files', error));
     },
     pause: () => {
       $('#app').classList.remove('booting');

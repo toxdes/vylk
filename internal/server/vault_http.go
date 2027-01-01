@@ -67,14 +67,19 @@ func (a *app) handleVaultKeys(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, vaultKeys(config))
 }
 
-// handleClearBrowser makes the browser delete all that it stores for this site. The header
+// handleClearBrowser makes the browser delete all that it stores for this site, or only the
+// files it cached. The header
 // proves that the app asks: another site's page cannot send it, and would delete unsent notes.
 func (a *app) handleClearBrowser(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("X-Vylk-Vault-Protocol") != "1" {
 		httpx.WriteAPIError(w, http.StatusUpgradeRequired, "encrypted_client_required", "update Vylk to clear this browser")
 		return
 	}
-	w.Header().Set("Clear-Site-Data", `"storage"`)
+	if r.URL.Query().Get("only") == "cache" {
+		dropBrowserCache(w)
+	} else {
+		w.Header().Set("Clear-Site-Data", `"storage"`)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
