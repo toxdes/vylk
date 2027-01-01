@@ -110,7 +110,6 @@ func (a *app) handleLogout(w http.ResponseWriter, r *http.Request) {
 		a.abandonDeviceUploads(id)
 	}
 	a.dropSessionCookie(w, r)
-	dropBrowserCache(w)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -120,7 +119,8 @@ func (a *app) dropSessionCookie(w http.ResponseWriter, r *http.Request) {
 }
 
 // dropBrowserCache makes the browser forget the plaintext files it kept. Browsers obey it on
-// HTTPS and localhost only.
+// HTTPS and localhost only. Chromium hands over the answer once it has gone through its whole
+// cache, which can take many seconds, so nothing should wait for that.
 func dropBrowserCache(w http.ResponseWriter) { w.Header().Set("Clear-Site-Data", `"cache"`) }
 
 func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) {

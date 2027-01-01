@@ -8,7 +8,7 @@ afterEach(() => dom?.window.close());
 
 function setup() {
   dom = new JSDOM(
-    '<div id="dataset-switch-modal" class="hidden"><div class="modal-backdrop"></div><p id="dataset-switch-plain" hidden></p><button id="dataset-switch-keep"></button><button id="dataset-switch-confirm"></button></div>',
+    '<div id="dataset-switch-modal" class="hidden"><div class="modal-backdrop"></div><p id="dataset-switch-plain" hidden></p><button id="dataset-switch-keep"></button><button id="dataset-switch-confirm">Clear and switch</button></div>',
   );
   const config = {instance_id: 'replacement', mode: 'legacy'};
   const offlineStore = {
@@ -80,7 +80,9 @@ test.each([
   await expect(controller.inspect(config)).rejects.toMatchObject({code: 'server_instance_changed'});
   dependencies[method].mockRejectedValueOnce(new Error(message));
   confirm.click();
+  expect(confirm.textContent).toBe('Switching…');
   await vi.waitFor(() => expect(confirm.disabled).toBe(false));
+  expect(confirm.textContent).toBe('Clear and switch');
   expect(dependencies.endSession).not.toHaveBeenCalled();
   expect(dependencies.offlineStore.switchDataset).not.toHaveBeenCalled();
   expect(dependencies.switched).not.toHaveBeenCalled();

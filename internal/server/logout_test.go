@@ -34,8 +34,9 @@ func TestLogoutClearsUnknownSessionWithoutRevokingOtherDevices(t *testing.T) {
 			t.Fatalf("logout with cookie %q = %d: %s", cookie, response.Code, response.Body.String())
 		}
 		cookies := response.Result().Cookies()
-		if response.Header().Get("Clear-Site-Data") != `"cache"` {
-			t.Fatal("logout left cached files in the browser")
+		// A browser can take longer over it than the app waits for the answer.
+		if response.Header().Get("Clear-Site-Data") != "" {
+			t.Fatal("logout makes the browser clear its cache first")
 		}
 		if len(cookies) != 1 || cookies[0].Name != "session" || cookies[0].MaxAge != -1 || !cookies[0].HttpOnly {
 			t.Fatalf("logout cookies = %+v", cookies)
@@ -61,18 +62,25 @@ func TestClearBrowserAnswersOnlyTheApp(t *testing.T) {
 	}
 	db := testDatabase(t)
 	handler := newHandler(&app{db: db, sessions: auth.NewSessionStore(db)}, assets, 0)
-	for header, want := range map[string]int{"": http.StatusUpgradeRequired, "1": http.StatusNoContent} {
-		request := httptest.NewRequest(http.MethodPost, "/api/vault/clear-browser", nil)
-		if header != "" {
-			request.Header.Set("X-Vylk-Vault-Protocol", header)
+	for _, test := range []struct{ query, header, cleared string }{
+		{"", "", ""},
+		{"", "1", `"storage"`},
+		{"?only=cache", "", ""},
+		{"?only=cache", "1", `"cache"`},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "/api/vault/clear-browser"+test.query, nil)
+		want := http.StatusUpgradeRequired
+		if test.header != "" {
+			request.Header.Set("X-Vylk-Vault-Protocol", test.header)
+			want = http.StatusNoContent
 		}
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)
 		if response.Code != want {
-			t.Fatalf("header %q = %d, want %d", header, response.Code, want)
+			t.Fatalf("%+v = %d, want %d", test, response.Code, want)
 		}
-		if cleared := response.Header().Get("Clear-Site-Data") == `"storage"`; cleared != (want == http.StatusNoContent) {
-			t.Fatalf("header %q cleared the browser: %v", header, cleared)
+		if cleared := response.Header().Get("Clear-Site-Data"); cleared != test.cleared {
+			t.Fatalf("%+v cleared %s", test, cleared)
 		}
 		if len(response.Result().Cookies()) != 0 {
 			t.Fatal("clearing the browser changed the session")
