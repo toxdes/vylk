@@ -162,4 +162,6 @@ test('conversion and encrypted saves keep sensitivity inside the encrypted summa
   }
   const third = await unlock();
   expect(at(third, '#note-content').value).toBe('Edited after encryption');
+  // Opening a note ends with a read for conflicts; a write waits for it.
+  await third.app.hooks.setOfflineState('test-note-opened', true);
 });
