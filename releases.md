@@ -5,6 +5,28 @@ Dates identify PR merges or GitHub Release publication, as labelled.
 
 <!-- prettier-ignore-start -->
 
+## v3.1.8
+
+Merged: 2027-01-02
+Source: [Pull request #75](https://github.com/toxdes/vylk/pull/75)
+
+1. feat(files): Attach files of any type by pasting or dropping them into a note. Pause, resume or retry uploads in **Pending changes**.
+2. feat(files): With end-to-end encryption on, new attachments, file names and thumbnails are encrypted on your device. Encrypt older files from the **Not encrypted** tab in **Files**.
+3. feat(files): See which notes use a file, rename it or delete unused files in **Preferences** > **Files**. Restore deleted files for up to 24 hours.
+4. feat(editor): Crop, rotate and compress images, add captions, and play audio and video in a note.
+5. feat(editor): Type `@` to link to a note or file by name. Point to a note link to preview it without leaving the current note.
+6. feat(notes): Mark a note **Sensitive** to hide its title, tags and preview on Home and keep it out of search. Choose **Hide sensitive notes** to remove these notes from Home altogether.
+7. feat(security): Choose your own password in vylk, with or without encryption. Once you choose one, the starting password stops working.
+8. feat(privacy): Images from other sites stay hidden until you allow them. Load them once or choose which sites to trust on this device.
+9. feat(ai): Select text and choose **Use AI** to see what you’re sharing and which provider will receive it.
+10. feat(ai): Save a prompt as an agent and type `/name` to use it. The server can read saved prompts even when notes are encrypted.
+11. feat(ai): Review suggested changes directly in Rich and refer to a change by name, such as `@1`, in a follow-up message. Switch between Rich, Markdown and Split without interrupting a request.
+12. feat(editor): Edit nested quotes and inline formulas in Rich, start a table by typing its first row, and see highlights, keyboard keys, subscripts and superscripts as they appear in Preview.
+13. fix(editor): Keep Markdown responsive on long lines and preserve code examples that contain note links.
+14. fix(editor): Replace or remove just the selected copy of an image or file and keep the surrounding text intact.
+15. fix(sync): Open encrypted notes already on your device without waiting for the server, and switch databases without waiting for the browser to clear its cache.
+16. fix(mobile): Show tag names on phones and keep long tags from pushing the page off screen.
+
 ## v3.1.7
 
 Merged: 2026-12-19
