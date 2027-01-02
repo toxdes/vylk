@@ -3,11 +3,13 @@ package server
 import (
 	"encoding/base64"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"net/http"
 	"strings"
 
 	"vylk/internal/httpx"
 	notepkg "vylk/internal/note"
+	"vylk/internal/notesync"
 	"vylk/internal/store"
 )
 
@@ -48,6 +50,10 @@ func (a *app) handleVaultKeys(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSON(w, r, &body, 16<<10) {
 		return
 	}
+	if body.Proof != "" && body.RecoveryProof != "" {
+		httpx.WriteAPIError(w, 400, "invalid_request", "choose one proof")
+		return
+	}
 	config, err := store.GetVaultConfig(a.db)
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_status_failed", "could not read vault status")
@@ -75,7 +81,12 @@ func (a *app) handleClearBrowser(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAPIError(w, http.StatusUpgradeRequired, "encrypted_client_required", "update Vylk to clear this browser")
 		return
 	}
-	if r.URL.Query().Get("only") == "cache" {
+	q := requestQuery(r)
+	if q.Has("only") && q.Get("only") != "cache" {
+		httpx.WriteAPIError(w, 400, "invalid_query", "invalid browser clearing option")
+		return
+	}
+	if q.Has("only") {
 		dropBrowserCache(w)
 	} else {
 		w.Header().Set("Clear-Site-Data", `"storage"`)
@@ -93,27 +104,54 @@ func vaultKeys(config *store.VaultConfig) map[string]any {
 }
 
 func decodeVaultProof(value string) ([]byte, bool) {
+	if len(value) != 43 {
+		return nil, false
+	}
 	decoded, err := base64.RawURLEncoding.Strict().DecodeString(value)
 	return decoded, err == nil && len(decoded) == 32
 }
 
 func decodeVaultIdentifier(value string) ([]byte, bool) {
+	if len(value) != 22 {
+		return nil, false
+	}
 	decoded, err := base64.RawURLEncoding.Strict().DecodeString(value)
 	return decoded, err == nil && len(decoded) == 16
 }
 
-func validVaultEnvelope(raw json.RawMessage) bool {
+func validVaultEnvelope(raw json.RawMessage) bool { return vaultCiphertextLength(raw, true) >= 16 }
+
+func validAssetEnvelope(raw json.RawMessage) bool {
+	return len(raw) <= notesync.MaxAssetMetaBytes && validVaultEnvelope(raw)
+}
+
+func validWrappedKey(raw json.RawMessage) bool {
+	// A wrapped 32-byte key carries a 16-byte authentication tag.
+	return len(raw) <= 1024 && vaultCiphertextLength(raw, true) == 48
+}
+
+func vaultCiphertextLength(raw json.RawMessage, strict bool) int {
 	var envelope struct {
 		Version    int    `json:"v"`
 		Nonce      string `json:"nonce"`
 		Ciphertext string `json:"ciphertext"`
 	}
-	if err := json.Unmarshal(raw, &envelope); err != nil || envelope.Version != 1 {
-		return false
+	// Earlier releases ignored extra members in already stored envelopes.
+	var err error
+	if strict {
+		err = jsonv2.Unmarshal(raw, &envelope, jsonv2.RejectUnknownMembers(true))
+	} else {
+		err = json.Unmarshal(raw, &envelope)
+	}
+	if err != nil || envelope.Version != 1 {
+		return -1
 	}
 	nonce, validNonce := base64URLLength(envelope.Nonce)
 	ciphertext, validCiphertext := base64URLLength(envelope.Ciphertext)
-	return validNonce && nonce == 12 && validCiphertext && ciphertext >= 16
+	if !validNonce || nonce != 12 || !validCiphertext {
+		return -1
+	}
+	return ciphertext
 }
 
 // base64URLLength checks a value and reports its decoded length. The bytes are ciphertext the
@@ -138,9 +176,10 @@ func base64URLLength(value string) (int, bool) {
 	return length, true
 }
 
+// Each legacy metadata byte can expand to six JSON escape bytes. Account
+// for base64 expansion, the authentication tag, and envelope/field overhead.
+const maxSummaryBytes = (notepkg.MaxTitleBytes+notepkg.MaxTagsBytes)*6*4/3 + 1024
+
 func validVaultSummary(raw json.RawMessage) bool {
-	// Each legacy metadata byte can expand to six JSON escape bytes. Account
-	// for base64 expansion, the authentication tag, and envelope/field overhead.
-	const maxSummaryBytes = (notepkg.MaxTitleBytes+notepkg.MaxTagsBytes)*6*4/3 + 1024
 	return len(raw) <= maxSummaryBytes && validVaultEnvelope(raw)
 }

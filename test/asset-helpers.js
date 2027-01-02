@@ -94,8 +94,11 @@ export function fakeImages(window) {
   window.HTMLCanvasElement.prototype.toBlob = function (done, type) {
     const bytes = (this.width * this.height) / (type === 'image/png' ? 10 : 100);
     const size = Math.round(bytes);
-    // A JPEG starts with its signature, which the server checks on thumbnails.
-    const head = type === 'image/jpeg' ? '\xff\xd8\xff'.slice(0, size) : '';
+    // A decodable one-pixel JPEG, padded to the simulated canvas size.
+    const jpeg = atob(
+      '/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAABAAEBAREA/8QAJgABAAAAAAAAAAAAAAAAAAAAABABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAAPwA//9k=',
+    );
+    const head = type === 'image/jpeg' ? jpeg.slice(0, size) : '';
     const blob = new Blob([latin1(head), 'x'.repeat(size - head.length)], {type});
     sizes.set(blob, {width: this.width, height: this.height});
     done(blob);

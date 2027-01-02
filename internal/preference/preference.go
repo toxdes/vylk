@@ -5,9 +5,13 @@ package preference
 import (
 	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf16"
 )
 
 type Preferences struct {
@@ -178,7 +182,7 @@ func validSaveButtonLocation(value string) bool {
 }
 
 func validFontSize(value string) bool {
-	_, ok := fontSizes[strings.TrimSpace(value)]
+	_, ok := fontSizes[value]
 	return ok
 }
 
@@ -190,8 +194,7 @@ func validShortcutBinding(binding *ShortcutBinding) bool {
 		if !shortcutKeyPattern.MatchString(step.Key) {
 			return false
 		}
-		modifiers := strings.Join(step.Modifiers, ",")
-		if i == 0 && modifiers != "Mod" && modifiers != "Mod,Shift" {
+		if i == 0 && !slices.Equal(step.Modifiers, []string{"Mod"}) && !slices.Equal(step.Modifiers, []string{"Mod", "Shift"}) {
 			return false
 		}
 		if i == 1 && len(step.Modifiers) != 0 {
@@ -229,14 +232,43 @@ func validShortcutConfirmationSkips(value map[string]bool) bool {
 	return true
 }
 
-func ValidateField(key string, value json.RawMessage) error {
-	if _, ok := fieldNames[key]; !ok {
-		return fmt.Errorf("unknown preference field %q", key)
+var accentPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+var themePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+func validAppearance(key, value string) bool {
+	if value == "" {
+		return true
 	}
 	switch key {
-	case "aiEnabled":
-		var v *bool
-		if err := json.Unmarshal(value, &v); err != nil || v == nil {
+	case "theme":
+		return themePattern.MatchString(value)
+	case "accentColor":
+		return accentPattern.MatchString(value)
+	case "statusDisplay":
+		return value == "normal" || value == "compact" || value == "off"
+	default:
+		if len(value) > 480 || strings.TrimSpace(value) != value || strings.ContainsAny(value, `"\;,`) {
+			return false
+		}
+		units := 0
+		for _, r := range value {
+			if unicode.IsControl(r) {
+				return false
+			}
+			units += utf16.RuneLen(r)
+		}
+		return units <= 120
+	}
+}
+
+func ValidateField(key string, value json.RawMessage) error {
+	if _, ok := fieldNames[key]; !ok || len(value) > 16<<10 {
+		return fmt.Errorf("invalid preference field")
+	}
+	switch key {
+	case "theme", "accentColor", "statusDisplay", "fontFamily", "editorFontFamily", "previewFontFamily", "zenFontFamily":
+		var v *string
+		if json.Unmarshal(value, &v) != nil || v == nil || !validAppearance(key, *v) {
 			return fmt.Errorf("invalid preference value for %q", key)
 		}
 	case "reduceMotion":
@@ -286,17 +318,22 @@ func ValidateField(key string, value json.RawMessage) error {
 		}
 	case "keyboardShortcuts":
 		var v map[string]*ShortcutBinding
-		if err := json.Unmarshal(value, &v); err != nil || !validKeyboardShortcuts(v) {
+		if err := jsonv2.Unmarshal(value, &v, jsonv2.RejectUnknownMembers(true)); err != nil || v == nil || !validKeyboardShortcuts(v) {
 			return fmt.Errorf("invalid preference value for %q", key)
 		}
 	case "shortcutPrefix":
 		var v ShortcutBinding
-		if err := json.Unmarshal(value, &v); err != nil || !validShortcutPrefix(v) {
+		if err := jsonv2.Unmarshal(value, &v, jsonv2.RejectUnknownMembers(true)); err != nil || !validShortcutPrefix(v) {
 			return fmt.Errorf("invalid preference value for %q", key)
 		}
 	case "shortcutConfirmationSkips":
 		var v map[string]bool
-		if err := json.Unmarshal(value, &v); err != nil || !validShortcutConfirmationSkips(v) {
+		if err := json.Unmarshal(value, &v); err != nil || v == nil || !validShortcutConfirmationSkips(v) {
+			return fmt.Errorf("invalid preference value for %q", key)
+		}
+	default:
+		var v *bool
+		if err := json.Unmarshal(value, &v); err != nil || v == nil {
 			return fmt.Errorf("invalid preference value for %q", key)
 		}
 	}
@@ -304,6 +341,24 @@ func ValidateField(key string, value json.RawMessage) error {
 }
 
 func Validate(p *Preferences) error {
+	if p.Revision < 0 {
+		return fmt.Errorf("invalid preference revision")
+	}
+	for key, value := range map[string]string{
+		"statusDisplay": p.StatusDisplay, "theme": p.Theme, "accentColor": p.AccentColor,
+		"fontFamily": p.FontFamily, "editorFontFamily": p.EditorFontFamily,
+		"previewFontFamily": p.PreviewFontFamily, "zenFontFamily": p.ZenFontFamily,
+	} {
+		if !validAppearance(key, value) {
+			return fmt.Errorf("invalid preference value for %q", key)
+		}
+	}
+	if err := ValidatePatch(p.SyncPatch); err != nil {
+		return err
+	}
+	if err := ValidatePatch(p.SyncBase); err != nil {
+		return err
+	}
 	if p.ReduceMotion == "" {
 		p.ReduceMotion = "system"
 	}
@@ -392,9 +447,6 @@ func Fields(p *Preferences) (map[string]json.RawMessage, error) {
 
 func patchConflicts(currentFields map[string]json.RawMessage, operation *Preferences) (bool, error) {
 	for key, desired := range operation.SyncPatch {
-		if _, ok := fieldNames[key]; !ok {
-			return false, fmt.Errorf("unknown preference field %q", key)
-		}
 		base, ok := operation.SyncBase[key]
 		if !ok {
 			return true, nil
@@ -410,6 +462,7 @@ func patchConflicts(currentFields map[string]json.RawMessage, operation *Prefere
 	return false, nil
 }
 
+// Resolve applies a validated preferences operation to the latest stored settings.
 func Resolve(current, operation *Preferences, base *int64) (*Preferences, bool, error) {
 	stale := base != nil && *base != current.Revision
 	if len(operation.SyncPatch) == 0 {
@@ -425,9 +478,6 @@ func Resolve(current, operation *Preferences, base *int64) (*Preferences, bool, 
 		}
 	}
 	for key, value := range operation.SyncPatch {
-		if err := ValidateField(key, value); err != nil {
-			return nil, false, err
-		}
 		fields[key] = value
 	}
 	encoded, err := json.Marshal(fields)

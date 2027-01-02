@@ -29,7 +29,11 @@ func (b *lateBody) Read(p []byte) (int, error) {
 func (c *assetClient) doLate(path, body string, before func()) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodPut, path, &lateBody{strings.NewReader(body), before})
 	request.AddCookie(&http.Cookie{Name: "session", Value: c.token})
-	request.Header.Set("Content-Type", "application/json")
+	if strings.HasSuffix(path, "/thumb") {
+		request.Header.Set("Content-Type", "image/jpeg")
+	} else {
+		request.Header.Set("Content-Type", "application/json")
+	}
 	response := httptest.NewRecorder()
 	c.handler.ServeHTTP(response, request)
 	return response

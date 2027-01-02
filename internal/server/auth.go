@@ -39,18 +39,18 @@ func (a *app) isSecureRequest(r *http.Request) bool {
 
 func (a *app) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie("session")
-		if err != nil {
+		token := sessionToken(r)
+		if token == "" {
 			httpx.WriteAPIError(w, http.StatusUnauthorized, "authentication_required", "unauthorized")
 			return
 		}
-		valid, renewed := a.sessions.ValidAndRenew(c.Value)
+		valid, renewed := a.sessions.ValidAndRenew(token)
 		if !valid {
 			httpx.WriteAPIError(w, http.StatusUnauthorized, "authentication_required", "unauthorized")
 			return
 		}
 		if renewed {
-			a.setSessionCookie(w, r, c.Value)
+			a.setSessionCookie(w, r, token)
 		}
 		next(w, r)
 	}
@@ -91,18 +91,18 @@ func (a *app) handleCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) handleLogout(w http.ResponseWriter, r *http.Request) {
-	c, _ := r.Cookie("session")
-	if c != nil {
+	token := sessionToken(r)
+	if token != "" {
 		a.aiMu.Lock()
 		if a.ai != nil {
-			a.ai.CloseOwner(ai.Owner(c.Value))
+			a.ai.CloseOwner(ai.Owner(token))
 		}
 		a.aiMu.Unlock()
 	}
 	// A replacement database cannot recognize the old session, but the browser
 	// must still be able to clear its cookie. Only live sessions revoke devices.
-	if c != nil && a.sessions.Valid(c.Value) {
-		id, err := a.sessions.DeviceID(c.Value)
+	if token != "" && a.sessions.Valid(token) {
+		id, err := a.sessions.DeviceID(token)
 		if err != nil || a.sessions.RevokeDevice(id) != nil {
 			httpx.WriteAPIError(w, http.StatusInternalServerError, "logout_failed", "could not sign out device")
 			return
@@ -132,6 +132,10 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) {
 		RecoveryProof string `json:"recovery_proof"`
 	}
 	if !httpx.DecodeJSON(w, r, &body, 16<<10) {
+		return
+	}
+	if body.Password != "" && (body.Proof != "" || body.RecoveryProof != "") || body.Proof != "" && body.RecoveryProof != "" {
+		httpx.WriteAPIError(w, 400, "invalid_request", "choose one sign-in method")
 		return
 	}
 	// Keep proof verification and session creation atomic with credential

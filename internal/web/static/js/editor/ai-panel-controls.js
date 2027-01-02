@@ -3,6 +3,7 @@
 export function create({
   deviceState,
   document,
+  // The element of the editor that the note is open in, which can change.
   source,
   mount,
   surface,
@@ -29,7 +30,7 @@ export function create({
   toolbar.className = 'popover icon-toolbar zen-selection-toolbar';
   toolbar.hidden = true;
   toolbar.append(selectButton);
-  source.parentElement.append(toolbar);
+  source().parentElement.append(toolbar);
   let width = Number(deviceState.get('aiPanelWidth')) || Math.min(400, window.innerWidth * 0.3);
   let frame = null;
   let destroyed = false;
@@ -52,27 +53,27 @@ export function create({
     const selected = getSelection?.();
     const focused =
       Boolean(selected) ||
-      document.activeElement === source ||
+      document.activeElement === source() ||
       document.activeElement === selectButton;
-    const start = selected?.start ?? source.selectionStart;
-    const end = selected?.end ?? source.selectionEnd;
-    if (focused && (!source.hidden || selected))
+    const start = selected?.start ?? source().selectionStart;
+    const end = selected?.end ?? source().selectionEnd;
+    if (focused && (!source().hidden || selected))
       onSelectionChange?.(
         start === end
           ? null
-          : {start, end, direction: selected?.direction ?? source.selectionDirection},
+          : {start, end, direction: selected?.direction ?? source().selectionDirection},
       );
     const different = state.scope !== 'selection' || start !== state.start || end !== state.end;
     selectButton.hidden =
       !focused ||
       start === end ||
       !different ||
-      (source.hidden && !selected) ||
+      (source().hidden && !selected) ||
       (mobile.matches && state.pending);
     selectButton.disabled = state.busy;
     candidate = selectButton.hidden
       ? null
-      : {start, end, direction: selected?.direction ?? source.selectionDirection};
+      : {start, end, direction: selected?.direction ?? source().selectionDirection};
     if (!candidate || mobile.matches) {
       toolbar.hidden = true;
       return;
@@ -80,7 +81,7 @@ export function create({
     const anchor = selected ? selected.rect : measureSelection();
     toolbar.hidden = !anchor;
     if (!anchor) return;
-    const top = selected?.topBoundary ?? source.getBoundingClientRect().top;
+    const top = selected?.topBoundary ?? source().getBoundingClientRect().top;
     window.VylkZenToolbar.placeNearSelection(window, toolbar, anchor, top);
   }
   function schedule() {
@@ -139,8 +140,6 @@ export function create({
     },
     {signal},
   );
-  for (const name of ['select', 'keyup', 'pointerup', 'scroll'])
-    source.addEventListener(name, schedule, {signal, passive: true});
   review.addEventListener('scroll', schedule, {signal, passive: true});
   window.visualViewport?.addEventListener('resize', schedule, {signal});
   window.visualViewport?.addEventListener('scroll', schedule, {signal});
@@ -155,11 +154,22 @@ export function create({
     {signal},
   );
   const resize = new window.ResizeObserver(schedule);
-  resize.observe(source);
+  let watched = null;
+  function changeSource() {
+    for (const name of ['select', 'keyup', 'pointerup', 'scroll']) {
+      watched?.removeEventListener(name, schedule);
+      source().addEventListener(name, schedule, {signal, passive: true});
+    }
+    if (watched) resize.unobserve(watched);
+    watched = source();
+    resize.observe(watched);
+    schedule();
+  }
   resize.observe(review);
   setWidth(width);
-  schedule();
+  changeSource();
   return {
+    changeSource,
     update: schedule,
     destroy() {
       destroyed = true;

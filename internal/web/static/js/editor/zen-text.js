@@ -79,11 +79,12 @@
     const changes = edit ? [edit] : changedRanges(previous, next);
     return {
       exact: Boolean(edit),
-      // An offset within changed text goes after it.
-      caret(offset) {
+      // An offset within changed text goes after it, or with `before` to where it begins.
+      caret(offset, {before = false} = {}) {
         let moved = offset;
         for (const {start, end, length} of changes) {
           if (offset <= start) break;
+          if (before && offset < end) return moved - offset + start;
           moved += length - Math.min(offset, end) + start;
         }
         return moved;

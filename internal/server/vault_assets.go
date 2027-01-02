@@ -1,7 +1,8 @@
 package server
 
 import (
-	"encoding/json"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -58,13 +59,22 @@ func (a *app) handleVaultMigrationAssetsStage(w http.ResponseWriter, r *http.Req
 	if !httpx.DecodeJSON(w, r, &request, 8<<20) {
 		return
 	}
+	if len(request.Files) == 0 {
+		httpx.WriteAPIError(w, 400, "invalid_encrypted_asset", "missing encrypted file details")
+		return
+	}
+	seen := make(map[string]bool, len(request.Files))
 	for _, file := range request.Files {
-		if !asset.ValidID(file.ID) || !validVaultEnvelope(json.RawMessage(file.Meta)) {
+		if seen[file.ID] || !asset.ValidID(file.ID) || !validAssetEnvelope(file.Meta) {
 			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_encrypted_asset", "invalid encrypted file details")
 			return
 		}
+		seen[file.ID] = true
 	}
-	if err := store.StageAssetMeta(a.db, request.Files); err != nil {
+	if err := store.StageAssetMeta(a.db, request.Files); errors.Is(err, sql.ErrNoRows) {
+		httpx.WriteAPIError(w, 404, "asset_not_found", "file not found")
+		return
+	} else if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "vault_stage_failed", "could not record the encrypted file details")
 		return
 	}

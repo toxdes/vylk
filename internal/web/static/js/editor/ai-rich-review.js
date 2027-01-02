@@ -122,6 +122,30 @@ export function create({document, host}) {
   const addresses = (list) =>
     list.flatMap(({line}) => [...line.element.querySelectorAll('a')].map(({href}) => href));
 
+  // Whether a line leads to another site at an address that is not in the note and not in the
+  // line's own words. It can hold anything the AI read, and following it sends that away.
+  function addsAddress({line}, note) {
+    const {element} = line;
+    const links = [...element.querySelectorAll('a[href]')].map((link) => {
+      const address = link.getAttribute('href');
+      const text = link.textContent.replaceAll('\u200b', '');
+      return [text, `http://${text}`, `mailto:${text}`].includes(address) ? '' : address;
+    });
+    const images = [...element.querySelectorAll('img:not([data-asset-id])')].map(
+      (img) => img.dataset.remote ?? img.getAttribute('src') ?? '',
+    );
+    const away = (address) => {
+      try {
+        return new URL(address, window.location.href).origin !== window.location.origin;
+      } catch (_) {
+        return false;
+      }
+    };
+    return [...links, ...images].some(
+      (address) => address && !note.includes(address) && away(address),
+    );
+  }
+
   // The words that differ between two lines, or null when one line cannot show both: they are
   // other kinds of block, have little in common, or differ in more than their words.
   function sameLine(old, added, budget) {
@@ -150,9 +174,10 @@ export function create({document, host}) {
 
   // Whether a change has to show its Markdown: what it does to the note would not be seen, or
   // it changes what the lines around it are.
-  function needsSource(change, list) {
+  function needsSource(change, list, note) {
     const side = (name) => change.rows.filter((row) => row.side === name);
     const [old, added] = [side('old'), side('new')];
+    if (added.some((row) => addsAddress(row, note))) return true;
     const hidden = ({line, below}) => {
       const {type, opener, closer, table} = line.block;
       if (HIDDEN.has(type) || ['delimiter', 'widths'].includes(table?.row)) return true;
@@ -369,14 +394,14 @@ export function create({document, host}) {
         changes = widenChanges(changes, lines, formula);
         const first = layout(lines, changes, (_, old, added) => [...old, ...added]);
         for (const change of changes) {
-          change.rows.forEach(build);
-          change.source = needsSource(change, first);
+          window.VylkRemoteImages.withhold(() => change.rows.forEach(build));
+          change.source = needsSource(change, first, text);
           change.order = change.source ? change.rows : pair(change, budget);
         }
       }
       rows = layout(lines, changes, ({order}) => order);
-      for (const row of rows) build(row);
-      for (const {source: shown, rows: own} of changes) if (shown) own.forEach(plain);
+      const asSource = new Set(changes.flatMap((change) => (change.source ? change.rows : [])));
+      for (const row of rows) (asSource.has(row) ? plain : build)(row);
       openSections(rows);
       drawing.lines = rows.map(({line}) => line);
       for (const line of drawing.lines) drawing.lineOf.set(line.element, line);

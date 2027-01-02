@@ -73,6 +73,11 @@ export async function startProvider() {
           {before: 'second', after: 'SECOND'},
         ],
       };
+    if (content.includes('name agents'))
+      reply = {
+        answer: 'Ask /Time or (/time), not /times, /time/log, /time.md or a/time.',
+        edits: [],
+      };
     if (content.includes('expand launch'))
       reply = {
         answer: 'Here is a practical first step.',

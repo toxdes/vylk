@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"strconv"
 
 	"vylk/internal/httpx"
 	notepkg "vylk/internal/note"
@@ -55,7 +54,7 @@ func (a *app) readVaultContent(n store.VaultNote) (vaultNoteWire, error) {
 	if err != nil {
 		return vaultNoteWire{}, err
 	}
-	if !validVaultSummary(json.RawMessage(n.Summary)) || !validVaultEnvelope(body) {
+	if len(n.Summary) > maxSummaryBytes || vaultCiphertextLength([]byte(n.Summary), false) < 16 || vaultCiphertextLength(body, false) < 16 {
 		return vaultNoteWire{}, errors.New("encrypted note envelope is corrupt")
 	}
 	return vaultWire(n, body), nil
@@ -63,17 +62,18 @@ func (a *app) readVaultContent(n store.VaultNote) (vaultNoteWire, error) {
 
 func (a *app) handleVaultListNotes(w http.ResponseWriter, r *http.Request) {
 	limit := 500
-	paged := r.URL.Query().Has("limit")
+	q := requestQuery(r)
+	paged := q.Has("limit")
 	if paged {
-		var err error
-		limit, err = strconv.Atoi(r.URL.Query().Get("limit"))
+		n, err := decimal(q.Get("limit"))
+		limit = int(n)
 		if err != nil || limit < 1 || limit > 500 {
 			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_page_limit", "invalid page limit")
 			return
 		}
 	}
 	var cursorTime, cursorID string
-	if cursor := r.URL.Query().Get("cursor"); cursor != "" {
+	if cursor := q.Get("cursor"); q.Has("cursor") {
 		var err error
 		cursorTime, cursorID, err = store.DecodeNoteCursor(cursor)
 		if err != nil {
@@ -125,7 +125,11 @@ func (a *app) handleVaultListNotes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) handleVaultGetNote(w http.ResponseWriter, r *http.Request) {
-	n, err := a.readVaultNote(r.PathValue("id"))
+	id, ok := notePathID(w, r)
+	if !ok {
+		return
+	}
+	n, err := a.readVaultNote(id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			httpx.WriteAPIError(w, http.StatusNotFound, "note_not_found", "note not found")
@@ -155,7 +159,7 @@ func (a *app) handleVaultSaveNote(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSON(w, r, &request, 8<<20) {
 		return
 	}
-	if !notepkg.ValidID(request.ID) || request.BaseRevision == nil || *request.BaseRevision < 0 ||
+	if request.Epoch < 1 || !notepkg.ValidID(request.ID) || request.BaseRevision == nil || *request.BaseRevision < 0 ||
 		!validVaultSummary(request.Summary) || !validVaultEnvelope(request.Body) || !notesync.ValidAssetIDs(request.AssetIDs) {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_encrypted_note", "invalid encrypted note")
 		return
@@ -185,9 +189,12 @@ func (a *app) handleVaultSaveNote(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) handleVaultDeleteNote(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	base, err := strconv.ParseInt(r.URL.Query().Get("base_revision"), 10, 64)
-	if !notepkg.ValidID(id) || err != nil || base < 1 {
+	id, ok := notePathID(w, r)
+	if !ok {
+		return
+	}
+	base, err := decimal(requestQuery(r).Get("base_revision"))
+	if err != nil || base < 1 {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_note_revision", "invalid note or revision")
 		return
 	}

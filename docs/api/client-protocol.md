@@ -45,6 +45,23 @@ with `Content-Type: application/json`. Errors normally contain `error` and
 and SSE setup failures can be plain text. Session renewal can add `Set-Cookie`
 to authenticated responses, not just login. Preserve each cookie header.
 
+Send one UTF-8 JSON object with unique, case-sensitive keys. Invalid characters in
+text become U+FFFD. Omit optional
+fields unless the schema allows null. Typed objects accept up to 64 members,
+batches up to 100 records and note references up to 10,000 file IDs. Invalid
+JSON returns 400 `invalid_request`. Excess bytes return 413 `request_too_large`
+and an unsupported declared type returns 415 `unsupported_media_type`. Leave
+GET, HEAD and DELETE bodies empty (413 `unexpected_body`). Bodyless POSTs
+also accept `{}` within 64 bytes.
+
+Keep decoded paths within 2048 bytes and query strings within 8192 bytes and
+32 parameters. Send each parameter once. Use unsigned decimal digits for
+counts, offsets and revisions. Omit optional numbers to use defaults.
+Plaintext note lists still accept an empty `limit` for an unpaged list.
+An empty `since` on the file index still starts at zero.
+Keep individual application headers within 4096 bytes. Malformed inputs return 400
+`invalid_path`, `invalid_query` or `invalid_header`.
+
 vylk also sends `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: same-origin`, and its app-oriented `Content-Security-Policy`
 on all responses. Note lists, sync, preferences, and AI session responses
@@ -163,6 +180,10 @@ There are two ways to send the bytes:
   missing parts with `POST /api/assets/{id}/parts`, sign each with
   `POST /api/assets/{id}/parts/sign`, and send them. Repeat until no parts are left.
 
+Send upload pieces as `application/octet-stream`. A plaintext thumbnail must
+decode as `image/jpeg` and fit within 1024 by 1024 pixels. An encrypted thumbnail
+uses `application/octet-stream`. Both have a 512 KiB limit.
+
 Both ways continue after a restart. An upload without progress for 7 days is abandoned, as is
 one whose device signs out. A client that still has the bytes starts it again with a new
 `asset.create` for the same ID and size, from offset 0.
@@ -170,7 +191,7 @@ Ask `GET /api/assets/room` before you add a large file. When a file is larger th
 server allows, the push fails with 400 `asset_too_large`, and `operation_index` names its
 `asset.create`. Send a `noop` in its place, so that the sequence has no gap.
 
-Keep the file index current with `GET /api/assets?since=`, on `assets` change hints and after
+Keep the file index current with `GET /api/assets?since=0`, on `assets` change hints and after
 each reconnect. Files are not in the note change feed. The server derives which notes
 use a file from the plaintext of each save, or from the `asset_ids` that an encrypted save
 declares. Name every linked file there: a file that no note uses can be deleted. While the
@@ -213,7 +234,8 @@ Use that entropy as the HKDF root with labels `vylk/v1/recovery-login` and
 entropy representation; new clients should present the numbered mnemonic.
 
 Generate a separate random 32-byte vault key. Both wrappers encrypt that same
-key. Their AES additional authenticated data (AAD) is compact UTF-8 JSON:
+key. Each wrapper fits in 1 KiB and contains 48 ciphertext bytes including the tag.
+Their AES additional authenticated data (AAD) is compact UTF-8 JSON:
 `["vylk",1,"<vault-id>","vault-key"]`. Use the original base64url ID string.
 The recovery wrapper uses the recovery wrapping key, not the password key.
 
@@ -388,7 +410,8 @@ byte offsets), `read` (byte range, at most 16 KiB), `outline` (ATX headings) and
 `stats`. Each request lists `tools_available`, `tool_rounds_remaining` and
 `max_tools_per_round` (8). A turn allows 8 tool rounds of at most 8 calls, and at
 most 32 KiB of results per round, bounded further by the remaining context
-window. Routes spend no round. Tool requests and results stay within the turn;
+window. The calls of one round share 2 seconds; a call that has not finished by then
+returns an error to the model. Routes spend no round. Tool requests and results stay within the turn;
 conversation history keeps only the final answer. `completed` and `total` count
 provider calls and can grow while routing proceeds.
 Send `{plan_id, version}` to `POST /api/ai/sessions/{id}/start`; it returns HTTP
@@ -423,7 +446,9 @@ The provider returns exactly
 Only changed spans are returned, at most 4,096 per call; questions use `changes: []`.
 `before` must match exactly once inside the identified frozen block. Several edits
 may share an ID, but all anchors refer to that same original block and must not
-overlap. Include adjacent unchanged words only to disambiguate, retaining them in
+overlap. A `before` of two or more lines may also run into the neighbouring blocks and
+differ in blank lines, as long as its words match exactly and in one place only. The note
+keeps its own blank lines, and the blocks become one suggestion. Include adjacent unchanged words only to disambiguate, retaining them in
 `after`; do not reproduce a whole paragraph for a small correction. Empty `before`
 is allowed only for one insertion into an empty target. Nonempty targets require
 an adjacent unique anchor for insertion. Empty `after` deletes its anchored span.

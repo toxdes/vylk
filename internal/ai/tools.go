@@ -1,11 +1,14 @@
 package ai
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -19,6 +22,7 @@ const (
 	maxToolMatches       = 20
 	maxToolPatternBytes  = 1 << 10
 	maxToolHeadings      = 200
+	maxToolRoundTime     = 2 * time.Second
 	toolExcerptBytes     = 80
 	routeEditSections    = "edit_sections"
 	routeReadWhole       = "read_whole"
@@ -28,6 +32,7 @@ const (
 	toolOutline          = "outline"
 	toolStats            = "stats"
 	toolContextFullError = "context window is full; answer with the results you have"
+	toolTimeError        = "search took too long; use a simpler pattern"
 )
 
 var textTools = []string{toolSearch, toolRead, toolOutline, toolStats}
@@ -136,13 +141,16 @@ func isRoute(name string) bool {
 	return name == routeEditSections || name == routeReadWhole || name == routeCombine
 }
 
-// run executes one round within budget bytes, spending one round.
-func (t *turnTools) run(calls []ToolCall, budget int) []toolResult {
+// run executes one round within budget bytes, spending one round. Cancelling the
+// turn ends it.
+func (t *turnTools) run(ctx context.Context, calls []ToolCall, budget int) []toolResult {
 	t.rounds--
+	ctx, cancel := context.WithTimeout(ctx, maxToolRoundTime)
+	defer cancel()
 	budget = min(budget, maxToolResultBytes)
 	results := make([]toolResult, 0, len(calls))
 	for _, call := range calls {
-		result := runTool(t.source, call)
+		result := runTool(ctx, t.source, call)
 		data, _ := json.Marshal(result)
 		if len(data) > budget {
 			result = toolResult{Call: call, Error: toolContextFullError}
@@ -154,10 +162,10 @@ func (t *turnTools) run(calls []ToolCall, budget int) []toolResult {
 	return results
 }
 
-func runTool(source string, call ToolCall) toolResult {
+func runTool(ctx context.Context, source string, call ToolCall) toolResult {
 	switch call.Name {
 	case toolSearch:
-		return searchTool(source, call)
+		return searchTool(ctx, source, call)
 	case toolRead:
 		return readTool(source, call)
 	case toolOutline:
@@ -169,8 +177,27 @@ func runTool(source string, call ToolCall) toolResult {
 	return toolResult{Call: call, Error: "unknown tool"}
 }
 
-// RE2 matching is linear in the text, so a hostile pattern cannot stall a turn.
-func searchTool(source string, call ToolCall) toolResult {
+// searchReader ends the text when ctx does. A match takes time in proportion to the
+// pattern's size times the text, and a pattern can read to the end for each match, so
+// a model can ask for hours of work. Package regexp offers no other way to stop.
+type searchReader struct {
+	ctx     context.Context
+	text    strings.Reader
+	runes   int
+	stopped bool
+}
+
+func (r *searchReader) ReadRune() (rune, int, error) {
+	if r.runes++; r.runes%32 == 0 && r.ctx.Err() != nil {
+		r.stopped = true
+	}
+	if r.stopped {
+		return 0, 0, io.EOF
+	}
+	return r.text.ReadRune()
+}
+
+func searchTool(ctx context.Context, source string, call ToolCall) toolResult {
 	result := toolResult{Call: call}
 	if call.Pattern == "" || len(call.Pattern) > maxToolPatternBytes {
 		result.Error = "pattern must be 1 to 1024 bytes"
@@ -187,8 +214,14 @@ func searchTool(source string, call ToolCall) toolResult {
 	}
 	count, line, lineAt := 0, 1, 0
 	matches := []toolMatch{}
+	reader := searchReader{ctx: ctx}
 	for pos := 0; pos <= len(source); {
-		loc := re.FindStringIndex(source[pos:])
+		reader.text.Reset(source[pos:])
+		loc := re.FindReaderIndex(&reader)
+		if reader.stopped {
+			result.Error = toolTimeError
+			return result
+		}
 		if loc == nil {
 			break
 		}

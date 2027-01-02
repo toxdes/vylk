@@ -10,6 +10,7 @@
   // The open note, and the sites whose images it shows until it is left.
   let note = null;
   const loaded = new Set();
+  let withheld = false;
   let schedule = () => {};
   let changed = () => {};
 
@@ -60,11 +61,21 @@
     }
   }
 
+  // Runs `draw` with every image from another site hidden, whatever this device allows.
+  function withhold(draw) {
+    withheld = true;
+    try {
+      return draw();
+    } finally {
+      withheld = false;
+    }
+  }
+
   // Renderers call this on each <img> before it joins the page, where it would start loading.
   function decorate(img) {
     const source = img.getAttribute('src');
     const site = source && siteOf(source);
-    if (!site || allowed(site)) return;
+    if (!site || (!withheld && allowed(site))) return;
     img.removeAttribute('src');
     img.dataset.remote = source;
     let frame = img.closest('.zen-image');
@@ -244,5 +255,6 @@
     reset,
     save,
     sites,
+    withhold,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

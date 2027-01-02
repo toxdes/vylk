@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -91,6 +92,66 @@ func editableBlocks(source string, offset, version int) ([]Block, error) {
 	return blocks, nil
 }
 
+// locateChanges resolves each block's changes against the frozen text. Blocks that one
+// change runs across become one block.
+func locateChanges(source string, blocks []Block, grouped map[int][]BlockChange) ([]Block, map[int][]span, error) {
+	spans := make(map[int][]span, len(grouped))
+	loose := []span{}
+	var shared textLines
+	for index, changes := range grouped {
+		block := blocks[index]
+		for _, change := range changes {
+			found, err := locateAnchor(block.Text, change, len(changes) == 1)
+			var anchor *anchorError
+			if errors.As(err, &anchor) && anchor.missing {
+				if shared.lines == nil {
+					shared = splitLines(source)
+				}
+				if found, err = locateLoosely(source, shared, block, change); err == nil {
+					loose = append(loose, found)
+					continue
+				}
+			}
+			if err != nil {
+				return nil, nil, err
+			}
+			spans[index] = append(spans[index], found)
+		}
+	}
+	if len(loose) == 0 {
+		return blocks, spans, nil
+	}
+	sort.Slice(loose, func(i, j int) bool { return loose[i].start < loose[j].start })
+	merged := make([]Block, 0, len(blocks))
+	moved := make(map[int][]span, len(spans)+len(loose))
+	next, until := 0, 0
+	for index, block := range blocks {
+		// A block joins the one before it when a change that started there goes on.
+		if index > 0 && block.Start < until {
+			merged[len(merged)-1].End = block.End
+		} else {
+			merged = append(merged, block)
+		}
+		last := len(merged) - 1
+		for ; next < len(loose) && loose[next].start < block.End; next++ {
+			until = max(until, loose[next].end)
+			moved[last] = append(moved[last], loose[next])
+		}
+		for _, s := range spans[index] {
+			moved[last] = append(moved[last], span{s.start + block.Start, s.end + block.Start, s.after})
+		}
+	}
+	for index := range merged {
+		block := &merged[index]
+		block.Text = source[block.Start:block.End]
+		for i := range moved[index] {
+			moved[index][i].start -= block.Start
+			moved[index][i].end -= block.Start
+		}
+	}
+	return merged, moved, nil
+}
+
 func blockHunks(source, scope string, blocks []Block, changes []BlockChange) ([]Hunk, error) {
 	if len(changes) == 0 {
 		return []Hunk{}, nil
@@ -113,10 +174,14 @@ func blockHunks(source, scope string, blocks []Block, changes []BlockChange) ([]
 		}
 		grouped[index] = append(grouped[index], change)
 	}
-	replacements := make(map[int]string, len(grouped))
+	blocks, spans, err := locateChanges(source, blocks, grouped)
+	if err != nil {
+		return nil, err
+	}
+	replacements := make(map[int]string, len(spans))
 	size := len(source)
-	for index, edits := range grouped {
-		updated, err := applyCompactChanges(blocks[index].Text, edits)
+	for index, edits := range spans {
+		updated, err := replaceSpans(blocks[index].Text, edits)
 		if err != nil {
 			return nil, err
 		}

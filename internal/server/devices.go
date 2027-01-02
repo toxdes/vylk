@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/hex"
 	"net/http"
 	"strings"
 
@@ -10,7 +9,7 @@ import (
 )
 
 func sessionToken(r *http.Request) string {
-	if cookie, err := r.Cookie("session"); err == nil {
+	if cookie, err := r.Cookie("session"); err == nil && validHexID(cookie.Value) {
 		return cookie.Value
 	}
 	return ""
@@ -41,7 +40,7 @@ func browserDeviceName(agent string) string {
 func (a *app) browserDeviceID(r *http.Request) string {
 	id := ""
 	if cookie, err := r.Cookie("vylk-device"); err == nil {
-		if decoded, err := hex.DecodeString(cookie.Value); err == nil && len(decoded) == 16 {
+		if validHexID(cookie.Value) {
 			id = cookie.Value
 		}
 	}
@@ -81,7 +80,7 @@ func (a *app) handleDevices(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) handleSignOutDevice(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if decoded, err := hex.DecodeString(id); err != nil || len(decoded) != 16 {
+	if !validHexID(id) {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_device", "invalid device")
 		return
 	}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 )
@@ -30,16 +31,32 @@ func (rl *RateLimiter) RealIP(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	// The trusted proxy adds the last address. A client can send any before it.
-	if fwd := strings.Join(r.Header.Values("X-Forwarded-For"), ","); fwd != "" {
-		return strings.TrimSpace(fwd[strings.LastIndexByte(fwd, ',')+1:])
-	}
-	if real := r.Header.Get("X-Real-IP"); real != "" {
-		return real
+	if values := r.Header.Values("X-Forwarded-For"); len(values) > 0 {
+		last := values[len(values)-1]
+		if ip, ok := address(last[strings.LastIndexByte(last, ',')+1:]); ok {
+			return ip
+		}
+	} else if ip, ok := address(r.Header.Get("X-Real-IP")); ok {
+		return ip
 	}
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 		return host
 	}
 	return r.RemoteAddr
+}
+
+// address reads an IP address. Some proxies add the port.
+func address(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	ip, err := netip.ParseAddr(raw)
+	if err != nil {
+		withPort, err := netip.ParseAddrPort(raw)
+		if err != nil {
+			return "", false
+		}
+		ip = withPort.Addr()
+	}
+	return ip.Unmap().WithZone("").String(), true
 }
 
 func (rl *RateLimiter) RecordLoginAttempt(ip string, success bool) error {

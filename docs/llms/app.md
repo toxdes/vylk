@@ -377,8 +377,11 @@ Other services that support the OpenAI API format also work, including a model t
 3. Choose what the AI can read: **No note text**, **Selected text**, or **Entire note**. Select the quote above the message box to review the text, the info icon (**How text is shared**) to see which provider receives it through your server, or **×** to remove it.
 4. The message box starts at three lines and grows as you type. Press `Ctrl+Enter` for a new line. Select the up arrow or press `Enter` to send.
 5. Review each suggested change. To accept a change, select its check mark. To reject it, select its cross. To decide on every change, select **Accept all** or **Reject all**. vylk saves each accepted change to the note.
+6. To revise a change instead, write its name in your next message. The name, such as `@1`, is next to the buttons of the change: `make @1 shorter`. The revised change is `@1.1`.
 
-Rich shows the changes in the formatted note: removed words are red and struck through, and added words are green. A line that changed too much for that appears twice, the old one above the new one. A change that the formatted note would not show, such as the address of a link, appears as Markdown. While the AI panel is open, you cannot type in the note. After you close it, `Ctrl+Z` in Rich also undoes accepted changes.
+You can switch between Rich, Markdown, and Split while the AI panel is open. The conversation, your message, the suggested changes, and a running request stay. Preview and Zen close the panel, and vylk asks first when that would discard a conversation.
+
+Rich shows the changes in the formatted note: removed words are red and struck through, and added words are green. A line that changed too much for that appears twice, the old one above the new one. A change that the formatted note would not show, such as the address of a link, appears as Markdown. So does a change that adds a link or an image from another site: you see its full address, and the image does not load before you accept the change. While the AI panel is open, you cannot type in the note. After you close it, `Ctrl+Z` in Rich also undoes accepted changes.
 
 ### Save a prompt as an agent
 
@@ -389,7 +392,7 @@ An agent is a saved prompt with a name. Use one for instructions that you would 
 3. To work on whole notes, turn on **Share the entire note**. The agent then shares the note when no text is shared. It never replaces text that you chose to share.
 4. Select **Save**.
 
-To use an agent, type `/` at the start of a message and choose it, or select it under **Agents** in an empty conversation. Add more instructions after the name if you need them, such as `/daily-time only for today`, and press `Enter`. The name alone is enough. vylk does not send a message that starts with the name of an agent that does not exist.
+To use an agent, type `/` at the start of a message and choose it, or select it under **Agents** in an empty conversation. Add more instructions after the name if you need them, such as `/daily-time only for today`, and press `Enter`. The name alone is enough. vylk does not send a message that starts with the name of an agent that does not exist. The name of an agent has the accent color at the start of your message, and anywhere in an answer.
 
 The prompt applies to that message only. Where your message and the prompt disagree, the AI is told to follow your message. A prompt has at most 16 KiB, a name at most 32 characters, and a server holds at most 64 agents. After you delete an agent, select **Undo** in the message to bring it back. Agents are the same on all your devices. When AI Assist is off, agents are hidden and kept.
 

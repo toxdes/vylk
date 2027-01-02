@@ -1,8 +1,12 @@
 package notesync
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
+	"math"
+	"mime"
 	"regexp"
 	"slices"
 	"strings"
@@ -51,7 +55,7 @@ type Operation struct {
 // carries the ID and the metadata with the new name, without a size.
 type AssetCreate struct {
 	ID   string          `json:"id"`
-	Size int64           `json:"size"`
+	Size *int64          `json:"size,omitempty"`
 	Meta json.RawMessage `json:"meta"`
 }
 
@@ -82,8 +86,22 @@ type PushResponse struct {
 
 func ValidIdentifier(value string) bool { return identifierPattern.MatchString(value) }
 
+func ValidSequence(sequence int64, opID string, base *int64) bool {
+	return sequence > 0 && sequence < math.MaxInt64 && ValidIdentifier(opID) && (base == nil || *base >= 0)
+}
+
+func ValidPayload(kind, id string, file *AssetCreate, prefs *preference.Preferences, refs *[]string, deleteAssets, pinned bool) bool {
+	return (!pinned || kind == "note.pin" || kind == "note.save") &&
+		(kind != "noop" && kind != "prefs.save" || id == "" || note.ValidID(id)) &&
+		(file == nil || kind == "asset.create" || kind == "asset.rename") &&
+		(prefs == nil || kind == "prefs.save") && (refs == nil || kind == "note.save") &&
+		(!deleteAssets || kind == "note.delete")
+}
+
 func Validate(operation Operation) error {
-	if operation.ClientSequence < 1 || !ValidIdentifier(operation.OpID) {
+	if !ValidSequence(operation.ClientSequence, operation.OpID, operation.BaseRevision) ||
+		!ValidPayload(operation.Type, operation.NoteID, operation.Asset, operation.Prefs, operation.AssetIDs, operation.DeleteAssets, operation.Pinned) ||
+		operation.Type != "note.save" && (operation.Content != "" || operation.Tags != "" || operation.Title != "" || operation.Sensitive != nil) {
 		return errors.New("invalid sync operation")
 	}
 	switch operation.Type {
@@ -96,19 +114,19 @@ func Validate(operation Operation) error {
 			return errors.New("invalid note delete operation")
 		}
 	case "note.pin":
-		if !note.ValidID(operation.NoteID) || operation.BaseRevision == nil || *operation.BaseRevision < 0 {
+		if !note.ValidID(operation.NoteID) || operation.BaseRevision == nil {
 			return errors.New("invalid note pin operation")
 		}
 	case "asset.create":
-		if operation.NoteID != AssetsNoteID || !ValidAssetCreate(operation.Asset) || !validPlainAssetMeta(operation.Asset.Meta) {
+		if operation.NoteID != AssetsNoteID || !ValidAssetCreate(operation.Asset) || !validPlainAssetMeta(operation.Asset, true) {
 			return errors.New("invalid asset create operation")
 		}
 	case "asset.rename":
-		if operation.NoteID != AssetsNoteID || !ValidAssetRename(operation.Asset) || !validPlainAssetMeta(operation.Asset.Meta) {
+		if operation.NoteID != AssetsNoteID || !ValidAssetRename(operation.Asset) || !validPlainAssetMeta(operation.Asset, false) {
 			return errors.New("invalid asset rename operation")
 		}
 	case "prefs.save":
-		if operation.Prefs == nil || preference.Validate(operation.Prefs) != nil || preference.ValidatePatch(operation.Prefs.SyncPatch) != nil {
+		if operation.Prefs == nil || preference.Validate(operation.Prefs) != nil {
 			return errors.New("invalid preferences operation")
 		}
 	case "noop":
@@ -135,12 +153,16 @@ func ValidAssetIDs(ids *[]string) bool {
 }
 
 func ValidAssetCreate(create *AssetCreate) bool {
-	return create != nil && asset.ValidID(create.ID) && create.Size >= 0 &&
+	return validAsset(create) && create.Size != nil && *create.Size >= 0
+}
+
+func validAsset(create *AssetCreate) bool {
+	return create != nil && asset.ValidID(create.ID) &&
 		len(create.Meta) > 0 && len(create.Meta) <= MaxAssetMetaBytes
 }
 
 func ValidAssetRename(rename *AssetCreate) bool {
-	return ValidAssetCreate(rename) && rename.Size == 0
+	return validAsset(rename) && (rename.Size == nil || *rename.Size == 0)
 }
 
 // ErrAssetExtension refuses a name with another extension than the file has.
@@ -228,28 +250,58 @@ func ParsePlainAssetMeta(raw json.RawMessage) (PlainAssetMeta, error) {
 	return meta, nil
 }
 
-var (
-	thumbHashPattern = regexp.MustCompile(`^[A-Za-z0-9+/=]{0,64}$`)
-	peaksPattern     = regexp.MustCompile(`^[0-9a-z]{0,128}$`)
-)
+var peaksPattern = regexp.MustCompile(`^[0-9a-z]{0,128}$`)
+
+func validThumbHash(value string) bool {
+	if value == "" {
+		return true
+	}
+	if len(value) > 64 || strings.ContainsAny(value, "\r\n") {
+		return false
+	}
+	var hash [48]byte
+	n, err := base64.StdEncoding.Strict().Decode(hash[:], []byte(value))
+	return err == nil && n >= 5
+}
 
 const maxMediaSeconds = 1e7
 
 // validPlainAssetMeta also checks what clients use to draw a file before it loads.
-func validPlainAssetMeta(raw json.RawMessage) bool {
-	if _, err := ParsePlainAssetMeta(raw); err != nil {
+func validPlainAssetMeta(file *AssetCreate, create bool) bool {
+	var shown struct {
+		PlainAssetMeta
+		Size       *int64  `json:"size"`
+		Compressed bool    `json:"compressed"`
+		Width      uint32  `json:"w"`
+		Height     uint32  `json:"h"`
+		ThumbHash  string  `json:"thumbhash"`
+		Duration   float64 `json:"duration"`
+		Frame      float64 `json:"frame"`
+		Peaks      string  `json:"peaks"`
+	}
+	if jsonv2.Unmarshal(file.Meta, &shown, jsonv2.RejectUnknownMembers(true)) != nil {
 		return false
 	}
-	var shown struct {
-		Width     uint32  `json:"w"`
-		Height    uint32  `json:"h"`
-		ThumbHash string  `json:"thumbhash"`
-		Duration  float64 `json:"duration"`
-		Frame     float64 `json:"frame"`
-		Peaks     string  `json:"peaks"`
+	if shown.Name == "" || len(shown.Name) > 1024 || len(shown.MIME) > 255 {
+		return false
 	}
-	return json.Unmarshal(raw, &shown) == nil &&
-		thumbHashPattern.MatchString(shown.ThumbHash) && peaksPattern.MatchString(shown.Peaks) &&
+	if shown.Size != nil && (*shown.Size < 0 || create && *shown.Size != *file.Size) {
+		return false
+	}
+	if shown.MIME != "" {
+		media, _, err := mime.ParseMediaType(shown.MIME)
+		if err != nil || !strings.Contains(media, "/") {
+			return false
+		}
+	}
+	var size int
+	for _, name := range shown.Former {
+		size += len(name)
+		if size > MaxFormerNamesBytes || name == "" {
+			return false
+		}
+	}
+	return validThumbHash(shown.ThumbHash) && peaksPattern.MatchString(shown.Peaks) &&
 		shown.Duration >= 0 && shown.Duration <= maxMediaSeconds &&
 		shown.Frame >= 0 && shown.Frame <= shown.Duration
 }

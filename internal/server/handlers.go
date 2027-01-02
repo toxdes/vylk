@@ -10,7 +10,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -33,14 +32,18 @@ func randID() (string, error) {
 }
 
 func (a *app) handleListNotes(w http.ResponseWriter, r *http.Request) {
-	limitParam := r.URL.Query().Get("limit")
-	if limitParam != "" {
-		limit, err := strconv.Atoi(limitParam)
+	q := requestQuery(r)
+	if q.Has("cursor") && (q.Get("limit") == "" || q.Get("cursor") == "") {
+		httpx.WriteAPIError(w, 400, "invalid_cursor", "invalid cursor")
+		return
+	}
+	if q.Get("limit") != "" {
+		limit, err := decimal(q.Get("limit"))
 		if err != nil || limit < 1 || limit > 100 {
 			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_page_limit", "invalid page limit")
 			return
 		}
-		page, err := store.ListNotesPage(a.db, r.URL.Query().Get("cursor"), limit)
+		page, err := store.ListNotesPage(a.db, q.Get("cursor"), int(limit))
 		if err != nil {
 			if errors.Is(err, store.ErrInvalidCursor) {
 				httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_cursor", "invalid cursor")
@@ -80,25 +83,18 @@ func (a *app) notesUnchanged(w http.ResponseWriter, r *http.Request, vault bool)
 }
 
 func (a *app) handleSyncChanges(w http.ResponseWriter, r *http.Request) {
-	since := int64(0)
-	if raw := r.URL.Query().Get("since"); raw != "" {
-		var err error
-		since, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil || since < 0 {
-			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_sync_sequence", "invalid sync sequence")
-			return
-		}
+	q := requestQuery(r)
+	since, err := queryNumber(q, "since", 0)
+	if err != nil {
+		httpx.WriteAPIError(w, 400, "invalid_sync_sequence", "invalid sync sequence")
+		return
 	}
-	limit := 100
-	if raw := r.URL.Query().Get("limit"); raw != "" {
-		var err error
-		limit, err = strconv.Atoi(raw)
-		if err != nil || limit < 1 || limit > 500 {
-			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_page_limit", "invalid page limit")
-			return
-		}
+	limit, err := queryNumber(q, "limit", 100)
+	if err != nil || limit < 1 || limit > 500 {
+		httpx.WriteAPIError(w, 400, "invalid_page_limit", "invalid page limit")
+		return
 	}
-	page, err := store.ListSyncChanges(a.db, since, limit)
+	page, err := store.ListSyncChanges(a.db, since, int(limit))
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "list_sync_changes_failed", "could not list sync changes")
 		return
@@ -107,8 +103,20 @@ func (a *app) handleSyncChanges(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, page)
 }
 
-func (a *app) handleGetNote(w http.ResponseWriter, r *http.Request) {
+func notePathID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	id := r.PathValue("id")
+	if !notepkg.ValidID(id) {
+		httpx.WriteAPIError(w, 400, "invalid_note_id", "invalid note id")
+		return "", false
+	}
+	return id, true
+}
+
+func (a *app) handleGetNote(w http.ResponseWriter, r *http.Request) {
+	id, ok := notePathID(w, r)
+	if !ok {
+		return
+	}
 	data, err := a.loadNoteWithContent(id)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -172,26 +180,10 @@ func (a *app) handleBulkGetNotes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) bulkNotes(w http.ResponseWriter, r *http.Request, encrypted bool) {
-	const maxBulkNotes = 25
-	rawIDs := strings.Split(r.URL.Query().Get("ids"), ",")
-	if len(rawIDs) == 1 && rawIDs[0] == "" {
-		rawIDs = nil
-	}
-	if len(rawIDs) > maxBulkNotes {
-		httpx.WriteAPIError(w, http.StatusBadRequest, "too_many_note_ids", "too many note ids")
+	ids, code := parseNoteIDs(requestQuery(r).Get("ids"))
+	if code != "" {
+		httpx.WriteAPIError(w, 400, code, "invalid note ids")
 		return
-	}
-	ids := make([]string, 0, len(rawIDs))
-	seen := make(map[string]bool, len(rawIDs))
-	for _, id := range rawIDs {
-		if !notepkg.ValidID(id) {
-			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_note_id", "invalid note id")
-			return
-		}
-		if !seen[id] {
-			ids = append(ids, id)
-			seen[id] = true
-		}
 	}
 	notes, missing, err := a.readBatch(ids, encrypted)
 	if err != nil {
@@ -305,6 +297,10 @@ func (a *app) handleSaveNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.BaseRevision != nil && (*req.BaseRevision < 0 || req.ID == "" && *req.BaseRevision != 0) {
+		httpx.WriteAPIError(w, 400, "invalid_note_revision", "invalid note revision")
+		return
+	}
 	id := req.ID
 	if id == "" {
 		var err error
@@ -348,10 +344,13 @@ func (a *app) handleSaveNote(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) handleDeleteNote(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+	id, ok := notePathID(w, r)
+	if !ok {
+		return
+	}
 	var expectedRevision *int64
-	if raw := r.URL.Query().Get("base_revision"); raw != "" {
-		revision, err := strconv.ParseInt(raw, 10, 64)
+	if q := requestQuery(r); q.Has("base_revision") {
+		revision, err := decimal(q.Get("base_revision"))
 		if err != nil || revision < 1 {
 			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_note_revision", "invalid note revision")
 			return
@@ -443,13 +442,37 @@ func (a *app) handleSavePrefs(w http.ResponseWriter, r *http.Request) {
 
 func ifMatchRevision(r *http.Request) (*int64, error) {
 	raw := strings.TrimSpace(r.Header.Get("If-Match"))
-	if raw == "" || raw == "*" {
+	if len(r.Header.Values("If-Match")) == 0 || raw == "*" {
 		return nil, nil
 	}
-	raw = strings.Trim(raw, `"`)
-	revision, err := strconv.ParseInt(raw, 10, 64)
+	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
+		raw = raw[1 : len(raw)-1]
+	}
+	revision, err := decimal(raw)
 	if err != nil || revision < 1 {
 		return nil, errors.New("invalid preference revision")
 	}
 	return &revision, nil
+}
+
+func parseNoteIDs(raw string) ([]string, string) {
+	const maxBulkNotes = 25
+	if raw == "" {
+		return nil, ""
+	}
+	if strings.Count(raw, ",") >= maxBulkNotes {
+		return nil, "too_many_note_ids"
+	}
+	var ids []string
+	seen := make(map[string]bool)
+	for id := range strings.SplitSeq(raw, ",") {
+		if !notepkg.ValidID(id) {
+			return nil, "invalid_note_id"
+		}
+		if !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
+		}
+	}
+	return ids, ""
 }

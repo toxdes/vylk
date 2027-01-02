@@ -8,7 +8,6 @@ import (
 
 	"vylk/internal/ai"
 	"vylk/internal/httpx"
-	notepkg "vylk/internal/note"
 	"vylk/internal/store"
 )
 
@@ -28,15 +27,22 @@ func (a *app) handleAIConfigurationTest(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	c := ai.Configuration{ID: input.ID, Name: input.Name, URL: input.URL, Model: input.Model, Revision: input.Revision, OutputProfile: input.OutputProfile, ContextTokens: input.ContextTokens, Concurrency: input.Concurrency}
+	if !validAIRevision(c.Revision, c.ID == "") {
+		aiError(w, errors.New("invalid configuration revision"))
+		return
+	}
 	if c.Name == "" {
 		c.Name = "New configuration"
 	}
 	if c.ID != "" {
-		if !notepkg.ValidID(c.ID) {
+		if !validHexID(c.ID) {
 			aiError(w, errors.New("invalid configuration ID"))
 			return
 		}
 		old, err := store.AIConfiguration(a.db, c.ID)
+		if missingConfiguration(w, err) {
+			return
+		}
 		if err != nil || old.Revision != c.Revision {
 			aiError(w, errors.New("configuration changed; reload it before testing"))
 			return
@@ -46,7 +52,7 @@ func (a *app) handleAIConfigurationTest(w http.ResponseWriter, r *http.Request) 
 	if input.Key != nil {
 		c.Key = *input.Key
 	}
-	if err := c.Validate(); err != nil {
+	if err := validateAIConfiguration(c); err != nil {
 		aiError(w, err)
 		return
 	}

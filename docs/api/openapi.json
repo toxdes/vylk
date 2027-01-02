@@ -3,7 +3,7 @@
   "info": {
     "title": "vylk HTTP API",
     "version": "development",
-    "description": "The vylk server has an HTTP API. The vylk web app uses it, and you can use it to build your own client. Send requests to your own server, for example `http://localhost:8080`. The API has no version prefix. Test your client against each vylk release that you support."
+    "description": "The vylk server has an HTTP API. The vylk web app uses it, and you can use it to build your own client. Send requests to your own server, for example `http://localhost:8080`. The API has no version prefix. Test your client against each vylk release that you support. Send a single UTF-8 JSON object with unique, case-sensitive fields. The [client protocol](client-protocol.md#transport-and-authentication) lists shared limits and 400 errors for paths, queries and headers. A body on GET, HEAD or DELETE returns 413 `unexpected_body`."
   },
   "servers": [
     {
@@ -114,7 +114,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -190,6 +190,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -232,6 +238,12 @@
                 }
               }
             }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
           }
         }
       }
@@ -360,7 +372,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -502,6 +514,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -698,7 +716,7 @@
             }
           },
           "400": {
-            "description": "Malformed JSON.",
+            "description": "Bad request.",
             "content": {
               "application/json": {
                 "schema": {
@@ -706,7 +724,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not a JSON object or has unknown fields.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -734,6 +752,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -864,7 +888,7 @@
           {
             "name": "cursor",
             "in": "query",
-            "description": "`nextCursor` from the previous page. Treat the value as opaque.",
+            "description": "`nextCursor` from the previous page. Treat the value as opaque. In a plaintext vault, include a nonempty `limit`.",
             "schema": {
               "type": "string"
             }
@@ -1088,7 +1112,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -1120,6 +1144,13 @@
                     "value": {
                       "error": "invalid encrypted note",
                       "code": "invalid_encrypted_note"
+                    }
+                  },
+                  "invalid_note_revision": {
+                    "summary": "The revision is invalid for this operation.",
+                    "value": {
+                      "error": "invalid note revision",
+                      "code": "invalid_note_revision"
                     }
                   }
                 }
@@ -1256,6 +1287,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -1390,6 +1427,25 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_note_id": {
+                    "summary": "The note ID is malformed.",
+                    "value": {
+                      "error": "invalid note id",
+                      "code": "invalid_note_id"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -1438,10 +1494,17 @@
                     }
                   },
                   "invalid_note_revision": {
-                    "summary": "`base_revision` is not a positive integer.",
+                    "summary": "The revision is invalid for this operation.",
                     "value": {
                       "error": "invalid note revision",
                       "code": "invalid_note_revision"
+                    }
+                  },
+                  "invalid_note_id": {
+                    "summary": "The note ID is malformed.",
+                    "value": {
+                      "error": "invalid note id",
+                      "code": "invalid_note_id"
                     }
                   }
                 }
@@ -1671,7 +1734,7 @@
                     }
                   },
                   "invalid_request": {
-                    "summary": "The body is not the expected JSON.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -1737,6 +1800,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -2217,7 +2286,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -2420,6 +2489,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -2716,7 +2791,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -2797,6 +2872,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -2925,6 +3006,31 @@
                 }
               }
             }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_query": {
+                    "summary": "Omit `only` or send `only=cache`.",
+                    "value": {
+                      "error": "invalid browser clearing option",
+                      "code": "invalid_query"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2993,7 +3099,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -3107,6 +3213,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -3173,7 +3285,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -3315,6 +3427,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -3379,7 +3497,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -3507,6 +3625,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -3577,7 +3701,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -3779,6 +3903,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -4014,6 +4144,25 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_note_id": {
+                    "summary": "The note ID is malformed.",
+                    "value": {
+                      "error": "invalid note id",
+                      "code": "invalid_note_id"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -4071,7 +4220,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -4189,6 +4338,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -4287,6 +4442,25 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_note_id": {
+                    "summary": "The note ID is malformed.",
+                    "value": {
+                      "error": "invalid note id",
+                      "code": "invalid_note_id"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -4347,7 +4521,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -4446,6 +4620,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -4585,6 +4765,12 @@
                 }
               }
             }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
           }
         }
       }
@@ -4743,7 +4929,10 @@
                           "$ref": "#/components/schemas/Envelope"
                         }
                       }
-                    }
+                    },
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "description": "Supply each existing file ID once."
                   }
                 }
               },
@@ -4884,6 +5073,31 @@
                     "value": {
                       "error": "file storage is unavailable",
                       "code": "assets_unavailable"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "asset_not_found": {
+                    "summary": "A file ID does not match a file being converted.",
+                    "value": {
+                      "error": "file not found",
+                      "code": "asset_not_found"
                     }
                   }
                 }
@@ -5172,6 +5386,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -5375,6 +5595,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       },
@@ -5845,7 +6071,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -5918,6 +6144,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -6054,7 +6286,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -6129,6 +6361,31 @@
                     "value": {
                       "error": "could not configure AI request deadline",
                       "code": "ai_deadline_failed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_request_failed": {
+                    "summary": "The configuration does not exist.",
+                    "value": {
+                      "code": "ai_request_failed",
+                      "error": "configuration not found"
                     }
                   }
                 }
@@ -6259,7 +6516,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -6327,6 +6584,31 @@
                     "value": {
                       "error": "could not read AI settings",
                       "code": "ai_unavailable"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_request_failed": {
+                    "summary": "The configuration does not exist.",
+                    "value": {
+                      "code": "ai_request_failed",
+                      "error": "configuration not found"
                     }
                   }
                 }
@@ -6530,17 +6812,6 @@
               }
             }
           },
-          "404": {
-            "description": "Not found. The action is not one of the listed values. The body is plain text.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                },
-                "example": "404 page not found\n"
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized.",
             "content": {
@@ -6599,6 +6870,31 @@
                     "value": {
                       "error": "could not configure AI request deadline",
                       "code": "ai_deadline_failed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_request_failed": {
+                    "summary": "The configuration does not exist.",
+                    "value": {
+                      "code": "ai_request_failed",
+                      "error": "configuration not found"
                     }
                   }
                 }
@@ -6688,7 +6984,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -6761,6 +7057,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -6787,13 +7089,15 @@
             "in": "query",
             "description": "Any value returns the job status instead of the session.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
             }
           },
           {
             "name": "wait",
             "in": "query",
-            "description": "`1` waits for the job to finish. Requires `job`.",
+            "description": "Use `1` with `job` to wait for a change.",
             "schema": {
               "type": "string",
               "enum": ["1"]
@@ -6873,6 +7177,13 @@
                       "code": "ai_request_failed",
                       "error": "AI session expired or unavailable; reopen AI"
                     }
+                  },
+                  "invalid_query": {
+                    "summary": "Send a nonempty `job` with `wait=1`.",
+                    "value": {
+                      "error": "invalid job parameters",
+                      "code": "invalid_query"
+                    }
                   }
                 }
               }
@@ -6929,6 +7240,25 @@
                     "value": {
                       "error": "could not read AI settings",
                       "code": "ai_unavailable"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ai_request_failed": {
+                    "summary": "The session or selected configuration is unavailable.",
+                    "value": {
+                      "code": "ai_request_failed",
+                      "error": "AI session expired or unavailable; reopen AI"
                     }
                   }
                 }
@@ -7234,7 +7564,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -7252,14 +7582,8 @@
             }
           },
           "404": {
-            "description": "Not found. The action is not one of the listed values. The body is plain text.",
+            "description": "Not found.",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                },
-                "example": "404 page not found\n"
-              },
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
@@ -7270,6 +7594,13 @@
                     "value": {
                       "error": "this agent was deleted",
                       "code": "ai_agent_not_found"
+                    }
+                  },
+                  "ai_request_failed": {
+                    "summary": "The session or selected configuration is unavailable.",
+                    "value": {
+                      "code": "ai_request_failed",
+                      "error": "AI session expired or unavailable; reopen AI"
                     }
                   }
                 }
@@ -7339,6 +7670,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -7551,7 +7888,7 @@
                 },
                 "examples": {
                   "invalid_request": {
-                    "summary": "The body is not one JSON object, has an unknown field, or exceeds the size limit.",
+                    "summary": "The body fails JSON, field or type checks.",
                     "value": {
                       "error": "invalid request",
                       "code": "invalid_request"
@@ -7709,6 +8046,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       },
@@ -7896,7 +8239,7 @@
           {
             "name": "since",
             "in": "query",
-            "description": "A `sequence` from an earlier response.",
+            "description": "A `sequence` from an earlier response. An empty value starts at zero.",
             "schema": {
               "type": "integer",
               "format": "int64",
@@ -8166,7 +8509,7 @@
           {
             "name": "direct",
             "in": "query",
-            "description": "Answer with where the bytes are, if they can skip the server. Empty files, and all files without S3 storage, are sent as usual.",
+            "description": "Answer with where the bytes are, if they can skip the server. Empty files, and all files without S3 storage, are sent as usual. The value may be empty and must fit in 128 bytes.",
             "allowEmptyValue": true,
             "schema": {
               "type": "string"
@@ -8453,6 +8796,12 @@
                 }
               }
             }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
           }
         }
       }
@@ -8585,6 +8934,12 @@
                 }
               }
             }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
           }
         }
       },
@@ -8663,6 +9018,25 @@
                     "value": {
                       "error": "could not encrypt the file",
                       "code": "encrypt_asset_failed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_asset_id": {
+                    "summary": "The original file ID is malformed.",
+                    "value": {
+                      "error": "invalid file id",
+                      "code": "invalid_asset_id"
                     }
                   }
                 }
@@ -8866,6 +9240,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -9252,6 +9632,9 @@
                 }
               }
             }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -9398,6 +9781,12 @@
                 }
               }
             }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
           }
         }
       }
@@ -9549,6 +9938,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/RequestTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -9713,7 +10108,7 @@
         "operationId": "uploadAssetThumbnail",
         "tags": ["Files"],
         "summary": "Store a file's thumbnail",
-        "description": "The body is the whole thumbnail, at most 512 KiB: a JPEG, or in a vault the JPEG encrypted like a file with the `thumb-chunk` context. It replaces any earlier thumbnail. Thumbnails are derived data: any device can make one, and turning on encryption deletes the plaintext ones.",
+        "description": "The body is the whole thumbnail, at most 512 KiB: a JPEG, or in a vault the JPEG encrypted like a file with the `thumb-chunk` context. It replaces any earlier thumbnail. Thumbnails are derived data: any device can make one, and turning on encryption deletes the plaintext ones. Send a decodable `image/jpeg` up to 1024 pixels on each side or an encrypted `application/octet-stream`.",
         "parameters": [
           {
             "$ref": "#/components/parameters/VaultProtocol"
@@ -9827,6 +10222,9 @@
                 }
               }
             }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -9896,7 +10294,7 @@
       "Envelope": {
         "title": "Envelope",
         "type": "object",
-        "description": "AES-256-GCM ciphertext as a JSON object, not as a string. The [client protocol](client-protocol.md#encryption-wire-format) defines the encryption.",
+        "description": "AES-256-GCM ciphertext as a JSON object, not as a string. The [client protocol](client-protocol.md#encryption-wire-format) defines the encryption. A wrapped vault key has 48 bytes of ciphertext including the tag. Its envelope must fit in 1 KiB.",
         "required": ["v", "nonce", "ciphertext"],
         "properties": {
           "v": {
@@ -9915,7 +10313,8 @@
             "minLength": 22,
             "description": "Ciphertext followed by the 16-byte authentication tag, in unpadded base64url."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Error": {
         "title": "Error",
@@ -10487,7 +10886,8 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1,
-            "description": "Position in the queue. Starts at 1 and has no gaps."
+            "description": "Position in the queue. Starts at 1 and has no gaps.",
+            "maximum": 9223372036854775806
           },
           "op_id": {
             "$ref": "#/components/schemas/QueueID",
@@ -10579,7 +10979,8 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1,
-            "description": "Position in the queue. Starts at 1 and has no gaps."
+            "description": "Position in the queue. Starts at 1 and has no gaps.",
+            "maximum": 9223372036854775806
           },
           "op_id": {
             "$ref": "#/components/schemas/QueueID",
@@ -10957,15 +11358,17 @@
           },
           "theme": {
             "type": "string",
-            "description": "Built-in theme name, or a palette string that the client defines. The server does not interpret it."
+            "description": "Built-in theme name, or a palette string that the client defines. The server does not interpret it.",
+            "pattern": "^(?:[a-z0-9][a-z0-9_-]{0,63})?$"
           },
           "accentColor": {
             "type": "string",
-            "description": "Custom accent color. Empty means the theme color."
+            "description": "Custom accent color. Empty means the theme color.",
+            "pattern": "^(?:#[0-9A-Fa-f]{6})?$"
           },
           "fontFamily": {
             "type": "string",
-            "description": "Interface font."
+            "description": "Interface font. At most 120 UTF-16 code units with no surrounding whitespace, controls, double quotes, commas, semicolons or backslashes."
           },
           "fontFamilyGoogle": {
             "type": "boolean",
@@ -10977,7 +11380,7 @@
           },
           "editorFontFamily": {
             "type": "string",
-            "description": "Editor font."
+            "description": "Editor font. At most 120 UTF-16 code units with no surrounding whitespace, controls, double quotes, commas, semicolons or backslashes."
           },
           "editorFontFamilyGoogle": {
             "type": "boolean",
@@ -10989,7 +11392,7 @@
           },
           "previewFontFamily": {
             "type": "string",
-            "description": "Preview font."
+            "description": "Preview font. At most 120 UTF-16 code units with no surrounding whitespace, controls, double quotes, commas, semicolons or backslashes."
           },
           "previewFontFamilyGoogle": {
             "type": "boolean",
@@ -11002,7 +11405,7 @@
           "zenFontFamily": {
             "type": "string",
             "default": "Inter",
-            "description": "Zen mode font."
+            "description": "Zen mode font. At most 120 UTF-16 code units with no surrounding whitespace, controls, double quotes, commas, semicolons or backslashes."
           },
           "zenFontFamilyGoogle": {
             "type": "boolean",
@@ -11074,12 +11477,12 @@
           "_sync_patch": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Changed fields. `prefs.save` operations only."
+            "description": "Changed fields. `prefs.save` operations only. Each field uses the same type and limits as a direct update and may take up to 16 KiB."
           },
           "_sync_base": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Previous values of the changed fields. `prefs.save` operations only."
+            "description": "Previous values of the changed fields. `prefs.save` operations only. Each field uses the same type and limits as a direct update and may take up to 16 KiB."
           }
         }
       },
@@ -11635,10 +12038,11 @@
             "description": "Bytes the server will store: the file itself, or its encrypted blob in an encrypted vault. At most the server's `asset_max_size` plus the blob format's overhead."
           },
           "meta": {
-            "description": "At most 4 KiB. A plaintext vault sends a JSON object that needs a non-empty `name` and may carry `mime`, `w`, `h`, `thumbhash` and `compressed`. An encrypted vault sends an envelope sealed with the asset metadata key.",
+            "description": "At most 4 KiB. Plaintext metadata requires a nonempty `name` up to 1024 bytes. Optional fields are `mime`, `size` (must match), `former` (1024 bytes total), `w`, `h`, `thumbhash`, `compressed`, `duration`, `frame` and `peaks`. An encrypted vault sends a sealed envelope.",
             "oneOf": [
               {
-                "type": "object"
+                "type": "object",
+                "required": ["name"]
               },
               {
                 "$ref": "#/components/schemas/Envelope"
@@ -11982,6 +12386,46 @@
             "type": "integer",
             "minimum": 1,
             "description": "Increases with each update."
+          }
+        }
+      }
+    },
+    "responses": {
+      "RequestTooLarge": {
+        "description": "Request too large.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "request_too_large": {
+                "summary": "The JSON body exceeds the route limit.",
+                "value": {
+                  "error": "request body too large",
+                  "code": "request_too_large"
+                }
+              }
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "Unsupported media type.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "unsupported_media_type": {
+                "summary": "The declared media type or character set is unsupported.",
+                "value": {
+                  "error": "unsupported content type",
+                  "code": "unsupported_media_type"
+                }
+              }
+            }
           }
         }
       }

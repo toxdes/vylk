@@ -2353,6 +2353,7 @@
 
   panelController = window.VylkPanelController.create({
     activateRich: (active) => {
+      aiController?.keepPlace();
       if (active) activateZenSourceEditor();
       else deactivateZenSourceEditor();
     },
@@ -2370,13 +2371,13 @@
     deviceState,
     onExecuteCommand: (commandID) => executeShortcutCommand(commandID, {source: 'button'}),
     onPanelChanged: () => {
-      aiController?.close();
       updateAIButton();
       zenToolbar.hide();
       editButtons.schedule();
       window.VylkRemoteImages.refresh();
       window.VylkMediaPlayer.pauseHidden();
       if (panelController.view() === 'rich') editorSource.resumeZenWriting();
+      followViewInAI();
       return syncInteractivePreviewMode();
     },
     renderPreview: () => requestPreviewRender({announceBusy: true}),
@@ -2486,6 +2487,7 @@
     getPreviewState: () => previewState,
     getRenderer: () => previewRenderer,
     highlighter: previewHighlighter,
+    isAIOpen: () => Boolean(aiController),
     isPreviewVisible,
     requestRender: () => requestPreviewRender({announceBusy: true}),
     window,
@@ -3353,9 +3355,21 @@
     focusCurrentSourceEditor();
   }
 
+  // AI stays open in the views that edit the note, outside Zen.
   async function setWritingView(next) {
-    if (aiController && !(await confirmAIExit())) return;
-    setPanelState(next, {focus: true});
+    const keepsAI = Boolean(aiController && next.view && next.view !== 'preview');
+    if (aiController && !keepsAI && !(await confirmAIExit())) return;
+    setPanelState(next, {focus: !keepsAI});
+  }
+  function followViewInAI() {
+    if (!aiController) return;
+    if (!aiEditorPaneActive()) {
+      aiController.close();
+      return;
+    }
+    const rich = zenSourceIsActive() ? editorSource.zenEditor() : null;
+    rich?.clearEditingState();
+    aiController.changeEditor(rich);
   }
 
   // Preview and the last editing view trade places; Split moves focus between its panes.

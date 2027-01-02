@@ -45,7 +45,12 @@ func (a *app) handleDeleteAssetCopy(w http.ResponseWriter, r *http.Request) {
 	if !a.requireAssets(w) {
 		return
 	}
-	row, err := store.AssetCopy(a.db, r.PathValue("id"))
+	id := r.PathValue("id")
+	if !asset.ValidID(id) {
+		httpx.WriteAPIError(w, 400, "invalid_asset_id", "invalid file id")
+		return
+	}
+	row, err := store.AssetCopy(a.db, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -85,7 +90,11 @@ func (a *app) handleCommitAssetCopy(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSON(w, r, &request, 1<<20) {
 		return
 	}
-	if !validVaultEnvelope(request.Meta) {
+	if !asset.ValidID(request.Copy) || request.Copy == r.PathValue("id") {
+		writeCopyError(w, store.ErrAssetNotReady)
+		return
+	}
+	if request.Sequence < 1 || !validAssetEnvelope(request.Meta) {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_encrypted_asset", "invalid encrypted file details")
 		return
 	}

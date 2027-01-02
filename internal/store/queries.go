@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"vylk/internal/note"
 	"vylk/internal/notesync"
@@ -117,12 +118,15 @@ func EncodeNoteCursor(n note.Note) string {
 }
 
 func DecodeNoteCursor(cursor string) (updatedAt, id string, err error) {
-	data, err := base64.RawURLEncoding.DecodeString(cursor)
+	if len(cursor) > 160 || strings.ContainsAny(cursor, "\r\n") {
+		return "", "", ErrInvalidCursor
+	}
+	data, err := base64.RawURLEncoding.Strict().DecodeString(cursor)
 	if err != nil {
 		return "", "", ErrInvalidCursor
 	}
 	updatedAt, id, ok := strings.Cut(string(data), "\x00")
-	if !ok || updatedAt == "" || id == "" {
+	if _, err := time.Parse(time.RFC3339Nano, updatedAt); !ok || err != nil || !note.ValidID(id) {
 		return "", "", ErrInvalidCursor
 	}
 	return updatedAt, id, nil

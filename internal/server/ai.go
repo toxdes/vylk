@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"vylk/internal/ai"
@@ -37,7 +40,19 @@ func (a *app) aiManager() (*ai.Manager, error) {
 	return a.ai, nil
 }
 func aiError(w http.ResponseWriter, err error) {
-	httpx.WriteAPIError(w, http.StatusBadRequest, "ai_request_failed", err.Error())
+	status := http.StatusBadRequest
+	if errors.Is(err, ai.ErrSession) {
+		status = http.StatusNotFound
+	}
+	httpx.WriteAPIError(w, status, "ai_request_failed", err.Error())
+}
+
+func missingConfiguration(w http.ResponseWriter, err error) bool {
+	if !errors.Is(err, sql.ErrNoRows) {
+		return false
+	}
+	httpx.WriteAPIError(w, http.StatusNotFound, "ai_request_failed", "configuration not found")
+	return true
 }
 func (a *app) aiEnabled(next http.HandlerFunc) http.HandlerFunc {
 	return a.auth(func(w http.ResponseWriter, r *http.Request) {
@@ -54,10 +69,25 @@ func (a *app) aiEnabled(next http.HandlerFunc) http.HandlerFunc {
 		next(w, r)
 	})
 }
-func aiOwner(r *http.Request) string { c, _ := r.Cookie("session"); return ai.Owner(c.Value) }
+func aiOwner(r *http.Request) string { return ai.Owner(sessionToken(r)) }
+
+func validAIRevision(revision int64, create bool) bool {
+	return create && revision == 0 || !create && revision > 0
+}
+
+func validateAIConfiguration(c ai.Configuration) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	u, err := url.Parse(c.URL)
+	if err != nil || !httpx.ValidPort(u) || u.ForceQuery || strings.Contains(c.URL, "#") {
+		return errors.New("invalid provider address")
+	}
+	return nil
+}
 
 func (a *app) handleAIConfigurations(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		all, err := store.AIConfigurations(a.db)
 		if err != nil {
 			httpx.WriteAPIError(w, 500, "ai_storage_failed", "could not load AI configurations")
@@ -73,7 +103,7 @@ func (a *app) handleAIConfigurations(w http.ResponseWriter, r *http.Request) {
 		Key           *string `json:"key"`
 		Model         string  `json:"model"`
 		Revision      int64   `json:"revision"`
-		TestToken     string  `json:"test_token"`
+		TestToken     *string `json:"test_token"`
 		ContextTokens int     `json:"context_tokens"`
 		Concurrency   int     `json:"concurrency"`
 	}
@@ -82,7 +112,11 @@ func (a *app) handleAIConfigurations(w http.ResponseWriter, r *http.Request) {
 	}
 	c := ai.Configuration{ID: r.PathValue("id"), Name: input.Name, URL: input.URL, Model: input.Model, Revision: input.Revision, OutputProfile: input.OutputProfile, ContextTokens: input.ContextTokens, Concurrency: input.Concurrency}
 	create := r.Method == http.MethodPost
-	if !create && !notepkg.ValidID(c.ID) {
+	if !validAIRevision(c.Revision, create) || input.TestToken != nil && len(*input.TestToken) > 128 {
+		aiError(w, errors.New("invalid configuration revision or test token"))
+		return
+	}
+	if !create && !validHexID(c.ID) {
 		aiError(w, errors.New("invalid configuration ID"))
 		return
 	}
@@ -90,6 +124,9 @@ func (a *app) handleAIConfigurations(w http.ResponseWriter, r *http.Request) {
 		c.ID = ai.ID()
 	} else {
 		old, err := store.AIConfiguration(a.db, c.ID)
+		if missingConfiguration(w, err) {
+			return
+		}
 		if err != nil {
 			aiError(w, errors.New("configuration not found"))
 			return
@@ -100,12 +137,12 @@ func (a *app) handleAIConfigurations(w http.ResponseWriter, r *http.Request) {
 	if input.Key != nil {
 		c.Key = *input.Key
 	}
-	if err := c.Validate(); err != nil {
+	if err := validateAIConfiguration(c); err != nil {
 		aiError(w, err)
 		return
 	}
 	var testedUsage []string
-	if input.TestToken != "" {
+	if input.TestToken != nil && *input.TestToken != "" {
 		m, err := a.aiManager()
 		if err != nil {
 			aiError(w, err)
@@ -115,7 +152,7 @@ func (a *app) handleAIConfigurations(w http.ResponseWriter, r *http.Request) {
 		if create {
 			binding.ID = ""
 		}
-		id, err := m.VerifyTestToken(aiOwner(r), binding, input.TestToken)
+		id, err := m.VerifyTestToken(aiOwner(r), binding, *input.TestToken)
 		if err != nil {
 			aiError(w, err)
 			return
@@ -143,7 +180,7 @@ func (a *app) handleAIConfigurations(w http.ResponseWriter, r *http.Request) {
 }
 func (a *app) handleAIConfigurationAction(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if !notepkg.ValidID(id) {
+	if !validHexID(id) {
 		aiError(w, errors.New("invalid configuration ID"))
 		return
 	}
@@ -167,6 +204,9 @@ func (a *app) handleAIConfigurationAction(w http.ResponseWriter, r *http.Request
 		a.aiMu.Lock()
 		err := store.DefaultAIConfiguration(a.db, id)
 		a.aiMu.Unlock()
+		if missingConfiguration(w, err) {
+			return
+		}
 		if err != nil {
 			aiError(w, errors.New("check this configuration before using it"))
 			return
@@ -176,7 +216,7 @@ func (a *app) handleAIConfigurationAction(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if action != "check" {
-		http.NotFound(w, r)
+		aiError(w, errors.New("unknown AI action"))
 		return
 	}
 	m, err := a.aiManager()
@@ -191,6 +231,9 @@ func (a *app) handleAIConfigurationAction(w http.ResponseWriter, r *http.Request
 	}
 	defer release()
 	c, err := store.AIConfiguration(a.db, id)
+	if missingConfiguration(w, err) {
+		return
+	}
 	if err != nil {
 		aiError(w, errors.New("configuration not found"))
 		return
@@ -278,11 +321,15 @@ func aiCallOutcome(err error) string {
 }
 func (a *app) handleAISessionCreate(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		NoteID string `json:"note_id"`
-		Scope  string `json:"scope"`
-		Text   string `json:"text"`
+		NoteID string  `json:"note_id"`
+		Scope  string  `json:"scope"`
+		Text   *string `json:"text"`
 	}
 	if !httpx.DecodeJSON(w, r, &input, (ai.MaxSnapshot*6)+(4<<10)) {
+		return
+	}
+	if input.Text == nil || !ai.ValidText(*input.Text, ai.MaxSnapshot) || input.Scope != "none" && input.Scope != "selection" && input.Scope != "note" || input.Scope == "none" && *input.Text != "" {
+		aiError(w, errors.New("invalid sharing scope or context exceeds 1 MiB"))
 		return
 	}
 	if !notepkg.ValidID(input.NoteID) {
@@ -309,7 +356,7 @@ func (a *app) handleAISessionCreate(w http.ResponseWriter, r *http.Request) {
 				aiError(w, errors.New("AI configuration changed; reopen AI"))
 				return
 			}
-			s, err := m.Create(aiOwner(r), input.NoteID, input.Scope, input.Text, c)
+			s, err := m.Create(aiOwner(r), input.NoteID, input.Scope, *input.Text, c)
 			if err != nil {
 				aiError(w, err)
 				return
@@ -321,20 +368,25 @@ func (a *app) handleAISessionCreate(w http.ResponseWriter, r *http.Request) {
 	aiError(w, errors.New("check a configuration and choose one to use in AI preferences"))
 }
 func (a *app) handleAISession(w http.ResponseWriter, r *http.Request) {
+	q := requestQuery(r)
+	if q.Has("job") && (q.Get("job") == "" || len(q.Get("job")) > 128) || q.Has("wait") && (!q.Has("job") || q.Get("wait") != "1") {
+		httpx.WriteAPIError(w, 400, "invalid_query", "invalid job parameters")
+		return
+	}
+	id, owner := r.PathValue("id"), aiOwner(r)
+	if !validHexID(id) {
+		aiError(w, errors.New("invalid session ID"))
+		return
+	}
 	m, err := a.aiManager()
 	if err != nil {
 		aiError(w, err)
 		return
 	}
-	id, owner := r.PathValue("id"), aiOwner(r)
-	if !notepkg.ValidID(id) {
-		aiError(w, errors.New("invalid session ID"))
-		return
-	}
-	if r.Method == http.MethodGet && r.URL.Query().Get("job") != "" {
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && q.Has("job") {
 		var status ai.Job
 		var err error
-		if r.URL.Query().Get("wait") == "1" {
+		if q.Has("wait") {
 			status, err = m.WaitJob(r.Context(), id, owner, 25*time.Second)
 		} else {
 			status, err = m.Job(id, owner)
@@ -346,7 +398,7 @@ func (a *app) handleAISession(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, status)
 		return
 	}
-	if r.Method == http.MethodGet {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		s, err := m.Metadata(id, owner)
 		if err != nil {
 			aiError(w, err)
@@ -360,29 +412,31 @@ func (a *app) handleAISession(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
+	const contextLimit = (ai.MaxSnapshot * 6) + (4 << 10)
+	const actionLimit = 100 << 10
 	var input struct {
-		AgentID         string `json:"agent_id"`
-		Prompt          string `json:"prompt"`
-		Action          string `json:"action"`
-		HunkID          string `json:"hunk_id"`
-		Version         int    `json:"version"`
-		PlanID          string `json:"plan_id"`
-		ConfigurationID string `json:"configuration_id"`
-		Scope           string `json:"scope"`
-		Text            string `json:"text"`
-		Thinking        bool   `json:"thinking"`
-		Whole           bool   `json:"whole_context"`
+		Version  int    `json:"version"`
+		Prompt   string `json:"prompt"`
+		Thinking bool   `json:"thinking"`
+		Whole    bool   `json:"whole_context"`
+		AgentID  string `json:"agent_id"`
 	}
-	limit := int64(100 << 10)
-	if r.PathValue("action") == "context" || r.PathValue("action") == "rebase" {
-		limit = (ai.MaxSnapshot * 6) + (4 << 10)
-	}
-	if !httpx.DecodeJSON(w, r, &input, limit) {
-		return
-	}
-	switch r.PathValue("action") {
+	action := r.PathValue("action")
+	switch action {
 	case "context":
-		s, err := m.SetContext(id, owner, input.Version, input.Scope, input.Text)
+		var input struct {
+			Version int     `json:"version"`
+			Scope   string  `json:"scope"`
+			Text    *string `json:"text"`
+		}
+		if !decodeAIAction(w, r, &input, &input.Version, contextLimit) {
+			return
+		}
+		if input.Text == nil {
+			aiError(w, errors.New("missing context"))
+			return
+		}
+		s, err := m.SetContext(id, owner, input.Version, input.Scope, *input.Text)
 		if err != nil {
 			aiError(w, err)
 			return
@@ -390,7 +444,18 @@ func (a *app) handleAISession(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, ai.BrowserView(s))
 		return
 	case "rebase":
-		s, err := m.RebaseContext(id, owner, input.Version, input.Text)
+		var input struct {
+			Version int     `json:"version"`
+			Text    *string `json:"text"`
+		}
+		if !decodeAIAction(w, r, &input, &input.Version, contextLimit) {
+			return
+		}
+		if input.Text == nil {
+			aiError(w, errors.New("missing context"))
+			return
+		}
+		s, err := m.RebaseContext(id, owner, input.Version, *input.Text)
 		if err != nil {
 			aiError(w, err)
 			return
@@ -398,7 +463,21 @@ func (a *app) handleAISession(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, ai.BrowserView(s))
 		return
 	case "configuration":
+		var input struct {
+			Version         int    `json:"version"`
+			ConfigurationID string `json:"configuration_id"`
+		}
+		if !decodeAIAction(w, r, &input, &input.Version, actionLimit) {
+			return
+		}
+		if !validHexID(input.ConfigurationID) {
+			aiError(w, errors.New("invalid configuration ID"))
+			return
+		}
 		c, err := store.AIConfiguration(a.db, input.ConfigurationID)
+		if missingConfiguration(w, err) {
+			return
+		}
 		if err != nil || !c.Checked {
 			aiError(w, errors.New("check this provider in AI preferences before using it"))
 			return
@@ -418,7 +497,17 @@ func (a *app) handleAISession(w http.ResponseWriter, r *http.Request) {
 		}
 		httpx.WriteJSON(w, ai.BrowserView(s))
 		return
-	case "plan":
+	case "plan", "turn":
+		if !decodeAIAction(w, r, &input, &input.Version, actionLimit) {
+			return
+		}
+		if input.AgentID != "" && (action != "plan" || !validHexID(input.AgentID)) {
+			aiError(w, errors.New("invalid agent ID"))
+			return
+		}
+		if action == "turn" {
+			break
+		}
 		instructions := ""
 		if input.AgentID != "" {
 			agent, err := store.AIAgent(a.db, input.AgentID)
@@ -440,6 +529,17 @@ func (a *app) handleAISession(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, plan)
 		return
 	case "start":
+		var input struct {
+			Version int    `json:"version"`
+			PlanID  string `json:"plan_id"`
+		}
+		if !decodeAIAction(w, r, &input, &input.Version, actionLimit) {
+			return
+		}
+		if !validHexID(input.PlanID) {
+			aiError(w, errors.New("invalid plan ID"))
+			return
+		}
 		job, err := m.StartJob(id, owner, input.PlanID, input.Version, a.aiSectionCall)
 		if err != nil {
 			aiError(w, err)
@@ -448,14 +548,30 @@ func (a *app) handleAISession(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSONStatus(w, http.StatusAccepted, job)
 		return
 	case "cancel":
+		if !httpx.DecodeJSON(w, r, &struct{}{}, 64) {
+			return
+		}
 		if err := m.CancelJob(id, owner); err != nil {
 			aiError(w, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return
-	}
-	if r.PathValue("action") == "review" {
+	case "review":
+		var input struct {
+			Version int    `json:"version"`
+			Action  string `json:"action"`
+			HunkID  string `json:"hunk_id"`
+		}
+		if !decodeAIAction(w, r, &input, &input.Version, actionLimit) {
+			return
+		}
+		single := input.Action == "accept" || input.Action == "reject"
+		if single && !validHexID(input.HunkID) || !single && input.HunkID != "" {
+			aiError(w, errors.New("invalid review hunk ID"))
+			return
+		}
+
 		s, err := m.Review(id, owner, input.Action, input.HunkID, input.Version)
 		if err != nil {
 			aiError(w, err)
@@ -463,9 +579,8 @@ func (a *app) handleAISession(w http.ResponseWriter, r *http.Request) {
 		}
 		httpx.WriteJSON(w, ai.BrowserView(s))
 		return
-	}
-	if r.PathValue("action") != "turn" {
-		http.NotFound(w, r)
+	default:
+		aiError(w, errors.New("unknown AI action"))
 		return
 	}
 	if !aiDeadline(w) {
@@ -497,4 +612,16 @@ func (a *app) handleAISession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, ai.BrowserView(s))
+}
+
+func decodeAIAction(w http.ResponseWriter, r *http.Request, body any, version *int, limit int64) bool {
+	*version = -1
+	if !httpx.DecodeJSON(w, r, body, limit) {
+		return false
+	}
+	if *version < 0 || *version == math.MaxInt {
+		aiError(w, errors.New("invalid draft version"))
+		return false
+	}
+	return true
 }

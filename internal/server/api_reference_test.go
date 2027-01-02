@@ -13,11 +13,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"vylk/internal/store"
 
 	"vylk/internal/ai"
 	"vylk/internal/notesync"
 	"vylk/internal/preference"
+	"vylk/internal/store"
 )
 
 var loadReference = sync.OnceValues(func() (map[string]any, error) {
@@ -44,33 +44,12 @@ func TestAPIReferenceRoutes(t *testing.T) {
 	if document["openapi"] != "3.1.0" {
 		t.Fatal("expected OpenAPI 3.1.0")
 	}
-	file, err := parser.ParseFile(token.NewFileSet(), "router.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
+	registered := registeredRoutes(t)
+	for pattern := range registered {
+		if !strings.Contains(pattern, " /api/") {
+			delete(registered, pattern)
+		}
 	}
-	registered := map[string]bool{}
-	ast.Inspect(file, func(node ast.Node) bool {
-		call, ok := node.(*ast.CallExpr)
-		if !ok || len(call.Args) == 0 {
-			return true
-		}
-		selector, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || (selector.Sel.Name != "HandleFunc" && selector.Sel.Name != "Handle") {
-			return true
-		}
-		literal, ok := call.Args[0].(*ast.BasicLit)
-		if !ok || literal.Kind != token.STRING {
-			return true
-		}
-		pattern, err := strconv.Unquote(literal.Value)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(pattern, " /api/") {
-			registered[pattern] = true
-		}
-		return true
-	})
 	documented := map[string]bool{}
 	operationIDs := map[string]bool{}
 	for pattern, operation := range operations(document) {
@@ -323,4 +302,34 @@ func TestAPIReferenceRequestExamples(t *testing.T) {
 			t.Errorf("%s: request example does not decode into its wire model", pattern)
 		}
 	}
+}
+
+func registeredRoutes(t *testing.T) map[string]bool {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), "router.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registered := map[string]bool{}
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			return true
+		}
+		selector, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || (selector.Sel.Name != "HandleFunc" && selector.Sel.Name != "Handle") {
+			return true
+		}
+		literal, ok := call.Args[0].(*ast.BasicLit)
+		if !ok || literal.Kind != token.STRING {
+			t.Fatal("route coverage needs a literal route pattern")
+		}
+		pattern, err := strconv.Unquote(literal.Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		registered[pattern] = true
+		return true
+	})
+	return registered
 }

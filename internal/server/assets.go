@@ -122,7 +122,7 @@ const assetTooLarge = "asset_too_large"
 var errAssetTooLarge = errors.New("file is larger than this server allows")
 
 func (a *app) assetSizeAllowed(op *notesync.AssetCreate, encrypted bool) bool {
-	return a.assets != nil && op.Size <= a.assets.storedLimit(encrypted)
+	return a.assets != nil && *op.Size <= a.assets.storedLimit(encrypted)
 }
 
 // applyAssetCreate records a pending asset in tx. An ID taken by another operation is a conflict.
@@ -131,7 +131,7 @@ func applyAssetCreate(tx *sql.Tx, op *notesync.AssetCreate, opID string, epoch i
 	if err != nil {
 		return err
 	}
-	err = store.CreateAssetTx(tx, store.Asset{ID: op.ID, BlobKey: key, Size: op.Size, Meta: op.Meta, Epoch: epoch,
+	err = store.CreateAssetTx(tx, store.Asset{ID: op.ID, BlobKey: key, Size: *op.Size, Meta: op.Meta, Epoch: epoch,
 		UploaderDevice: uploader.device, UploaderName: uploader.name}, opID, now)
 	if errors.Is(err, store.ErrAssetExists) {
 		result.Status = "conflict"
@@ -215,17 +215,23 @@ func (a *app) handleListAssets(w http.ResponseWriter, r *http.Request) {
 	if !a.requireAssets(w) {
 		return
 	}
-	since, err := strconv.ParseInt(valueOrDefault(r.URL.Query().Get("since"), "0"), 10, 64)
-	if err != nil || since < 0 {
-		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_sequence", "invalid sequence")
-		return
+	q := requestQuery(r)
+	// The original client guide used ?since= for the first page.
+	var since int64
+	if raw := q.Get("since"); raw != "" {
+		var err error
+		since, err = decimal(raw)
+		if err != nil {
+			httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_sequence", "invalid sequence")
+			return
+		}
 	}
-	limit, err := strconv.Atoi(valueOrDefault(r.URL.Query().Get("limit"), strconv.Itoa(assetPageSize)))
+	limit, err := queryNumber(q, "limit", assetPageSize)
 	if err != nil || limit < 1 || limit > assetPageSize {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_limit", "limit must be between 1 and "+strconv.Itoa(assetPageSize))
 		return
 	}
-	page, err := store.ListAssets(a.db, since, limit)
+	page, err := store.ListAssets(a.db, since, int(limit))
 	if err != nil {
 		httpx.WriteAPIError(w, http.StatusInternalServerError, "list_assets_failed", "could not list files")
 		return
@@ -240,8 +246,8 @@ func (a *app) handleListAssets(w http.ResponseWriter, r *http.Request) {
 // handleAssetRoom tells a client whether the server can hold a file, before it is added. It
 // answers yes or no, never how much is free. A file sent straight to a bucket needs no room.
 func (a *app) handleAssetRoom(w http.ResponseWriter, r *http.Request) {
-	size, err := strconv.ParseInt(r.URL.Query().Get("size"), 10, 64)
-	if err != nil || size < 0 {
+	size, err := decimal(requestQuery(r).Get("size"))
+	if err != nil {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_size", "size must be a number of bytes")
 		return
 	}
@@ -336,14 +342,21 @@ func writeUploadState(w http.ResponseWriter, offset, size int64) {
 // Upload-SHA256. The request that delivers the last piece commits the blob to the store and
 // marks the asset ready.
 func (a *app) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
-	offset, err := strconv.ParseInt(r.Header.Get("Upload-Offset"), 10, 64)
-	if err != nil || offset < 0 {
+	offset, err := decimal(r.Header.Get("Upload-Offset"))
+	if err != nil {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_upload_offset", "invalid Upload-Offset")
 		return
 	}
 	sum := r.Header.Get("Upload-SHA256")
 	if !validSHA256(sum) {
 		httpx.WriteAPIError(w, http.StatusBadRequest, "invalid_sha256", "Upload-SHA256 must be 64 lowercase hex digits")
+		return
+	}
+	if !httpx.AcceptContentType(w, r, "application/offset+octet-stream", "application/octet-stream") {
+		return
+	}
+	if r.ContentLength > asset.PieceBytes {
+		httpx.WriteAPIError(w, 413, "upload_too_large", "the piece is larger than 16 MiB")
 		return
 	}
 	row, release, ok := a.claimAsset(w, r, "this file is already uploading")
@@ -353,6 +366,14 @@ func (a *app) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 	defer release()
 	if row.State == store.AssetReady {
 		writeUploadState(w, row.Size, row.Size)
+		if offset > row.Size {
+			httpx.WriteAPIError(w, 409, "upload_offset_mismatch", "resume from Upload-Offset")
+			return
+		}
+		if r.ContentLength > row.Size-offset {
+			httpx.WriteAPIError(w, 413, "upload_too_large", "the piece is larger than the rest of the file")
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -367,8 +388,10 @@ func (a *app) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 	staged, err := a.assets.staging.Write(row.ID, offset, row.Size, r.Body, r.ContentLength, sum, extend)
 	_ = controller.SetWriteDeadline(time.Now().Add(assetIdleTimeout))
 	now := time.Now().UTC().Format(time.RFC3339)
-	if touchErr := store.TouchAssetProgress(a.db, row.ID, now); touchErr != nil {
-		log.Printf("record upload progress for %s: %v", row.ID, touchErr)
+	if err == nil {
+		if touchErr := store.TouchAssetProgress(a.db, row.ID, now); touchErr != nil {
+			log.Printf("record upload progress for %s: %v", row.ID, touchErr)
+		}
 	}
 	switch {
 	case errors.Is(err, asset.ErrOffsetMismatch):
@@ -486,7 +509,7 @@ func (a *app) serveAsset(w http.ResponseWriter, r *http.Request, row store.Asset
 			return
 		}
 	}
-	if key == row.BlobKey && r.URL.Query().Has("direct") && a.assets.direct(row.Size) {
+	if key == row.BlobKey && requestQuery(r).Has("direct") && a.assets.direct(row.Size) {
 		a.sendDirectly(w, row, span, headers)
 		return
 	}
@@ -553,11 +576,11 @@ func (a *app) handleAssetPage(shell http.Handler) http.HandlerFunc {
 }
 
 func (a *app) validSession(r *http.Request) bool {
-	cookie, err := r.Cookie("session")
-	if err != nil {
+	token := sessionToken(r)
+	if token == "" {
 		return false
 	}
-	valid, _ := a.sessions.ValidAndRenew(cookie.Value)
+	valid, _ := a.sessions.ValidAndRenew(token)
 	return valid
 }
 
